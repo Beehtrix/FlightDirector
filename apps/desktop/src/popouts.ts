@@ -1,0 +1,42 @@
+import { type BrowserWindow, ipcMain } from 'electron';
+import { createWindow, showWindow } from './windows.js';
+
+/**
+ * Pop-out windows: one flight each, for another monitor. The board learns which flights are
+ * popped out, so it never shows one twice. Closing a pop-out returns its flight to the list.
+ */
+export function startPopouts(board: BrowserWindow): void {
+  const popouts = new Map<string, BrowserWindow>();
+  const announce = () => {
+    if (!board.isDestroyed()) board.webContents.send('fd:popouts', [...popouts.keys()]);
+  };
+
+  ipcMain.handle('fd:popout', (event, flightId: unknown, title: unknown) => {
+    if (event.sender !== board.webContents || typeof flightId !== 'string') return;
+    if (!/^[\w-]{1,64}$/.test(flightId)) return;
+    const open = popouts.get(flightId);
+    if (open) {
+      showWindow(open);
+      return;
+    }
+    const win = createWindow(`popout=${encodeURIComponent(flightId)}`, { width: 900, height: 600 });
+    if (typeof title === 'string') win.setTitle(`${title.slice(0, 200)} - FlightDirector`);
+    popouts.set(flightId, win);
+    win.on('closed', () => {
+      popouts.delete(flightId);
+      announce();
+    });
+    announce();
+  });
+
+  ipcMain.on('fd:focus-popout', (event, flightId: unknown) => {
+    if (event.sender !== board.webContents || typeof flightId !== 'string') return;
+    const win = popouts.get(flightId);
+    if (win) showWindow(win);
+  });
+
+  // The board asks on load (for example after a reload), so it never misses an open pop-out.
+  ipcMain.handle('fd:get-popouts', (event) =>
+    event.sender === board.webContents ? [...popouts.keys()] : [],
+  );
+}

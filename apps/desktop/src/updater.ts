@@ -1,0 +1,139 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync, type FSWatcher, watch as fsWatch } from 'node:fs';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { UpdateStatus } from '@fd/shared';
+import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
+import { installerPath, parseManifest, updateFrom } from './update.js';
+import { here } from './windows.js';
+
+/**
+ * In-app updates from a folder of builds (docs/SPEC.md, Updates). `pnpm package` writes the
+ * installer and update.json there. The folder is the user's choice (saved in userData, set only
+ * through a folder picker, never by the page) or else the one recorded at build time in
+ * build-info.json. Installing verifies the installer's size and SHA-512, runs it silently with
+ * --force-run (it reopens the app), and quits.
+ */
+export function startUpdates(board: BrowserWindow, prepareQuit: () => Promise<boolean>): void {
+  const sourceFile = path.join(app.getPath('userData'), 'update-source.json');
+  const buildInfo = path.join(here, '..', 'build-info.json');
+  let source: string | null = null;
+  let watcher: FSWatcher | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let status: UpdateStatus = {
+    current: app.getVersion(),
+    source: null,
+    available: null,
+    canInstall: app.isPackaged,
+    error: null,
+  };
+
+  const readSource = async (): Promise<string | null> => {
+    for (const file of [sourceFile, buildInfo]) {
+      try {
+        const value = (JSON.parse(await readFile(file, 'utf8')) as { updateSource?: unknown })
+          .updateSource;
+        if (typeof value === 'string' && path.isAbsolute(value)) return value;
+      } catch {
+        // Not there; try the next.
+      }
+    }
+    return null;
+  };
+
+  const check = async (): Promise<UpdateStatus> => {
+    let available = null;
+    let error: string | null = null;
+    if (source) {
+      try {
+        available = updateFrom(
+          app.getVersion(),
+          parseManifest(await readFile(path.join(source, 'update.json'), 'utf8')),
+        );
+      } catch (err) {
+        error = existsSync(source)
+          ? 'No build found in the update folder yet.'
+          : `The update folder is missing: ${String((err as Error).message ?? err)}`;
+      }
+    }
+    status = { ...status, source, available, error };
+    if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);
+    return status;
+  };
+
+  // A new build appears as soon as `pnpm package` writes update.json.
+  const watchSource = () => {
+    watcher?.close();
+    watcher = null;
+    if (!source || !existsSync(source)) return;
+    try {
+      watcher = fsWatch(source, { persistent: false }, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void check(), 1000);
+      });
+      watcher.on('error', () => watcher?.close());
+    } catch {
+      // Cannot watch; Check now still works.
+    }
+  };
+
+  void readSource().then((s) => {
+    source = s;
+    watchSource();
+    void check();
+  });
+
+  const fromBoard = (event: Electron.IpcMainInvokeEvent) => event.sender === board.webContents;
+
+  ipcMain.handle('fd:get-update-status', (event) => (fromBoard(event) ? check() : null));
+
+  ipcMain.handle('fd:choose-update-source', async (event) => {
+    if (!fromBoard(event)) return null;
+    const result = await dialog.showOpenDialog(board, {
+      title: 'Folder with FlightDirector builds (release\\dist)',
+      properties: ['openDirectory'],
+    });
+    const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (chosen) {
+      source = chosen;
+      await writeFile(sourceFile, JSON.stringify({ updateSource: chosen }, null, 2), 'utf8');
+      watchSource();
+    }
+    return check();
+  });
+
+  ipcMain.handle('fd:install-update', async (event) => {
+    if (!fromBoard(event)) return 'not allowed';
+    const current = await check();
+    if (!current.canInstall)
+      return 'Updates install into the installed app, not a copy run from the repo.';
+    const update = current.available;
+    if (!update || !source) return 'No update is available.';
+    const exe = installerPath(source, update.file);
+    if (!exe) return 'The update names an installer outside its folder.';
+    try {
+      if ((await stat(exe)).size !== update.size)
+        return 'The installer is not the size its update.json says.';
+      const hash = createHash('sha512');
+      await new Promise<void>((resolve, reject) => {
+        createReadStream(exe)
+          .on('data', (d) => hash.update(d))
+          .on('end', resolve)
+          .on('error', reject);
+      });
+      if (hash.digest('hex') !== update.sha512) return 'The installer does not match its checksum.';
+    } catch (err) {
+      return `Could not read the installer: ${String(err)}`;
+    }
+    if (!(await prepareQuit())) return 'cancelled';
+    // Silent install, then the installer reopens the app (--force-run). Detached, so it outlives us.
+    spawn(exe, ['/S', '--force-run'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref();
+    app.quit();
+    return null;
+  });
+}
