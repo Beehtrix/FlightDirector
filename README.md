@@ -2,7 +2,7 @@
 
 **Mission control for Claude Code.** Run a fleet of Claude Code sessions side by side, see at a glance which ones need you, and review what they changed, all from one window on Windows.
 
-> **Status: pre-alpha, private.** Milestones M0 (skeleton) and M1 (many flights and layouts) are done. M2 (status and Houston) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Status: pre-alpha, private.** Milestones M0 (skeleton) and M1 (many flights and layouts) are done. M2 (status and Houston) and M5 (lifecycle) are built and waiting for hands-on sign-off; M3 (git panel) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -74,7 +74,7 @@ FlightDirector does not edit code, stage, commit, or open PRs. Claude does that 
 
 ### Run it
 
-Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
+Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
 
 A real installer (`FlightDirector Setup.exe`) comes after M1.
 
@@ -123,10 +123,10 @@ docs/
 | --- | --- | --- | --- |
 | M0 | Skeleton | Done | The daemon spawns one `claude` PTY; the UI renders it and accepts input. |
 | M1 | Many flights + layouts | Done | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot. |
-| M2 | Status + Houston | Next | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
-| M3 | Git panel | Planned | Collapsible shared panel, changes, Monaco diff, commits, PR. |
+| M2 | Status + Houston | Built, in review | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
+| M3 | Git panel | Next | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Planned | Saved and ad hoc launches in the UI, optional worktree creation. |
-| M5 | Lifecycle | Planned | Close vs Quit, daemon supervisor, resume after Quit. |
+| M5 | Lifecycle | Built, in review | Close vs Quit, daemon supervisor, resume after Quit. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.
