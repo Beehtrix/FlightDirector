@@ -2,8 +2,10 @@ import {
   DaemonConnection,
   DiffResponse,
   type DiffSpec,
+  DirListing,
   ErrorResponse,
   FileChangeList,
+  FileText,
   FlightInfo,
   FlightList,
   type FlightRecord,
@@ -86,6 +88,22 @@ export function gitApi(conn: DaemonConnection): GitApi {
     commitFiles: async (flightId, sha) =>
       FileChangeList.parse(
         await request(conn, 'GET', `${base(flightId)}/commits/${encodeURIComponent(sha)}/files`),
+      ),
+    listDir: async (flightId, path) =>
+      DirListing.parse(
+        await request(
+          conn,
+          'GET',
+          `/flights/${encodeURIComponent(flightId)}/files?path=${encodeURIComponent(path)}`,
+        ),
+      ),
+    readFile: async (flightId, path) =>
+      FileText.parse(
+        await request(
+          conn,
+          'GET',
+          `/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}`,
+        ),
       ),
   };
 }

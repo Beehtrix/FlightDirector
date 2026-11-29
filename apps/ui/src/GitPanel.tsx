@@ -9,6 +9,9 @@ export interface GitApi {
   diff(flightId: string, spec: DiffSpec): Promise<import('@fd/shared').DiffResponse>;
   commitFiles(flightId: string, sha: string): Promise<FileChange[]>;
   pr(flightId: string): Promise<PrInfo | null>;
+  /** Files view: one folder of the flight's root, and one file's text. */
+  listDir(flightId: string, path: string): Promise<import('@fd/shared').DirListing>;
+  readFile(flightId: string, path: string): Promise<import('@fd/shared').FileText>;
 }
 
 const KIND_LETTER: Record<ChangeKind, string> = {

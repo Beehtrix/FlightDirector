@@ -14,6 +14,8 @@ import { assignSlots, flightTitle, type Preset, presetPlacements, presetShape } 
 export const FLIGHT = 'flight';
 export const EMPTY = 'empty';
 export const DIFF = 'diff';
+/** A read-only file tile from the Files view. */
+export const FILE = 'file';
 export const FLIGHT_MIME = 'application/x-fd-flight';
 
 export interface FlightParams {
@@ -137,7 +139,22 @@ export function showFlight(
  * `key` identifies the file and versions, so the same diff never opens twice.
  */
 export function openDiff(api: DockviewApi, key: string, title: string, params: object): void {
-  const id = `${DIFF}:${key}`;
+  openTile(api, DIFF, key, title, params);
+}
+
+/** Open a read-only file tile next to the active tile, or focus it if it is already open. */
+export function openFile(api: DockviewApi, key: string, title: string, params: object): void {
+  openTile(api, FILE, key, title, params);
+}
+
+function openTile(
+  api: DockviewApi,
+  component: string,
+  key: string,
+  title: string,
+  params: object,
+): void {
+  const id = `${component}:${key}`;
   const existing = api.getPanel(id);
   if (existing) {
     existing.api.setActive();
@@ -146,7 +163,7 @@ export function openDiff(api: DockviewApi, key: string, title: string, params: o
   const group = api.activeGroup;
   api.addPanel({
     id,
-    component: DIFF,
+    component,
     title,
     params,
     position: group ? { referenceGroup: group, direction: 'within' } : undefined,

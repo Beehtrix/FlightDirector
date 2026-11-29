@@ -18,7 +18,7 @@ FlightDirector is a Windows-first desktop app for running many Claude Code sessi
 2. Run the real `claude` CLI in each flight, with full fidelity (slash commands, skills, auth, auto mode).
 3. Show live status for every flight and get the user to the next flight that needs them in one keystroke.
 4. Flexible layouts: 1, 2, 4, 8 tiles or custom, each switch one or two clicks.
-5. Read-only git visibility (status, diffs, commits, PR) without opening an editor.
+5. Read-only git visibility (status, diffs, commits, PR) and a read-only file tree, without opening an editor.
 6. Flights survive closing the UI. Quitting stops everything cleanly.
 
 ## Non-goals (v1)
@@ -120,10 +120,21 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile. A flight is in at most one tile; dropping it into another tile moves it, so two tiles never fight over one PTY's size.
 - Board also has a compact **list view** (no live terminals) for scanning many flights: status, time in that status, the permission message when blocked, and the folder, most urgent first, with Open and Mute. Toggle with the List button or `Ctrl+Alt+L`. While it shows, every terminal detaches and later reattaches from its snapshot.
 
-## Git panel
+## Side panel
 
-- One shared panel on the right, following the focused flight.
-- Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize, width remembered.
+- One shared panel on the right, following the focused flight, with a **Files | Git** switch at the top (like VS Code's Explorer and Source Control).
+- Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize; width and view remembered. `Ctrl+Alt+E` shows the Files view.
+
+## Files view
+
+- The flight's repo root (or its folder outside a repo) as a tree, folders first. Folders load when expanded, one at a time, so large trees stay fast.
+- Git colors like the Changes list: a file shows its status letter, a folder a dot when anything inside it changed. Gitignored entries (such as `node_modules`) are listed dimmed. `.git` is hidden.
+- Click a file to open it read-only in a Monaco tab next to the active tile (syntax coloring and Find). It follows the file as it changes. Binary files and files over 2 MB show a note instead.
+- Confined to the root: the daemon resolves every path, links included, and refuses anything outside it. A link or junction that leads out is listed but cannot be opened.
+- Refreshes from the same repo watcher as the git panel, so files Claude creates appear on their own.
+- Read-only: no create, rename, delete, or edit.
+
+## Git panel
 - Sections (each collapsible):
   - **Branch**: name, upstream, ahead/behind.
   - **Changes**: staged and unstaged files as a list, each with its folder beside it. Click opens a read-only Monaco diff as a tab next to the active tile; staged and working tree diffs refresh as the repo changes.
@@ -169,7 +180,8 @@ interface FlightTemplate {
 | `Ctrl+Alt+Space` (global) | Show or hide FlightDirector |
 | `Ctrl+Alt+K` | Flight switcher (fuzzy search). Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
-| `Ctrl+Alt+B` | Toggle git panel |
+| `Ctrl+Alt+B` | Toggle the side panel (Files and Git) |
+| `Ctrl+Alt+E` | Show the Files view |
 | `Ctrl+Alt+L` | Toggle list view |
 | `Ctrl+Shift+L` | New launch (M4; not built yet) |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
@@ -214,7 +226,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 ```
 apps/
   desktop/        Electron main + preload (windows, tray, toasts, hotkeys, pop-outs, updates, daemon supervisor)
-  ui/             React renderer (board, tiles, git panel, switcher, list view, settings, launches)
+  ui/             React renderer (board, tiles, Files and Git panels, switcher, list view, settings, launches)
 packages/
   daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
   shared/         Protocol types, zod schemas, and the hotkey model shared by daemon, main, and UI

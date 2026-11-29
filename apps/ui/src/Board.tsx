@@ -29,10 +29,10 @@ import {
   type FlightParams,
   fillEmptyTiles,
   openDiff,
+  openFile,
   showFlight,
 } from './dock';
 import { FlightRow } from './FlightRow';
-import { GIT_PANEL_DEFAULT, GitAside } from './GitAside';
 import type { GitApi } from './GitPanel';
 import { HotkeysDialog } from './HotkeysDialog';
 import { LayoutPicker } from './LayoutPicker';
@@ -43,6 +43,7 @@ import { ResumeBanner } from './ResumeBanner';
 import { loadLayout, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
 import { SettingsDialog } from './SettingsDialog';
+import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
 import { useBoard } from './store';
 
@@ -73,7 +74,7 @@ export function Board({
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
   const update = useBoard((s) => s.update);
-  const gitPanel = useBoard((s) => s.layouts.gitPanel ?? GIT_PANEL_DEFAULT);
+  const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
 
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
@@ -146,15 +147,24 @@ export function Board({
 
   const setGitPanel = (next: GitPanelState) =>
     saveLayouts({ ...useBoard.getState().layouts, gitPanel: next });
-  const toggleGitPanel = () => {
-    const current = useBoard.getState().layouts.gitPanel ?? GIT_PANEL_DEFAULT;
+  /** Show or hide the right panel, on whichever view it was on. */
+  const togglePanel = () => {
+    const current = useBoard.getState().layouts.gitPanel ?? SIDE_PANEL_DEFAULT;
     setGitPanel({ ...current, open: !current.open });
   };
+  /** Show the panel on `view`, or hide it if it is already showing that view. */
+  const showView = (view: 'files' | 'git') => {
+    const current = useBoard.getState().layouts.gitPanel ?? SIDE_PANEL_DEFAULT;
+    const showing = current.open && (current.view ?? 'git') === view;
+    setGitPanel({ ...current, open: !showing, view });
+  };
+  const panelView = gitPanel.view ?? 'git';
 
   useInAppHotkeys({
     switcher: () => setSwitcherOpen(true),
     listView: () => setListView((v) => !v),
-    gitPanel: toggleGitPanel,
+    gitPanel: togglePanel,
+    filesPanel: () => showView('files'),
     quit: () => window.fd.quit(),
     preset1: () => preset(1),
     preset2: () => preset(2),
@@ -165,6 +175,13 @@ export function Board({
   const onOpenDiff = useCallback(
     (flightId: string, spec: DiffSpec, title: string) => {
       if (api) openDiff(api, `${flightId}:${JSON.stringify(spec)}`, title, { flightId, spec });
+    },
+    [api],
+  );
+
+  const onOpenFile = useCallback(
+    (flightId: string, path: string, name: string) => {
+      if (api) openFile(api, `${flightId}:${path}`, name, { flightId, path });
     },
     [api],
   );
@@ -244,10 +261,19 @@ export function Board({
               </button>
               <button
                 type="button"
-                className={gitPanel.open ? 'on' : ''}
-                title={`Git panel (${hotkeys.gitPanel})`}
-                aria-pressed={gitPanel.open}
-                onClick={toggleGitPanel}
+                className={gitPanel.open && panelView === 'files' ? 'on' : ''}
+                title={`Files (${hotkeys.filesPanel})`}
+                aria-pressed={gitPanel.open && panelView === 'files'}
+                onClick={() => showView('files')}
+              >
+                Files
+              </button>
+              <button
+                type="button"
+                className={gitPanel.open && panelView === 'git' ? 'on' : ''}
+                title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
+                aria-pressed={gitPanel.open && panelView === 'git'}
+                onClick={() => showView('git')}
               >
                 Git
               </button>
@@ -304,12 +330,13 @@ export function Board({
             </TilesHiddenContext.Provider>
           </div>
           {gitPanel.open && (
-            <GitAside
+            <SidePanel
               state={gitPanel}
               onChange={setGitPanel}
               flightId={gitFlight}
               git={git}
               onOpenDiff={onOpenDiff}
+              onOpenFile={onOpenFile}
             />
           )}
         </div>

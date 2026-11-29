@@ -13,6 +13,7 @@ export const HotkeyAction = z.enum([
   'preset4',
   'preset8',
   'gitPanel',
+  'filesPanel',
   'listView',
   'quit',
 ]);
@@ -27,7 +28,8 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   preset2: 'Layout: 2 tiles',
   preset4: 'Layout: 4 tiles',
   preset8: 'Layout: 8 tiles',
-  gitPanel: 'Show or hide the git panel',
+  gitPanel: 'Show or hide the side panel (Files and Git)',
+  filesPanel: 'Show the Files view',
   listView: 'Switch between tiles and the list view',
   quit: 'Quit FlightDirector',
 };
@@ -44,6 +46,7 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   preset4: 'Ctrl+Alt+4',
   preset8: 'Ctrl+Alt+8',
   gitPanel: 'Ctrl+Alt+B',
+  filesPanel: 'Ctrl+Alt+E',
   listView: 'Ctrl+Alt+L',
   quit: 'Ctrl+Shift+Q',
 };

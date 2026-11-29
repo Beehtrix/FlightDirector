@@ -18,7 +18,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
-| **Git panel** | Read-only branch, changes, Monaco diffs, commits, and PR checks for the focused flight. |
+| **Side panel** | **Files**: the focused flight's folder as a tree with git colors; click a file to read it. **Git**: read-only branch, changes, Monaco diffs, commits, and PR checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
 | **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings. |
 
@@ -37,7 +37,8 @@ Not built yet: launches and worktrees (M4, next). See [Roadmap](#roadmap).
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |
 | `Ctrl+Alt+N` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
-| `Ctrl+Alt+B` | Show or hide the git panel. |
+| `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
+| `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Click a file to read it in a tab. |
 | `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. |
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
@@ -148,7 +149,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 
 | File | What it holds |
 | --- | --- |
-| `layouts.json` | The last board, saved layouts, and the git panel's width. |
+| `layouts.json` | The last board, saved layouts, and the side panel's width and view. |
 | `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
 | `settings.json` | Your hotkey changes. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
@@ -161,7 +162,7 @@ The daemon's token is never written to disk. Claude Code's own sessions and sett
 ```
 apps/
   desktop/    Electron main and preload: windows, tray, toasts, hotkeys, pop-outs, updates, daemon supervisor
-  ui/         React renderer: board, tiles, git panel, switcher, list view, settings
+  ui/         React renderer: board, tiles, Files and Git panels, switcher, list view, settings
 packages/
   daemon/     PTYs, flight registry, hook receiver, git service, persistence, HTTP and WebSocket API
   shared/     Every daemon/UI message as a zod schema with inferred types; hotkey model
