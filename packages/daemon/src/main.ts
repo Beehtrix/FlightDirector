@@ -5,6 +5,7 @@ import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
 import { FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
+import { GitWatch } from './git-watch.js';
 import { LayoutStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
@@ -26,7 +27,22 @@ const registry = new FlightRegistry(
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
 registry.onChange(() => void resume.saveLive(resumableRecords(registry.list(), Date.now())));
-const server = createDaemonServer(token, registry, layouts, resume, new GitService());
+const git = new GitService();
+// Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
+const gitWatch = new GitWatch(
+  (cwd) => git.root(cwd),
+  (flightId) => registry.announce({ type: 'git-changed', flightId }),
+);
+registry.onChange(() => {
+  for (const f of registry.list()) {
+    if (f.exit) gitWatch.untrack(f.id);
+    else void gitWatch.track(f.id, f.cwd);
+  }
+});
+registry.onHook((flightId, payload) => {
+  if (payload.hook_event_name === 'Stop') gitWatch.poke(flightId);
+});
+const server = createDaemonServer(token, registry, layouts, resume, git);
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;

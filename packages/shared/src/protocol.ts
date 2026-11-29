@@ -271,6 +271,8 @@ export type ClientMessage = z.infer<typeof ClientMessage>;
 
 export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('flights'), flights: FlightList }),
+  // A flight's repo changed; a git panel showing it should refetch.
+  z.object({ type: z.literal('git-changed'), flightId: FlightId }),
   z.object({
     type: z.literal('snapshot'),
     flightId: FlightId,

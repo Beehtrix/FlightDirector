@@ -42,6 +42,7 @@ export class FlightRegistry {
   readonly #flights = new Map<string, Flight>();
   readonly #listSubscribers = new Set<Subscriber>();
   readonly #changeListeners = new Set<() => void>();
+  readonly #hookListeners = new Set<(flightId: string, payload: HookPayload) => void>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean;
   readonly #now: () => number;
@@ -126,6 +127,7 @@ export class FlightRegistry {
   hook(flightId: string, payload: HookPayload): void {
     const flight = this.#flights.get(flightId);
     if (!flight) return;
+    for (const listener of this.#hookListeners) listener(flightId, payload);
     let changed = this.#transition(flight, { type: 'hook', payload });
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;
@@ -215,6 +217,16 @@ export class FlightRegistry {
     flight.info.statusSince = this.#now();
     if (next !== 'needs-you') flight.info.notice = null;
     return true;
+  }
+
+  /** Called with every hook event for a known flight. */
+  onHook(listener: (flightId: string, payload: HookPayload) => void): void {
+    this.#hookListeners.add(listener);
+  }
+
+  /** Send a message to every client subscribed to the flight list. */
+  announce(msg: ServerMessage): void {
+    for (const sub of this.#listSubscribers) sub.send(msg);
   }
 
   /** Called after any change to the flight list: a flight added, exited, or changed. */

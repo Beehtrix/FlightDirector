@@ -129,7 +129,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
   - **Commits**: recent commits on the branch vs its base, click for the commit diff.
   - **PR**: current branch's PR via `gh pr view --json`, with checks status and a link out.
 - Read-only. Data from `git` and `gh` CLIs run by the daemon.
-- Refresh on file changes (chokidar, debounced 500ms, ignores `.git/objects`, `node_modules`, build output) and on every `Stop` hook.
+- Refresh on file changes (Node's recursive `fs.watch`, which on Windows is the OS change feed with no up-front scan of the tree; debounced 500ms; ignores `.git/objects`, `.git/logs`, `node_modules`, build output) and on every `Stop` hook. One watcher per repo, shared by its flights.
 
 ## Launches
 
@@ -184,7 +184,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 ## Stack
 
 - TypeScript (strict) everywhere, pnpm workspaces.
-- Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `chokidar`, `ws`, `zod`.
+- Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `ws`, `zod`.
 - UI: React, Vite, `@xterm/xterm` (+ fit, webgl addons), `dockview`, `monaco-editor` (diff only), Zustand for client state.
 - Desktop: Electron, `electron-builder` (NSIS installer, added later; `pnpm build` only compiles the workspaces for now).
 - Tests: Vitest. Lint/format: Biome.
