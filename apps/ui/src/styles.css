@@ -583,3 +583,28 @@ body,
   padding: 0;
   font-size: 11px;
 }
+
+.flight-item {
+  position: relative;
+}
+
+.row-action {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 6px;
+  background: #2d2d2d;
+  color: #ccc;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.flight-item:hover .row-action,
+.flight-item.muted .row-action,
+.row-action:focus-visible {
+  opacity: 1;
+}

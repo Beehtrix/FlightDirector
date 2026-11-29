@@ -102,6 +102,7 @@ describe('flight list push', () => {
         statusSince: 0,
         sessionId: null,
         hasConversation: false,
+        muted: false,
         notice: null,
       },
     ];
@@ -143,6 +144,7 @@ describe('FlightInfo', () => {
       statusSince: 0,
       sessionId: null,
       hasConversation: false,
+      muted: false,
       notice: null,
     };
     expect(FlightInfo.safeParse({ ...base, exit: null }).success).toBe(true);

@@ -63,6 +63,7 @@ describe('DaemonClient', () => {
         statusSince: 0,
         sessionId: null,
         hasConversation: false,
+        muted: false,
         notice: null,
       },
     ];

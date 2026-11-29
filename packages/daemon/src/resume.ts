@@ -107,6 +107,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       cwd: f.cwd,
       args: f.args,
       sessionId: f.sessionId as string,
+      muted: f.muted,
       savedAt: now,
     }));
 }

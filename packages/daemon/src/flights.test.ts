@@ -250,6 +250,19 @@ describe('FlightRegistry', () => {
     expect(() => registry.input(id, 'x')).not.toThrow();
   });
 
+  it('mutes and unmutes a flight, pushing the list only on a change', () => {
+    const { registry } = setup();
+    const { id, muted } = registry.create(CWD);
+    expect(muted).toBe(false);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.setMuted(id, true);
+    registry.setMuted(id, true);
+    expect(sub.msgs).toHaveLength(2);
+    expect(registry.list()[0]?.muted).toBe(true);
+    expect(registry.create(CWD, [], undefined, true).muted).toBe(true);
+  });
+
   it('throws on unknown flights and kills live ptys on shutdown', () => {
     const { registry, ptys } = setup();
     expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);

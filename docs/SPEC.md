@@ -158,7 +158,7 @@ interface FlightTemplate {
 
 - Windows toast on `needs-you`, showing flight name and the hook message. Click focuses the app on that flight.
 - Taskbar badge and tray red dot while any flight needs the user.
-- Per-flight mute.
+- Per-flight mute, from the flight list: a muted flight raises no toast, taskbar badge, or tray dot, but still shows `needs-you` on the board and is still visited by "next flight". The daemon keeps the flag, and resumed flights keep it.
 
 ## Hotkeys (defaults, all rebindable)
 

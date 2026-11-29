@@ -217,7 +217,7 @@ export function Board({
   useEffect(() => {
     const state: HoustonState = {
       blocked: flights
-        .filter((f) => f.status === 'needs-you')
+        .filter((f) => f.status === 'needs-you' && !f.muted)
         .map((f) => ({ id: f.id, name: flightTitle(f.cwd), notice: f.notice })),
       active: flights.filter((f) => f.exit === null).length,
     };
@@ -393,7 +393,7 @@ export function Board({
             </div>
             <ul>
               {flights.map((f) => (
-                <FlightRow key={f.id} flight={f} api={api} />
+                <FlightRow key={f.id} flight={f} api={api} client={client} />
               ))}
             </ul>
           </aside>
@@ -568,11 +568,19 @@ function LayoutPicker({
   );
 }
 
-function FlightRow({ flight, api }: { flight: FlightInfo; api: DockviewApi | null }) {
+function FlightRow({
+  flight,
+  api,
+  client,
+}: {
+  flight: FlightInfo;
+  api: DockviewApi | null;
+  client: DaemonClient;
+}) {
   const panel = api?.getPanel(flight.id);
   const state = panel ? (panel.api.isVisible ? 'shown' : 'in a tab') : 'hidden';
   return (
-    <li>
+    <li className={`flight-item ${flight.muted ? 'muted' : ''}`}>
       <button
         type="button"
         className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
@@ -591,9 +599,24 @@ function FlightRow({ flight, api }: { flight: FlightInfo; api: DockviewApi | nul
         <span className="meta">
           {flight.exit
             ? `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`
-            : `${STATUS_LABEL[flight.status]} · ${state}`}
+            : `${STATUS_LABEL[flight.status]} · ${state}${flight.muted ? ' · muted' : ''}`}
         </span>
       </button>
+      {!flight.exit && (
+        <button
+          type="button"
+          className="row-action"
+          aria-pressed={flight.muted}
+          title={
+            flight.muted
+              ? 'Turn Houston alerts back on for this flight'
+              : 'No toast or tray alert for this flight'
+          }
+          onClick={() => client.setMuted(flight.id, !flight.muted)}
+        >
+          {flight.muted ? 'Unmute' : 'Mute'}
+        </button>
+      )}
     </li>
   );
 }

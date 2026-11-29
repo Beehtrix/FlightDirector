@@ -95,6 +95,8 @@ export const FlightInfo = z.object({
    * writes no transcript before that, so only such flights can be resumed.
    */
   hasConversation: z.boolean(),
+  /** Houston stays quiet for this flight: no toast, taskbar badge, or tray dot. */
+  muted: z.boolean(),
   /** The notification message while needs-you, for the Houston toast. */
   notice: z.string().nullable(),
 });
@@ -125,6 +127,8 @@ export const FlightRecord = z.object({
   args: z.array(z.string().max(4096)).max(64),
   sessionId: SessionId,
   savedAt: z.number(),
+  /** Whether Houston was muted for the flight; resumed flights keep it. */
+  muted: z.boolean().optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 
@@ -292,6 +296,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('attach'), flightId: FlightId }),
   // The user focused this flight; a done flight becomes idle.
   z.object({ type: z.literal('seen'), flightId: FlightId }),
+  // Mute or unmute Houston for this flight.
+  z.object({ type: z.literal('set-muted'), flightId: FlightId, muted: z.boolean() }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),
   z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(65536) }),
   z.object({ type: z.literal('resize'), flightId: FlightId, cols: Cols, rows: Rows }),

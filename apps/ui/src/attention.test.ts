@@ -12,6 +12,7 @@ const flight = (id: string, status: FlightStatus, statusSince: number): FlightIn
   statusSince,
   sessionId: null,
   hasConversation: false,
+  muted: false,
   notice: null,
 });
 

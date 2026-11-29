@@ -85,6 +85,9 @@ function handleClientMessage(registry: FlightRegistry, sub: Subscriber, msg: Cli
     case 'seen':
       registry.seen(msg.flightId);
       break;
+    case 'set-muted':
+      registry.setMuted(msg.flightId, msg.muted);
+      break;
     case 'detach':
       registry.detach(msg.flightId, sub);
       break;
@@ -147,7 +150,11 @@ async function handleHttp(
         return;
       }
       try {
-        sendJson(res, 201, registry.create(record.cwd, record.args, record.sessionId));
+        sendJson(
+          res,
+          201,
+          registry.create(record.cwd, record.args, record.sessionId, record.muted ?? false),
+        );
       } catch (err) {
         if (!(err instanceof FlightError)) throw err;
         sendJson(res, 400, { error: err.message });

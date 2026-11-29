@@ -61,7 +61,7 @@ export class FlightRegistry {
    * Start a flight. With `resumeSessionId`, the daemon itself adds `--resume <id>`; callers can
    * never pass --resume through `args` (see claudeArgsError).
    */
-  create(cwd: string, args: string[] = [], resumeSessionId?: string): FlightInfo {
+  create(cwd: string, args: string[] = [], resumeSessionId?: string, muted = false): FlightInfo {
     if (!path.isAbsolute(cwd)) throw new FlightError(`cwd must be an absolute path: ${cwd}`);
     if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
@@ -94,6 +94,7 @@ export class FlightRegistry {
         statusSince: this.#now(),
         sessionId: resumeSessionId ?? null,
         hasConversation: resumeSessionId !== undefined,
+        muted,
         notice: null,
       },
       pty,
@@ -152,6 +153,14 @@ export class FlightRegistry {
   seen(flightId: string): void {
     const flight = this.#get(flightId);
     if (this.#transition(flight, { type: 'seen' })) this.#pushList();
+  }
+
+  /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */
+  setMuted(flightId: string, muted: boolean): void {
+    const flight = this.#get(flightId);
+    if (flight.info.muted === muted) return;
+    flight.info.muted = muted;
+    this.#pushList();
   }
 
   /** One flight's info; throws FlightError for an unknown id. */

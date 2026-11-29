@@ -76,6 +76,10 @@ export class DaemonClient {
     this.#send({ type: 'resize', flightId, cols, rows });
   }
 
+  setMuted(flightId: FlightId, muted: boolean): void {
+    this.#send({ type: 'set-muted', flightId, muted });
+  }
+
   /** The user is looking at this flight, so a done flight becomes idle. */
   seen(flightId: FlightId): void {
     this.#send({ type: 'seen', flightId });

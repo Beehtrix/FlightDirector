@@ -86,6 +86,7 @@ describe('resumableRecords', () => {
     statusSince: 0,
     sessionId,
     hasConversation: id !== 'empty',
+    muted: false,
     notice: null,
   });
 
