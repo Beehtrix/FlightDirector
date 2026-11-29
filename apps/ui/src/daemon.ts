@@ -75,14 +75,22 @@ export function flightActions(conn: DaemonConnection): FlightActions {
   };
 }
 
+export interface LaunchResult {
+  started: FlightInfo[];
+  failed: { name: string; error: string }[];
+}
+
 /** Saved launches, and starting flights from templates (docs/SPEC.md, Launches). */
 export interface LaunchApi {
   get(): Promise<LaunchesState>;
   put(state: LaunchesState): Promise<void>;
   /** Folders from a multi-folder picker; empty if cancelled. */
   pickFolders(): Promise<string[]>;
-  /** Start one flight per template, in order. */
-  start(templates: readonly FlightTemplate[]): Promise<FlightInfo[]>;
+  /**
+   * Start one flight per template, in order. One failure (a worktree folder in the way, a folder
+   * gone) does not stop the rest; it is reported by flight name.
+   */
+  start(templates: readonly FlightTemplate[]): Promise<LaunchResult>;
   /**
    * Remove an exited flight's worktree. Without `force`, resolves to the number of files with
    * uncommitted changes when there are any (and removes nothing); 0 means it was removed.
@@ -104,7 +112,7 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       return picked;
     },
     start: async (templates) => {
-      const started: FlightInfo[] = [];
+      const result: LaunchResult = { started: [], failed: [] };
       for (const t of templates) {
         const body: CreateFlightRequest = {
           cwd: t.repoPath,
@@ -114,9 +122,16 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
           ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
           ...(t.worktree ? { worktree: t.worktree } : {}),
         };
-        started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));
+        try {
+          result.started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));
+        } catch (err) {
+          result.failed.push({
+            name: t.name,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
-      return started;
+      return result;
     },
     removeWorktree: async (flightId, force) => {
       const res = await fetch(

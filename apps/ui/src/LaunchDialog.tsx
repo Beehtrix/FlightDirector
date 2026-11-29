@@ -199,8 +199,23 @@ export function LaunchDialog({
     }
     setBusy(true);
     try {
-      onLaunched(await launches.start(t));
-      onClose();
+      const { started, failed } = await launches.start(t);
+      onLaunched(started);
+      if (failed.length === 0) {
+        onClose();
+        return;
+      }
+      // Keep the dialog for the ones that failed, unticking the ones that started so launching
+      // again does not start them twice.
+      const startedNames = new Set(started.map((f) => f.name?.toLowerCase()));
+      setRows((old) =>
+        old.map((r) =>
+          startedNames.has(r.name.trim().toLowerCase()) ? { ...r, include: false } : r,
+        ),
+      );
+      setError(
+        `${started.length} started. Not started: ${failed.map((f) => `${f.name} (${f.error})`).join('; ')}`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
