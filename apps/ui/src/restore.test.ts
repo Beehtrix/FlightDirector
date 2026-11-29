@@ -120,3 +120,70 @@ describe('loadLayout', () => {
     expect(loaded).toBe(false);
   });
 });
+
+describe('remapLayout with diff and file tabs', () => {
+  /** One group: flight x, a diff tab and a file tab of x (active), and a diff tab of hidden flight h. */
+  function withTabs(): SerializedDockview {
+    const layout = saved();
+    const g1 = leaves(layout)[0] as { views: string[]; activeView?: string };
+    const diffId = 'diff:x:{"kind":"working","path":"a.ts"}';
+    g1.views = ['x', diffId, 'file:x:src/b.ts', 'diff:h:{"kind":"working","path":"c.ts"}'];
+    g1.activeView = 'file:x:src/b.ts';
+    Object.assign(layout.panels, {
+      [diffId]: {
+        id: diffId,
+        contentComponent: 'diff',
+        title: 'a.ts',
+        params: { flightId: 'x', spec: { kind: 'working', path: 'a.ts' } },
+      },
+      'file:x:src/b.ts': {
+        id: 'file:x:src/b.ts',
+        contentComponent: 'file',
+        title: 'b.ts',
+        params: { flightId: 'x', path: 'src/b.ts' },
+      },
+      'diff:h:{"kind":"working","path":"c.ts"}': {
+        id: 'diff:h:{"kind":"working","path":"c.ts"}',
+        contentComponent: 'diff',
+        title: 'c.ts',
+        params: { flightId: 'h', spec: { kind: 'working', path: 'c.ts' } },
+      },
+    });
+    return layout;
+  }
+
+  it('moves tabs to the new id of their flight and drops tabs whose flight is gone', () => {
+    const out = remapLayout(withTabs(), [flight('new-a', A), flight('y', B)]);
+    const [g1] = leaves(out);
+    expect(g1?.views).toEqual([
+      'new-a',
+      'diff:new-a:{"kind":"working","path":"a.ts"}',
+      'file:new-a:src/b.ts',
+    ]);
+    expect(g1?.activeView).toBe('file:new-a:src/b.ts');
+    expect(out.panels['file:new-a:src/b.ts']).toMatchObject({
+      contentComponent: 'file',
+      params: { flightId: 'new-a', path: 'src/b.ts' },
+    });
+    expect(Object.keys(out.panels).some((id) => id.includes(':h:'))).toBe(false);
+  });
+
+  it('keeps tabs unchanged when their flight still exists', () => {
+    const out = remapLayout(withTabs(), [flight('x', A), flight('y', B), flight('h', B)]);
+    expect(leaves(out)[0]?.views).toHaveLength(4);
+  });
+
+  it('gives a tile whose only tabs were dropped an empty tile', () => {
+    const layout = withTabs();
+    const g2 = leaves(layout)[1] as { views: string[]; activeView?: string };
+    g2.views = ['diff:h:{"kind":"working","path":"c.ts"}'];
+    g2.activeView = g2.views[0];
+    delete layout.panels['empty:old'];
+    const out = remapLayout(layout, [flight('x', A)]);
+    const [, after] = leaves(out);
+    expect(after?.views).toHaveLength(1);
+    expect(after?.views[0]).toMatch(/^empty:/);
+    expect(after?.activeView).toBe(after?.views[0]);
+    expect(out.panels[after?.views[0] as string]).toMatchObject({ contentComponent: 'empty' });
+  });
+});

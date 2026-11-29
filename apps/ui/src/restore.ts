@@ -1,6 +1,6 @@
 import type { DockLayout, FlightId, FlightInfo } from '@fd/shared';
 import type { DockviewApi, GroupviewPanelState, SerializedDockview } from 'dockview-react';
-import { EMPTY, emptyPanelId, FLIGHT, type FlightParams, fillEmptyTiles } from './dock';
+import { DIFF, EMPTY, emptyPanelId, FILE, FLIGHT, type FlightParams, fillEmptyTiles } from './dock';
 import { flightLabel } from './layout';
 
 interface GridNode {
@@ -16,7 +16,9 @@ interface GroupState {
 /**
  * Fit a saved layout to the flights the daemon has now. Flight ids change when the daemon
  * restarts, so a panel keeps its flight if it still exists, otherwise takes a live flight in the
- * same folder, otherwise becomes an empty tile. Empty tiles get fresh ids. Returns a new layout.
+ * same folder, otherwise becomes an empty tile. Empty tiles get fresh ids. Diff and file tabs
+ * follow their flight to its new id, and are dropped when it is gone; a tile left with no tabs
+ * becomes an empty tile. Returns a new layout.
  */
 export function remapLayout(
   layout: SerializedDockview,
@@ -33,9 +35,13 @@ export function remapLayout(
     if (id && byId.has(id)) used.add(id);
   }
 
-  const ids = new Map<string, string>();
+  // Old panel id to new panel id, or null for a dropped tab.
+  const ids = new Map<string, string | null>();
   const panels: Record<string, GroupviewPanelState> = {};
+  // Old flight id to the flight its panel now shows, for the diff and file tabs that follow it.
+  const moved = new Map<FlightId, FlightId>();
   for (const state of states) {
+    if (isFlightTab(state)) continue;
     const params = flightParams(state);
     let flight = params ? byId.get(params.flightId) : undefined;
     if (params && !flight) {
@@ -51,6 +57,25 @@ export function remapLayout(
           params: { flightId: flight.id, cwd: flight.cwd } satisfies FlightParams,
         }
       : { id: emptyPanelId(), contentComponent: EMPTY, title: 'Empty' };
+    if (params && flight) moved.set(params.flightId, flight.id);
+    ids.set(state.id, next.id);
+    panels[next.id] = next;
+  }
+  for (const state of states) {
+    if (!isFlightTab(state)) continue;
+    const old = state.params?.flightId as string;
+    const now = byId.has(old) ? old : moved.get(old);
+    if (!now) {
+      ids.set(state.id, null);
+      continue;
+    }
+    // Tab ids embed the flight id (see openDiff and openFile), so reopening the same diff or
+    // file later finds this tab instead of opening a second one.
+    const next: GroupviewPanelState = {
+      ...state,
+      id: state.id.split(old).join(now),
+      params: { ...state.params, flightId: now },
+    };
     ids.set(state.id, next.id);
     panels[next.id] = next;
   }
@@ -62,8 +87,20 @@ export function remapLayout(
       return;
     }
     const group = node.data as GroupState;
-    group.views = group.views.map((v) => ids.get(v) ?? v);
-    if (group.activeView) group.activeView = ids.get(group.activeView) ?? group.activeView;
+    const mapped = (v: string) => (ids.has(v) ? ids.get(v) : v);
+    const views = group.views.map(mapped).filter((v): v is string => typeof v === 'string');
+    if (views.length === 0) {
+      const empty: GroupviewPanelState = {
+        id: emptyPanelId(),
+        contentComponent: EMPTY,
+        title: 'Empty',
+      };
+      panels[empty.id] = empty;
+      views.push(empty.id);
+    }
+    const active = group.activeView ? mapped(group.activeView) : undefined;
+    group.views = views;
+    group.activeView = active && views.includes(active) ? active : views[0];
   };
   visit(out.grid.root as GridNode);
   return out;
@@ -95,6 +132,14 @@ export function loadLayout(
 /** The board as JSON for the daemon to store. */
 export function saveLayout(api: DockviewApi): DockLayout {
   return api.toJSON() as unknown as DockLayout;
+}
+
+/** A diff or file tab, which belongs to the flight named in its params. */
+function isFlightTab(state: GroupviewPanelState): boolean {
+  return (
+    (state.contentComponent === DIFF || state.contentComponent === FILE) &&
+    typeof state.params?.flightId === 'string'
+  );
 }
 
 function flightParams(state: GroupviewPanelState): FlightParams | undefined {
