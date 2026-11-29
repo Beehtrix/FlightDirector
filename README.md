@@ -136,6 +136,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | --- | --- |
 | `layouts.json` | The last board, saved layouts, and the git panel's width. |
 | `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
+| `settings.json` | Your hotkey changes. |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
 
 The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.

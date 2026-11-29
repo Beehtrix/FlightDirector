@@ -43,7 +43,7 @@ pnpm build           # compile every workspace (NSIS installer via electron-buil
 - Workspace packages resolve to their TypeScript source through the `@fd/source` export condition for typecheck, Vite, and Vitest, and to `dist` at runtime. Each package has `tsconfig.json` (typecheck) and `tsconfig.build.json` (emit).
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, and `hooks\`. The dev app and `FlightDirector.cmd` share it.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, and `hooks\`. The dev app and `FlightDirector.cmd` share it.
 
 ## Git
 
