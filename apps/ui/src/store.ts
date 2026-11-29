@@ -1,4 +1,4 @@
-import type { FlightInfo, LayoutsState } from '@fd/shared';
+import type { FlightInfo, FlightRecord, LayoutsState } from '@fd/shared';
 import { create } from 'zustand';
 
 interface BoardState {
@@ -6,9 +6,12 @@ interface BoardState {
   flights: FlightInfo[];
   /** Saved layouts, loaded from the daemon on start and written back on every change. */
   layouts: LayoutsState;
+  /** Previous flights offered for resume, until resumed or dismissed. */
+  resumable: FlightRecord[];
 }
 
 export const useBoard = create<BoardState>()(() => ({
   flights: [],
   layouts: { last: null, saved: [] },
+  resumable: [],
 }));

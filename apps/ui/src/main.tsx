@@ -4,15 +4,18 @@ import './styles.css';
 import type { FlightInfo, LayoutsState } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Board } from './Board';
+import { Board, type Resume } from './Board';
 import { DaemonClient } from './client';
 import {
   addFlight,
+  dismissResumable,
   ensureDevFlights,
   getConnection,
   getLayouts,
+  getResumable,
   openSocket,
   putLayouts,
+  resumeFlight,
 } from './daemon';
 import { useBoard } from './store';
 
@@ -23,6 +26,7 @@ type State =
       client: DaemonClient;
       saveLayouts: (state: LayoutsState) => void;
       addFlight: () => Promise<FlightInfo | null>;
+      resume: Resume;
     }
   | { kind: 'error'; message: string };
 
@@ -34,9 +38,24 @@ function App() {
     let client: DaemonClient | undefined;
     (async () => {
       const conn = await getConnection();
-      const [layouts] = await Promise.all([getLayouts(conn), ensureDevFlights(conn)]);
+      const [layouts, resumable] = await Promise.all([
+        getLayouts(conn),
+        getResumable(conn),
+        ensureDevFlights(conn),
+      ]);
       if (cancelled) return;
-      useBoard.setState({ layouts });
+      useBoard.setState({ layouts, resumable });
+      const resume: Resume = {
+        one: async (id) => {
+          const flight = await resumeFlight(conn, id);
+          useBoard.setState((s) => ({ resumable: s.resumable.filter((r) => r.id !== id) }));
+          return flight;
+        },
+        dismiss: async () => {
+          await dismissResumable(conn);
+          useBoard.setState({ resumable: [] });
+        },
+      };
       const saveLayouts = (next: LayoutsState) => {
         useBoard.setState({ layouts: next });
         putLayouts(conn, next).catch((err: unknown) =>
@@ -44,7 +63,7 @@ function App() {
         );
       };
       client = new DaemonClient(openSocket(conn), (flights) => useBoard.setState({ flights }));
-      setState({ kind: 'ready', client, saveLayouts, addFlight: () => addFlight(conn) });
+      setState({ kind: 'ready', client, saveLayouts, addFlight: () => addFlight(conn), resume });
     })().catch((err: unknown) => {
       if (!cancelled) setState({ kind: 'error', message: String(err) });
     });
@@ -58,7 +77,12 @@ function App() {
   if (state.kind === 'error')
     return <p className="status">Could not start the flights: {state.message}</p>;
   return (
-    <Board client={state.client} saveLayouts={state.saveLayouts} addFlight={state.addFlight} />
+    <Board
+      client={state.client}
+      saveLayouts={state.saveLayouts}
+      addFlight={state.addFlight}
+      resume={state.resume}
+    />
   );
 }
 

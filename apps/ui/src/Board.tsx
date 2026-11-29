@@ -105,14 +105,22 @@ function acceptsFlight(event: DockviewDndOverlayEvent): void {
 
 const SAVE_LAST_DELAY_MS = 500;
 
+/** Resume calls, bound to the daemon connection by the app. */
+export interface Resume {
+  one(id: string): Promise<FlightInfo>;
+  dismiss(): Promise<void>;
+}
+
 export function Board({
   client,
   saveLayouts,
   addFlight,
+  resume,
 }: {
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
   addFlight: () => Promise<FlightInfo | null>;
+  resume: Resume;
 }) {
   const flights = useBoard((s) => s.flights);
   const [addError, setAddError] = useState<string | null>(null);
@@ -234,6 +242,29 @@ export function Board({
     }
   };
 
+  // Resume all previous flights, then lay the board out again with every one of them, so each
+  // goes back to its own tile (layouts match flights by folder). Without this, flights arriving
+  // one by one would fill tiles in arrival order.
+  const resumeAll = async () => {
+    const records = useBoard.getState().resumable;
+    const created = await Promise.all(records.map((r) => resume.one(r.id)));
+    if (!api) return;
+    const known = new Set(useBoard.getState().flights.map((f) => f.id));
+    const all = [...useBoard.getState().flights, ...created.filter((f) => !known.has(f.id))];
+    const last = useBoard.getState().layouts.last;
+    if (!last || !loadLayout(api, last, all)) {
+      if (!built.current) applyPreset(api, initialPreset(all.length), all);
+      else fillEmptyTiles(api, all);
+    }
+    built.current = true;
+  };
+
+  const resumeOne = async (id: string) => {
+    const flight = await resume.one(id);
+    // Before the board is first built, the flight list push builds it with this flight in it.
+    if (api && built.current) showFlight(api, flight);
+  };
+
   const onDidDrop = useCallback(
     (event: DockviewDidDropEvent) => {
       const native = event.nativeEvent;
@@ -274,17 +305,77 @@ export function Board({
             ))}
           </ul>
         </aside>
-        <DockviewReact
-          className="dock"
-          theme={themeDark}
-          components={components}
-          defaultTabComponent={FlightTab}
-          watermarkComponent={Watermark}
-          onReady={onReady}
-          onDidDrop={onDidDrop}
-        />
+        <div className="main">
+          <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
+          <DockviewReact
+            className="dock"
+            theme={themeDark}
+            components={components}
+            defaultTabComponent={FlightTab}
+            watermarkComponent={Watermark}
+            onReady={onReady}
+            onDidDrop={onDidDrop}
+          />
+        </div>
       </div>
     </ClientContext.Provider>
+  );
+}
+
+/** Previous flights to resume, shown until they are all resumed or dismissed. */
+function ResumeBanner({
+  onResumeAll,
+  onResume,
+  onDismiss,
+}: {
+  onResumeAll: () => Promise<void>;
+  onResume: (id: string) => Promise<void>;
+  onDismiss: () => Promise<void>;
+}) {
+  const records = useBoard((s) => s.resumable);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (records.length === 0) return null;
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const n = records.length;
+
+  return (
+    <section className="resume" aria-label="Resume previous flights">
+      <div className="resume-head">
+        <span>
+          {n} flight{n === 1 ? ' was' : 's were'} running when FlightDirector last closed.
+        </span>
+        <button type="button" className="primary" disabled={busy} onClick={() => run(onResumeAll)}>
+          Resume all
+        </button>
+        <button type="button" disabled={busy} onClick={() => run(onDismiss)}>
+          Dismiss
+        </button>
+      </div>
+      <ul>
+        {records.map((r) => (
+          <li key={r.id} title={r.cwd}>
+            <span className="name">{flightTitle(r.cwd)}</span>
+            <span className="path">{r.cwd}</span>
+            <button type="button" disabled={busy} onClick={() => run(() => onResume(r.id))}>
+              Resume
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }
 

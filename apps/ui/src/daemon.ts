@@ -1,4 +1,12 @@
-import { DaemonConnection, ErrorResponse, FlightInfo, FlightList, LayoutsState } from '@fd/shared';
+import {
+  DaemonConnection,
+  ErrorResponse,
+  FlightInfo,
+  FlightList,
+  type FlightRecord,
+  FlightRecordList,
+  LayoutsState,
+} from '@fd/shared';
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
@@ -7,7 +15,7 @@ export async function getConnection(): Promise<DaemonConnection> {
 async function request(
   conn: DaemonConnection,
   method: string,
-  path: '/flights' | '/layouts',
+  path: string,
   body?: unknown,
 ): Promise<unknown> {
   const res = await fetch(`http://127.0.0.1:${conn.port}${path}`, {
@@ -40,6 +48,23 @@ export async function addFlight(conn: DaemonConnection): Promise<FlightInfo | nu
   if (cwd === null) return null;
   if (typeof cwd !== 'string') throw new Error('folder picker returned an invalid path');
   return FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
+}
+
+/** Flights from the previous run that can be resumed (docs/SPEC.md, Lifecycle). */
+export async function getResumable(conn: DaemonConnection): Promise<FlightRecord[]> {
+  return FlightRecordList.parse(await request(conn, 'GET', '/resumable'));
+}
+
+/** Start a previous flight again with `claude --resume`. */
+export async function resumeFlight(conn: DaemonConnection, id: string): Promise<FlightInfo> {
+  return FlightInfo.parse(
+    await request(conn, 'POST', `/resumable/${encodeURIComponent(id)}/resume`),
+  );
+}
+
+/** Forget every previous flight. */
+export async function dismissResumable(conn: DaemonConnection): Promise<void> {
+  await request(conn, 'DELETE', '/resumable');
 }
 
 export async function getLayouts(conn: DaemonConnection): Promise<LayoutsState> {
