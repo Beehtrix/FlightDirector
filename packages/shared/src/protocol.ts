@@ -89,6 +89,8 @@ const Cols = z.number().int().min(1).max(1000);
 const Rows = z.number().int().min(1).max(500);
 
 export const ClientMessage = z.discriminatedUnion('type', [
+  // Receive the flight list now and again whenever a flight is created or exits.
+  z.object({ type: z.literal('subscribe-flights') }),
   z.object({ type: z.literal('attach'), flightId: FlightId }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),
   z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(65536) }),
@@ -97,6 +99,7 @@ export const ClientMessage = z.discriminatedUnion('type', [
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
 export const ServerMessage = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('flights'), flights: FlightList }),
   z.object({
     type: z.literal('snapshot'),
     flightId: FlightId,

@@ -56,6 +56,9 @@ export function createDaemonServer(token: string, registry: FlightRegistry): htt
 
 function handleClientMessage(registry: FlightRegistry, sub: Subscriber, msg: ClientMessage): void {
   switch (msg.type) {
+    case 'subscribe-flights':
+      registry.subscribeFlights(sub);
+      break;
     case 'attach':
       registry.attach(msg.flightId, sub);
       break;

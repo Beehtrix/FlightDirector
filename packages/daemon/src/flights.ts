@@ -32,6 +32,7 @@ const SCROLLBACK = 5000;
 
 export class FlightRegistry {
   readonly #flights = new Map<string, Flight>();
+  readonly #listSubscribers = new Set<Subscriber>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean;
 
@@ -75,9 +76,11 @@ export class FlightRegistry {
       term.write('', () => {
         flight.info.exit = exit;
         broadcast(flight, { type: 'exited', flightId: id, exit });
+        this.#pushList();
       });
     });
 
+    this.#pushList();
     return { ...flight.info };
   }
 
@@ -102,7 +105,13 @@ export class FlightRegistry {
     this.#flights.get(flightId)?.subscribers.delete(sub);
   }
 
+  subscribeFlights(sub: Subscriber): void {
+    this.#listSubscribers.add(sub);
+    sub.send({ type: 'flights', flights: this.list() });
+  }
+
   detachAll(sub: Subscriber): void {
+    this.#listSubscribers.delete(sub);
     for (const flight of this.#flights.values()) flight.subscribers.delete(sub);
   }
 
@@ -123,6 +132,11 @@ export class FlightRegistry {
       if (!flight.info.exit) flight.pty.kill();
       flight.term.dispose();
     }
+  }
+
+  #pushList(): void {
+    const msg: ServerMessage = { type: 'flights', flights: this.list() };
+    for (const sub of this.#listSubscribers) sub.send(msg);
   }
 
   #get(flightId: string): Flight {

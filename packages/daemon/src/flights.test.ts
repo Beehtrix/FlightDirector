@@ -139,6 +139,34 @@ describe('FlightRegistry', () => {
     expect(sub.msgs.map((m) => m.type)).toEqual(['snapshot']);
   });
 
+  it('pushes the flight list on subscribe, on create, and on exit', async () => {
+    const { registry, ptys } = setup();
+    const a = registry.create(CWD);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    expect(sub.msgs).toEqual([{ type: 'flights', flights: [a] }]);
+
+    const b = registry.create(CWD);
+    expect(sub.msgs.at(-1)).toEqual({ type: 'flights', flights: [a, b] });
+
+    ptys[0]?.emitExit(0);
+    await flushed();
+    expect(sub.msgs.at(-1)).toEqual({
+      type: 'flights',
+      flights: [{ ...a, exit: { exitCode: 0 } }, b],
+    });
+    expect(sub.msgs).toHaveLength(3);
+  });
+
+  it('stops pushing the flight list after detachAll', () => {
+    const { registry } = setup();
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.detachAll(sub);
+    registry.create(CWD);
+    expect(sub.msgs).toHaveLength(1);
+  });
+
   it('throws on unknown flights and kills live ptys on shutdown', () => {
     const { registry, ptys } = setup();
     expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);

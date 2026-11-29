@@ -85,6 +85,16 @@ describe('claudeArgsError', () => {
   });
 });
 
+describe('flight list push', () => {
+  it('round-trips subscribe-flights and flights', () => {
+    expect(ClientMessage.parse({ type: 'subscribe-flights' })).toEqual({
+      type: 'subscribe-flights',
+    });
+    const flights = [{ id: 'a', cwd: 'C:\\x', args: [], pid: 1, exit: null }];
+    expect(ServerMessage.parse({ type: 'flights', flights })).toEqual({ type: 'flights', flights });
+  });
+});
+
 describe('FlightInfo', () => {
   it('allows a null or populated exit', () => {
     const base = { id: 'a', cwd: 'C:\\x', args: [], pid: 42 };
