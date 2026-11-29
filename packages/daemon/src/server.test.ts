@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FlightRegistry, type PtyLike } from './flights.js';
+import { GitService, type RunGit } from './git.js';
 import { LayoutStore } from './layouts.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -24,6 +25,17 @@ const previous = {
   args: ['--model', 'opus'],
   sessionId: SESSION,
   savedAt: 1,
+};
+
+// The git routes only need to reach GitService; its git output is faked here (git.test.ts runs
+// the real thing). Every flight's folder is "a repo" at that folder, on main, with no changes.
+const fakeGit: RunGit = async (cwd, args) => {
+  if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return `${cwd}\n`;
+  if (args[0] === 'status') return ['# branch.oid abc', '# branch.head main', ''].join('\0');
+  if (args[0] === 'rev-parse') throw new Error('no such ref');
+  if (args[0] === 'cat-file' && args[1] === '-s') return '3\n';
+  if (args[0] === 'cat-file') return 'old';
+  return '';
 };
 
 const idlePty: PtyLike = {
@@ -48,7 +60,13 @@ beforeEach(async () => {
   const flightsFile = path.join(dataDir, 'flights.json');
   await writeFile(flightsFile, JSON.stringify([previous]));
   const resume = await ResumeLog.open(flightsFile);
-  const server = createDaemonServer(TOKEN, registry, new LayoutStore(null), resume);
+  const server = createDaemonServer(
+    TOKEN,
+    registry,
+    new LayoutStore(null),
+    resume,
+    new GitService(fakeGit),
+  );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -138,5 +156,29 @@ describe('resume API', () => {
   it('dismisses one or all', async () => {
     expect(await (await call('DELETE', '/resumable/old-1')).json()).toEqual([]);
     expect((await call('DELETE', '/resumable')).status).toBe(200);
+  });
+});
+
+describe('git API', () => {
+  it('returns the summary for a flight and 404 for an unknown flight', async () => {
+    const { id, cwd } = registry.create(previous.cwd);
+    const res = await call('GET', `/flights/${id}/git`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ root: cwd, status: { branch: 'main' }, commits: [] });
+    expect((await call('GET', '/flights/nope/git')).status).toBe(404);
+  });
+
+  it('validates diff requests and refuses paths outside the repo', async () => {
+    const { id } = registry.create(previous.cwd);
+    const ok = await call('POST', `/flights/${id}/git/diff`, { kind: 'staged', path: 'a.txt' });
+    expect(await ok.json()).toEqual({ original: { text: 'old' }, modified: { text: 'old' } });
+    const outside = await call('POST', `/flights/${id}/git/diff`, {
+      kind: 'unstaged',
+      path: '../x',
+    });
+    expect(outside.status).toBe(400);
+    const badKind = await call('POST', `/flights/${id}/git/diff`, { kind: 'nope', path: 'a' });
+    expect(badKind.status).toBe(400);
+    expect((await call('GET', `/flights/${id}/git/commits/zz;rm/files`)).status).toBe(400);
   });
 });

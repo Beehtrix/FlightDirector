@@ -2,6 +2,7 @@ import http from 'node:http';
 import {
   ClientMessage,
   CreateFlightRequest,
+  DiffSpec,
   HookPayload,
   LayoutsState,
   parseMessage,
@@ -10,6 +11,7 @@ import {
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
+import { GitError, type GitService } from './git.js';
 import type { LayoutStore } from './layouts.js';
 import type { ResumeLog } from './resume.js';
 
@@ -28,9 +30,10 @@ export function createDaemonServer(
   registry: FlightRegistry,
   layouts: LayoutStore,
   resume: ResumeLog,
+  git: GitService,
 ): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry, layouts, resume).catch((err: unknown) => {
+    handleHttp(req, res, token, registry, layouts, resume, git).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
@@ -101,6 +104,7 @@ async function handleHttp(
   registry: FlightRegistry,
   layouts: LayoutStore,
   resume: ResumeLog,
+  git: GitService,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -120,6 +124,13 @@ async function handleHttp(
     if (!body) return;
     registry.hook(decodeURIComponent(hookMatch[1] as string), body);
     sendJson(res, 200, {});
+    return;
+  }
+
+  // Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel).
+  const gitMatch = /^\/flights\/([^/]+)\/git(\/diff|\/commits\/([^/]+)\/files)?$/.exec(pathname);
+  if (gitMatch) {
+    await handleGit(req, res, registry, git, gitMatch);
     return;
   }
 
@@ -188,6 +199,48 @@ async function handleHttp(
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
     sendJson(res, 404, { error: 'not found' });
+  }
+}
+
+async function handleGit(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  registry: FlightRegistry,
+  git: GitService,
+  match: RegExpExecArray,
+): Promise<void> {
+  const [, rawId, sub, sha] = match;
+  let cwd: string;
+  try {
+    cwd = registry.info(decodeURIComponent(rawId as string)).cwd;
+  } catch (err) {
+    if (!(err instanceof FlightError)) throw err;
+    sendJson(res, 404, { error: err.message });
+    return;
+  }
+  try {
+    if (!sub && req.method === 'GET') {
+      sendJson(res, 200, await git.summary(cwd));
+      return;
+    }
+    const root = await git.root(cwd);
+    if (!root) {
+      sendJson(res, 404, { error: 'not a git repository' });
+      return;
+    }
+    if (sub === '/diff' && req.method === 'POST') {
+      const spec = await readJson(req, res, DiffSpec);
+      if (spec) sendJson(res, 200, await git.diff(root, spec));
+      return;
+    }
+    if (sha && req.method === 'GET') {
+      sendJson(res, 200, await git.commitFiles(root, decodeURIComponent(sha)));
+      return;
+    }
+    sendJson(res, 405, { error: 'method not allowed' });
+  } catch (err) {
+    if (!(err instanceof GitError)) throw err;
+    sendJson(res, 400, { error: err.message });
   }
 }
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
 import { FlightRegistry } from './flights.js';
+import { GitService } from './git.js';
 import { LayoutStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
@@ -25,7 +26,7 @@ const registry = new FlightRegistry(
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
 registry.onChange(() => void resume.saveLive(resumableRecords(registry.list(), Date.now())));
-const server = createDaemonServer(token, registry, layouts, resume);
+const server = createDaemonServer(token, registry, layouts, resume, new GitService());
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;

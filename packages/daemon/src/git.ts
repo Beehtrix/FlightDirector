@@ -4,7 +4,14 @@
 import { execFile } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { CommitInfo, FileChange, GitStatus } from '@fd/shared';
+import type {
+  CommitInfo,
+  DiffResponse,
+  DiffSpec,
+  FileChange,
+  FileText,
+  GitSummary,
+} from '@fd/shared';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
@@ -31,25 +38,6 @@ const MAX_COMMITS = 50;
 const RECENT_COMMITS = 20;
 /** Files above this are not sent to the diff view. */
 export const MAX_DIFF_BYTES = 2 * 1024 * 1024;
-
-export interface GitSummary {
-  root: string;
-  status: GitStatus;
-  /** The branch the commits are compared to (for example origin/main), or null if none. */
-  base: string | null;
-  /** Commits on this branch that are not on base, or the recent history when there are none. */
-  commits: CommitInfo[];
-  /** True when commits are the branch's own (base..HEAD), false when recent history. */
-  ahead: boolean;
-}
-
-/** One side of a diff: the file text, or why it is not shown. */
-export type FileText = { text: string } | { binary: true } | { tooLarge: true };
-
-export type DiffSpec =
-  | { kind: 'unstaged'; path: string }
-  | { kind: 'staged'; path: string; origPath?: string }
-  | { kind: 'commit'; sha: string; path: string; origPath?: string };
 
 export class GitError extends Error {}
 
@@ -124,7 +112,7 @@ export class GitService {
   }
 
   /** Both sides of one file's diff. */
-  async diff(root: string, spec: DiffSpec): Promise<{ original: FileText; modified: FileText }> {
+  async diff(root: string, spec: DiffSpec): Promise<DiffResponse> {
     checkRelative(spec.path);
     if ('origPath' in spec && spec.origPath !== undefined) checkRelative(spec.origPath);
     const before = ('origPath' in spec && spec.origPath) || spec.path;

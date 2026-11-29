@@ -174,6 +174,45 @@ export const CommitInfo = z.object({
 });
 export type CommitInfo = z.infer<typeof CommitInfo>;
 
+export const GitSummary = z.object({
+  root: z.string(),
+  status: GitStatus,
+  /** The branch commits are compared to (for example origin/main), or null if none. */
+  base: z.string().nullable(),
+  /** Commits on this branch that are not on base, or the recent history when there are none. */
+  commits: z.array(CommitInfo),
+  /** True when commits are the branch's own (base..HEAD), false when recent history. */
+  ahead: z.boolean(),
+});
+export type GitSummary = z.infer<typeof GitSummary>;
+
+/** GET /flights/<id>/git: the summary, or null when the flight's folder is not in a repo. */
+export const GitSummaryResponse = GitSummary.nullable();
+
+/** One side of a diff: the file text, or why it is not shown. */
+export const FileText = z.union([
+  z.object({ text: z.string() }),
+  z.object({ binary: z.literal(true) }),
+  z.object({ tooLarge: z.literal(true) }),
+]);
+export type FileText = z.infer<typeof FileText>;
+
+const RepoPath = z.string().min(1).max(4096);
+const Sha = z.string().regex(/^[0-9a-fA-F]{7,40}$/);
+
+/** POST /flights/<id>/git/diff: which file and which two versions of it. */
+export const DiffSpec = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('unstaged'), path: RepoPath }),
+  z.object({ kind: z.literal('staged'), path: RepoPath, origPath: RepoPath.optional() }),
+  z.object({ kind: z.literal('commit'), sha: Sha, path: RepoPath, origPath: RepoPath.optional() }),
+]);
+export type DiffSpec = z.infer<typeof DiffSpec>;
+
+export const DiffResponse = z.object({ original: FileText, modified: FileText });
+export type DiffResponse = z.infer<typeof DiffResponse>;
+
+export const FileChangeList = z.array(FileChange);
+
 // Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
 // badge, and the tray dot.
 

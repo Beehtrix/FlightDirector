@@ -152,6 +152,11 @@ export class FlightRegistry {
     if (this.#transition(flight, { type: 'seen' })) this.#pushList();
   }
 
+  /** One flight's info; throws FlightError for an unknown id. */
+  info(flightId: string): FlightInfo {
+    return { ...this.#get(flightId).info };
+  }
+
   list(): FlightInfo[] {
     return [...this.#flights.values()].map((f) => ({ ...f.info }));
   }
