@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('fd', {
   pickFolder: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folder'),
   setHouston: (state: unknown): void => ipcRenderer.send('fd:houston', state),
   quit: (): void => ipcRenderer.send('fd:quit'),
+  openExternal: (url: string): void => ipcRenderer.send('fd:open-external', url),
   onFocusFlight: (listener: (flightId: unknown) => void): (() => void) => {
     const handler = (_event: unknown, flightId: unknown) => listener(flightId);
     ipcRenderer.on('fd:focus-flight', handler);

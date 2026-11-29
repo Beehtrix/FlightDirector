@@ -13,6 +13,7 @@ import {
   Menu,
   Notification,
   nativeImage,
+  shell,
   Tray,
 } from 'electron';
 import { parseDevCwds } from './dev-cwds.js';
@@ -268,6 +269,19 @@ app
         asking = false;
       }
     };
+    // Links out from the git panel. Only GitHub https URLs, so a page can never make the app open
+    // an arbitrary program or file.
+    ipcMain.on('fd:open-external', (event, raw: unknown) => {
+      if (event.sender !== win.webContents || typeof raw !== 'string') return;
+      let url: URL;
+      try {
+        url = new URL(raw);
+      } catch {
+        return;
+      }
+      if (url.protocol === 'https:' && url.hostname === 'github.com')
+        void shell.openExternal(url.href);
+    });
     ipcMain.on('fd:quit', (event) => {
       if (event.sender === win.webContents) void requestQuit();
     });

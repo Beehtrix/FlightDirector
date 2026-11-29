@@ -1,4 +1,4 @@
-import type { ChangeKind, DiffSpec, FileChange, GitSummary } from '@fd/shared';
+import type { ChangeKind, DiffSpec, FileChange, GitSummary, PrInfo } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { useBoard } from './store';
 import { relativeTime } from './time';
@@ -8,6 +8,7 @@ export interface GitApi {
   summary(flightId: string): Promise<GitSummary | null>;
   diff(flightId: string, spec: DiffSpec): Promise<import('@fd/shared').DiffResponse>;
   commitFiles(flightId: string, sha: string): Promise<FileChange[]>;
+  pr(flightId: string): Promise<PrInfo | null>;
 }
 
 const KIND_LETTER: Record<ChangeKind, string> = {
@@ -102,6 +103,8 @@ export function GitPanel({
         )}
       </details>
 
+      <PrSection flightId={flightId} git={git} branch={status.branch} />
+
       <details open>
         <summary>
           Commits{' '}
@@ -122,6 +125,85 @@ export function GitPanel({
         </ul>
       </details>
     </div>
+  );
+}
+
+const REVIEW: Record<string, string> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes requested',
+  REVIEW_REQUIRED: 'review required',
+};
+
+/** The branch's pull request with its checks; hidden when there is none or gh is unavailable. */
+function PrSection({
+  flightId,
+  git,
+  branch,
+}: {
+  flightId: string;
+  git: GitApi;
+  branch: string | null;
+}) {
+  const tick = useBoard((s) => s.gitTicks[flightId] ?? 0);
+  const [pr, setPr] = useState<PrInfo | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: branch and tick only trigger a refetch (the daemon caches gh for 30 seconds)
+  useEffect(() => {
+    let cancelled = false;
+    git.pr(flightId).then(
+      (p) => !cancelled && setPr(p),
+      () => !cancelled && setPr(null),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [flightId, git, branch, tick]);
+
+  if (!pr) return null;
+  const counts = { pass: 0, fail: 0, pending: 0, skipped: 0 };
+  for (const c of pr.checks) counts[c.state]++;
+  const state = pr.isDraft && pr.state === 'OPEN' ? 'draft' : pr.state.toLowerCase();
+
+  return (
+    <details open>
+      <summary>
+        Pull request <span className="count">#{pr.number}</span>
+      </summary>
+      <div className="git-pr">
+        <button
+          type="button"
+          className="git-pr-title"
+          onClick={() => window.fd.openExternal(pr.url)}
+          title={pr.url}
+        >
+          {pr.title}
+        </button>
+        <div className="git-meta">
+          <span className={`pr-state pr-${state}`}>{state}</span>
+          {pr.reviewDecision &&
+            ` · ${REVIEW[pr.reviewDecision] ?? pr.reviewDecision.toLowerCase()}`}
+        </div>
+        {pr.checks.length > 0 && (
+          <div className="git-meta pr-checks">
+            {counts.fail > 0 && <span className="check-fail">{counts.fail} failing</span>}
+            {counts.pending > 0 && <span className="check-pending">{counts.pending} pending</span>}
+            {counts.pass > 0 && <span className="check-pass">{counts.pass} passing</span>}
+            {counts.skipped > 0 && <span>{counts.skipped} skipped</span>}
+          </div>
+        )}
+        {counts.fail > 0 && (
+          <ul className="git-checks">
+            {pr.checks
+              .filter((c) => c.state === 'fail')
+              .map((c) => (
+                <li key={c.name} className="check-fail">
+                  {c.name}
+                </li>
+              ))}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }
 

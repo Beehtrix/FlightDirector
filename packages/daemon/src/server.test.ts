@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService, type RunGit } from './git.js';
 import { LayoutStore } from './layouts.js';
+import { PrCache } from './pr.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
 
@@ -38,6 +39,16 @@ const fakeGit: RunGit = async (cwd, args) => {
   return '';
 };
 
+const PR = {
+  number: 7,
+  title: 'feat: panel',
+  url: 'https://github.com/acme/app/pull/7',
+  state: 'OPEN' as const,
+  isDraft: false,
+  reviewDecision: null,
+  checks: [{ name: 'test', state: 'pass' as const }],
+};
+
 const idlePty: PtyLike = {
   pid: 1,
   onData: () => ({ dispose: () => {} }),
@@ -65,7 +76,7 @@ beforeEach(async () => {
     registry,
     new LayoutStore(null),
     resume,
-    new GitService(fakeGit),
+    new GitService(fakeGit, new PrCache(async () => PR)),
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -180,5 +191,14 @@ describe('git API', () => {
     const badKind = await call('POST', `/flights/${id}/git/diff`, { kind: 'nope', path: 'a' });
     expect(badKind.status).toBe(400);
     expect((await call('GET', `/flights/${id}/git/commits/zz;rm/files`)).status).toBe(400);
+  });
+});
+
+describe('PR API', () => {
+  it('returns the cached pull request for the flight repo', async () => {
+    const { id } = registry.create(previous.cwd);
+    const res = await call('GET', `/flights/${id}/git/pr`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(PR);
   });
 });

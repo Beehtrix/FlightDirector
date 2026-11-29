@@ -6,6 +6,8 @@ interface Window {
     pickFolder(): Promise<unknown>;
     /** Which flights need the user (a HoustonState), for toasts, the taskbar, and the tray. */
     setHouston(state: unknown): void;
+    /** Open a GitHub https link in the default browser; anything else is ignored. */
+    openExternal(url: string): void;
     /** Quit FlightDirector; Electron main confirms first if any flight is working. */
     quit(): void;
     /** A Houston toast was clicked; focus that flight. Returns a function that stops listening. */

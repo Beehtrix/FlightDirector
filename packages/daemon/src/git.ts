@@ -11,8 +11,10 @@ import type {
   FileChange,
   FileText,
   GitSummary,
+  PrInfo,
 } from '@fd/shared';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
+import { PrCache } from './pr.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
 
@@ -43,9 +45,16 @@ export class GitError extends Error {}
 
 export class GitService {
   readonly #run: RunGit;
+  readonly #prs: PrCache;
 
-  constructor(run: RunGit = runGit) {
+  constructor(run: RunGit = runGit, prs: PrCache = new PrCache()) {
     this.#run = run;
+    this.#prs = prs;
+  }
+
+  /** The pull request for the branch checked out in `root`, or null; cached 30 seconds. */
+  pr(root: string): Promise<PrInfo | null> {
+    return this.#prs.get(root);
   }
 
   /** The repo root containing `cwd`, or null if `cwd` is not in a git repo. */

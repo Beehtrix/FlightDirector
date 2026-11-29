@@ -10,6 +10,7 @@ import {
   FlightRecordList,
   GitSummaryResponse,
   LayoutsState,
+  PrResponse,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
 
@@ -80,6 +81,7 @@ export function gitApi(conn: DaemonConnection): GitApi {
       GitSummaryResponse.parse(await request(conn, 'GET', base(flightId))),
     diff: async (flightId, spec: DiffSpec) =>
       DiffResponse.parse(await request(conn, 'POST', `${base(flightId)}/diff`, spec)),
+    pr: async (flightId) => PrResponse.parse(await request(conn, 'GET', `${base(flightId)}/pr`)),
     commitFiles: async (flightId, sha) =>
       FileChangeList.parse(
         await request(conn, 'GET', `${base(flightId)}/commits/${encodeURIComponent(sha)}/files`),

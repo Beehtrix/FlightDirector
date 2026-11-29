@@ -213,6 +213,25 @@ export type DiffResponse = z.infer<typeof DiffResponse>;
 
 export const FileChangeList = z.array(FileChange);
 
+export const CheckState = z.enum(['pass', 'fail', 'pending', 'skipped']);
+export type CheckState = z.infer<typeof CheckState>;
+
+/** The current branch's pull request, from `gh pr view`. */
+export const PrInfo = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  url: z.string().url(),
+  state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+  isDraft: z.boolean(),
+  /** APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or null when none applies. */
+  reviewDecision: z.string().nullable(),
+  checks: z.array(z.object({ name: z.string(), state: CheckState })),
+});
+export type PrInfo = z.infer<typeof PrInfo>;
+
+/** GET /flights/<id>/git/pr: null when there is no PR, gh is missing, or it cannot be read. */
+export const PrResponse = PrInfo.nullable();
+
 // Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
 // badge, and the tray dot.
 

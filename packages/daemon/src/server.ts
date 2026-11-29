@@ -128,7 +128,9 @@ async function handleHttp(
   }
 
   // Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel).
-  const gitMatch = /^\/flights\/([^/]+)\/git(\/diff|\/commits\/([^/]+)\/files)?$/.exec(pathname);
+  const gitMatch = /^\/flights\/([^/]+)\/git(\/diff|\/pr|\/commits\/([^/]+)\/files)?$/.exec(
+    pathname,
+  );
   if (gitMatch) {
     await handleGit(req, res, registry, git, gitMatch);
     return;
@@ -231,6 +233,10 @@ async function handleGit(
     if (sub === '/diff' && req.method === 'POST') {
       const spec = await readJson(req, res, DiffSpec);
       if (spec) sendJson(res, 200, await git.diff(root, spec));
+      return;
+    }
+    if (sub === '/pr' && req.method === 'GET') {
+      sendJson(res, 200, await git.pr(root));
       return;
     }
     if (sha && req.method === 'GET') {

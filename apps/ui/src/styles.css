@@ -521,3 +521,65 @@ body,
   background: #37373d;
   border-color: #4e94ce;
 }
+
+.git-pr {
+  padding: 0 10px 8px;
+}
+
+.git-pr-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  color: #4e94ce;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.git-pr-title:hover {
+  text-decoration: underline;
+}
+
+.pr-state {
+  text-transform: capitalize;
+}
+
+.pr-open {
+  color: #3fb950;
+}
+
+.pr-merged {
+  color: #a371f7;
+}
+
+.pr-closed {
+  color: #f14c4c;
+}
+
+.pr-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.check-pass {
+  color: #3fb950;
+}
+
+.check-fail {
+  color: #f14c4c;
+}
+
+.check-pending {
+  color: #d29922;
+}
+
+.git-checks {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 11px;
+}
