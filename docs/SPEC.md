@@ -60,14 +60,17 @@ Three processes:
 
 | Action | Trigger | Effect |
 | --- | --- | --- |
-| **Close** | Window X button, `Ctrl+W` on the board | Window hides. Daemon and flights keep running. Tray shows active count and a red dot if any flight needs the user. |
+| **Close** | Window X button | Window hides. Daemon and flights keep running. Tray shows active count and a red dot if any flight needs the user. |
 | **Open** | Tray click, app launch | Window shows and reattaches to the running daemon. |
-| **Quit** | Tray menu "Quit FlightDirector", `Ctrl+Shift+Q` | Confirms if any flight is `working`. Records each flight's Claude session ID, terminates all PTYs (graceful, then forced after 5s), stops the daemon, exits. |
-| **Resume** | Next app start after Quit | Offers "Resume all" / per-flight resume using `claude --resume <sessionId>`. |
+| **Quit** | Tray menu "Quit FlightDirector", `Ctrl+Shift+Q` | Confirms if any flight is `working`. Stops every PTY, stops the daemon, exits. Each flight's folder, flags, and Claude session ID are already saved (see Resume). |
+| **Resume** | Next app start after Quit, a crash, or a reboot | A banner lists the previous flights with "Resume all", a resume button per flight, and "Dismiss". Nothing restarts without asking. Resuming runs `claude --resume <sessionId>` in the same folder with the same flags. |
 
 No autostart at login. No Windows service. No idle auto-shutdown. The daemon exists only between app start and Quit.
 
-The daemon lives exactly as long as Electron main. Close only hides the window, so Electron main keeps running; Quit ends Electron main, which stops the daemon. If Electron main crashes, the daemon exits with it and the next start offers Resume. There is no reattach to an orphaned daemon in v1.
+The daemon lives exactly as long as Electron main. Close only hides the window, so Electron main keeps running; Quit ends Electron main, which stops the daemon. If Electron main crashes, the daemon exits with it and the next start offers Resume. There is no reattach to an orphaned daemon in v1. If the daemon exits unexpectedly, Electron main says so and offers to restart it; the restarted daemon offers Resume.
+
+- The daemon keeps `flights.json` in `userData`: every live flight with a session ID, plus previous flights still waiting to be resumed or dismissed. It is rewritten whenever a flight starts, exits, or gets its session ID, so a crash or reboot loses nothing resumable. A flight the user ends (for example with `/exit`) drops out of it; flights stopped by Quit stay in it.
+- On Windows a ConPTY cannot be asked to exit gracefully, so Quit stops PTYs directly. Claude Code writes its transcript as it goes, so `--resume` picks up where the flight was.
 
 ### Terminal state
 
@@ -169,7 +172,7 @@ interface FlightTemplate {
 | `Ctrl+Shift+L` | New launch |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
-FlightDirector replaces Electron's default menu. Keys a terminal needs, such as `Ctrl+R` (Claude's reverse history search), always go to the focused flight. Reload (`Ctrl+Shift+R`) and DevTools (`F12`) exist only in dev builds.
+FlightDirector replaces Electron's default menu. Keys a terminal needs, such as `Ctrl+R` (Claude's reverse history search) and `Ctrl+W` (delete the previous word), always go to the focused flight. Reload (`Ctrl+Shift+R`) and DevTools (`F12`) exist only in dev builds.
 
 ## Security
 
