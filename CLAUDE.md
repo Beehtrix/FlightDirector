@@ -10,6 +10,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings).
 - **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`.
 - Daemon binds `127.0.0.1` only and requires the per-run token on every request.
+- The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, quitting) go through the preload's small IPC surface, and Electron main validates every message (only `https://github.com` links are opened).
 - Hooks reach the daemon as Claude Code `http` hooks (plus one `curl` command hook for `SessionStart`, which has no `http` support). Hook delivery must never block or break a Claude session, and the generated settings file must never contain the token.
 
 ## Conventions
@@ -41,7 +42,8 @@ pnpm build           # compile every workspace (NSIS installer via electron-buil
 - The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.
 - Workspace packages resolve to their TypeScript source through the `@fd/source` export condition for typecheck, Vite, and Vitest, and to `dist` at runtime. Each package has `tsconfig.json` (typecheck) and `tsconfig.build.json` (emit).
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
-- `pnpm verify` and tests must never need a real `claude` binary. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`).
+- `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, and `hooks\`. The dev app and `FlightDirector.cmd` share it.
 
 ## Git
 

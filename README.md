@@ -2,7 +2,7 @@
 
 **Mission control for Claude Code.** Run a fleet of Claude Code sessions side by side, see at a glance which ones need you, and review what they changed, all from one window on Windows.
 
-> **Status: pre-alpha, private.** Milestones M0 (skeleton) and M1 (many flights and layouts) are done. M2 (status and Houston), M3 (git panel), and M5 (lifecycle) are built and waiting for hands-on sign-off; M4 (launches and worktrees) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Status: pre-alpha, private.** Milestones M0 to M3 and M5 are done: many flights in tiles, live status with Houston alerts, the git panel, and Close/Quit/Resume. M4 (launches and worktrees) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -15,13 +15,31 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | Feature | What you get |
 | --- | --- |
 | **Launches** | Start a batch of flights in one click, from a saved launch or ad hoc. Each flight can get its own git worktree. |
-| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
+| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once (planned). |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
-| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, tab, and pop tiles out to another monitor. |
+| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles; popping a tile out to another monitor is planned. |
 | **Git panel** | Read-only branch, changes, Monaco diffs, commits, and PR checks for the focused flight. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
+
+Not built yet: launches and worktrees (M4, next), pop-out windows, the board's list view, per-flight mute for Houston, the `Ctrl+K` flight switcher, the `Ctrl+Alt+Space` show/hide hotkey, rebindable hotkeys, and the installer. See [Roadmap](#roadmap).
+
+## Everyday use
+
+| Keys or action | What it does |
+| --- | --- |
+| **+ Flight** | Start a flight in a folder you pick. |
+| Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
+| `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
+| `Ctrl+Alt+N` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
+| `Ctrl+Alt+B` | Show or hide the git panel. |
+| Window X | Hide to the tray. Flights keep running. |
+| `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
+
+Status dots: red means a flight is blocked on you (a permission prompt) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle.
+
+Keys a terminal needs, such as `Ctrl+R` and `Ctrl+W`, always go to the focused flight.
 
 ## How it works
 
@@ -70,13 +88,15 @@ FlightDirector does not edit code, stage, commit, or open PRs. Claude does that 
 - Node.js 22 or later
 - pnpm 10 (`corepack enable` picks up the pinned version)
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
+- [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section.
 - The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
 
 ### Run it
 
 Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
 
-A real installer (`FlightDirector Setup.exe`) comes after M1.
+A real installer (`FlightDirector Setup.exe`) comes later; see the [Roadmap](#roadmap).
 
 ### Develop
 
@@ -98,17 +118,29 @@ pnpm dev
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Builds the Node packages, starts the Vite dev server, and launches Electron. |
-| `pnpm test` | Runs the Vitest suite. Never needs a real `claude` binary. |
+| `pnpm test` | Runs the Vitest suite. Needs `git`; never needs `claude` or `gh`. |
 | `pnpm lint` / `pnpm format` | Biome check, or check and fix. |
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. The NSIS installer comes later. |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 
+## Where data lives
+
+Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
+
+| File | What it holds |
+| --- | --- |
+| `layouts.json` | The last board, saved layouts, and the git panel's width. |
+| `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
+| `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
+
+The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
+
 ## Repo layout
 
 ```
 apps/
-  desktop/    Electron main and preload: window, daemon supervisor
+  desktop/    Electron main and preload: window, tray, toasts, hotkeys, daemon supervisor
   ui/         React renderer: board, tiles, git panel, launches
 packages/
   daemon/     PTYs, flight registry, hook receiver, git service, HTTP and WebSocket API
@@ -123,10 +155,13 @@ docs/
 | --- | --- | --- | --- |
 | M0 | Skeleton | Done | The daemon spawns one `claude` PTY; the UI renders it and accepts input. |
 | M1 | Many flights + layouts | Done | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot. |
-| M2 | Status + Houston | Built, in review | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
-| M3 | Git panel | Built, in review | Collapsible shared panel, changes, Monaco diff, commits, PR. |
+| M2 | Status + Houston | Done | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
+| M3 | Git panel | Done | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Next | Saved and ad hoc launches in the UI, optional worktree creation. |
-| M5 | Lifecycle | Built, in review | Close vs Quit, daemon supervisor, resume after Quit. |
+| M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
+| | Pop-out windows | Planned | A tile in its own window on another monitor, sharing the same daemon. |
+| | Installer | Planned | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
+| | Remaining v1 items | Planned | List view, per-flight mute, `Ctrl+K` switcher, `Ctrl+Alt+Space`, rebindable hotkeys. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.

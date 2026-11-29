@@ -103,7 +103,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 
 - The daemon spawns each flight with env vars `FD_FLIGHT_ID`, `FD_DAEMON_URL`, `FD_TOKEN`.
 - Flight environments drop variables inherited from a parent Claude Code session (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_MESSAGING_*`, and similar) and `ELECTRON_RUN_AS_NODE`, so a flight never thinks it is a child session or runs as plain Node.
-- Hooks are injected per flight with `claude --settings <generated-file>`. The user's global `~/.claude/settings.json` is never modified.
+- Hooks are injected per flight with `claude --settings <generated-file>`. The user's global `~/.claude/settings.json` is never modified. Generated files live in `userData\hooks`, one per flight, removed when it exits; the daemon clears the folder when it starts.
 - Every event except `SessionStart` uses an `http` hook: Claude Code POSTs the hook JSON to `FD_DAEMON_URL/hooks/<flightId>` with `Authorization: Bearer $FD_TOKEN`. The token is read from the environment through `allowedEnvVars`, so the generated file holds no secret. No process is spawned per event.
 - `SessionStart` does not deliver `http` hooks, so it uses one `command` hook: `curl` (shipped with Git for Windows and Windows 10+) posts stdin to the same URL with a short timeout, discards output, and always exits 0. Claude Code runs command hooks in Git Bash on Windows.
 - Hook delivery must never block or break a session. If the daemon is unreachable, Claude Code reports the failed hook and continues.
@@ -125,10 +125,10 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize, width remembered.
 - Sections (each collapsible):
   - **Branch**: name, upstream, ahead/behind.
-  - **Changes**: changed files tree (staged and unstaged). Click opens a Monaco diff editor in the panel or a popped-out tile.
-  - **Commits**: recent commits on the branch vs its base, click for the commit diff.
-  - **PR**: current branch's PR via `gh pr view --json`, with checks status and a link out.
-- Read-only. Data from `git` and `gh` CLIs run by the daemon.
+  - **Changes**: staged and unstaged files as a list, each with its folder beside it. Click opens a read-only Monaco diff as a tab next to the active tile; staged and working tree diffs refresh as the repo changes.
+  - **Commits**: the branch's commits not on its base (origin's default branch, else `main` or `master`), or recent history when there are none. Click a commit to list its files, then a file for its diff.
+  - **PR**: current branch's PR via `gh pr view --json` (cached 30 seconds per repo), with check counts, failing checks named, and a link out. Hidden when there is no PR or `gh` is unavailable. Electron main opens only `https://github.com` links.
+- Read-only. Data from `git` and `gh` CLIs run by the daemon. `git` runs with `GIT_OPTIONAL_LOCKS=0`, so the panel never holds the index lock while Claude uses git. Untracked files use `--untracked-files=normal`, so a new folder is one entry and very large trees stay fast.
 - Refresh on file changes (Node's recursive `fs.watch`, which on Windows is the OS change feed with no up-front scan of the tree; debounced 500ms; ignores `.git/objects`, `.git/logs`, `node_modules`, build output) and on every `Stop` hook. One watcher per repo, shared by its flights.
 
 ## Launches
@@ -185,7 +185,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 
 - TypeScript (strict) everywhere, pnpm workspaces.
 - Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `ws`, `zod`.
-- UI: React, Vite, `@xterm/xterm` (+ fit, webgl addons), `dockview`, `monaco-editor` (diff only), Zustand for client state.
+- UI: React, Vite, `@xterm/xterm` (+ fit addon; the WebGL renderer only if many tiles turn out slow), `dockview-react`, `monaco-editor` (core editor, basic language coloring, and Find only, loaded with the first diff), Zustand for client state.
 - Desktop: Electron, `electron-builder` (NSIS installer, added later; `pnpm build` only compiles the workspaces for now).
 - Tests: Vitest. Lint/format: Biome.
 - CI: local only (`pnpm verify` + a `pre-push` hook) while the repo is private. GitHub Actions on `windows-latest` once public.
@@ -208,7 +208,7 @@ docs/
 | # | Milestone | Done when |
 | --- | --- | --- |
 | M0 | Skeleton | Daemon spawns one `claude` PTY; UI renders it in xterm and accepts input. |
-| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows and the NSIS installer follow right after. |
+| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows and the NSIS installer are still to do (see the README roadmap). |
 | M2 | Status + Houston | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |
@@ -227,3 +227,11 @@ docs/
 - Spawning through `node-pty` resolves `claude.exe` (native install). The `claude.cmd` path (npm install, run through `cmd.exe` with escaped arguments) was proven with a fake npm-style shim.
 - `node-pty` 1.1.0 loads under Electron 45 (Node 24) from its stock prebuild. No `@electron/rebuild` step is needed.
 - Hook payload fields match current Claude Code. See Hook wiring for the observed fields.
+
+## Verified later
+
+- Claude Code (2.1.332) delivers `http` hooks for every event used here except `SessionStart`, and interpolates `$FD_TOKEN` in headers through `allowedEnvVars`. Command hooks run in Git Bash. With the daemon unreachable, a session reports the failed hook and carries on.
+- A session has no transcript until its first prompt, so `--resume` only works for flights that had a conversation; only those are saved for resume.
+- node-pty throws when resizing a PTY whose exit has not been handled yet; the daemon ignores that case so one flight can never take the daemon down.
+- Windows 11 draws a taskbar overlay badge in the system accent color, whatever image the app passes.
+- `nativeImage.createFromBitmap` takes BGRA on Windows (checked by round-tripping through `toPNG`).
