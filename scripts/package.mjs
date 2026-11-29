@@ -8,7 +8,7 @@
 // The app is not packed into an asar archive: the daemon runs as its own Node process and
 // node-pty loads native binaries, both simpler and sturdier with plain files.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,6 +30,14 @@ rmSync(path.join(root, 'release'), { recursive: true, force: true });
 // node_modules with no symlinks, which an installer can carry as-is.
 run('pnpm --filter @fd/desktop deploy --prod --legacy --config.node-linker=hoisted release/app');
 cpSync(path.join(root, 'apps', 'ui', 'dist'), path.join(stage, 'ui'), { recursive: true });
+
+// The installer names the install folder after the package (Programs\<name>), so the staged app
+// gets a plain name instead of the workspace's "@fd/desktop".
+const stagedPkg = path.join(stage, 'package.json');
+writeFileSync(
+  stagedPkg,
+  `${JSON.stringify({ ...JSON.parse(readFileSync(stagedPkg, 'utf8')), name: 'flightdirector' }, null, 2)}\n`,
+);
 
 for (const required of [
   'dist/main.js',
