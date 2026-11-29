@@ -1,13 +1,19 @@
+import path from 'node:path';
 import { HoustonState } from '@fd/shared';
 import { type BrowserWindow, ipcMain, Menu, Notification, nativeImage, Tray } from 'electron';
 import { circleBitmap, newlyBlocked, traySummary } from './houston.js';
-import { showWindow } from './windows.js';
+import { assets, showWindow } from './windows.js';
 
 const RED = [241, 76, 76] as const;
-const GRAY = [150, 150, 150] as const;
 
-function dot(rgb: readonly [number, number, number], size = 16) {
-  return nativeImage.createFromBitmap(circleBitmap(size, rgb), { width: size, height: size });
+/** The taskbar overlay badge (Windows 11 may draw it in the accent color anyway). */
+function redDot(size = 16) {
+  return nativeImage.createFromBitmap(circleBitmap(size, RED), { width: size, height: size });
+}
+
+/** The tray icon, normal or with the red "needs you" badge; the @2x file is picked on high DPI. */
+function trayImage(alert: boolean) {
+  return nativeImage.createFromPath(path.join(assets, alert ? 'tray-alert.png' : 'tray.png'));
 }
 
 export interface AppTray {
@@ -19,10 +25,10 @@ export interface AppTray {
 
 /** The tray icon: click to show the window; its menu shows the counts, the window, and Quit. */
 export function createTray(win: BrowserWindow, requestQuit: () => void): AppTray {
-  const tray = new Tray(dot(GRAY));
+  const tray = new Tray(trayImage(false));
   tray.on('click', () => showWindow(win));
   const update = (summary: string, blocked: boolean) => {
-    tray.setImage(dot(blocked ? RED : GRAY));
+    tray.setImage(trayImage(blocked));
     tray.setToolTip(`FlightDirector: ${summary}`);
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -77,7 +83,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
 
     const count = now.length;
     const summary = traySummary(parsed.data.active, count);
-    win.setOverlayIcon(count > 0 ? dot(RED) : null, count > 0 ? summary : '');
+    win.setOverlayIcon(count > 0 ? redDot() : null, count > 0 ? summary : '');
     tray.update(summary, count > 0);
   });
 }

@@ -61,6 +61,7 @@ for (const required of [
   'dist/preload.cjs',
   'ui/index.html',
   'build-info.json',
+  'assets/icon.ico',
   'node_modules/node-pty',
   'node_modules/@fd/daemon/dist/main.js',
 ]) {

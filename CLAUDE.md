@@ -40,6 +40,7 @@ pnpm verify          # lint + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
 pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS); slow, not part of verify
 pnpm update-app      # clean tree only: verify, bump patch version, commit chore(release), package
+pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 ```
 
 - The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.

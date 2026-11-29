@@ -204,6 +204,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 - TypeScript (strict) everywhere, pnpm workspaces.
 - Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `ws`, `zod`.
 - UI: React, Vite, `@xterm/xterm` (+ fit addon; the WebGL renderer only if many tiles turn out slow), `dockview-react`, `monaco-editor` (core editor, basic language coloring, and Find only, loaded with the first diff), Zustand for client state.
+- Icon: drawn in code by `scripts/make-icons.mjs` (shapes as signed distance functions, supersampled, encoded as PNG and a multi-size .ico with Node only) into `apps/desktop/assets`: the app and installer icon, and tray icons with and without the red "needs you" badge.
 - Desktop: Electron, `electron-builder` (NSIS installer via `pnpm package`: a per-user, one-click install with Start menu and desktop shortcuts; no asar archive, since the daemon runs as its own Node process and node-pty loads native binaries; not code-signed yet).
 - Tests: Vitest. Lint/format: Biome.
 - CI: local only (`pnpm verify` + a `pre-push` hook) while the repo is private. GitHub Actions on `windows-latest` once public.
@@ -217,7 +218,7 @@ apps/
 packages/
   daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
   shared/         Protocol types, zod schemas, and the hotkey model shared by daemon, main, and UI
-scripts/          dev runner, pnpm package, pnpm update-app, electron-builder config
+scripts/          dev runner, pnpm package, pnpm update-app, pnpm icons, electron-builder config
 docs/
   SPEC.md
 ```

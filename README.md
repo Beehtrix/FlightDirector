@@ -107,7 +107,7 @@ Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependenci
 
 ### Install
 
-Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The app, installer, taskbar, and tray use the FlightDirector icon (a flight path on navy). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
 ### Update
 
@@ -139,6 +139,7 @@ pnpm dev
 | `pnpm build` | Compiles every workspace. |
 | `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
 | `pnpm update-app` | Verify, bump the patch version, commit it, and package; the installed app then offers the update. |
+| `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 
 ## Where data lives
@@ -164,7 +165,7 @@ apps/
 packages/
   daemon/     PTYs, flight registry, hook receiver, git service, persistence, HTTP and WebSocket API
   shared/     Every daemon/UI message as a zod schema with inferred types; hotkey model
-scripts/      dev runner, installer packaging, update-app release, electron-builder config
+scripts/      dev runner, installer packaging, update-app release, icon drawing, electron-builder config
 docs/
   SPEC.md     The v1 spec
 .githooks/    pre-push: pnpm verify

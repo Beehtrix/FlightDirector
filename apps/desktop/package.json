@@ -18,6 +18,7 @@
     "electron": "45.5.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "assets"
   ]
 }

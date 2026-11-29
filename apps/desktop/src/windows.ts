@@ -6,6 +6,9 @@ import { app, BrowserWindow, Menu } from 'electron';
 /** This app's compiled code folder (dist), for the preload, the UI, and build-info.json. */
 export const here = path.dirname(fileURLToPath(import.meta.url));
 
+/** The icons drawn by scripts/make-icons.mjs, shipped beside dist in the app. */
+export const assets = path.join(here, '..', 'assets');
+
 /**
  * Replace Electron's default menu. Its accelerators (Ctrl+R reload, Ctrl+C/V/A edit roles, and
  * so on) fire before the page sees the key, so they would steal keys from the terminals. Only
@@ -53,6 +56,7 @@ export function createWindow(
     ...size,
     backgroundColor: '#1e1e1e',
     title: 'FlightDirector',
+    icon: path.join(assets, 'icon.ico'),
     webPreferences: {
       preload: path.join(here, 'preload.cjs'),
       contextIsolation: true,
