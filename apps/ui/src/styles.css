@@ -588,10 +588,15 @@ body,
   position: relative;
 }
 
-.row-action {
+.row-actions {
   position: absolute;
   top: 6px;
   right: 6px;
+  display: flex;
+  gap: 4px;
+}
+
+.row-action {
   padding: 1px 6px;
   background: #2d2d2d;
   color: #ccc;
@@ -895,4 +900,45 @@ body,
 .hotkeys-note {
   color: #888;
   font-size: 11px;
+}
+
+.popout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.popout-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #333;
+}
+
+.popout-head .name {
+  color: #e0e0e0;
+}
+
+.popout-head .meta {
+  color: #888;
+  font-size: 11px;
+}
+
+.popout-head .notice {
+  min-width: 0;
+  overflow: hidden;
+  color: #f48771;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popout-head.row-needs-you {
+  background: rgba(241, 76, 76, 0.12);
+}
+
+.popout .tile {
+  flex: 1;
+  min-height: 0;
 }

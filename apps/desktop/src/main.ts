@@ -79,10 +79,16 @@ function installMenu(): void {
   );
 }
 
-function createWindow(): BrowserWindow {
+/**
+ * A window running the UI, sandboxed, with no navigation or new windows. `hash` selects a mode:
+ * empty for the board, "popout=<flightId>" for one flight in its own window.
+ */
+function createWindow(
+  hash = '',
+  size: { width: number; height: number } = { width: 1200, height: 800 },
+): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    ...size,
     backgroundColor: '#1e1e1e',
     title: 'FlightDirector',
     webPreferences: {
@@ -97,9 +103,49 @@ function createWindow(): BrowserWindow {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
 
   const devUrl = process.env.FD_UI_URL;
-  if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(path.join(here, '..', '..', 'ui', 'dist', 'index.html'));
+  if (devUrl) void win.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
+  else void win.loadFile(path.join(here, '..', '..', 'ui', 'dist', 'index.html'), { hash });
   return win;
+}
+
+/**
+ * Pop-out windows: one flight each, for another monitor. The board learns which flights are
+ * popped out, so it never shows one twice. Closing a pop-out returns its flight to the list.
+ */
+function startPopouts(board: BrowserWindow): void {
+  const popouts = new Map<string, BrowserWindow>();
+  const announce = () => {
+    if (!board.isDestroyed()) board.webContents.send('fd:popouts', [...popouts.keys()]);
+  };
+
+  ipcMain.handle('fd:popout', (event, flightId: unknown, title: unknown) => {
+    if (event.sender !== board.webContents || typeof flightId !== 'string') return;
+    if (!/^[\w-]{1,64}$/.test(flightId)) return;
+    const open = popouts.get(flightId);
+    if (open) {
+      showWindow(open);
+      return;
+    }
+    const win = createWindow(`popout=${encodeURIComponent(flightId)}`, { width: 900, height: 600 });
+    if (typeof title === 'string') win.setTitle(`${title.slice(0, 200)} - FlightDirector`);
+    popouts.set(flightId, win);
+    win.on('closed', () => {
+      popouts.delete(flightId);
+      announce();
+    });
+    announce();
+  });
+
+  ipcMain.on('fd:focus-popout', (event, flightId: unknown) => {
+    if (event.sender !== board.webContents || typeof flightId !== 'string') return;
+    const win = popouts.get(flightId);
+    if (win) showWindow(win);
+  });
+
+  // The board asks on load (for example after a reload), so it never misses an open pop-out.
+  ipcMain.handle('fd:get-popouts', (event) =>
+    event.sender === board.webContents ? [...popouts.keys()] : [],
+  );
 }
 
 // Toasts need an app identity on Windows. Unpackaged, Electron's own exe stands in for it.
@@ -341,6 +387,7 @@ app
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
     startHouston(win, tray);
+    startPopouts(win);
 
     // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
     // stopped with it; say so and offer a fresh daemon, which offers to resume them.

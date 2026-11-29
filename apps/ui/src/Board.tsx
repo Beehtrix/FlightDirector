@@ -76,6 +76,29 @@ function DiffTile({ params }: IDockviewPanelProps<DiffParams>) {
 }
 
 const GIT_PANEL_DEFAULT: GitPanelState = { open: true, width: 360 };
+
+/** The flights the board may place in tiles: all but those in their own pop-out windows. */
+function onBoardOnly(list: readonly FlightInfo[]): FlightInfo[] {
+  const popped = new Set(useBoard.getState().poppedOut);
+  return list.filter((f) => !popped.has(f.id));
+}
+
+/** Show a flight: focus its pop-out window if it has one, otherwise show it on the board. */
+function revealFlight(
+  api: DockviewApi | null,
+  flight: FlightInfo,
+  target?: Parameters<typeof showFlight>[2],
+): void {
+  if (useBoard.getState().poppedOut.includes(flight.id)) window.fd.focusPopout(flight.id);
+  else if (api) showFlight(api, flight, target);
+}
+
+/** Move a flight into its own window; its tile leaves the board. */
+function popOut(api: DockviewApi | null, flight: FlightInfo): void {
+  const panel = api?.getPanel(flight.id);
+  if (api && panel) api.removePanel(panel);
+  void window.fd.popout(flight.id, flightTitle(flight.cwd));
+}
 const GIT_PANEL_MIN = 220;
 
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
@@ -170,6 +193,19 @@ export function Board({
 }) {
   const flights = useBoard((s) => s.flights);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
+  const poppedOut = useBoard((s) => s.poppedOut);
+
+  // Which flights are in pop-out windows: asked once (a reload must not miss open ones), then
+  // pushed by Electron main whenever one opens or closes.
+  useEffect(() => {
+    const set = (ids: unknown) => {
+      if (Array.isArray(ids)) {
+        useBoard.setState({ poppedOut: ids.filter((id): id is string => typeof id === 'string') });
+      }
+    };
+    void window.fd.getPopouts().then(set);
+    return window.fd.onPopouts(set);
+  }, []);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? GIT_PANEL_DEFAULT);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
@@ -214,23 +250,25 @@ export function Board({
   }, [api, saveLayouts]);
 
   // First flights in: restore the last layout, or build a preset that fits them. Later flights
-  // fill empty tiles, if any.
+  // fill empty tiles, if any; so does a flight whose pop-out window closed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: poppedOut triggers a refill (onBoardOnly reads it from the store)
   useEffect(() => {
     if (!api || flights.length === 0) return;
     if (!built.current) {
       const last = useBoard.getState().layouts.last;
-      if (!last || !loadLayout(api, last, flights)) {
-        applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
+      const board = onBoardOnly(flights);
+      if (!last || !loadLayout(api, last, board)) {
+        applyPreset(api, initialPreset(board.filter((f) => f.exit === null).length), board);
       }
       built.current = true;
     } else {
-      fillEmptyTiles(api, flights);
+      fillEmptyTiles(api, onBoardOnly(flights));
     }
-  }, [api, flights]);
+  }, [api, flights, poppedOut]);
 
   const preset = useCallback(
     (p: Preset) => {
-      if (api) applyPreset(api, p, useBoard.getState().flights);
+      if (api) applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
     },
     [api],
   );
@@ -255,7 +293,7 @@ export function Board({
     if (!api) return;
     return window.fd.onFocusFlight((flightId) => {
       const flight = useBoard.getState().flights.find((f) => f.id === flightId);
-      if (flight) showFlight(api, flight);
+      if (flight) revealFlight(api, flight);
     });
   }, [api]);
 
@@ -265,7 +303,7 @@ export function Board({
     return window.fd.onNextFlight(() => {
       const focused = api.activePanel?.api.component === FLIGHT ? api.activePanel.id : null;
       const next = nextFlight(useBoard.getState().flights, focused);
-      if (next) showFlight(api, next);
+      if (next) revealFlight(api, next);
     });
   }, [api]);
 
@@ -360,7 +398,10 @@ export function Board({
     const created = await Promise.all(records.map((r) => resume.one(r.id)));
     if (!api) return;
     const known = new Set(useBoard.getState().flights.map((f) => f.id));
-    const all = [...useBoard.getState().flights, ...created.filter((f) => !known.has(f.id))];
+    const all = onBoardOnly([
+      ...useBoard.getState().flights,
+      ...created.filter((f) => !known.has(f.id)),
+    ]);
     const last = useBoard.getState().layouts.last;
     if (!last || !loadLayout(api, last, all)) {
       if (!built.current) applyPreset(api, initialPreset(all.length), all);
@@ -372,7 +413,7 @@ export function Board({
   const resumeOne = async (id: string) => {
     const flight = await resume.one(id);
     // Before the board is first built, the flight list push builds it with this flight in it.
-    if (api && built.current) showFlight(api, flight);
+    if (api && built.current) revealFlight(api, flight);
   };
 
   const onDidDrop = useCallback(
@@ -381,7 +422,7 @@ export function Board({
       const id =
         native instanceof DragEvent ? native.dataTransfer?.getData(FLIGHT_MIME) : undefined;
       const flight = useBoard.getState().flights.find((f) => f.id === id);
-      if (api && flight) showFlight(api, flight, { group: event.group, position: event.position });
+      if (flight) revealFlight(api, flight, { group: event.group, position: event.position });
     },
     [api],
   );
@@ -444,7 +485,7 @@ export function Board({
                 client={client}
                 onOpen={(flight) => {
                   setListView(false);
-                  if (api) showFlight(api, flight);
+                  revealFlight(api, flight);
                 }}
               />
             )}
@@ -490,7 +531,7 @@ export function Board({
         {switcherOpen && (
           <Switcher
             onClose={() => setSwitcherOpen(false)}
-            onPick={(flight) => api && showFlight(api, flight)}
+            onPick={(flight) => revealFlight(api, flight)}
           />
         )}
       </GitContext.Provider>
@@ -571,7 +612,7 @@ function LayoutPicker({
     setSelected(value);
     const saved = layouts.saved.find((l) => l.name === value);
     if (!api || !saved) return;
-    const flights = useBoard.getState().flights;
+    const flights = onBoardOnly(useBoard.getState().flights);
     if (!loadLayout(api, saved.layout, flights)) {
       applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
     }
@@ -638,7 +679,14 @@ function FlightRow({
   client: DaemonClient;
 }) {
   const panel = api?.getPanel(flight.id);
-  const state = panel ? (panel.api.isVisible ? 'shown' : 'in a tab') : 'hidden';
+  const popped = useBoard((s) => s.poppedOut.includes(flight.id));
+  const state = popped
+    ? 'popped out'
+    : panel
+      ? panel.api.isVisible
+        ? 'shown'
+        : 'in a tab'
+      : 'hidden';
   return (
     <li className={`flight-item ${flight.muted ? 'muted' : ''}`}>
       <button
@@ -650,7 +698,7 @@ function FlightRow({
           e.dataTransfer.setData(FLIGHT_MIME, flight.id);
           e.dataTransfer.effectAllowed = 'move';
         }}
-        onClick={() => api && showFlight(api, flight)}
+        onClick={() => revealFlight(api, flight)}
       >
         <span className="name">
           <StatusDot status={flight.status} />
@@ -663,19 +711,31 @@ function FlightRow({
         </span>
       </button>
       {!flight.exit && (
-        <button
-          type="button"
-          className="row-action"
-          aria-pressed={flight.muted}
-          title={
-            flight.muted
-              ? 'Turn Houston alerts back on for this flight'
-              : 'No toast or tray alert for this flight'
-          }
-          onClick={() => client.setMuted(flight.id, !flight.muted)}
-        >
-          {flight.muted ? 'Unmute' : 'Mute'}
-        </button>
+        <span className="row-actions">
+          {!popped && (
+            <button
+              type="button"
+              className="row-action"
+              title="Open this flight in its own window"
+              onClick={() => popOut(api, flight)}
+            >
+              Pop out
+            </button>
+          )}
+          <button
+            type="button"
+            className="row-action"
+            aria-pressed={flight.muted}
+            title={
+              flight.muted
+                ? 'Turn Houston alerts back on for this flight'
+                : 'No toast or tray alert for this flight'
+            }
+            onClick={() => client.setMuted(flight.id, !flight.muted)}
+          >
+            {flight.muted ? 'Unmute' : 'Mute'}
+          </button>
+        </span>
       )}
     </li>
   );

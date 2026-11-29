@@ -2,6 +2,14 @@ interface Window {
   /** Exposed by apps/desktop preload. Results are validated before use. */
   fd: {
     getConnection(): Promise<unknown>;
+    /** Open a flight in its own window, or focus that window if it is open. */
+    popout(flightId: string, title: string): Promise<unknown>;
+    /** Bring a flight's pop-out window to the front. */
+    focusPopout(flightId: string): void;
+    /** The flights open in pop-out windows now. */
+    getPopouts(): Promise<unknown>;
+    /** Called with the popped-out flight ids whenever a pop-out opens or closes. */
+    onPopouts(listener: (flightIds: unknown) => void): () => void;
     /** Opens a folder picker; resolves to the chosen absolute path, or null if cancelled. */
     pickFolder(): Promise<unknown>;
     /** Which flights need the user (a HoustonState), for toasts, the taskbar, and the tray. */

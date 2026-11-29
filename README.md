@@ -17,13 +17,13 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | **Launches** | Start a batch of flights in one click, from a saved launch or ad hoc. Each flight can get its own git worktree. |
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
-| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles; popping a tile out to another monitor is planned. |
+| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
 | **Git panel** | Read-only branch, changes, Monaco diffs, commits, and PR checks for the focused flight. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
 
-Not built yet: launches and worktrees (M4, next), pop-out windows and the installer. See [Roadmap](#roadmap).
+Not built yet: launches and worktrees (M4, next), the installer. See [Roadmap](#roadmap).
 
 ## Everyday use
 
@@ -31,6 +31,7 @@ Not built yet: launches and worktrees (M4, next), pop-out windows and the instal
 | --- | --- |
 | **+ Flight** | Start a flight in a folder you pick. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
+| **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
 | **Mute** on a flight in the list | No toast, taskbar badge, or tray dot for it; its tile still turns red. |
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |
@@ -164,7 +165,7 @@ docs/
 | M3 | Git panel | Done | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Next | Saved and ad hoc launches in the UI, optional worktree creation. |
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
-| | Pop-out windows | Planned | A tile in its own window on another monitor, sharing the same daemon. |
+| | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Planned | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 

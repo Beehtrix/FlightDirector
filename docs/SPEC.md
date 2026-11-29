@@ -113,7 +113,8 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 
 ## Layouts
 
-- Docking via **dockview**: drag, split, tab, resize, pop out to a new window (another monitor).
+- Docking via **dockview**: drag, split, tab, resize.
+- **Pop out**: a flight can open in its own window (for another monitor), from its row in the flight list. The window is a second Electron window on the same daemon, showing that flight's terminal with its status in a header and the window title. While popped out the flight is not on the board; showing it from the list, the switcher, "next flight", or a toast focuses its window. Closing the window returns the flight to the board. Pop-out windows cannot quit the app or raise Houston.
 - Presets: 1, 2, 4 (2x2), 8 (4x2). One click on the toolbar or `Ctrl+Alt+1/2/4/8`.
 - Custom layouts can be saved, named, and switched from a dropdown. Last layout is restored on open. The daemon stores layouts as JSON in `userData`, next to launches.
 - A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile. A flight is in at most one tile; dropping it into another tile moves it, so two tiles never fight over one PTY's size.
@@ -211,7 +212,7 @@ docs/
 | # | Milestone | Done when |
 | --- | --- | --- |
 | M0 | Skeleton | Daemon spawns one `claude` PTY; UI renders it in xterm and accepts input. |
-| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows and the NSIS installer are still to do (see the README roadmap). |
+| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows came later; the NSIS installer is still to do (see the README roadmap). |
 | M2 | Status + Houston | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |

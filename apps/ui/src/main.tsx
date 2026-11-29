@@ -28,6 +28,7 @@ import {
   resumeFlight,
 } from './daemon';
 import type { GitApi } from './GitPanel';
+import { Popout } from './Popout';
 import { useBoard } from './store';
 
 type State =
@@ -139,4 +140,8 @@ function App() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
-createRoot(root).render(<App />);
+// A pop-out window loads the same page with #popout=<flightId>.
+const popout = /^#popout=(.+)$/.exec(window.location.hash);
+createRoot(root).render(
+  popout ? <Popout flightId={decodeURIComponent(popout[1] as string)} /> : <App />,
+);

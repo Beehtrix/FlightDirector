@@ -16,6 +16,8 @@ interface BoardState {
   unavailableHotkeys: HotkeyAction[];
   /** True while the hotkeys dialog records a key press, so hotkeys stand down. */
   recordingHotkey: boolean;
+  /** Flights open in their own pop-out windows; the board does not show them. */
+  poppedOut: string[];
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -26,4 +28,5 @@ export const useBoard = create<BoardState>()(() => ({
   settings: {},
   unavailableHotkeys: [],
   recordingHotkey: false,
+  poppedOut: [],
 }));

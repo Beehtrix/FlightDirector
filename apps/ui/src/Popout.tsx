@@ -1,0 +1,65 @@
+import type { DaemonConnection } from '@fd/shared';
+import { useEffect, useState } from 'react';
+import { DaemonClient } from './client';
+import { getConnection, openSocket } from './daemon';
+import { flightTitle } from './layout';
+import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { useBoard } from './store';
+import { Tile } from './Tile';
+
+/** One flight in its own window (a pop-out), sharing the daemon with the board. */
+export function Popout({ flightId }: { flightId: string }) {
+  const [client, setClient] = useState<DaemonClient | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(document.hasFocus());
+  const flight = useBoard((s) => s.flights.find((f) => f.id === flightId));
+
+  useEffect(() => {
+    let c: DaemonClient | undefined;
+    getConnection()
+      .then((conn: DaemonConnection) => {
+        c = new DaemonClient(openSocket(conn), (flights) => useBoard.setState({ flights }));
+        setClient(c);
+      })
+      .catch((err: unknown) => setError(String(err)));
+    return () => c?.close();
+  }, []);
+
+  useEffect(() => {
+    const on = () => setFocused(true);
+    const off = () => setFocused(false);
+    window.addEventListener('focus', on);
+    window.addEventListener('blur', off);
+    return () => {
+      window.removeEventListener('focus', on);
+      window.removeEventListener('blur', off);
+    };
+  }, []);
+
+  // The window title carries the status, so it reads in the taskbar too.
+  useEffect(() => {
+    if (flight) document.title = `${flightTitle(flight.cwd)} (${STATUS_LABEL[flight.status]})`;
+  }, [flight]);
+
+  // Looking at a done flight marks it seen, as on the board.
+  useEffect(() => {
+    if (client && focused && flight?.status === 'done') client.seen(flightId);
+  }, [client, focused, flight?.status, flightId]);
+
+  if (error) return <p className="status">Could not reach the daemon: {error}</p>;
+  if (!client) return <p className="status">Connecting...</p>;
+  if (!flight) return <p className="status">This flight is no longer running.</p>;
+  return (
+    <div className="popout">
+      <div className={`popout-head row-${flight.status}`}>
+        <StatusDot status={flight.status} />
+        <span className="name">{flightTitle(flight.cwd)}</span>
+        <span className="meta">{STATUS_LABEL[flight.status]}</span>
+        {flight.status === 'needs-you' && flight.notice && (
+          <span className="notice">{flight.notice}</span>
+        )}
+      </div>
+      <Tile client={client} flightId={flightId} focused={focused} />
+    </div>
+  );
+}

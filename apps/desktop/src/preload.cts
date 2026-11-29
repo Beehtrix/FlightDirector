@@ -3,6 +3,15 @@ const { contextBridge, ipcRenderer } = require('electron') as typeof import('ele
 
 contextBridge.exposeInMainWorld('fd', {
   getConnection: (): Promise<unknown> => ipcRenderer.invoke('fd:connection'),
+  popout: (flightId: string, title: string): Promise<unknown> =>
+    ipcRenderer.invoke('fd:popout', flightId, title),
+  focusPopout: (flightId: string): void => ipcRenderer.send('fd:focus-popout', flightId),
+  getPopouts: (): Promise<unknown> => ipcRenderer.invoke('fd:get-popouts'),
+  onPopouts: (listener: (flightIds: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, ids: unknown) => listener(ids);
+    ipcRenderer.on('fd:popouts', handler);
+    return () => ipcRenderer.off('fd:popouts', handler);
+  },
   pickFolder: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folder'),
   setHouston: (state: unknown): void => ipcRenderer.send('fd:houston', state),
   quit: (): void => ipcRenderer.send('fd:quit'),
