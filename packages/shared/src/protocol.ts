@@ -217,6 +217,30 @@ export type DiffResponse = z.infer<typeof DiffResponse>;
 
 export const FileChangeList = z.array(FileChange);
 
+// Files view: the flight's folder as a read-only tree (docs/SPEC.md, Files view).
+
+export const DirEntry = z.object({
+  name: z.string(),
+  /** Repo-relative path with forward slashes. */
+  path: z.string(),
+  /** "outside": a link or junction that leads out of the root; listed but never opened. */
+  kind: z.enum(['dir', 'file', 'outside']),
+  /** Matched by .gitignore (shown dimmed). */
+  ignored: z.boolean(),
+  /** Git status of the file, or for a folder, whether anything inside it changed. */
+  status: ChangeKind.nullable(),
+});
+export type DirEntry = z.infer<typeof DirEntry>;
+
+/** GET /flights/<id>/files?path=<dir>: one folder of the flight's root, folders first. */
+export const DirListing = z.object({
+  /** The folder the tree starts at: the repo root, or the flight's folder outside a repo. */
+  root: z.string(),
+  path: z.string(),
+  entries: z.array(DirEntry),
+});
+export type DirListing = z.infer<typeof DirListing>;
+
 export const CheckState = z.enum(['pass', 'fail', 'pending', 'skipped']);
 export type CheckState = z.infer<typeof CheckState>;
 
@@ -291,6 +315,8 @@ export const LayoutName = z.string().trim().min(1).max(64);
 export const GitPanelState = z.object({
   open: z.boolean(),
   width: z.number().int().min(200).max(2000),
+  /** Which view the right panel shows; missing means Git (saved before Files existed). */
+  view: z.enum(['files', 'git']).optional(),
 });
 export type GitPanelState = z.infer<typeof GitPanelState>;
 

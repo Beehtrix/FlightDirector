@@ -11,6 +11,7 @@ import {
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
+import type { FileService } from './files.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
 import { GitError, type GitService } from './git.js';
 import type { LayoutStore, SettingsStore } from './layouts.js';
@@ -33,11 +34,14 @@ export function createDaemonServer(
   resume: ResumeLog,
   git: GitService,
   settings: SettingsStore,
+  files: FileService,
 ): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry, layouts, resume, git, settings).catch((err: unknown) => {
-      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
-    });
+    handleHttp(req, res, token, registry, layouts, resume, git, settings, files).catch(
+      (err: unknown) => {
+        sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      },
+    );
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
@@ -111,6 +115,7 @@ async function handleHttp(
   resume: ResumeLog,
   git: GitService,
   settings: SettingsStore,
+  files: FileService,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -121,7 +126,7 @@ async function handleHttp(
     return;
   }
 
-  const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   // Claude Code hook events for one flight. Always 200 for a valid payload, even for an unknown
   // flight, so a hook never reports an error the user has to read.
   const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
@@ -139,6 +144,31 @@ async function handleHttp(
   );
   if (gitMatch) {
     await handleGit(req, res, registry, git, gitMatch);
+    return;
+  }
+
+  // Files view: one folder, or one file's text, under a flight's root (docs/SPEC.md, Files view).
+  const filesMatch = /^\/flights\/([^/]+)\/(files|file)$/.exec(pathname);
+  if (filesMatch && req.method === 'GET') {
+    let cwd: string;
+    try {
+      cwd = registry.info(decodeURIComponent(filesMatch[1] as string)).cwd;
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      sendJson(res, 404, { error: err.message });
+      return;
+    }
+    const rel = searchParams.get('path') ?? '';
+    try {
+      sendJson(
+        res,
+        200,
+        filesMatch[2] === 'files' ? await files.list(cwd, rel) : await files.read(cwd, rel),
+      );
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err;
+      sendJson(res, 400, { error: err.message });
+    }
     return;
   }
 

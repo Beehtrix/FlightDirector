@@ -206,6 +206,7 @@ async function readWorktree(root: string, rel: string): Promise<FileText> {
   }
 }
 
-function toText(bytes: Buffer): FileText {
+/** File bytes as text, or binary when a NUL shows up in the first 8000 bytes (as git decides). */
+export function toText(bytes: Buffer): FileText {
   return bytes.subarray(0, 8000).includes(0) ? { binary: true } : { text: bytes.toString('utf8') };
 }

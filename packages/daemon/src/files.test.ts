@@ -1,0 +1,128 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { decorate, FileService } from './files.js';
+import { GitError, GitService } from './git.js';
+
+describe('decorate', () => {
+  const changes = [
+    { path: 'src/app.ts', kind: 'modified' as const },
+    { path: 'src/deep/new.ts', kind: 'added' as const },
+    { path: 'README.md', kind: 'modified' as const },
+    { path: 'notes/', kind: 'untracked' as const },
+    { path: 'src/conflict.ts', kind: 'conflicted' as const },
+  ];
+
+  it('marks files with their status and folders with the most serious change inside', () => {
+    const root = decorate('', changes);
+    expect(root.get('README.md')).toBe('modified');
+    expect(root.get('src')).toBe('conflicted');
+    expect(root.get('notes')).toBe('untracked');
+    expect(root.has('package.json')).toBe(false);
+
+    const src = decorate('src', changes);
+    expect(src.get('app.ts')).toBe('modified');
+    expect(src.get('deep')).toBe('added');
+  });
+
+  it('marks everything inside an untracked folder as untracked', () => {
+    const inside = decorate('notes/drafts', changes);
+    expect(inside.get('*')).toBe('untracked');
+  });
+});
+
+let base: string;
+let repo: string;
+let outside: string;
+const git = (...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+    cwd: repo,
+    encoding: 'utf8',
+  });
+
+beforeAll(() => {
+  base = mkdtempSync(path.join(os.tmpdir(), 'fd files '));
+  repo = path.join(base, 'my repo');
+  outside = path.join(base, 'outside');
+  mkdirSync(path.join(repo, 'src'), { recursive: true });
+  mkdirSync(path.join(repo, 'node_modules', 'left-pad'), { recursive: true });
+  mkdirSync(outside);
+  writeFileSync(path.join(outside, 'secret.txt'), 'nope\n');
+  git('init', '-q', '-b', 'main');
+  writeFileSync(path.join(repo, '.gitignore'), 'node_modules/\n');
+  writeFileSync(path.join(repo, 'src', 'app.ts'), 'export const a = 1;\n');
+  writeFileSync(path.join(repo, 'README.md'), '# Repo\n');
+  writeFileSync(path.join(repo, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1;\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
+  writeFileSync(path.join(repo, 'src', 'app.ts'), 'export const a = 2;\n');
+  mkdirSync(path.join(repo, 'drafts'));
+  writeFileSync(path.join(repo, 'drafts', 'idea.md'), 'idea\n');
+  writeFileSync(path.join(repo, 'logo.bin'), Buffer.from([0, 1, 2, 3]));
+  // A junction (no admin rights needed on Windows) that leads out of the repo.
+  symlinkSync(outside, path.join(repo, 'escape'), 'junction');
+});
+
+afterAll(() => {
+  rmSync(base, { recursive: true, force: true });
+});
+
+describe('FileService', () => {
+  const files = new FileService(new GitService());
+
+  it('lists a folder: folders first, git colors, ignored dimmed, links out marked, no .git', async () => {
+    const listing = await files.list(repo, '');
+    expect(listing.root).toBe(path.normalize(repo));
+    const byName = Object.fromEntries(listing.entries.map((e) => [e.name, e]));
+    expect(listing.entries.map((e) => e.name)).toEqual([
+      'drafts',
+      'escape',
+      'node_modules',
+      'src',
+      '.gitignore',
+      'logo.bin',
+      'README.md',
+    ]);
+    expect(byName.src).toMatchObject({ kind: 'dir', status: 'modified', ignored: false });
+    expect(byName.drafts).toMatchObject({ kind: 'dir', status: 'untracked' });
+    expect(byName.node_modules).toMatchObject({ kind: 'dir', ignored: true, status: null });
+    expect(byName.escape).toMatchObject({ kind: 'outside' });
+    expect(byName['README.md']).toMatchObject({ kind: 'file', status: null, path: 'README.md' });
+  });
+
+  it('lists inside folders, and everything in an ignored folder is ignored', async () => {
+    const src = await files.list(repo, 'src');
+    expect(src.entries).toEqual([
+      { name: 'app.ts', path: 'src/app.ts', kind: 'file', ignored: false, status: 'modified' },
+    ]);
+    const nm = await files.list(repo, 'node_modules');
+    expect(nm.entries[0]).toMatchObject({ name: 'left-pad', ignored: true });
+    const drafts = await files.list(repo, 'drafts');
+    expect(drafts.entries[0]).toMatchObject({ name: 'idea.md', status: 'untracked' });
+  });
+
+  it('reads files as text, flags binaries, and refuses anything outside the root', async () => {
+    expect(await files.read(repo, 'src/app.ts')).toEqual({ text: 'export const a = 2;\n' });
+    expect(await files.read(repo, 'logo.bin')).toEqual({ binary: true });
+    await expect(files.read(repo, 'escape/secret.txt')).rejects.toThrow(GitError);
+    await expect(files.list(repo, 'escape')).rejects.toThrow(GitError);
+    await expect(files.read(repo, '../outside/secret.txt')).rejects.toThrow(GitError);
+    await expect(files.read(repo, 'src')).rejects.toThrow(GitError);
+  });
+
+  it('works in a folder outside any repo, with no git colors', async () => {
+    const before = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = base;
+    try {
+      const listing = await files.list(outside, '');
+      expect(listing.entries).toEqual([
+        { name: 'secret.txt', path: 'secret.txt', kind: 'file', ignored: false, status: null },
+      ]);
+    } finally {
+      if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+      else process.env.GIT_CEILING_DIRECTORIES = before;
+    }
+  });
+});

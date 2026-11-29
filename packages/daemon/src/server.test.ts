@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService, type RunGit } from './git.js';
 import { LayoutStore, SettingsStore } from './layouts.js';
@@ -78,6 +79,7 @@ beforeEach(async () => {
     resume,
     new GitService(fakeGit, new PrCache(async () => PR)),
     new SettingsStore(null),
+    new FileService(new GitService(fakeGit), fakeGit),
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -211,5 +213,24 @@ describe('settings API', () => {
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await (await call('GET', '/settings')).json()).toEqual(s);
     expect((await call('PUT', '/settings', { hotkeys: { quit: 'rm -rf /' } })).status).toBe(400);
+  });
+});
+
+describe('files API', () => {
+  it('lists a flight folder and refuses paths outside it', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd files api '));
+    await writeFile(path.join(dir, 'hello.txt'), 'hi');
+    try {
+      const { id } = registry.create(dir);
+      const listing = await (await call('GET', `/flights/${id}/files?path=`)).json();
+      expect(listing.entries.map((e: { name: string }) => e.name)).toEqual(['hello.txt']);
+      expect(await (await call('GET', `/flights/${id}/file?path=hello.txt`)).json()).toEqual({
+        text: 'hi',
+      });
+      expect((await call('GET', `/flights/${id}/file?path=../x`)).status).toBe(400);
+      expect((await call('GET', '/flights/nope/files')).status).toBe(404);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
