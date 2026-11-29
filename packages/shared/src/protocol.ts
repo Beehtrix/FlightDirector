@@ -109,6 +109,22 @@ export const HookPayload = z.looseObject({
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 
+// Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
+// badge, and the tray dot.
+
+export const HoustonState = z.object({
+  blocked: z
+    .array(
+      z.object({
+        id: FlightId,
+        name: z.string().max(256),
+        notice: z.string().max(4096).nullable(),
+      }),
+    )
+    .max(256),
+});
+export type HoustonState = z.infer<typeof HoustonState>;
+
 // Layouts. The daemon stores dockview's serialized layout as opaque JSON; the renderer owns its
 // shape and falls back to a preset if it cannot load one.
 

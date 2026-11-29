@@ -4,6 +4,12 @@ const { contextBridge, ipcRenderer } = require('electron') as typeof import('ele
 contextBridge.exposeInMainWorld('fd', {
   getConnection: (): Promise<unknown> => ipcRenderer.invoke('fd:connection'),
   pickFolder: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folder'),
+  setHouston: (state: unknown): void => ipcRenderer.send('fd:houston', state),
+  onFocusFlight: (listener: (flightId: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, flightId: unknown) => listener(flightId);
+    ipcRenderer.on('fd:focus-flight', handler);
+    return () => ipcRenderer.off('fd:focus-flight', handler);
+  },
   onNextFlight: (listener: () => void): (() => void) => {
     const handler = () => listener();
     ipcRenderer.on('fd:next-flight', handler);

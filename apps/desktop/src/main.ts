@@ -3,9 +3,20 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { type DaemonConnection, DaemonReady } from '@fd/shared';
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu } from 'electron';
+import { type DaemonConnection, DaemonReady, HoustonState } from '@fd/shared';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  Notification,
+  nativeImage,
+  Tray,
+} from 'electron';
 import { parseDevCwds } from './dev-cwds.js';
+import { circleBitmap, newlyBlocked } from './houston.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -83,6 +94,66 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
+// Toasts need an app identity on Windows. Unpackaged, Electron's own exe stands in for it.
+app.setAppUserModelId(app.isPackaged ? 'FlightDirector' : process.execPath);
+
+const RED = [241, 76, 76] as const;
+const GRAY = [150, 150, 150] as const;
+
+function dot(rgb: readonly [number, number, number], size = 16) {
+  return nativeImage.createFromBitmap(circleBitmap(size, rgb), { width: size, height: size });
+}
+
+/**
+ * Houston: a toast when a flight newly needs the user (unless the window has focus, where the
+ * badge is already in view), a red overlay on the taskbar button, and a red tray dot while any
+ * flight needs the user. Clicking a toast focuses that flight.
+ */
+function startHouston(win: BrowserWindow): void {
+  const tray = new Tray(dot(GRAY));
+  tray.setToolTip('FlightDirector');
+  tray.on('click', () => showWindow(win));
+
+  let blocked = new Set<string>();
+  // Held so click handlers stay alive, and closed once the flight no longer needs the user.
+  const toasts = new Map<string, Notification>();
+
+  ipcMain.on('fd:houston', (event, raw: unknown) => {
+    if (event.sender !== win.webContents) return;
+    const parsed = HoustonState.safeParse(raw);
+    if (!parsed.success) return;
+    const now = parsed.data.blocked;
+
+    if (!win.isFocused() && Notification.isSupported()) {
+      for (const flight of newlyBlocked(blocked, now)) {
+        const toast = new Notification({
+          title: `${flight.name} needs you`,
+          body: flight.notice ?? 'Claude is waiting for you.',
+        });
+        toast.on('click', () => {
+          showWindow(win);
+          win.webContents.send('fd:focus-flight', flight.id);
+        });
+        toast.show();
+        toasts.set(flight.id, toast);
+      }
+    }
+    for (const [id, toast] of toasts) {
+      if (!now.some((f) => f.id === id)) {
+        toast.close();
+        toasts.delete(id);
+      }
+    }
+    blocked = new Set(now.map((f) => f.id));
+
+    const count = now.length;
+    const label = `${count} flight${count === 1 ? '' : 's'} need${count === 1 ? 's' : ''} you`;
+    win.setOverlayIcon(count > 0 ? dot(RED) : null, count > 0 ? label : '');
+    tray.setImage(dot(count > 0 ? RED : GRAY));
+    tray.setToolTip(count > 0 ? `FlightDirector: ${label}` : 'FlightDirector');
+  });
+}
+
 /** Bring the window to the front, restoring it if minimized. */
 function showWindow(win: BrowserWindow): void {
   if (win.isMinimized()) win.restore();
@@ -129,7 +200,9 @@ app
     app.on('window-all-closed', () => app.quit());
 
     installMenu();
-    registerHotkeys(createWindow());
+    const win = createWindow();
+    registerHotkeys(win);
+    startHouston(win);
   })
   .catch((err: unknown) => {
     dialog.showErrorBox('FlightDirector could not start', String(err));

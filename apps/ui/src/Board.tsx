@@ -1,4 +1,4 @@
-import type { FlightInfo, LayoutsState } from '@fd/shared';
+import type { FlightInfo, HoustonState, LayoutsState } from '@fd/shared';
 import {
   type DockviewApi,
   DockviewDefaultTab,
@@ -168,6 +168,29 @@ export function Board({
     },
     [api],
   );
+
+  // Houston: tell Electron main which flights need the user whenever that set changes.
+  const houston = useRef('');
+  useEffect(() => {
+    const state: HoustonState = {
+      blocked: flights
+        .filter((f) => f.status === 'needs-you')
+        .map((f) => ({ id: f.id, name: flightTitle(f.cwd), notice: f.notice })),
+    };
+    const key = JSON.stringify(state);
+    if (key === houston.current) return;
+    houston.current = key;
+    window.fd.setHouston(state);
+  }, [flights]);
+
+  // A clicked Houston toast focuses its flight.
+  useEffect(() => {
+    if (!api) return;
+    return window.fd.onFocusFlight((flightId) => {
+      const flight = useBoard.getState().flights.find((f) => f.id === flightId);
+      if (flight) showFlight(api, flight);
+    });
+  }, [api]);
 
   // Ctrl+Alt+N, a global hotkey in Electron main: jump to the next flight that wants the user.
   useEffect(() => {
