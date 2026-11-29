@@ -1,0 +1,54 @@
+import type { FlightId, FlightInfo } from '@fd/shared';
+
+export const PRESETS = [1, 2, 4, 8] as const;
+export type Preset = (typeof PRESETS)[number];
+
+const SHAPES: Record<Preset, { cols: number; rows: number }> = {
+  1: { cols: 1, rows: 1 },
+  2: { cols: 2, rows: 1 },
+  4: { cols: 2, rows: 2 },
+  8: { cols: 4, rows: 2 },
+};
+
+export function presetShape(preset: Preset): { cols: number; rows: number } {
+  return SHAPES[preset];
+}
+
+export type Placement =
+  | { slot: 0 }
+  | { slot: number; reference: number; direction: 'right' | 'below' };
+
+/**
+ * The order to add a preset's tiles in, each placed next to an earlier one: the first row left to
+ * right, then each later row under the row above. Slots are numbered row by row.
+ */
+export function presetPlacements(preset: Preset): Placement[] {
+  const { cols, rows } = presetShape(preset);
+  const placements: Placement[] = [{ slot: 0 }];
+  for (let c = 1; c < cols; c++) placements.push({ slot: c, reference: c - 1, direction: 'right' });
+  for (let r = 1; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      placements.push({ slot: r * cols + c, reference: (r - 1) * cols + c, direction: 'below' });
+    }
+  }
+  return placements;
+}
+
+/**
+ * Which flight each slot of a preset shows. Flights already visible keep their order; the
+ * remaining slots take hidden live flights, oldest first. Exited flights stay if visible but never
+ * fill a slot. Unfilled slots are null.
+ */
+export function assignSlots(
+  preset: Preset,
+  visible: readonly FlightId[],
+  flights: readonly FlightInfo[],
+): (FlightId | null)[] {
+  const known = new Set(flights.map((f) => f.id));
+  const kept = visible.filter((id) => known.has(id)).slice(0, preset);
+  const shown = new Set(kept);
+  const fill = flights.filter((f) => f.exit === null && !shown.has(f.id)).map((f) => f.id);
+  const slots: (FlightId | null)[] = [...kept, ...fill].slice(0, preset);
+  while (slots.length < preset) slots.push(null);
+  return slots;
+}

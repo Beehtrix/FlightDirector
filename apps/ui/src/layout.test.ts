@@ -1,0 +1,56 @@
+import type { FlightInfo } from '@fd/shared';
+import { describe, expect, it } from 'vitest';
+import { assignSlots, presetPlacements, presetShape } from './layout';
+
+const flight = (id: string, exited = false): FlightInfo => ({
+  id,
+  cwd: `C:\\Users\\Jane Doe\\${id}`,
+  args: [],
+  pid: 1,
+  exit: exited ? { exitCode: 0 } : null,
+});
+
+describe('presetShape', () => {
+  it('maps each preset to columns and rows', () => {
+    expect(presetShape(1)).toEqual({ cols: 1, rows: 1 });
+    expect(presetShape(2)).toEqual({ cols: 2, rows: 1 });
+    expect(presetShape(4)).toEqual({ cols: 2, rows: 2 });
+    expect(presetShape(8)).toEqual({ cols: 4, rows: 2 });
+  });
+});
+
+describe('presetPlacements', () => {
+  it('builds the first row left to right, then each column downward', () => {
+    expect(presetPlacements(1)).toEqual([{ slot: 0 }]);
+    expect(presetPlacements(4)).toEqual([
+      { slot: 0 },
+      { slot: 1, reference: 0, direction: 'right' },
+      { slot: 2, reference: 0, direction: 'below' },
+      { slot: 3, reference: 1, direction: 'below' },
+    ]);
+    const eight = presetPlacements(8);
+    expect(eight).toHaveLength(8);
+    expect(eight[3]).toEqual({ slot: 3, reference: 2, direction: 'right' });
+    expect(eight[7]).toEqual({ slot: 7, reference: 3, direction: 'below' });
+  });
+});
+
+describe('assignSlots', () => {
+  const flights = [flight('a'), flight('b'), flight('c'), flight('d', true), flight('e')];
+
+  it('keeps visible flights in order, then fills with hidden live flights oldest first', () => {
+    expect(assignSlots(4, ['c', 'a'], flights)).toEqual(['c', 'a', 'b', 'e']);
+  });
+
+  it('leaves slots empty when there are not enough live flights', () => {
+    expect(assignSlots(8, [], flights)).toEqual(['a', 'b', 'c', 'e', null, null, null, null]);
+  });
+
+  it('keeps a visible exited flight but never fills with one', () => {
+    expect(assignSlots(2, ['d'], flights)).toEqual(['d', 'a']);
+  });
+
+  it('drops visible flights the daemon no longer has and extra visible flights', () => {
+    expect(assignSlots(2, ['gone', 'e', 'b', 'c'], flights)).toEqual(['e', 'b']);
+  });
+});
