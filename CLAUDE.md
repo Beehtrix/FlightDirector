@@ -32,14 +32,22 @@ pnpm install
 pnpm dev          # daemon + ui + electron
 pnpm test
 pnpm lint
+pnpm verify       # lint + typecheck + test + build, run before every commit
 pnpm build        # NSIS installer via electron-builder
 ```
 
 ## Git
 
-- Branch per milestone or feature: `m0-skeleton`, `m2-status-hooks`, `fix/<thing>`.
-- Conventional commit messages (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`).
-- Keep PRs scoped to one milestone item.
+- Work directly on `main`. No feature branches, no pull requests.
+- Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
+- Run `pnpm verify` and make sure it passes before every commit.
+
+## CI
+
+- No GitHub Actions while the repo is private. Do not add `.github/workflows/`.
+- CI is local: `pnpm verify` runs lint, typecheck, tests, and build in that order and fails on the first error.
+- A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
+- When the repo goes public, port `pnpm verify` to a GitHub Actions workflow on `windows-latest`.
 
 ## Writing style for docs and UI copy
 

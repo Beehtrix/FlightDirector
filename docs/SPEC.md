@@ -170,6 +170,7 @@ interface FlightTemplate {
 - UI: React, Vite, `@xterm/xterm` (+ fit, webgl addons), `dockview`, `monaco-editor` (diff only), Zustand for client state.
 - Desktop: Electron, `electron-builder` (NSIS installer).
 - Tests: Vitest. Lint/format: Biome.
+- CI: local only (`pnpm verify` + a `pre-push` hook) while the repo is private. GitHub Actions on `windows-latest` once public.
 
 ## Repo layout
 
@@ -207,5 +208,5 @@ docs/
 
 - `claude --settings <file>` merges hook config as expected without touching global settings.
 - Spawning `claude` through `node-pty` on Windows resolves both `claude.exe` (native install) and `claude.cmd` (npm install).
-- `node-pty` prebuilds match the Electron version, or `@electron/rebuild` works in CI.
+- `node-pty` prebuilds match the Electron version, or `@electron/rebuild` works in the local `pnpm verify` build.
 - Hook payload fields used (`hook_event_name`, `session_id`, `cwd`, `message`) match current Claude Code.
