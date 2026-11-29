@@ -8,6 +8,15 @@ import { useBoard } from './store';
 export const SIDE_PANEL_DEFAULT: GitPanelState = { open: true, width: 360, view: 'git' };
 const SIDE_PANEL_MIN = 220;
 
+/** The widest the panel may get: 60% of the window. */
+function maxWidth(): number {
+  return Math.round(window.innerWidth * 0.6);
+}
+
+function clampWidth(w: number): number {
+  return Math.round(Math.max(SIDE_PANEL_MIN, Math.min(w, maxWidth())));
+}
+
 /**
  * The right panel: a Files | Git switch over the focused flight's folder tree or git panel, with
  * a resize handle on its left edge.
@@ -36,11 +45,9 @@ export function SidePanel({
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = state.width;
-    const clamp = (w: number) =>
-      Math.round(Math.max(SIDE_PANEL_MIN, Math.min(w, window.innerWidth * 0.6)));
     let width = startWidth;
     const move = (ev: PointerEvent) => {
-      width = clamp(startWidth + (startX - ev.clientX));
+      width = clampWidth(startWidth + (startX - ev.clientX));
       setDragWidth(width);
     };
     const up = () => {
@@ -59,11 +66,34 @@ export function SidePanel({
       style={{ width: dragWidth ?? state.width }}
       aria-label={view === 'files' ? 'Files' : 'Git'}
     >
+      {/* biome-ignore lint/a11y/useSemanticElements: a focusable window splitter has no native element; an hr cannot take focus or keys */}
       <div
         className={`git-resize ${dragWidth !== null ? 'dragging' : ''}`}
         onPointerDown={startResize}
-        // A mouse affordance; the panel's width has no keyboard control yet.
-        aria-hidden="true"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Side panel width"
+        aria-valuemin={SIDE_PANEL_MIN}
+        aria-valuemax={maxWidth()}
+        aria-valuenow={dragWidth ?? state.width}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          // The handle is on the panel's left edge, so Left widens the panel and Right narrows it.
+          const step = e.shiftKey ? 80 : 20;
+          const next =
+            e.key === 'ArrowLeft'
+              ? state.width + step
+              : e.key === 'ArrowRight'
+                ? state.width - step
+                : e.key === 'Home'
+                  ? SIDE_PANEL_MIN
+                  : e.key === 'End'
+                    ? maxWidth()
+                    : null;
+          if (next === null) return;
+          e.preventDefault();
+          onChange({ ...state, width: clampWidth(next) });
+        }}
       />
       <div className="git-head">
         <div className="panel-tabs" role="tablist" aria-label="Panel view">

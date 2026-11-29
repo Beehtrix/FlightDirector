@@ -356,6 +356,7 @@ body,
 }
 
 .git-resize {
+  outline: none;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -366,6 +367,7 @@ body,
 }
 
 .git-resize:hover,
+.git-resize:focus-visible,
 .git-resize.dragging {
   background: #4e94ce;
 }

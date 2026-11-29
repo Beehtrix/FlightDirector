@@ -123,7 +123,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 ## Side panel
 
 - One shared panel on the right, following the focused flight, with a **Files | Git** switch at the top (like VS Code's Explorer and Source Control).
-- Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize; width and view remembered. `Ctrl+Alt+E` shows the Files view.
+- Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize (or focus the edge with Tab and use Left/Right, Shift for bigger steps, Home/End); width and view remembered. `Ctrl+Alt+E` shows the Files view.
 
 ## Files view
 
