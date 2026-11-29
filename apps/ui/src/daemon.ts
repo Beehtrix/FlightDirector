@@ -1,11 +1,16 @@
-import { DaemonConnection, ErrorResponse, FlightInfo, FlightList } from '@fd/shared';
+import { DaemonConnection, ErrorResponse, FlightInfo, FlightList, LayoutsState } from '@fd/shared';
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
 }
 
-async function request(conn: DaemonConnection, method: string, body?: unknown): Promise<unknown> {
-  const res = await fetch(`http://127.0.0.1:${conn.port}/flights`, {
+async function request(
+  conn: DaemonConnection,
+  method: string,
+  path: '/flights' | '/layouts',
+  body?: unknown,
+): Promise<unknown> {
+  const res = await fetch(`http://127.0.0.1:${conn.port}${path}`, {
     method,
     headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -20,13 +25,21 @@ async function request(conn: DaemonConnection, method: string, body?: unknown): 
  * reattaches), create the rest. Returns them in dev folder order.
  */
 export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightInfo[]> {
-  const flights = FlightList.parse(await request(conn, 'GET'));
+  const flights = FlightList.parse(await request(conn, 'GET', '/flights'));
   return Promise.all(
     conn.devCwds.map(async (cwd) => {
       const live = flights.find((f) => f.exit === null && f.cwd === cwd);
-      return live ?? FlightInfo.parse(await request(conn, 'POST', { cwd }));
+      return live ?? FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
     }),
   );
+}
+
+export async function getLayouts(conn: DaemonConnection): Promise<LayoutsState> {
+  return LayoutsState.parse(await request(conn, 'GET', '/layouts'));
+}
+
+export async function putLayouts(conn: DaemonConnection, state: LayoutsState): Promise<void> {
+  await request(conn, 'PUT', '/layouts', state);
 }
 
 export function openSocket(conn: DaemonConnection): WebSocket {

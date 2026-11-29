@@ -17,9 +17,14 @@ export const FLIGHT_MIME = 'application/x-fd-flight';
 
 export interface FlightParams {
   flightId: FlightId;
+  /** Lets a saved layout find the same folder's flight after the daemon restarts. */
+  cwd: string;
 }
 
-let emptyCount = 0;
+/** Random, so ids never collide with empty tiles in a restored layout. */
+export function emptyPanelId(): string {
+  return `${EMPTY}:${crypto.randomUUID()}`;
+}
 
 function isFlightPanel(panel: IDockviewPanel): boolean {
   return panel.api.component === FLIGHT;
@@ -38,13 +43,12 @@ function flightPanelOptions(flight: FlightInfo) {
     id: flight.id,
     component: FLIGHT,
     title: flightTitle(flight.cwd),
-    params: { flightId: flight.id } satisfies FlightParams,
+    params: { flightId: flight.id, cwd: flight.cwd } satisfies FlightParams,
   };
 }
 
 function emptyPanelOptions() {
-  emptyCount += 1;
-  return { id: `${EMPTY}:${emptyCount}`, component: EMPTY, title: 'Empty' };
+  return { id: emptyPanelId(), component: EMPTY, title: 'Empty' };
 }
 
 /** Rebuild the board as a preset grid, keeping visible flights and filling with hidden ones. */

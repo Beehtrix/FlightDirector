@@ -1,4 +1,4 @@
-import type { FlightInfo } from '@fd/shared';
+import type { FlightInfo, LayoutsState } from '@fd/shared';
 import {
   type DockviewApi,
   type DockviewDidDropEvent,
@@ -8,7 +8,15 @@ import {
   type IDockviewPanelProps,
   themeDark,
 } from 'dockview-react';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  type FormEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { DaemonClient } from './client';
 import {
   applyPreset,
@@ -20,6 +28,7 @@ import {
   showFlight,
 } from './dock';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
+import { loadLayout, saveLayout } from './restore';
 import { useBoard } from './store';
 import { Tile } from './Tile';
 
@@ -60,11 +69,22 @@ function acceptsFlight(event: DockviewDndOverlayEvent): void {
   }
 }
 
-export function Board({ client }: { client: DaemonClient }) {
+const SAVE_LAST_DELAY_MS = 500;
+
+export function Board({
+  client,
+  saveLayouts,
+}: {
+  client: DaemonClient;
+  saveLayouts: (state: LayoutsState) => void;
+}) {
   const flights = useBoard((s) => s.flights);
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
   const [, setLayoutTick] = useState(0);
+  // The board is saved as "last" only after it was first built, so an empty board at startup
+  // never overwrites the layout we are about to restore.
+  const built = useRef(false);
 
   const onReady = useCallback((event: DockviewReadyEvent) => {
     event.api.onUnhandledDragOver(acceptsFlight);
@@ -73,11 +93,33 @@ export function Board({ client }: { client: DaemonClient }) {
     setApi(event.api);
   }, []);
 
-  // First flights in: build a preset that fits them. Later flights fill empty tiles, if any.
+  // Save the board as the last layout shortly after it stops changing.
+  useEffect(() => {
+    if (!api) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = api.onDidLayoutChange(() => {
+      if (!built.current) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        saveLayouts({ ...useBoard.getState().layouts, last: saveLayout(api) });
+      }, SAVE_LAST_DELAY_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.dispose();
+    };
+  }, [api, saveLayouts]);
+
+  // First flights in: restore the last layout, or build a preset that fits them. Later flights
+  // fill empty tiles, if any.
   useEffect(() => {
     if (!api || flights.length === 0) return;
-    if (api.panels.length === 0) {
-      applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
+    if (!built.current) {
+      const last = useBoard.getState().layouts.last;
+      if (!last || !loadLayout(api, last, flights)) {
+        applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
+      }
+      built.current = true;
     } else {
       fillEmptyTiles(api, flights);
     }
@@ -131,6 +173,7 @@ export function Board({ client }: { client: DaemonClient }) {
               </button>
             ))}
           </div>
+          <LayoutPicker api={api} saveLayouts={saveLayouts} />
           <ul>
             {flights.map((f) => (
               <FlightRow key={f.id} flight={f} api={api} />
@@ -146,6 +189,79 @@ export function Board({ client }: { client: DaemonClient }) {
         />
       </div>
     </ClientContext.Provider>
+  );
+}
+
+/** Switch to, save, and delete named layouts. */
+function LayoutPicker({
+  api,
+  saveLayouts,
+}: {
+  api: DockviewApi | null;
+  saveLayouts: (state: LayoutsState) => void;
+}) {
+  const layouts = useBoard((s) => s.layouts);
+  const [selected, setSelected] = useState('');
+  const [name, setName] = useState('');
+
+  const choose = (value: string) => {
+    setSelected(value);
+    const saved = layouts.saved.find((l) => l.name === value);
+    if (!api || !saved) return;
+    const flights = useBoard.getState().flights;
+    if (!loadLayout(api, saved.layout, flights)) {
+      applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
+    }
+  };
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!api || !trimmed) return;
+    const entry = { name: trimmed, layout: saveLayout(api) };
+    const others = layouts.saved.filter((l) => l.name !== trimmed);
+    saveLayouts({ ...layouts, saved: [...others, entry] });
+    setSelected(trimmed);
+    setName('');
+  };
+
+  const remove = () => {
+    saveLayouts({ ...layouts, saved: layouts.saved.filter((l) => l.name !== selected) });
+    setSelected('');
+  };
+
+  return (
+    <div className="layouts">
+      <div className="layouts-row">
+        <select
+          aria-label="Saved layouts"
+          value={selected}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Saved layouts</option>
+          {layouts.saved.map((l) => (
+            <option key={l.name} value={l.name}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" disabled={!selected} onClick={remove} title="Delete this layout">
+          Delete
+        </button>
+      </div>
+      <form className="layouts-row" onSubmit={save}>
+        <input
+          aria-label="Layout name"
+          placeholder="Layout name"
+          maxLength={64}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button type="submit" disabled={!name.trim()} title="Save the current board">
+          Save
+        </button>
+      </form>
+    </div>
   );
 }
 

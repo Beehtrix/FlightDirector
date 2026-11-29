@@ -105,3 +105,43 @@ body,
   padding: 16px;
   color: #888;
 }
+
+.layouts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid #333;
+}
+
+.layouts-row {
+  display: flex;
+  gap: 4px;
+}
+
+.layouts select,
+.layouts input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  background: #2d2d2d;
+  color: #ccc;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  font: inherit;
+}
+
+.layouts button {
+  padding: 3px 8px;
+  background: #2d2d2d;
+  color: #ccc;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.layouts button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
