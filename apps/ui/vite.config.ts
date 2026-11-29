@@ -21,6 +21,27 @@ const csp: Plugin = {
   ],
 };
 
+// Size budgets instead of Vite's single 500 kB warning (issue #9). The entry chunk is
+// React, dockview, xterm, and zod, all needed for the first paint of the board, about 1.1 MB, and
+// it loads from local disk. Monaco is its own lazy chunk (about 3.2 MB) loaded with the first diff
+// or file tab. A chunk over its budget is a real regression, such as Monaco pulled into the entry.
+const ENTRY_BUDGET_KB = 1300;
+const LAZY_BUDGET_KB = 4000;
+const budgets: Plugin = {
+  name: 'fd-chunk-budgets',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== 'chunk') continue;
+      const kb = Buffer.byteLength(chunk.code) / 1024;
+      const budget = chunk.isEntry ? ENTRY_BUDGET_KB : LAZY_BUDGET_KB;
+      if (kb > budget) {
+        this.warn(`${chunk.fileName} is ${Math.round(kb)} kB, over its ${budget} kB budget`);
+      }
+    }
+  },
+};
+
 // Monaco's package exports only expose .js files, so its icon font CSS is reached by file path.
 // Its CommonJS entry is min/vs/index.js, two folders below the package root.
 const monacoRoot = path.resolve(
@@ -31,10 +52,12 @@ const codiconCss = path.join(monacoRoot, 'esm/vs/base/browser/ui/codicons/codico
 
 export default defineConfig({
   base: './',
-  plugins: [react(), csp],
+  plugins: [react(), csp, budgets],
   resolve: {
     conditions: ['@fd/source', ...defaultClientConditions],
     alias: { 'monaco-codicon.css': codiconCss },
   },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
+  // The budgets plugin above checks chunk sizes instead.
+  build: { chunkSizeWarningLimit: LAZY_BUDGET_KB },
 });
