@@ -1,0 +1,19 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #1e1e1e;
+  color: #ccc;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.tile {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 4px;
+}
+
+.status {
+  padding: 16px;
+}
