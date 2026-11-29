@@ -68,6 +68,11 @@ export class DaemonClient {
     this.#send({ type: 'resize', flightId, cols, rows });
   }
 
+  /** The user is looking at this flight, so a done flight becomes idle. */
+  seen(flightId: FlightId): void {
+    this.#send({ type: 'seen', flightId });
+  }
+
   close(): void {
     this.#socket.close();
   }

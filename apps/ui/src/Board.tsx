@@ -1,10 +1,12 @@
 import type { FlightInfo, LayoutsState } from '@fd/shared';
 import {
   type DockviewApi,
+  DockviewDefaultTab,
   type DockviewDidDropEvent,
   type DockviewDndOverlayEvent,
   DockviewReact,
   type DockviewReadyEvent,
+  type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
   themeDark,
 } from 'dockview-react';
@@ -29,6 +31,7 @@ import {
 } from './dock';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
 import { loadLayout, saveLayout } from './restore';
+import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
 
@@ -39,6 +42,8 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const [visible, setVisible] = useState(api.isVisible);
   const [active, setActive] = useState(api.isActive);
 
+  const status = useBoard((s) => s.flights.find((f) => f.id === params.flightId)?.status);
+
   useEffect(() => {
     const a = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
     const b = api.onDidActiveChange((e) => setActive(e.isActive));
@@ -48,10 +53,34 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
     };
   }, [api]);
 
+  // Looking at a done flight marks it seen: when you focus it, or when it finishes while focused
+  // and the window has focus. Coming back to the window re-checks.
+  useEffect(() => {
+    if (!client || !active || !visible || status !== 'done') return;
+    const markSeen = () => {
+      if (document.hasFocus()) client.seen(params.flightId);
+    };
+    markSeen();
+    window.addEventListener('focus', markSeen);
+    return () => window.removeEventListener('focus', markSeen);
+  }, [client, active, visible, status, params.flightId]);
+
   // A tile that is not visible detaches and drops its terminal; the flight keeps running and the
   // tile reattaches from the daemon's snapshot when shown again.
   if (!client || !visible) return null;
   return <Tile client={client} flightId={params.flightId} focused={active} />;
+}
+
+/** dockview's own tab, with the flight's status dot in front. */
+function FlightTab(props: IDockviewPanelHeaderProps) {
+  const flightId = (props.params as Partial<FlightParams>).flightId;
+  const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  return (
+    <div className="fd-tab">
+      {status && <StatusDot status={status} />}
+      <DockviewDefaultTab {...props} />
+    </div>
+  );
 }
 
 function Watermark() {
@@ -208,6 +237,7 @@ export function Board({
           className="dock"
           theme={themeDark}
           components={components}
+          defaultTabComponent={FlightTab}
           watermarkComponent={Watermark}
           onReady={onReady}
           onDidDrop={onDidDrop}
@@ -297,7 +327,7 @@ function FlightRow({ flight, api }: { flight: FlightInfo; api: DockviewApi | nul
     <li>
       <button
         type="button"
-        className={`flight-row ${state === 'shown' ? 'shown' : ''}`}
+        className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
         draggable
         title={flight.cwd}
         onDragStart={(e) => {
@@ -306,8 +336,15 @@ function FlightRow({ flight, api }: { flight: FlightInfo; api: DockviewApi | nul
         }}
         onClick={() => api && showFlight(api, flight)}
       >
-        <span className="name">{flightTitle(flight.cwd)}</span>
-        <span className="meta">{flight.exit ? `exited (${flight.exit.exitCode})` : state}</span>
+        <span className="name">
+          <StatusDot status={flight.status} />
+          {flightTitle(flight.cwd)}
+        </span>
+        <span className="meta">
+          {flight.exit
+            ? `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`
+            : `${STATUS_LABEL[flight.status]} · ${state}`}
+        </span>
       </button>
     </li>
   );

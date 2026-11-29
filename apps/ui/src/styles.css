@@ -172,3 +172,78 @@ body,
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* Status. needs-you is the only state meant to grab attention. */
+
+.status-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: #6b6b6b;
+}
+
+.status-starting {
+  background: #6b6b6b;
+}
+
+.status-working {
+  background: #4e94ce;
+  animation: status-pulse 1.6s ease-in-out infinite;
+}
+
+.status-needs-you {
+  background: #f14c4c;
+  box-shadow: 0 0 0 2px rgba(241, 76, 76, 0.35);
+}
+
+.status-done {
+  background: #3fb950;
+}
+
+.status-idle {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #6b6b6b;
+}
+
+.status-exited {
+  background: #444;
+}
+
+.status-error {
+  background: #c27c0e;
+}
+
+@keyframes status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-working {
+    animation: none;
+  }
+}
+
+.flight-row.row-needs-you {
+  background: rgba(241, 76, 76, 0.12);
+}
+
+.flight-row.row-needs-you .meta {
+  color: #f48771;
+}
+
+.flight-row.row-done .meta {
+  color: #3fb950;
+}
+
+.fd-tab {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-left: 8px;
+}
