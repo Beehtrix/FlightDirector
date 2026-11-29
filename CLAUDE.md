@@ -10,7 +10,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings).
 - **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`.
 - Daemon binds `127.0.0.1` only and requires the per-run token on every request.
-- `fd-hook` must stay tiny, exit fast, and always exit 0. It must never block or break a Claude session.
+- Hooks reach the daemon as Claude Code `http` hooks (plus one `curl` command hook for `SessionStart`, which has no `http` support). Hook delivery must never block or break a Claude session, and the generated settings file must never contain the token.
 
 ## Conventions
 

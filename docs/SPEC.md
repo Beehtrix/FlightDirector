@@ -48,7 +48,7 @@ Three processes:
 |  - board, tiles   |                                            |
 |  - git panel      |                              +-------------v-------------+
 |  - launches UI    |                              |  claude (one per flight)  |
-+-------------------+                              |  hooks -> fd-hook -> HTTP |
++-------------------+                              |  hooks POST to daemon     |
                                                    +---------------------------+
 ```
 
@@ -77,26 +77,33 @@ The daemon lives exactly as long as Electron main. Close only hides the window, 
 
 ## Status model
 
-States: `starting`, `working`, `needs-you`, `idle`, `exited`, `error`.
+States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 
 | Source | Transition |
 | --- | --- |
 | PTY spawned | -> `starting` |
 | `SessionStart` hook | -> `idle` |
 | `UserPromptSubmit` hook | -> `working` |
-| `Notification` hook | -> `needs-you` (raises Houston), keyed on `notification_type` |
-| `Stop` hook | -> `idle` |
-| PTY output resumes while `needs-you` (debounced, 2s) | -> `working` |
+| `Notification` hook with `notification_type` `permission_prompt` | -> `needs-you` (raises Houston) |
+| `PreToolUse` or `PostToolUse` hook while `needs-you` | -> `working` (the prompt was answered) |
+| `Stop` hook | -> `done` |
+| The user focuses a `done` flight | -> `idle` |
 | PTY exit code 0 / non-zero | -> `exited` / `error` |
 
-`needs-you` and `idle` both count as "waiting on the user". Ordering for "next flight": `needs-you` first, then `idle`, oldest first, skipping the focused flight.
+- `needs-you` means blocked: Claude cannot continue without the user. It raises Houston (toast, taskbar badge, tray dot).
+- `done` means a run finished and the user has not looked at it yet, like an unread mark. It shows a badge on the board but raises no toast. Focusing the flight turns it into `idle`.
+- Other notification types (for example `idle_prompt`, sent after Claude has waited about a minute) change nothing.
+- Exited flights ignore hook events.
+- Ordering for "next flight": `needs-you` first, then `done`, oldest first within each, skipping the focused flight. `idle` flights are not visited.
 
 ### Hook wiring
 
 - The daemon spawns each flight with env vars `FD_FLIGHT_ID`, `FD_DAEMON_URL`, `FD_TOKEN`.
 - Flight environments drop variables inherited from a parent Claude Code session (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_MESSAGING_*`, and similar) and `ELECTRON_RUN_AS_NODE`, so a flight never thinks it is a child session or runs as plain Node.
-- Hooks are injected per flight with `claude --settings <generated-file>`, pointing every hook event at `fd-hook` (a tiny Node script). The user's global `~/.claude/settings.json` is never modified.
-- `fd-hook` reads the hook JSON from stdin and POSTs it with the flight ID to the daemon. It must exit fast (target under 150ms) and always exit 0 so it can never block Claude.
+- Hooks are injected per flight with `claude --settings <generated-file>`. The user's global `~/.claude/settings.json` is never modified.
+- Every event except `SessionStart` uses an `http` hook: Claude Code POSTs the hook JSON to `FD_DAEMON_URL/hooks/<flightId>` with `Authorization: Bearer $FD_TOKEN`. The token is read from the environment through `allowedEnvVars`, so the generated file holds no secret. No process is spawned per event.
+- `SessionStart` does not deliver `http` hooks, so it uses one `command` hook: `curl` (shipped with Git for Windows and Windows 10+) posts stdin to the same URL with a short timeout, discards output, and always exits 0. Claude Code runs command hooks in Git Bash on Windows.
+- Hook delivery must never block or break a session. If the daemon is unreachable, Claude Code reports the failed hook and continues.
 - Every hook payload carries `session_id`, `transcript_path`, `cwd`, and `hook_event_name`. `Notification` adds `message` and `notification_type` (for example `permission_prompt`). `Stop` adds `last_assistant_message`. `SessionEnd` adds `reason`.
 - Status is driven by `hook_event_name` and `notification_type`, never by parsing `message`. `message` is display text for the Houston toast only.
 - The daemon records `session_id` from hook payloads for resume. `SessionStart` is the primary source; `SessionEnd` is the backup if the start event was missed.
@@ -189,7 +196,6 @@ apps/
 packages/
   daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
   shared/         Protocol types and zod schemas shared by daemon and UI
-  hook/           fd-hook script invoked by Claude Code hooks
 docs/
   SPEC.md
 ```

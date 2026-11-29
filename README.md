@@ -15,7 +15,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | Feature | What you get |
 | --- | --- |
 | **Launches** | Start a batch of flights in one click, from a saved launch or ad hoc. Each flight can get its own git worktree. |
-| **Board** | Live status for every flight: starting, working, needs you, idle, exited. A compact list view for scanning many at once. |
+| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, tab, and pop tiles out to another monitor. |
 | **Git panel** | Read-only branch, changes, Monaco diffs, commits, and PR checks for the focused flight. |
@@ -37,20 +37,21 @@ FlightDirector does not edit code, stage, commit, or open PRs. Claude does that 
 |  board, tiles,    |                                            |
 |  git panel        |                              +-------------v-------------+
 +-------------------+                              |  claude, one per flight   |
-                                                   |  hooks -> fd-hook -> HTTP |
+                                                   |  hooks POST to daemon     |
                                                    +---------------------------+
 ```
 
 - **The daemon is the source of truth.** It owns every terminal (through `node-pty`) and mirrors each one into a headless xterm. The UI can be closed, reloaded, or crash without touching a flight. When a tile reattaches, it gets a serialized snapshot and then live output, so nothing is lost or repeated.
-- **Status comes from Claude Code hooks, not screen scraping.** Each flight starts with `claude --settings <generated file>`, which points every hook event at `fd-hook`, a tiny script that posts the event to the daemon and always exits 0. Your global `~/.claude/settings.json` is never modified.
+- **Status comes from Claude Code hooks, not screen scraping.** Each flight starts with `claude --settings <generated file>`, whose hooks POST every event straight to the daemon over HTTP. No helper process runs per event, and the file holds no secrets. Your global `~/.claude/settings.json` is never modified.
 
-| Hook event | Flight status |
+| Event | Flight status |
 | --- | --- |
 | PTY spawned | `starting` |
 | `SessionStart` | `idle` |
 | `UserPromptSubmit` | `working` |
-| `Notification` | `needs-you` (raises Houston) |
-| `Stop` | `idle` |
+| `Notification` (permission prompt) | `needs-you` (raises Houston) |
+| Tool use after a permission prompt | `working` |
+| `Stop` | `done` until you look at it, then `idle` |
 | PTY exits 0 / non-zero | `exited` / `error` |
 
 ## Security model
@@ -112,7 +113,6 @@ apps/
 packages/
   daemon/     PTYs, flight registry, hook receiver, git service, HTTP and WebSocket API
   shared/     Every daemon/UI message as a zod schema with inferred types
-  hook/       fd-hook, invoked by Claude Code hooks
 docs/
   SPEC.md     The v1 spec
 ```
