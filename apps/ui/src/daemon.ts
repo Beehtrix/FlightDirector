@@ -1,10 +1,4 @@
-import {
-  type ClientMessage,
-  DaemonConnection,
-  ErrorResponse,
-  FlightInfo,
-  FlightList,
-} from '@fd/shared';
+import { DaemonConnection, ErrorResponse, FlightInfo, FlightList } from '@fd/shared';
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
@@ -37,8 +31,4 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
 
 export function openSocket(conn: DaemonConnection): WebSocket {
   return new WebSocket(`ws://127.0.0.1:${conn.port}/ws?token=${encodeURIComponent(conn.token)}`);
-}
-
-export function send(ws: WebSocket, msg: ClientMessage): void {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }

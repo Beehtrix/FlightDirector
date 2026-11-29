@@ -1,10 +1,9 @@
-import { type DaemonConnection, parseMessage, ServerMessage } from '@fd/shared';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
-import { openSocket, send } from './daemon';
+import type { DaemonClient } from './client';
 
-export function Tile({ conn, flightId }: { conn: DaemonConnection; flightId: string }) {
+export function Tile({ client, flightId }: { client: DaemonClient; flightId: string }) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -20,17 +19,8 @@ export function Tile({ conn, flightId }: { conn: DaemonConnection; flightId: str
     term.loadAddon(fit);
     term.open(el);
     fit.fit();
-    term.focus();
 
-    const ws = openSocket(conn);
-    ws.onopen = () => {
-      // Size first, so the snapshot is serialized at this tile's size.
-      send(ws, { type: 'resize', flightId, cols: term.cols, rows: term.rows });
-      send(ws, { type: 'attach', flightId });
-    };
-    ws.onmessage = (event) => {
-      const msg = parseMessage(ServerMessage, String(event.data));
-      if (!msg) return;
+    const detach = client.attach(flightId, term.cols, term.rows, (msg) => {
       switch (msg.type) {
         case 'snapshot':
           term.reset();
@@ -42,16 +32,11 @@ export function Tile({ conn, flightId }: { conn: DaemonConnection; flightId: str
         case 'exited':
           term.write(`\r\n[flight exited with code ${msg.exit.exitCode}]\r\n`);
           break;
-        case 'error':
-          console.error('daemon:', msg.message);
-          break;
       }
-    };
+    });
 
-    const input = term.onData((data) => send(ws, { type: 'input', flightId, data }));
-    const resize = term.onResize(({ cols, rows }) =>
-      send(ws, { type: 'resize', flightId, cols, rows }),
-    );
+    const input = term.onData((data) => client.input(flightId, data));
+    const resize = term.onResize(({ cols, rows }) => client.resize(flightId, cols, rows));
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(el);
 
@@ -59,10 +44,10 @@ export function Tile({ conn, flightId }: { conn: DaemonConnection; flightId: str
       observer.disconnect();
       input.dispose();
       resize.dispose();
-      ws.close();
+      detach();
       term.dispose();
     };
-  }, [conn, flightId]);
+  }, [client, flightId]);
 
   return <div ref={host} className="tile" />;
 }

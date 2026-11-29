@@ -1,0 +1,89 @@
+import type { ClientMessage, FlightInfo, ServerMessage } from '@fd/shared';
+import { describe, expect, it } from 'vitest';
+import { DaemonClient, type SocketLike, type TileMessage } from './client';
+
+class FakeSocket implements SocketLike {
+  readyState = 0;
+  sent: ClientMessage[] = [];
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = 3;
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.(new Event('open'));
+  }
+  receive(msg: ServerMessage) {
+    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(msg) }));
+  }
+}
+
+function setup() {
+  const socket = new FakeSocket();
+  const lists: FlightInfo[][] = [];
+  const client = new DaemonClient(socket, (flights) => lists.push(flights));
+  return { socket, client, lists };
+}
+
+describe('DaemonClient', () => {
+  it('subscribes and replays attachments made before the socket opened', () => {
+    const { socket, client } = setup();
+    client.attach('a', 80, 24, () => {});
+    expect(socket.sent).toEqual([]);
+    socket.open();
+    expect(socket.sent).toEqual([
+      { type: 'subscribe-flights' },
+      { type: 'resize', flightId: 'a', cols: 80, rows: 24 },
+      { type: 'attach', flightId: 'a' },
+    ]);
+  });
+
+  it('routes tile messages by flight and flight lists to the callback', () => {
+    const { socket, client, lists } = setup();
+    socket.open();
+    const a: TileMessage[] = [];
+    const b: TileMessage[] = [];
+    client.attach('a', 80, 24, (m) => a.push(m));
+    client.attach('b', 80, 24, (m) => b.push(m));
+
+    socket.receive({ type: 'output', flightId: 'b', data: 'hi' });
+    socket.receive({ type: 'exited', flightId: 'a', exit: { exitCode: 0 } });
+    const flights = [{ id: 'a', cwd: 'C:\\x', args: [], pid: 1, exit: null }];
+    socket.receive({ type: 'flights', flights });
+
+    expect(a).toEqual([{ type: 'exited', flightId: 'a', exit: { exitCode: 0 } }]);
+    expect(b).toEqual([{ type: 'output', flightId: 'b', data: 'hi' }]);
+    expect(lists).toEqual([flights]);
+  });
+
+  it('detaches, and a stale detach does not drop a newer handler for the same flight', () => {
+    const { socket, client } = setup();
+    socket.open();
+    const first = client.attach('a', 80, 24, () => {});
+    const got: TileMessage[] = [];
+    client.attach('a', 100, 30, (m) => got.push(m));
+    first();
+    socket.receive({ type: 'output', flightId: 'a', data: 'x' });
+    expect(got).toHaveLength(1);
+    expect(socket.sent.filter((m) => m.type === 'detach')).toEqual([]);
+  });
+
+  it('sends detach when the current handler goes away', () => {
+    const { socket, client } = setup();
+    socket.open();
+    const detach = client.attach('a', 80, 24, () => {});
+    detach();
+    expect(socket.sent.at(-1)).toEqual({ type: 'detach', flightId: 'a' });
+  });
+
+  it('drops input and resize while the socket is not open', () => {
+    const { socket, client } = setup();
+    client.input('a', 'x');
+    client.resize('a', 80, 24);
+    expect(socket.sent).toEqual([]);
+  });
+});
