@@ -11,7 +11,14 @@ const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
 
 export type PtyLike = Pick<IPty, 'pid' | 'onData' | 'onExit' | 'write' | 'resize' | 'kill'>;
-export type SpawnPty = (cwd: string, args: string[], cols: number, rows: number) => PtyLike;
+export interface SpawnOptions {
+  flightId: string;
+  cwd: string;
+  args: string[];
+  cols: number;
+  rows: number;
+}
+export type SpawnPty = (options: SpawnOptions) => PtyLike;
 
 export interface Subscriber {
   send(msg: ServerMessage): void;
@@ -53,7 +60,7 @@ export class FlightRegistry {
     if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
     const id = randomUUID();
-    const pty = this.#spawn(cwd, args, DEFAULT_COLS, DEFAULT_ROWS);
+    const pty = this.#spawn({ flightId: id, cwd, args, cols: DEFAULT_COLS, rows: DEFAULT_ROWS });
     const term = new Terminal({
       cols: DEFAULT_COLS,
       rows: DEFAULT_ROWS,

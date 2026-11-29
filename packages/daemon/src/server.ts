@@ -2,6 +2,7 @@ import http from 'node:http';
 import {
   ClientMessage,
   CreateFlightRequest,
+  HookPayload,
   LayoutsState,
   parseMessage,
   type ServerMessage,
@@ -74,6 +75,9 @@ function handleClientMessage(registry: FlightRegistry, sub: Subscriber, msg: Cli
     case 'attach':
       registry.attach(msg.flightId, sub);
       break;
+    case 'seen':
+      registry.seen(msg.flightId);
+      break;
     case 'detach':
       registry.detach(msg.flightId, sub);
       break;
@@ -103,6 +107,17 @@ async function handleHttp(
   }
 
   const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+  // Claude Code hook events for one flight. Always 200 for a valid payload, even for an unknown
+  // flight, so a hook never reports an error the user has to read.
+  const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
+  if (hookMatch && req.method === 'POST') {
+    const body = await readJson(req, res, HookPayload);
+    if (!body) return;
+    registry.hook(decodeURIComponent(hookMatch[1] as string), body);
+    sendJson(res, 200, {});
+    return;
+  }
+
   const route = `${req.method} ${pathname}`;
   switch (route) {
     case 'GET /flights':

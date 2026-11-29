@@ -1,0 +1,56 @@
+// The settings file passed to each flight with `claude --settings`. It only adds hooks; Claude Code
+// merges it with the user's own settings, which are never modified. See docs/SPEC.md, Hook wiring.
+
+/** Events delivered as Claude Code `http` hooks: posted in-process, no helper process. */
+export const HTTP_HOOK_EVENTS = [
+  'UserPromptSubmit',
+  'Notification',
+  'PreToolUse',
+  'PostToolUse',
+  'Stop',
+  'SessionEnd',
+] as const;
+
+type HookHandler =
+  | {
+      type: 'http';
+      url: string;
+      headers: Record<string, string>;
+      allowedEnvVars: string[];
+      timeout: number;
+    }
+  | { type: 'command'; command: string };
+
+export interface HookSettings {
+  hooks: Record<string, { hooks: HookHandler[] }[]>;
+}
+
+// Seconds. The daemon answers at once; this only bounds a hung daemon.
+const TIMEOUT = 2;
+
+// SessionStart does not deliver http hooks, so it posts its stdin with curl. Claude Code runs
+// command hooks in Git Bash on Windows; curl ships with Git for Windows and with Windows 10+.
+// Everything comes from the flight's environment, and the hook always exits 0.
+const SESSION_START_COMMAND =
+  'curl -s -m 2 -X POST -H "Authorization: Bearer $FD_TOKEN" ' +
+  '-H "Content-Type: application/json" --data-binary @- ' +
+  '"$FD_DAEMON_URL/hooks/$FD_FLIGHT_ID" >/dev/null 2>&1; exit 0';
+
+/**
+ * Hook settings for one flight. `url` is the flight's hook endpoint. The token is not in it:
+ * Claude Code reads $FD_TOKEN from the flight's environment when it sends each request.
+ */
+export function hookSettings(url: string): HookSettings {
+  const http: HookHandler = {
+    type: 'http',
+    url,
+    headers: { Authorization: 'Bearer $FD_TOKEN' },
+    allowedEnvVars: ['FD_TOKEN'],
+    timeout: TIMEOUT,
+  };
+  const hooks: HookSettings['hooks'] = {
+    SessionStart: [{ hooks: [{ type: 'command', command: SESSION_START_COMMAND }] }],
+  };
+  for (const event of HTTP_HOOK_EVENTS) hooks[event] = [{ hooks: [http] }];
+  return { hooks };
+}

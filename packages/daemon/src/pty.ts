@@ -1,15 +1,52 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import pty from 'node-pty';
 import { flightEnv } from './flight-env.js';
 import type { SpawnPty } from './flights.js';
+import { hookSettings } from './hook-settings.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 
-export const spawnClaudePty: SpawnPty = (cwd, args, cols, rows) => {
-  const { file, args: spawnArgs } = resolveClaudeSpawn(args);
-  return pty.spawn(file, spawnArgs, {
-    name: 'xterm-256color',
-    cols,
-    rows,
-    cwd,
-    env: flightEnv(process.env),
-  });
-};
+export interface ClaudeSpawnerOptions {
+  token: string;
+  /** The daemon's base URL, e.g. http://127.0.0.1:51234. Known once the server listens. */
+  daemonUrl: () => string;
+  /** Where per-flight hook settings files go. Cleared when the spawner is created. */
+  hooksDir: string;
+}
+
+/**
+ * Spawns `claude` in a PTY with this daemon's hooks: writes the flight's settings file, passes it
+ * with --settings, and sets FD_FLIGHT_ID, FD_DAEMON_URL, and FD_TOKEN for the hooks to use. The
+ * settings file is removed when the flight exits.
+ */
+export function createClaudeSpawner({
+  token,
+  daemonUrl,
+  hooksDir,
+}: ClaudeSpawnerOptions): SpawnPty {
+  // Leftovers can only come from a crashed earlier run: the daemon never outlives its flights.
+  rmSync(hooksDir, { recursive: true, force: true });
+  mkdirSync(hooksDir, { recursive: true });
+
+  return ({ flightId, cwd, args, cols, rows }) => {
+    const base = daemonUrl();
+    const settingsFile = path.join(hooksDir, `${flightId}.json`);
+    writeFileSync(settingsFile, JSON.stringify(hookSettings(`${base}/hooks/${flightId}`), null, 2));
+
+    const { file, args: spawnArgs } = resolveClaudeSpawn(['--settings', settingsFile, ...args]);
+    const child = pty.spawn(file, spawnArgs, {
+      name: 'xterm-256color',
+      cols,
+      rows,
+      cwd,
+      env: {
+        ...flightEnv(process.env),
+        FD_FLIGHT_ID: flightId,
+        FD_DAEMON_URL: base,
+        FD_TOKEN: token,
+      },
+    });
+    child.onExit(() => rmSync(settingsFile, { force: true }));
+    return child;
+  };
+}

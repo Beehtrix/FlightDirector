@@ -1,22 +1,32 @@
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
 import { FlightRegistry } from './flights.js';
 import { LayoutStore } from './layouts.js';
-import { spawnClaudePty } from './pty.js';
+import { createClaudeSpawner } from './pty.js';
 import { createDaemonServer } from './server.js';
 
-// Electron main passes its userData folder. Without it, layouts are kept in memory only.
+// Electron main passes its userData folder. Without it, layouts are kept in memory only and
+// hook settings files go to the temp folder.
 const dataDir = process.env.FD_DATA_DIR;
 
 const token = generateToken();
-const registry = new FlightRegistry(spawnClaudePty);
+let daemonUrl = '';
+const registry = new FlightRegistry(
+  createClaudeSpawner({
+    token,
+    daemonUrl: () => daemonUrl,
+    hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
+  }),
+);
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const server = createDaemonServer(token, registry, layouts);
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;
+  daemonUrl = `http://127.0.0.1:${port}`;
   const ready: DaemonReady = { type: 'ready', port, token };
   process.stdout.write(`${JSON.stringify(ready)}\n`);
 });

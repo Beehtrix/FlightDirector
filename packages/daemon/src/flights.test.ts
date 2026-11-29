@@ -42,7 +42,7 @@ function setup() {
   const ptys: FakePty[] = [];
   const spawned: { cwd: string; args: string[] }[] = [];
   const registry = new FlightRegistry(
-    (cwd, args) => {
+    ({ cwd, args }) => {
       spawned.push({ cwd, args });
       const p = new FakePty();
       ptys.push(p);

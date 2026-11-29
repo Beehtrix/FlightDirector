@@ -141,6 +141,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   // Receive the flight list now and again whenever a flight is created or exits.
   z.object({ type: z.literal('subscribe-flights') }),
   z.object({ type: z.literal('attach'), flightId: FlightId }),
+  // The user focused this flight; a done flight becomes idle.
+  z.object({ type: z.literal('seen'), flightId: FlightId }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),
   z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(65536) }),
   z.object({ type: z.literal('resize'), flightId: FlightId, cols: Cols, rows: Rows }),
