@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type DaemonConnection, DaemonReady } from '@fd/shared';
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu } from 'electron';
 import { parseDevCwds } from './dev-cwds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -60,7 +60,7 @@ function installMenu(): void {
   );
 }
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -80,6 +80,27 @@ function createWindow(): void {
   const devUrl = process.env.FD_UI_URL;
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(path.join(here, '..', '..', 'ui', 'dist', 'index.html'));
+  return win;
+}
+
+/** Bring the window to the front, restoring it if minimized. */
+function showWindow(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+/**
+ * Ctrl+Alt+N from anywhere: bring FlightDirector forward and jump to the next flight that needs
+ * the user. The renderer picks the flight, since it knows which one is focused.
+ */
+function registerHotkeys(win: BrowserWindow): void {
+  const ok = globalShortcut.register('Ctrl+Alt+N', () => {
+    showWindow(win);
+    win.webContents.send('fd:next-flight');
+  });
+  if (!ok) console.error('Ctrl+Alt+N is taken by another app; next-flight hotkey is off');
+  app.on('will-quit', () => globalShortcut.unregisterAll());
 }
 
 app
@@ -108,7 +129,7 @@ app
     app.on('window-all-closed', () => app.quit());
 
     installMenu();
-    createWindow();
+    registerHotkeys(createWindow());
   })
   .catch((err: unknown) => {
     dialog.showErrorBox('FlightDirector could not start', String(err));

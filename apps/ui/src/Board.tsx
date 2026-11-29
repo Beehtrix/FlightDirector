@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { nextFlight } from './attention';
 import type { DaemonClient } from './client';
 import {
   applyPreset,
@@ -167,6 +168,16 @@ export function Board({
     },
     [api],
   );
+
+  // Ctrl+Alt+N, a global hotkey in Electron main: jump to the next flight that wants the user.
+  useEffect(() => {
+    if (!api) return;
+    return window.fd.onNextFlight(() => {
+      const focused = api.activePanel?.api.component === FLIGHT ? api.activePanel.id : null;
+      const next = nextFlight(useBoard.getState().flights, focused);
+      if (next) showFlight(api, next);
+    });
+  }, [api]);
 
   // Ctrl+Alt+1/2/4/8, caught before the focused terminal sees the keys.
   useEffect(() => {
