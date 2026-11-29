@@ -67,6 +67,8 @@ Three processes:
 
 No autostart at login. No Windows service. No idle auto-shutdown. The daemon exists only between app start and Quit.
 
+The daemon lives exactly as long as Electron main. Close only hides the window, so Electron main keeps running; Quit ends Electron main, which stops the daemon. If Electron main crashes, the daemon exits with it and the next start offers Resume. There is no reattach to an orphaned daemon in v1.
+
 ### Terminal state
 
 - Each flight's PTY output is mirrored into an `@xterm/headless` instance in the daemon.
@@ -82,7 +84,7 @@ States: `starting`, `working`, `needs-you`, `idle`, `exited`, `error`.
 | PTY spawned | -> `starting` |
 | `SessionStart` hook | -> `idle` |
 | `UserPromptSubmit` hook | -> `working` |
-| `Notification` hook | -> `needs-you` (raises Houston) |
+| `Notification` hook | -> `needs-you` (raises Houston), keyed on `notification_type` |
 | `Stop` hook | -> `idle` |
 | PTY output resumes while `needs-you` (debounced, 2s) | -> `working` |
 | PTY exit code 0 / non-zero | -> `exited` / `error` |
@@ -92,9 +94,12 @@ States: `starting`, `working`, `needs-you`, `idle`, `exited`, `error`.
 ### Hook wiring
 
 - The daemon spawns each flight with env vars `FD_FLIGHT_ID`, `FD_DAEMON_URL`, `FD_TOKEN`.
+- Flight environments drop variables inherited from a parent Claude Code session (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_MESSAGING_*`, and similar) and `ELECTRON_RUN_AS_NODE`, so a flight never thinks it is a child session or runs as plain Node.
 - Hooks are injected per flight with `claude --settings <generated-file>`, pointing every hook event at `fd-hook` (a tiny Node script). The user's global `~/.claude/settings.json` is never modified.
 - `fd-hook` reads the hook JSON from stdin and POSTs it with the flight ID to the daemon. It must exit fast (target under 150ms) and always exit 0 so it can never block Claude.
-- The daemon records `session_id` from hook payloads for resume.
+- Every hook payload carries `session_id`, `transcript_path`, `cwd`, and `hook_event_name`. `Notification` adds `message` and `notification_type` (for example `permission_prompt`). `Stop` adds `last_assistant_message`. `SessionEnd` adds `reason`.
+- Status is driven by `hook_event_name` and `notification_type`, never by parsing `message`. `message` is display text for the Houston toast only.
+- The daemon records `session_id` from hook payloads for resume. `SessionStart` is the primary source; `SessionEnd` is the backup if the start event was missed.
 
 ## Layouts
 
@@ -132,7 +137,7 @@ interface FlightTemplate {
     base?: string;         // default: current HEAD of repoPath
   };
   prompt?: string;         // optional initial prompt
-  claudeArgs?: string[];   // e.g. ["--permission-mode", "auto"]
+  claudeArgs?: string[];   // allowlisted flags only, see Security
   color?: string;          // tile accent, auto-assigned if omitted
 }
 ```
@@ -157,18 +162,21 @@ interface FlightTemplate {
 | `Ctrl+Shift+L` | New launch |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
+FlightDirector replaces Electron's default menu. Keys a terminal needs, such as `Ctrl+R` (Claude's reverse history search), always go to the focused flight. Reload (`Ctrl+Shift+R`) and DevTools (`F12`) exist only in dev builds.
+
 ## Security
 
-- Daemon binds to `127.0.0.1` only. A random token is generated per daemon run, written to `userData` with user-only permissions, and required on every HTTP/WS request and hook POST.
+- Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, main to the renderer through the preload, and to flights through `FD_TOKEN`. It is never written to disk, since the daemon never outlives Electron main.
 - No telemetry.
 - The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, and fixed read-only `git`/`gh` queries. No arbitrary shell endpoint.
+- `claudeArgs` from the API are checked against an allowlist of flags and rejected otherwise. Flags that load config (`--settings`, `--mcp-config`, `--plugin-dir`, and the like) can run arbitrary commands through hooks or MCP servers, so they are never accepted. Initial allowlist: `--permission-mode <mode>`, `--model <name>`, `--add-dir <path>`. `--settings` and `--resume` are set by the daemon itself.
 
 ## Stack
 
 - TypeScript (strict) everywhere, pnpm workspaces.
 - Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `chokidar`, `ws`, `zod`.
 - UI: React, Vite, `@xterm/xterm` (+ fit, webgl addons), `dockview`, `monaco-editor` (diff only), Zustand for client state.
-- Desktop: Electron, `electron-builder` (NSIS installer).
+- Desktop: Electron, `electron-builder` (NSIS installer, added later; `pnpm build` only compiles the workspaces for now).
 - Tests: Vitest. Lint/format: Biome.
 - CI: local only (`pnpm verify` + a `pre-push` hook) while the repo is private. GitHub Actions on `windows-latest` once public.
 
@@ -204,9 +212,9 @@ docs/
 - Phone/remote client over Tailscale.
 - Optional Agent SDK flights with a unified approval queue.
 
-## To verify early (M0)
+## Verified in M0
 
-- `claude --settings <file>` merges hook config as expected without touching global settings.
-- Spawning `claude` through `node-pty` on Windows resolves both `claude.exe` (native install) and `claude.cmd` (npm install).
-- `node-pty` prebuilds match the Electron version, or `@electron/rebuild` works in the local `pnpm verify` build.
-- Hook payload fields used (`hook_event_name`, `session_id`, `cwd`, `message`) match current Claude Code.
+- `claude --settings <file>` merges hooks with the other settings sources and does not modify `~/.claude/settings.json`.
+- Spawning through `node-pty` resolves `claude.exe` (native install). The `claude.cmd` path (npm install, run through `cmd.exe` with escaped arguments) was proven with a fake npm-style shim.
+- `node-pty` 1.1.0 loads under Electron 45 (Node 24) from its stock prebuild. No `@electron/rebuild` step is needed.
+- Hook payload fields match current Claude Code. See Hook wiring for the observed fields.
