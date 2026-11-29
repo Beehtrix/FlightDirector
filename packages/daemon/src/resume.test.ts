@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ResumeLog, resumableRecords } from './resume.js';
+import { carryOver, MAX_PENDING, ResumeLog, resumableRecords } from './resume.js';
 
 let dir: string;
 let file: string;
@@ -100,5 +100,34 @@ describe('resumableRecords', () => {
       ['working', 7],
       ['done', 7],
     ]);
+  });
+});
+
+describe('carryOver', () => {
+  it('keeps the newest record per session and at most MAX_PENDING, in saved order', () => {
+    const at = (id: string, savedAt: number, session = sid(id)): FlightRecord => ({
+      ...rec(id, session),
+      savedAt,
+    });
+    expect(carryOver([at('a', 1), at('a2', 5, sid('a')), at('b', 2)]).map((r) => r.id)).toEqual([
+      'a2',
+      'b',
+    ]);
+    const many = Array.from({ length: MAX_PENDING + 5 }, (_, i) =>
+      at(`r${i}`, i, `deadbeef-0000-4000-8000-${String(i).padStart(12, '0')}`),
+    );
+    const kept = carryOver(many);
+    expect(kept).toHaveLength(MAX_PENDING);
+    expect(kept[0]?.id).toBe('r5');
+  });
+});
+
+describe('ResumeLog and live sessions', () => {
+  it('drops a pending record once its session is live again', async () => {
+    await writeFile(file, JSON.stringify([rec('a'), rec('b')]));
+    const log = await ResumeLog.open(file);
+    await log.saveLive([{ ...rec('resumed', sid('a')) }]);
+    expect(log.pending().map((r) => r.id)).toEqual(['b']);
+    expect((await onDisk()).map((r) => r.id)).toEqual(['b', 'resumed']);
   });
 });

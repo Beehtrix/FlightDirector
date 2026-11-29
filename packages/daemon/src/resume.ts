@@ -5,6 +5,25 @@ import { JsonFileWriter } from './json-file.js';
 
 const Records = z.array(FlightRecord);
 
+/** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
+export const MAX_PENDING = 20;
+
+/**
+ * The previous flights worth offering: one record per Claude session (the newest), and only
+ * the newest MAX_PENDING, in their saved order.
+ */
+export function carryOver(records: readonly FlightRecord[]): FlightRecord[] {
+  const newest = new Map<string, FlightRecord>();
+  for (const r of records) {
+    const seen = newest.get(r.sessionId);
+    if (!seen || r.savedAt >= seen.savedAt) newest.set(r.sessionId, r);
+  }
+  const keep = new Set(
+    [...newest.values()].sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_PENDING),
+  );
+  return records.filter((r) => keep.has(r));
+}
+
 /**
  * flights.json in userData: what can be resumed after a Quit, crash, or reboot (docs/SPEC.md,
  * Lifecycle). It holds the previous run's flights still pending (not yet resumed or dismissed)
@@ -26,7 +45,7 @@ export class ResumeLog {
     if (!file) return new ResumeLog(null, []);
     let pending: FlightRecord[] = [];
     try {
-      pending = Records.parse(JSON.parse(await readFile(file, 'utf8')));
+      pending = carryOver(Records.parse(JSON.parse(await readFile(file, 'utf8'))));
     } catch {
       // Missing or unreadable: nothing to resume.
     }
@@ -72,6 +91,9 @@ export class ResumeLog {
 
   #save(): Promise<void> {
     if (this.#frozen || !this.#writer) return Promise.resolve();
+    // A resumed flight's session is live again; don't also keep it as pending.
+    const liveSessions = new Set(this.#live.map((r) => r.sessionId));
+    this.#pending = this.#pending.filter((r) => !liveSessions.has(r.sessionId));
     return this.#writer.write([...this.#pending, ...this.#live]);
   }
 }
