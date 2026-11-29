@@ -269,6 +269,7 @@ docs/
 ## Verified later
 
 - Claude Code (2.1.332) delivers `http` hooks for every event used here except `SessionStart`, and interpolates `$FD_TOKEN` in headers through `allowedEnvVars`. Command hooks run in Git Bash. With the daemon unreachable, a session reports the failed hook and carries on.
+- Eight tiles with the DOM renderer keep up: eight flights each streaming 400 lines at once in the 8-tile preset (1600x960 window) ran at 55.6 fps, frame time p50 16.7 ms and p95 16.9 ms, with the renderer main thread 16% busy; 27 frames (1.7%) took over 50 ms, the worst 133 ms. So the WebGL renderer is not added; measure again if tiles feel slow.
 - Claude Code shows its folder trust prompt before `SessionStart`, so a first prompt typed at `SessionStart` never lands in the trust dialog. In an already trusted folder, `SessionStart` comes once the prompt input is ready (checked with a multi-line prompt in both cases).
 - A session has no transcript until its first prompt, so `--resume` only works for flights that had a conversation; only those are saved for resume.
 - node-pty throws when resizing a PTY whose exit has not been handled yet; the daemon ignores that case so one flight can never take the daemon down.
