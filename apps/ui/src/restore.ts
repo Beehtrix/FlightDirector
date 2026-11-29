@@ -72,13 +72,15 @@ export function remapLayout(
 /**
  * Load a saved layout onto the board, fitted to the current flights, then fill its empty tiles
  * with hidden flights. Returns false, leaving the board empty, if dockview rejects the layout
- * (for example one saved by an older dockview).
+ * (for example one saved by an older dockview) or it has no tiles, which happens when every tab
+ * was closed before it was saved. The caller then builds a preset instead.
  */
 export function loadLayout(
   api: DockviewApi,
   layout: DockLayout,
   flights: readonly FlightInfo[],
 ): boolean {
+  if (Object.keys((layout as { panels?: object }).panels ?? {}).length === 0) return false;
   try {
     api.fromJSON(remapLayout(layout as unknown as SerializedDockview, flights));
   } catch (err) {

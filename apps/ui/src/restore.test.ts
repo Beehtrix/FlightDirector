@@ -1,7 +1,7 @@
 import type { FlightInfo } from '@fd/shared';
-import type { SerializedDockview } from 'dockview-react';
+import type { DockviewApi, SerializedDockview } from 'dockview-react';
 import { describe, expect, it } from 'vitest';
-import { remapLayout } from './restore';
+import { loadLayout, remapLayout } from './restore';
 
 const flight = (id: string, cwd: string, exited = false): FlightInfo => ({
   id,
@@ -99,5 +99,19 @@ describe('remapLayout', () => {
     const copy = structuredClone(layout);
     remapLayout(layout, []);
     expect(layout).toEqual(copy);
+  });
+});
+
+describe('loadLayout', () => {
+  it('refuses a layout with no tiles, so the caller builds a preset', () => {
+    let loaded = false;
+    const api = {
+      fromJSON: () => {
+        loaded = true;
+      },
+    } as unknown as DockviewApi;
+    const emptyBoard = { grid: { root: { type: 'branch', data: [] } }, panels: {} };
+    expect(loadLayout(api, emptyBoard, [flight('a', A)])).toBe(false);
+    expect(loaded).toBe(false);
   });
 });
