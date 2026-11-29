@@ -1,0 +1,214 @@
+// Read-only git queries for the git panel (docs/SPEC.md, Git panel). Every command is a fixed
+// argument array run with execFile, never a shell string. Commands never take the index lock
+// (GIT_OPTIONAL_LOCKS=0), so the panel cannot get in the way of Claude running git.
+import { execFile } from 'node:child_process';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { CommitInfo, FileChange, GitStatus } from '@fd/shared';
+import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
+
+export type RunGit = (cwd: string, args: string[]) => Promise<string>;
+
+/** Runs git and resolves with stdout; rejects on a non-zero exit or a timeout. */
+export const runGit: RunGit = (cwd, args) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 15_000,
+        windowsHide: true,
+      },
+      (err, stdout) => (err ? reject(err) : resolve(stdout)),
+    );
+  });
+
+const MAX_COMMITS = 50;
+const RECENT_COMMITS = 20;
+/** Files above this are not sent to the diff view. */
+export const MAX_DIFF_BYTES = 2 * 1024 * 1024;
+
+export interface GitSummary {
+  root: string;
+  status: GitStatus;
+  /** The branch the commits are compared to (for example origin/main), or null if none. */
+  base: string | null;
+  /** Commits on this branch that are not on base, or the recent history when there are none. */
+  commits: CommitInfo[];
+  /** True when commits are the branch's own (base..HEAD), false when recent history. */
+  ahead: boolean;
+}
+
+/** One side of a diff: the file text, or why it is not shown. */
+export type FileText = { text: string } | { binary: true } | { tooLarge: true };
+
+export type DiffSpec =
+  | { kind: 'unstaged'; path: string }
+  | { kind: 'staged'; path: string; origPath?: string }
+  | { kind: 'commit'; sha: string; path: string; origPath?: string };
+
+export class GitError extends Error {}
+
+export class GitService {
+  readonly #run: RunGit;
+
+  constructor(run: RunGit = runGit) {
+    this.#run = run;
+  }
+
+  /** The repo root containing `cwd`, or null if `cwd` is not in a git repo. */
+  async root(cwd: string): Promise<string | null> {
+    try {
+      return path.normalize((await this.#run(cwd, ['rev-parse', '--show-toplevel'])).trim());
+    } catch {
+      return null;
+    }
+  }
+
+  /** Everything the panel shows for a repo, or null if `cwd` is not in one. */
+  async summary(cwd: string): Promise<GitSummary | null> {
+    const root = await this.root(cwd);
+    if (!root) return null;
+    const status = parseStatus(
+      await this.#run(
+        root, // normal, not all: a new folder is one entry. "all" can take minutes in a big tree.
+        ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'],
+      ),
+    );
+    const base = await this.#baseRef(root);
+    let commits: CommitInfo[] = [];
+    let ahead = false;
+    try {
+      if (base) {
+        commits = parseLog(
+          await this.#run(root, [
+            'log',
+            `--format=${LOG_FORMAT}`,
+            `-${MAX_COMMITS}`,
+            `${base}..HEAD`,
+          ]),
+        );
+        ahead = commits.length > 0;
+      }
+      if (!ahead) {
+        commits = parseLog(
+          await this.#run(root, ['log', `--format=${LOG_FORMAT}`, `-${RECENT_COMMITS}`, 'HEAD']),
+        );
+      }
+    } catch {
+      // No commits yet.
+      commits = [];
+    }
+    return { root, status, base, commits, ahead };
+  }
+
+  /** Files changed by a commit. */
+  async commitFiles(root: string, sha: string): Promise<FileChange[]> {
+    checkSha(sha);
+    return parseNameStatus(
+      await this.#run(root, [
+        'diff-tree',
+        '-r',
+        '-z',
+        '--name-status',
+        '--no-commit-id',
+        '--root',
+        '-M',
+        sha,
+      ]),
+    );
+  }
+
+  /** Both sides of one file's diff. */
+  async diff(root: string, spec: DiffSpec): Promise<{ original: FileText; modified: FileText }> {
+    checkRelative(spec.path);
+    if ('origPath' in spec && spec.origPath !== undefined) checkRelative(spec.origPath);
+    const before = ('origPath' in spec && spec.origPath) || spec.path;
+    switch (spec.kind) {
+      case 'unstaged':
+        return {
+          original: await this.#show(root, `:${spec.path}`),
+          modified: await readWorktree(root, spec.path),
+        };
+      case 'staged':
+        return {
+          original: await this.#show(root, `HEAD:${before}`),
+          modified: await this.#show(root, `:${spec.path}`),
+        };
+      case 'commit':
+        checkSha(spec.sha);
+        return {
+          original: await this.#show(root, `${spec.sha}^:${before}`),
+          modified: await this.#show(root, `${spec.sha}:${spec.path}`),
+        };
+    }
+  }
+
+  /** A blob as text; a path that does not exist on that side is empty. */
+  async #show(root: string, object: string): Promise<FileText> {
+    let size: number;
+    try {
+      size = Number((await this.#run(root, ['cat-file', '-s', object])).trim());
+    } catch {
+      return { text: '' };
+    }
+    if (size > MAX_DIFF_BYTES) return { tooLarge: true };
+    return toText(Buffer.from(await this.#run(root, ['cat-file', '-p', object]), 'utf8'));
+  }
+
+  /** origin's default branch, else a local main or master, else none. */
+  async #baseRef(root: string): Promise<string | null> {
+    try {
+      const ref = (await this.#run(root, ['rev-parse', '--abbrev-ref', 'origin/HEAD'])).trim();
+      if (ref && ref !== 'origin/HEAD') return ref;
+    } catch {
+      // No origin/HEAD.
+    }
+    for (const name of ['main', 'master']) {
+      try {
+        await this.#run(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]);
+        return name;
+      } catch {
+        // Not there.
+      }
+    }
+    return null;
+  }
+}
+
+/** A repo-relative path from the panel: no absolute paths, drive letters, or `..`. */
+export function checkRelative(p: string): void {
+  if (
+    p === '' ||
+    p.includes('\0') ||
+    path.isAbsolute(p) ||
+    /^[A-Za-z]:/.test(p) ||
+    p.split(/[\\/]/).includes('..')
+  ) {
+    throw new GitError(`not a path inside the repo: ${p}`);
+  }
+}
+
+function checkSha(sha: string): void {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new GitError(`not a commit id: ${sha}`);
+}
+
+async function readWorktree(root: string, rel: string): Promise<FileText> {
+  const full = path.resolve(root, rel);
+  if (!full.startsWith(path.resolve(root) + path.sep))
+    throw new GitError(`outside the repo: ${rel}`);
+  try {
+    if ((await stat(full)).size > MAX_DIFF_BYTES) return { tooLarge: true };
+    return toText(await readFile(full));
+  } catch {
+    return { text: '' };
+  }
+}
+
+function toText(bytes: Buffer): FileText {
+  return bytes.subarray(0, 8000).includes(0) ? { binary: true } : { text: bytes.toString('utf8') };
+}

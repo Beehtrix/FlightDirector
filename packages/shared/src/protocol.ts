@@ -130,6 +130,50 @@ export type FlightRecord = z.infer<typeof FlightRecord>;
 
 export const FlightRecordList = z.array(FlightRecord);
 
+// Git panel (read-only). Paths are relative to the repo root, with forward slashes, as git
+// prints them.
+
+export const ChangeKind = z.enum([
+  'added',
+  'modified',
+  'deleted',
+  'renamed',
+  'copied',
+  'typechange',
+  'untracked',
+  'conflicted',
+]);
+export type ChangeKind = z.infer<typeof ChangeKind>;
+
+export const FileChange = z.object({
+  path: z.string(),
+  kind: ChangeKind,
+  origPath: z.string().optional(),
+});
+export type FileChange = z.infer<typeof FileChange>;
+
+export const GitStatus = z.object({
+  /** Null when HEAD is detached. */
+  branch: z.string().nullable(),
+  detached: z.boolean(),
+  upstream: z.string().nullable(),
+  ahead: z.number().int(),
+  behind: z.number().int(),
+  staged: z.array(FileChange),
+  unstaged: z.array(FileChange),
+});
+export type GitStatus = z.infer<typeof GitStatus>;
+
+export const CommitInfo = z.object({
+  sha: z.string(),
+  short: z.string(),
+  author: z.string(),
+  /** Author time, ms since epoch. */
+  time: z.number(),
+  subject: z.string(),
+});
+export type CommitInfo = z.infer<typeof CommitInfo>;
+
 // Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
 // badge, and the tray dot.
 
