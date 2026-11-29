@@ -338,3 +338,16 @@ describe('stop, resume, and close', () => {
     expect((await call('POST', `/flights/${quiet.id}/resume`)).status).toBe(409);
   });
 });
+
+describe('worktree removal with a shared worktree', () => {
+  it('refuses while another flight is running in the same worktree', async () => {
+    const tree = { repo: previous.cwd, path: `${previous.cwd}-tree`, branch: 'flight/x' };
+    const old = registry.create(previous.cwd, { worktree: tree });
+    registry.create(previous.cwd, { worktree: tree, name: 'again' });
+    await call('POST', `/flights/${old.id}/stop`);
+    await new Promise((r) => setTimeout(r, 30));
+    const res = await call('DELETE', `/flights/${old.id}/worktree`);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/again is running/);
+  });
+});

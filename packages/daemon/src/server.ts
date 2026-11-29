@@ -176,6 +176,16 @@ async function handleHttp(
       sendJson(res, 409, { error: 'the flight is still running' });
       return;
     }
+    // Launching again reuses a worktree, so another flight may be running in this one.
+    const sharing = registry
+      .list()
+      .find((f) => f.id !== id && f.exit === null && f.worktree?.path === info.worktree?.path);
+    if (sharing) {
+      sendJson(res, 409, {
+        error: `${sharing.name ?? 'another flight'} is running in this worktree`,
+      });
+      return;
+    }
     try {
       const force = searchParams.get('force') === '1';
       const changes = force ? 0 : await worktrees.changes(info.worktree);
