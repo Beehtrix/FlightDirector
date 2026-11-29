@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import type { FlightExit, FlightInfo, HookPayload, ServerMessage } from '@fd/shared';
+import {
+  FLIGHT_COLORS,
+  type FlightExit,
+  type FlightInfo,
+  type HookPayload,
+  type ServerMessage,
+} from '@fd/shared';
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
@@ -26,8 +32,39 @@ export interface Subscriber {
 
 export class FlightError extends Error {}
 
+export interface CreateOptions {
+  /** Allowlisted claude flags (see claudeArgsError). */
+  args?: string[];
+  /** The daemon itself adds `--resume <id>`; callers never pass --resume through args. */
+  resumeSessionId?: string;
+  muted?: boolean;
+  name?: string;
+  /** Accent color; the next palette color when omitted. */
+  color?: string;
+  /** Typed into the flight once, when Claude reports SessionStart (after any trust prompt). */
+  prompt?: string;
+}
+
+/**
+ * A first prompt as one bracketed paste, so a multi-line prompt arrives as one message. Control
+ * characters other than newline and tab are dropped, so the text can never end the paste early
+ * or send keys of its own.
+ */
+export function promptPaste(prompt: string): string {
+  const clean = prompt
+    .replace(/\r\n?/g, '\n')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+  return `\u001b[200~${clean}\u001b[201~`;
+}
+
+/** How long after the paste the daemon presses Enter, so Claude has taken the paste in. */
+export const PROMPT_ENTER_DELAY_MS = 300;
+
 interface Flight {
   info: FlightInfo;
+  /** A first prompt still waiting for SessionStart. */
+  prompt: string | null;
   pty: PtyLike;
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
@@ -46,22 +83,24 @@ export class FlightRegistry {
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean;
   readonly #now: () => number;
+  readonly #later: (fn: () => void, ms: number) => void;
+  #colorIndex = 0;
 
   constructor(
     spawn: SpawnPty,
     isDirectory: (p: string) => boolean = defaultIsDirectory,
     now: () => number = Date.now,
+    later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
   ) {
     this.#spawn = spawn;
     this.#isDirectory = isDirectory;
     this.#now = now;
+    this.#later = later;
   }
 
-  /**
-   * Start a flight. With `resumeSessionId`, the daemon itself adds `--resume <id>`; callers can
-   * never pass --resume through `args` (see claudeArgsError).
-   */
-  create(cwd: string, args: string[] = [], resumeSessionId?: string, muted = false): FlightInfo {
+  /** Start a flight in `cwd`. */
+  create(cwd: string, options: CreateOptions = {}): FlightInfo {
+    const { args = [], resumeSessionId, muted = false } = options;
     if (!path.isAbsolute(cwd)) throw new FlightError(`cwd must be an absolute path: ${cwd}`);
     if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
@@ -96,7 +135,11 @@ export class FlightRegistry {
         hasConversation: resumeSessionId !== undefined,
         muted,
         notice: null,
+        name: options.name ?? null,
+        color:
+          options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
       },
+      prompt: options.prompt ?? null,
       pty,
       term,
       serializer,
@@ -129,6 +172,14 @@ export class FlightRegistry {
     const flight = this.#flights.get(flightId);
     if (!flight) return;
     for (const listener of this.#hookListeners) listener(flightId, payload);
+    if (payload.hook_event_name === 'SessionStart' && flight.prompt !== null) {
+      const prompt = flight.prompt;
+      flight.prompt = null;
+      this.input(flightId, promptPaste(prompt));
+      this.#later(() => {
+        if (this.#flights.has(flightId)) this.input(flightId, '\r');
+      }, PROMPT_ENTER_DELAY_MS);
+    }
     let changed = this.#transition(flight, { type: 'hook', payload });
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;

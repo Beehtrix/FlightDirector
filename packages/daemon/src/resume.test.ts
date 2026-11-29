@@ -88,6 +88,8 @@ describe('resumableRecords', () => {
     hasConversation: id !== 'empty',
     muted: false,
     notice: null,
+    name: null,
+    color: '#4e94ce',
   });
 
   it('keeps running flights that have a session id and a conversation', () => {

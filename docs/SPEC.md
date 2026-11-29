@@ -164,6 +164,8 @@ interface FlightTemplate {
 }
 ```
 
+- A template's first prompt is typed into the flight by the daemon at the flight's first `SessionStart` hook, as one bracketed paste (so a multi-line prompt is one message, with control characters removed), then Enter. It is never passed as a CLI argument, which would break multi-line text through the npm `claude.cmd` shim, and it is never saved for resume.
+- Flights get an accent color (the template's, or the next of a fixed palette) shown on their tab and list row, and an optional display name in place of the folder name.
 - Worktrees are created under a configurable root (default `<repoParent>\.flights\<repo>\<name>`). Removing a worktree is an explicit action with a confirm and a dirty-tree warning.
 
 ## Notifications (Houston)
@@ -263,6 +265,7 @@ docs/
 ## Verified later
 
 - Claude Code (2.1.332) delivers `http` hooks for every event used here except `SessionStart`, and interpolates `$FD_TOKEN` in headers through `allowedEnvVars`. Command hooks run in Git Bash. With the daemon unreachable, a session reports the failed hook and carries on.
+- Claude Code shows its folder trust prompt before `SessionStart`, so a first prompt typed at `SessionStart` never lands in the trust dialog. In an already trusted folder, `SessionStart` comes once the prompt input is ready (checked with a multi-line prompt in both cases).
 - A session has no transcript until its first prompt, so `--resume` only works for flights that had a conversation; only those are saved for resume.
 - node-pty throws when resizing a PTY whose exit has not been handled yet; the daemon ignores that case so one flight can never take the daemon down.
 - Windows 11 draws a taskbar overlay badge in the system accent color, whatever image the app passes.

@@ -108,6 +108,8 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       args: f.args,
       sessionId: f.sessionId as string,
       muted: f.muted,
+      ...(f.name ? { name: f.name } : {}),
+      color: f.color,
       savedAt: now,
     }));
 }

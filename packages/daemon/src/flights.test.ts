@@ -1,8 +1,14 @@
 import os from 'node:os';
 import path from 'node:path';
-import type { ServerMessage } from '@fd/shared';
+import { FLIGHT_COLORS, type ServerMessage } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { FlightError, FlightRegistry, type PtyLike, type Subscriber } from './flights.js';
+import {
+  FlightError,
+  FlightRegistry,
+  type PtyLike,
+  promptPaste,
+  type Subscriber,
+} from './flights.js';
 
 class FakePty implements PtyLike {
   pid = 1234;
@@ -68,7 +74,7 @@ const CWD = path.join(os.tmpdir(), 'Jane Doe', 'My Repo');
 describe('FlightRegistry', () => {
   it('spawns with the given cwd and args and lists the flight', () => {
     const { registry, spawned } = setup();
-    const info = registry.create(CWD, ['--permission-mode', 'auto']);
+    const info = registry.create(CWD, { args: ['--permission-mode', 'auto'] });
     expect(spawned).toEqual([{ cwd: CWD, args: ['--permission-mode', 'auto'] }]);
     expect(info).toMatchObject({ cwd: CWD, pid: 1234, exit: null });
     expect(registry.list()).toEqual([info]);
@@ -228,7 +234,9 @@ describe('FlightRegistry', () => {
     expect(fresh.hasConversation).toBe(false);
     registry.hook(fresh.id, { hook_event_name: 'UserPromptSubmit' });
     expect(registry.list()[0]?.hasConversation).toBe(true);
-    const resumed = registry.create(CWD, [], 'deadbeef-0000-4000-8000-000000000001');
+    const resumed = registry.create(CWD, {
+      resumeSessionId: 'deadbeef-0000-4000-8000-000000000001',
+    });
     expect(resumed).toMatchObject({
       hasConversation: true,
       sessionId: 'deadbeef-0000-4000-8000-000000000001',
@@ -260,7 +268,7 @@ describe('FlightRegistry', () => {
     registry.setMuted(id, true);
     expect(sub.msgs).toHaveLength(2);
     expect(registry.list()[0]?.muted).toBe(true);
-    expect(registry.create(CWD, [], undefined, true).muted).toBe(true);
+    expect(registry.create(CWD, { muted: true }).muted).toBe(true);
   });
 
   it('throws on unknown flights and kills live ptys on shutdown', () => {
@@ -269,5 +277,43 @@ describe('FlightRegistry', () => {
     registry.create(CWD);
     registry.shutdown();
     expect(ptys[0]?.killed).toBe(true);
+  });
+});
+
+describe('launch options', () => {
+  it('names and colors flights, cycling the palette when no color is given', () => {
+    const registry = new FlightRegistry(
+      () => new FakePty(),
+      () => true,
+    );
+    const a = registry.create(CWD, { name: 'api' });
+    const b = registry.create(CWD);
+    const c = registry.create(CWD, { color: '#123456' });
+    expect([a.name, b.name]).toEqual(['api', null]);
+    expect([a.color, b.color, c.color]).toEqual([FLIGHT_COLORS[0], FLIGHT_COLORS[1], '#123456']);
+  });
+
+  it('types the first prompt once, at the first SessionStart, then presses Enter', () => {
+    const pty = new FakePty();
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      (fn) => timers.push(fn),
+    );
+    const { id } = registry.create(CWD, { prompt: 'line one\r\nline two\u001b[201~x' });
+    expect(pty.writes).toEqual([]);
+    registry.hook(id, { hook_event_name: 'SessionStart', session_id: 'abc' });
+    expect(pty.writes).toEqual(['\u001b[200~line one\nline two[201~x\u001b[201~']);
+    for (const fn of timers.splice(0)) fn();
+    expect(pty.writes.at(-1)).toBe('\r');
+    registry.hook(id, { hook_event_name: 'SessionStart', session_id: 'abc' });
+    expect(pty.writes).toHaveLength(2);
+    expect(timers).toHaveLength(0);
+  });
+
+  it('promptPaste keeps newlines and tabs and drops other control characters', () => {
+    expect(promptPaste('a\tb\u0007c\u0003')).toBe('\u001b[200~a\tbc\u001b[201~');
   });
 });

@@ -14,6 +14,8 @@ const flight = (id: string, exited = false): FlightInfo => ({
   hasConversation: false,
   muted: false,
   notice: null,
+  name: null,
+  color: '#4e94ce',
 });
 
 describe('presetShape', () => {

@@ -186,7 +186,13 @@ async function handleHttp(
         sendJson(
           res,
           201,
-          registry.create(record.cwd, record.args, record.sessionId, record.muted ?? false),
+          registry.create(record.cwd, {
+            args: record.args,
+            resumeSessionId: record.sessionId,
+            muted: record.muted ?? false,
+            name: record.name,
+            color: record.color,
+          }),
         );
       } catch (err) {
         if (!(err instanceof FlightError)) throw err;
@@ -212,7 +218,8 @@ async function handleHttp(
       const body = await readJson(req, res, CreateFlightRequest);
       if (!body) return;
       try {
-        sendJson(res, 201, registry.create(body.cwd, body.args));
+        const { cwd, ...options } = body;
+        sendJson(res, 201, registry.create(cwd, options));
       } catch (err) {
         if (!(err instanceof FlightError)) throw err;
         sendJson(res, 400, { error: err.message });

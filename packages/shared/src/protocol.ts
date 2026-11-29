@@ -49,8 +49,31 @@ export function claudeArgsError(args: readonly string[]): string | null {
   return null;
 }
 
+/** Tile accent colors: a launch's flights take them in order unless a template sets one. */
+export const FLIGHT_COLORS = [
+  '#4e94ce',
+  '#c586c0',
+  '#4ec9b0',
+  '#dcdcaa',
+  '#ce9178',
+  '#9cdcfe',
+  '#d16969',
+  '#b5cea8',
+] as const;
+
+export const FlightColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/** A display name for a flight; the folder name is used when there is none. */
+export const FlightName = z.string().trim().min(1).max(80);
+
+/** A first prompt, typed into the flight once Claude is ready. */
+export const FirstPrompt = z.string().trim().min(1).max(20_000);
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
+  name: FlightName.optional(),
+  prompt: FirstPrompt.optional(),
+  color: FlightColor.optional(),
   args: z
     .array(z.string().max(4096))
     .max(64)
@@ -99,6 +122,10 @@ export const FlightInfo = z.object({
   muted: z.boolean(),
   /** The notification message while needs-you, for the Houston toast. */
   notice: z.string().nullable(),
+  /** Display name from a launch, or null to show the folder name. */
+  name: z.string().nullable(),
+  /** Tile accent color. */
+  color: FlightColor,
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
@@ -129,6 +156,9 @@ export const FlightRecord = z.object({
   savedAt: z.number(),
   /** Whether Houston was muted for the flight; resumed flights keep it. */
   muted: z.boolean().optional(),
+  /** Display name and accent color, kept on resume. The first prompt is never kept. */
+  name: FlightName.optional(),
+  color: FlightColor.optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 

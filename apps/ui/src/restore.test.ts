@@ -15,6 +15,8 @@ const flight = (id: string, cwd: string, exited = false): FlightInfo => ({
   hasConversation: false,
   muted: false,
   notice: null,
+  name: null,
+  color: '#4e94ce',
 });
 
 const A = 'C:\\Users\\Jane Doe\\repo-a';
