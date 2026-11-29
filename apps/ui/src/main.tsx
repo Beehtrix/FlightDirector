@@ -3,12 +3,12 @@ import './styles.css';
 import type { DaemonConnection } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ensureFlight, getConnection } from './daemon';
+import { ensureDevFlights, getConnection } from './daemon';
 import { Tile } from './Tile';
 
 type State =
   | { kind: 'loading' }
-  | { kind: 'ready'; conn: DaemonConnection; flightId: string }
+  | { kind: 'ready'; conn: DaemonConnection; flightIds: string[] }
   | { kind: 'error'; message: string };
 
 function App() {
@@ -18,8 +18,8 @@ function App() {
     let cancelled = false;
     (async () => {
       const conn = await getConnection();
-      const flight = await ensureFlight(conn);
-      if (!cancelled) setState({ kind: 'ready', conn, flightId: flight.id });
+      const flights = await ensureDevFlights(conn);
+      if (!cancelled) setState({ kind: 'ready', conn, flightIds: flights.map((f) => f.id) });
     })().catch((err: unknown) => {
       if (!cancelled) setState({ kind: 'error', message: String(err) });
     });
@@ -30,8 +30,14 @@ function App() {
 
   if (state.kind === 'loading') return <p className="status">Connecting to the daemon...</p>;
   if (state.kind === 'error')
-    return <p className="status">Could not start the flight: {state.message}</p>;
-  return <Tile conn={state.conn} flightId={state.flightId} />;
+    return <p className="status">Could not start the flights: {state.message}</p>;
+  return (
+    <div className="grid">
+      {state.flightIds.map((id) => (
+        <Tile key={id} conn={state.conn} flightId={id} />
+      ))}
+    </div>
+  );
 }
 
 const root = document.getElementById('root');

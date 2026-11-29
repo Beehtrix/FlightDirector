@@ -22,14 +22,17 @@ async function request(conn: DaemonConnection, method: string, body?: unknown): 
 }
 
 /**
- * M0 shows one flight: reuse the first live flight the daemon already has (so a reload
- * reattaches), otherwise create one in the dev cwd.
+ * One live flight per dev folder: reuse the ones the daemon already has (so a reload
+ * reattaches), create the rest. Returns them in dev folder order.
  */
-export async function ensureFlight(conn: DaemonConnection): Promise<FlightInfo> {
+export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightInfo[]> {
   const flights = FlightList.parse(await request(conn, 'GET'));
-  const live = flights.find((f) => f.exit === null);
-  if (live) return live;
-  return FlightInfo.parse(await request(conn, 'POST', { cwd: conn.devCwd }));
+  return Promise.all(
+    conn.devCwds.map(async (cwd) => {
+      const live = flights.find((f) => f.exit === null && f.cwd === cwd);
+      return live ?? FlightInfo.parse(await request(conn, 'POST', { cwd }));
+    }),
+  );
 }
 
 export function openSocket(conn: DaemonConnection): WebSocket {

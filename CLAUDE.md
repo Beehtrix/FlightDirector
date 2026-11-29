@@ -28,7 +28,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 ```powershell
 pnpm install
 pnpm hooks:install   # once per clone: pre-push runs pnpm verify
-$env:FD_DEV_CWD = 'C:\path\to\repo'; pnpm dev   # daemon + ui + electron, one flight in FD_DEV_CWD
+$env:FD_DEV_CWD = 'C:epo-a;D:epo-b'; pnpm dev   # daemon + ui + electron, one flight per folder (separate with ;)
 pnpm test            # vitest run
 pnpm lint            # biome check
 pnpm format          # biome check --write

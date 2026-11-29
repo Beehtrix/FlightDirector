@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type DaemonConnection, DaemonReady } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { parseDevCwds } from './dev-cwds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -88,7 +89,7 @@ app
     const connection: DaemonConnection = {
       port: ready.port,
       token: ready.token,
-      devCwd: process.env.FD_DEV_CWD ?? process.cwd(),
+      devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd()),
     };
     ipcMain.handle('fd:connection', () => connection);
 
