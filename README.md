@@ -79,8 +79,8 @@ cd FlightDirector
 pnpm install
 pnpm hooks:install          # once per clone: pre-push runs pnpm verify
 
-$env:FD_DEV_CWD = 'C:path	oepo-a;D:path	oepo-b'
-pnpm dev                    # daemon + UI + Electron, one flight per folder
+$env:FD_DEV_CWD = 'C:\path\to\repo-a;D:\path\to\repo-b'
+pnpm dev                    # daemon + UI + Electron, one flight per folder (separate with ;)
 ```
 
 ### Commands
