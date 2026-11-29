@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { flightTitle } from './layout';
+import { useBoard } from './store';
+
+/** Previous flights to resume, shown until they are all resumed or dismissed. */
+export function ResumeBanner({
+  onResumeAll,
+  onResume,
+  onDismiss,
+}: {
+  onResumeAll: () => Promise<void>;
+  onResume: (id: string) => Promise<void>;
+  onDismiss: () => Promise<void>;
+}) {
+  const records = useBoard((s) => s.resumable);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (records.length === 0) return null;
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const n = records.length;
+
+  return (
+    <section className="resume" aria-label="Resume previous flights">
+      <div className="resume-head">
+        <span>
+          {n} flight{n === 1 ? ' was' : 's were'} running when FlightDirector last closed.
+        </span>
+        <button type="button" className="primary" disabled={busy} onClick={() => run(onResumeAll)}>
+          Resume all
+        </button>
+        <button type="button" disabled={busy} onClick={() => run(onDismiss)}>
+          Dismiss
+        </button>
+      </div>
+      <ul>
+        {records.map((r) => (
+          <li key={r.id} title={r.cwd}>
+            <span className="name">{flightTitle(r.cwd)}</span>
+            <span className="path">{r.cwd}</span>
+            <button type="button" disabled={busy} onClick={() => run(() => onResume(r.id))}>
+              Resume
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}

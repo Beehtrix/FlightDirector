@@ -1,0 +1,115 @@
+// The board's links to Electron main and the keyboard: pop-outs, update status, Houston, jumps
+// from toasts and Ctrl+Alt+N, and the in-app hotkeys.
+import {
+  bindingFromEvent,
+  type FlightInfo,
+  GLOBAL_ACTIONS,
+  HotkeyAction,
+  type HoustonState,
+  resolveHotkeys,
+  UpdateStatus,
+} from '@fd/shared';
+import type { DockviewApi } from 'dockview-react';
+import { useEffect, useRef } from 'react';
+import { nextFlight } from './attention';
+import { FLIGHT } from './dock';
+import { flightTitle } from './layout';
+import { revealFlight } from './reveal';
+import { useBoard } from './store';
+
+/**
+ * Which flights are in pop-out windows: asked once (a reload must not miss open ones), then pushed
+ * by Electron main whenever one opens or closes.
+ */
+export function usePopoutSync(): void {
+  useEffect(() => {
+    const set = (ids: unknown) => {
+      if (Array.isArray(ids)) {
+        useBoard.setState({ poppedOut: ids.filter((id): id is string => typeof id === 'string') });
+      }
+    };
+    void window.fd.getPopouts().then(set);
+    return window.fd.onPopouts(set);
+  }, []);
+}
+
+/** Version and updates from Electron main: asked once, then pushed on every check. */
+export function useUpdateStatusSync(): void {
+  useEffect(() => {
+    const set = (raw: unknown) => {
+      const parsed = UpdateStatus.safeParse(raw);
+      if (parsed.success) useBoard.setState({ update: parsed.data });
+    };
+    void window.fd.getUpdateStatus().then(set);
+    return window.fd.onUpdateStatus(set);
+  }, []);
+}
+
+/** Houston: tell Electron main which flights need the user whenever that set changes. */
+export function useHoustonSync(flights: FlightInfo[]): void {
+  const sent = useRef('');
+  useEffect(() => {
+    const state: HoustonState = {
+      blocked: flights
+        .filter((f) => f.status === 'needs-you' && !f.muted)
+        .map((f) => ({ id: f.id, name: flightTitle(f.cwd), notice: f.notice })),
+      active: flights.filter((f) => f.exit === null).length,
+    };
+    const key = JSON.stringify(state);
+    if (key === sent.current) return;
+    sent.current = key;
+    window.fd.setHouston(state);
+  }, [flights]);
+}
+
+/**
+ * Jumps that come from Electron main: a clicked Houston toast focuses its flight, and Ctrl+Alt+N
+ * (a global hotkey) goes to the next flight that wants the user.
+ */
+export function useFlightJumps(api: DockviewApi | null): void {
+  useEffect(() => {
+    if (!api) return;
+    const offToast = window.fd.onFocusFlight((flightId) => {
+      const flight = useBoard.getState().flights.find((f) => f.id === flightId);
+      if (flight) revealFlight(api, flight);
+    });
+    const offNext = window.fd.onNextFlight(() => {
+      const focused = api.activePanel?.api.component === FLIGHT ? api.activePanel.id : null;
+      const next = nextFlight(useBoard.getState().flights, focused);
+      if (next) revealFlight(api, next);
+    });
+    return () => {
+      offToast();
+      offNext();
+    };
+  }, [api]);
+}
+
+/**
+ * In-app hotkeys (the user's bindings), caught before the focused terminal sees the keys. The
+ * global ones (next flight, show/hide) are registered by Electron main instead. The listener is
+ * registered once and always runs the latest actions.
+ */
+export function useInAppHotkeys(actions: Partial<Record<HotkeyAction, () => void>>): void {
+  const latest = useRef(actions);
+  latest.current = actions;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { recordingHotkey, settings } = useBoard.getState();
+      if (recordingHotkey) return;
+      const binding = bindingFromEvent(e);
+      if (!binding) return;
+      const hotkeys = resolveHotkeys(settings);
+      const action = HotkeyAction.options.find(
+        (a) => hotkeys[a] === binding && !GLOBAL_ACTIONS.includes(a),
+      );
+      const run = action && latest.current[action];
+      if (!run) return;
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+}

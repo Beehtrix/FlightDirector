@@ -1,0 +1,95 @@
+// The dockview pieces of the board: flight and diff tiles, tabs, and placeholders.
+import {
+  DockviewDefaultTab,
+  type DockviewDndOverlayEvent,
+  type IDockviewPanelHeaderProps,
+  type IDockviewPanelProps,
+} from 'dockview-react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
+import type { DiffParams } from './DiffPanel';
+import { DIFF, EMPTY, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
+import { StatusDot } from './StatusDot';
+import { useBoard } from './store';
+import { Tile } from './Tile';
+
+// Monaco is large, so the diff view loads the first time a diff opens.
+const LazyDiffPanel = lazy(() => import('./DiffPanel'));
+
+function DiffTile({ params }: IDockviewPanelProps<DiffParams>) {
+  const git = useContext(GitContext);
+  if (!git) return null;
+  return (
+    <Suspense fallback={<p className="git-note">Loading the diff view...</p>}>
+      <LazyDiffPanel git={git} params={params} />
+    </Suspense>
+  );
+}
+
+function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
+  const client = useContext(ClientContext);
+  const tilesHidden = useContext(TilesHiddenContext);
+  const [visible, setVisible] = useState(api.isVisible);
+  const [active, setActive] = useState(api.isActive);
+
+  const status = useBoard((s) => s.flights.find((f) => f.id === params.flightId)?.status);
+
+  useEffect(() => {
+    const a = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
+    const b = api.onDidActiveChange((e) => setActive(e.isActive));
+    return () => {
+      a.dispose();
+      b.dispose();
+    };
+  }, [api]);
+
+  // Looking at a done flight marks it seen: when you focus it, or when it finishes while focused
+  // and the window has focus. Coming back to the window re-checks.
+  useEffect(() => {
+    if (!client || !active || !visible || status !== 'done') return;
+    const markSeen = () => {
+      if (document.hasFocus()) client.seen(params.flightId);
+    };
+    markSeen();
+    window.addEventListener('focus', markSeen);
+    return () => window.removeEventListener('focus', markSeen);
+  }, [client, active, visible, status, params.flightId]);
+
+  // A tile that is not visible detaches and drops its terminal; the flight keeps running and the
+  // tile reattaches from the daemon's snapshot when shown again.
+  if (!client || !visible || tilesHidden) return null;
+  return <Tile client={client} flightId={params.flightId} focused={active} />;
+}
+
+/** dockview's own tab, with the flight's status dot in front. */
+export function FlightTab(props: IDockviewPanelHeaderProps) {
+  const flightId =
+    props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
+  const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  return (
+    <div className="fd-tab">
+      {status && <StatusDot status={status} />}
+      <DockviewDefaultTab {...props} />
+    </div>
+  );
+}
+
+export function Watermark() {
+  return <p className="empty">No flights yet. Click + Flight to start one in a folder.</p>;
+}
+
+function EmptyPanel() {
+  return <p className="empty">Empty tile. Pick a flight from the list or drag one here.</p>;
+}
+
+export const components = { [FLIGHT]: FlightPanel, [EMPTY]: EmptyPanel, [DIFF]: DiffTile };
+
+/** Let a flight dragged from the list be dropped on the board. */
+export function acceptsFlight(event: DockviewDndOverlayEvent): void {
+  if (
+    event.nativeEvent instanceof DragEvent &&
+    event.nativeEvent.dataTransfer?.types.includes(FLIGHT_MIME)
+  ) {
+    event.accept();
+  }
+}
