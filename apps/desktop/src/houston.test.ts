@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circleBitmap, newlyBlocked } from './houston.js';
+import { circleBitmap, newlyBlocked, traySummary } from './houston.js';
 
 describe('newlyBlocked', () => {
   const a = { id: 'a', name: 'repo-a', notice: 'Allow Bash?' };
@@ -9,6 +9,15 @@ describe('newlyBlocked', () => {
     expect(newlyBlocked(new Set(), [a, b])).toEqual([a, b]);
     expect(newlyBlocked(new Set(['a']), [a, b])).toEqual([b]);
     expect(newlyBlocked(new Set(['a', 'b']), [a])).toEqual([]);
+  });
+});
+
+describe('traySummary', () => {
+  it('counts running flights and the ones that need you', () => {
+    expect(traySummary(0, 0)).toBe('No flights');
+    expect(traySummary(1, 0)).toBe('1 flight');
+    expect(traySummary(3, 1)).toBe('3 flights, 1 needs you');
+    expect(traySummary(8, 2)).toBe('8 flights, 2 need you');
   });
 });
 

@@ -245,6 +245,8 @@ export const HoustonState = z.object({
       }),
     )
     .max(256),
+  /** Flights still running, for the tray. */
+  active: z.number().int().min(0),
 });
 export type HoustonState = z.infer<typeof HoustonState>;
 

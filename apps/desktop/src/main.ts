@@ -17,7 +17,7 @@ import {
   Tray,
 } from 'electron';
 import { parseDevCwds } from './dev-cwds.js';
-import { circleBitmap, newlyBlocked } from './houston.js';
+import { circleBitmap, newlyBlocked, traySummary } from './houston.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -110,7 +110,7 @@ function dot(rgb: readonly [number, number, number], size = 16) {
  * badge is already in view), a red overlay on the taskbar button, and a red tray dot while any
  * flight needs the user. Clicking a toast focuses that flight.
  */
-function startHouston(win: BrowserWindow, tray: Tray): void {
+function startHouston(win: BrowserWindow, tray: AppTray): void {
   let blocked = new Set<string>();
   // Held so click handlers stay alive, and closed once the flight no longer needs the user.
   const toasts = new Map<string, Notification>();
@@ -144,26 +144,37 @@ function startHouston(win: BrowserWindow, tray: Tray): void {
     blocked = new Set(now.map((f) => f.id));
 
     const count = now.length;
-    const label = `${count} flight${count === 1 ? '' : 's'} need${count === 1 ? 's' : ''} you`;
-    win.setOverlayIcon(count > 0 ? dot(RED) : null, count > 0 ? label : '');
-    tray.setImage(dot(count > 0 ? RED : GRAY));
-    tray.setToolTip(count > 0 ? `FlightDirector: ${label}` : 'FlightDirector');
+    const summary = traySummary(parsed.data.active, count);
+    win.setOverlayIcon(count > 0 ? dot(RED) : null, count > 0 ? summary : '');
+    tray.update(summary, count > 0);
   });
 }
 
-/** The tray icon: click to show the window; its menu shows the window or quits. */
-function createTray(win: BrowserWindow, requestQuit: () => void): Tray {
+interface AppTray {
+  /** Show a one-line summary in the tooltip and menu, and the red dot while anything is blocked. */
+  update(summary: string, blocked: boolean): void;
+  /** Show a one-time note from the tray icon. */
+  note(title: string, content: string): void;
+}
+
+/** The tray icon: click to show the window; its menu shows the counts, the window, and Quit. */
+function createTray(win: BrowserWindow, requestQuit: () => void): AppTray {
   const tray = new Tray(dot(GRAY));
-  tray.setToolTip('FlightDirector');
   tray.on('click', () => showWindow(win));
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Show FlightDirector', click: () => showWindow(win) },
-      { type: 'separator' },
-      { label: 'Quit FlightDirector', click: requestQuit },
-    ]),
-  );
-  return tray;
+  const update = (summary: string, blocked: boolean) => {
+    tray.setImage(dot(blocked ? RED : GRAY));
+    tray.setToolTip(`FlightDirector: ${summary}`);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: summary, enabled: false },
+        { type: 'separator' },
+        { label: 'Show FlightDirector', click: () => showWindow(win) },
+        { label: 'Quit FlightDirector', click: requestQuit },
+      ]),
+    );
+  };
+  update(traySummary(0, 0), false);
+  return { update, note: (title, content) => tray.displayBalloon({ title, content }) };
 }
 
 /** The daemon's flight list, or null if it cannot be read (then Quit does not ask). */
@@ -195,6 +206,12 @@ function registerHotkeys(win: BrowserWindow): void {
     win.webContents.send('fd:next-flight');
   });
   if (!ok) console.error('Ctrl+Alt+N is taken by another app; next-flight hotkey is off');
+  // Ctrl+Alt+Space from anywhere: hide FlightDirector if it is in front, otherwise bring it forward.
+  const okShow = globalShortcut.register('Ctrl+Alt+Space', () => {
+    if (win.isVisible() && win.isFocused()) win.hide();
+    else showWindow(win);
+  });
+  if (!okShow) console.error('Ctrl+Alt+Space is taken by another app; show/hide hotkey is off');
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }
 
@@ -237,10 +254,10 @@ app
       win.hide();
       if (!toldAboutTray) {
         toldAboutTray = true;
-        tray.displayBalloon({
-          title: 'FlightDirector is still running',
-          content: 'Your flights keep going. Quit from the tray icon menu.',
-        });
+        tray.note(
+          'FlightDirector is still running',
+          'Your flights keep going. Quit from the tray icon menu.',
+        );
       }
     });
 

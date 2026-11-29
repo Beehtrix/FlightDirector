@@ -12,6 +12,12 @@ export function newlyBlocked(before: ReadonlySet<string>, now: readonly BlockedF
   return now.filter((f) => !before.has(f.id));
 }
 
+/** The tray's one-line summary, for example "3 flights, 1 needs you". */
+export function traySummary(active: number, blocked: number): string {
+  const flights = active === 0 ? 'No flights' : `${active} flight${active === 1 ? '' : 's'}`;
+  return blocked === 0 ? flights : `${flights}, ${blocked} need${blocked === 1 ? 's' : ''} you`;
+}
+
 /**
  * A filled circle as a BGRA bitmap (Electron's nativeImage.createFromBitmap format on Windows,
  * checked by round-tripping through toPNG), with a one-pixel soft edge. Pixels outside the

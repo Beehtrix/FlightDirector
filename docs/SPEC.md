@@ -165,7 +165,7 @@ interface FlightTemplate {
 | Keys | Action |
 | --- | --- |
 | `Ctrl+Alt+N` (global) | Focus the next flight that needs you |
-| `Ctrl+Alt+Space` (global) | Show/hide FlightDirector |
+| `Ctrl+Alt+Space` (global) | Show or hide FlightDirector |
 | `Ctrl+K` | Flight switcher (fuzzy search) |
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
 | `Ctrl+Alt+B` | Toggle git panel |

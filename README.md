@@ -23,7 +23,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
 
-Not built yet: launches and worktrees (M4, next), pop-out windows, the board's list view, per-flight mute for Houston, the `Ctrl+K` flight switcher, the `Ctrl+Alt+Space` show/hide hotkey, rebindable hotkeys, and the installer. See [Roadmap](#roadmap).
+Not built yet: launches and worktrees (M4, next), pop-out windows, the board's list view, per-flight mute for Houston, the `Ctrl+K` flight switcher, rebindable hotkeys, and the installer. See [Roadmap](#roadmap).
 
 ## Everyday use
 
@@ -34,6 +34,7 @@ Not built yet: launches and worktrees (M4, next), pop-out windows, the board's l
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+N` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+B` | Show or hide the git panel. |
+| `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
 
@@ -161,7 +162,7 @@ docs/
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Planned | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Planned | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
-| | Remaining v1 items | Planned | List view, per-flight mute, `Ctrl+K` switcher, `Ctrl+Alt+Space`, rebindable hotkeys. |
+| | Remaining v1 items | Planned | List view, per-flight mute, `Ctrl+K` switcher, rebindable hotkeys. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.

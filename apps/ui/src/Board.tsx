@@ -219,6 +219,7 @@ export function Board({
       blocked: flights
         .filter((f) => f.status === 'needs-you')
         .map((f) => ({ id: f.id, name: flightTitle(f.cwd), notice: f.notice })),
+      active: flights.filter((f) => f.exit === null).length,
     };
     const key = JSON.stringify(state);
     if (key === houston.current) return;
