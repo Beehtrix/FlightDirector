@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type DaemonConnection, DaemonReady } from '@fd/shared';
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,6 +35,30 @@ function startDaemon(): Promise<{
   });
 }
 
+/**
+ * Replace Electron's default menu. Its accelerators (Ctrl+R reload, Ctrl+C/V/A edit roles, and
+ * so on) fire before the page sees the key, so they would steal keys from the terminals. Only
+ * dev builds get a menu, with reload and DevTools on keys a terminal does not need. The menu
+ * bar stays hidden; its accelerators still work.
+ */
+function installMenu(): void {
+  if (app.isPackaged) {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Dev',
+        submenu: [
+          { label: 'Reload', accelerator: 'Ctrl+Shift+R', role: 'reload' },
+          { label: 'Toggle DevTools', accelerator: 'F12', role: 'toggleDevTools' },
+        ],
+      },
+    ]),
+  );
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1200,
@@ -48,6 +72,7 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  win.setMenuBarVisibility(false);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
 
@@ -72,6 +97,7 @@ app
     app.on('will-quit', () => child.stdin.end());
     app.on('window-all-closed', () => app.quit());
 
+    installMenu();
     createWindow();
   })
   .catch((err: unknown) => {
