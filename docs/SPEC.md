@@ -53,7 +53,7 @@ Three processes:
 ```
 
 - **Daemon** is the source of truth. It owns every PTY and every flight's state. The UI is a view and can be closed, reloaded, or crash without affecting flights.
-- **Electron main** starts the daemon if it is not running, owns the tray icon, toasts, and global hotkeys.
+- **Electron main** starts and supervises the daemon, and owns the windows (board and pop-outs), tray icon, toasts, global hotkeys, and updates.
 - **Renderer** talks to the daemon over WebSocket directly, so the same API can serve a phone client in v2.
 
 ### Lifecycle: Close vs Quit
@@ -109,7 +109,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - Hook delivery must never block or break a session. If the daemon is unreachable, Claude Code reports the failed hook and continues.
 - Every hook payload carries `session_id`, `transcript_path`, `cwd`, and `hook_event_name`. `Notification` adds `message` and `notification_type` (for example `permission_prompt`). `Stop` adds `last_assistant_message`. `SessionEnd` adds `reason`.
 - Status is driven by `hook_event_name` and `notification_type`, never by parsing `message`. `message` is display text for the Houston toast only.
-- The daemon records `session_id` from hook payloads for resume. `SessionStart` is the primary source; `SessionEnd` is the backup if the start event was missed.
+- The daemon records `session_id` from any hook payload for resume, so a missed `SessionStart` is covered by the next event.
 
 ## Layouts
 
@@ -171,10 +171,10 @@ interface FlightTemplate {
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
 | `Ctrl+Alt+B` | Toggle git panel |
 | `Ctrl+Alt+L` | Toggle list view |
-| `Ctrl+Shift+L` | New launch |
+| `Ctrl+Shift+L` | New launch (M4; not built yet) |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
-Every hotkey can be changed in the Hotkeys dialog (sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use. Global hotkeys are registered by Electron main, and the dialog flags any another app already holds.
+Every hotkey can be changed in the Hotkeys dialog (Settings, at the bottom of the sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use. Global hotkeys are registered by Electron main, and the dialog flags any another app already holds.
 
 FlightDirector replaces Electron's default menu. Keys a terminal needs, such as `Ctrl+R` (Claude's reverse history search) and `Ctrl+W` (delete the previous word), always go to the focused flight. Reload (`Ctrl+Shift+R`) and DevTools (`F12`) exist only in dev builds.
 
@@ -196,6 +196,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 - Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, main to the renderer through the preload, and to flights through `FD_TOKEN`. It is never written to disk, since the daemon never outlives Electron main.
 - No telemetry.
 - The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, and fixed read-only `git`/`gh` queries. No arbitrary shell endpoint.
+- The renderer has no Node access. Folder pickers, toasts, links out, pop-outs, hotkey registration, quitting, and updates go through the preload's small IPC surface; Electron main checks each message and its sender (pop-out windows cannot quit, raise Houston, or install updates). Only `https://github.com` links are opened, and an update installs only from the user's builds folder after its size and SHA-512 match `update.json`.
 - `claudeArgs` from the API are checked against an allowlist of flags and rejected otherwise. Flags that load config (`--settings`, `--mcp-config`, `--plugin-dir`, and the like) can run arbitrary commands through hooks or MCP servers, so they are never accepted. Initial allowlist: `--permission-mode <mode>`, `--model <name>`, `--add-dir <path>`. `--settings` and `--resume` are set by the daemon itself.
 
 ## Stack
@@ -211,11 +212,12 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 
 ```
 apps/
-  desktop/        Electron main + preload (window, tray, toasts, hotkeys, daemon supervisor)
-  ui/             React renderer (board, tiles, git panel, launches)
+  desktop/        Electron main + preload (windows, tray, toasts, hotkeys, pop-outs, updates, daemon supervisor)
+  ui/             React renderer (board, tiles, git panel, switcher, list view, settings, launches)
 packages/
   daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
-  shared/         Protocol types and zod schemas shared by daemon and UI
+  shared/         Protocol types, zod schemas, and the hotkey model shared by daemon, main, and UI
+scripts/          dev runner, pnpm package, pnpm update-app, electron-builder config
 docs/
   SPEC.md
 ```
@@ -252,3 +254,6 @@ docs/
 - node-pty throws when resizing a PTY whose exit has not been handled yet; the daemon ignores that case so one flight can never take the daemon down.
 - Windows 11 draws a taskbar overlay badge in the system accent color, whatever image the app passes.
 - `nativeImage.createFromBitmap` takes BGRA on Windows (checked by round-tripping through `toPNG`).
+- `pnpm deploy` selects package files the way `npm pack` does, honoring `.gitignore`, so every shipped package lists `dist` in `files`.
+- The NSIS installer names the install folder after the package name, so packaging renames the staged app to `flightdirector`.
+- The one-click NSIS installer run with `/S --force-run` installs silently over a running copy and reopens the app; the in-app update relies on this (checked 0.1.1 to 0.1.2).

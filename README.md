@@ -2,7 +2,7 @@
 
 **Mission control for Claude Code.** Run a fleet of Claude Code sessions side by side, see at a glance which ones need you, and review what they changed, all from one window on Windows.
 
-> **Status: pre-alpha, private.** Milestones M0 to M3 and M5 are done: many flights in tiles, live status with Houston alerts, the git panel, and Close/Quit/Resume. M4 (launches and worktrees) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Status: pre-alpha, private, version 0.1.2.** Milestones M0 to M3 and M5 are done: many flights in tiles, live status with Houston alerts, the git panel, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. M4 (launches and worktrees) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -14,12 +14,13 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 | Feature | What you get |
 | --- | --- |
-| **Launches** | Start a batch of flights in one click, from a saved launch or ad hoc. Each flight can get its own git worktree. |
+| **Launches** (M4, next) | Start a batch of flights in one click, from a saved launch or ad hoc. Each flight can get its own git worktree. Today, **+ Flight** starts one flight in a folder you pick. |
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
 | **Git panel** | Read-only branch, changes, Monaco diffs, commits, and PR checks for the focused flight. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
+| **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings. |
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
 
@@ -41,6 +42,7 @@ Not built yet: launches and worktrees (M4, next). See [Roadmap](#roadmap).
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
+| **Settings** (bottom of the sidebar) | Version, updates, and hotkeys. **Update ready** appears there when a new build is available. |
 
 Status dots: red means a flight is blocked on you (a permission prompt) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle.
 
@@ -51,8 +53,9 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 ```
 +-------------------+        spawns / stops        +---------------------------+
 |  Electron main    | ---------------------------> |  Daemon (Node)            |
-|  window, tray,    |                              |  owns every PTY           |
-|  toasts, hotkeys  | <------ HTTP + WebSocket --> |  flight state + status    |
+|  windows, tray,   |                              |  owns every PTY           |
+|  toasts, hotkeys, | <------ HTTP + WebSocket --> |  flight state + status    |
+|  updates          |                              |  persistence              |
 +---------+---------+        127.0.0.1 + token     |  hook receiver            |
           | preload                                |  git queries              |
 +---------v---------+                              +-------------+-------------+
@@ -83,6 +86,7 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 - The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings).
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
+- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512.
 - No telemetry.
 
 ## Getting started (development)
@@ -103,7 +107,7 @@ Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependenci
 
 ### Install
 
-Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup 0.1.0.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
 ### Update
 
@@ -155,13 +159,16 @@ The daemon's token is never written to disk. Claude Code's own sessions and sett
 
 ```
 apps/
-  desktop/    Electron main and preload: window, tray, toasts, hotkeys, daemon supervisor
-  ui/         React renderer: board, tiles, git panel, launches
+  desktop/    Electron main and preload: windows, tray, toasts, hotkeys, pop-outs, updates, daemon supervisor
+  ui/         React renderer: board, tiles, git panel, switcher, list view, settings
 packages/
-  daemon/     PTYs, flight registry, hook receiver, git service, HTTP and WebSocket API
-  shared/     Every daemon/UI message as a zod schema with inferred types
+  daemon/     PTYs, flight registry, hook receiver, git service, persistence, HTTP and WebSocket API
+  shared/     Every daemon/UI message as a zod schema with inferred types; hotkey model
+scripts/      dev runner, installer packaging, update-app release, electron-builder config
 docs/
   SPEC.md     The v1 spec
+.githooks/    pre-push: pnpm verify
+FlightDirector.cmd   Double-click launcher for running from the repo
 ```
 
 ## Roadmap
@@ -176,6 +183,8 @@ docs/
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
+| | In-app updates | Done | `pnpm update-app` builds the next version; the installed app offers it in Settings. |
+| | Extras | Done | Flight switcher, list view, per-flight mute, rebindable hotkeys, tray counts. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.
@@ -186,6 +195,6 @@ The project is private and developed directly on `main` with small conventional 
 
 ## Stack
 
-TypeScript (strict, ESM), pnpm workspaces, Electron, React, Vite, node-pty, xterm.js, dockview, Monaco, zod, Vitest, Biome.
+TypeScript (strict, ESM), pnpm workspaces, Electron, electron-builder, React, Vite, Zustand, node-pty, xterm.js, dockview, Monaco, zod, Vitest, Biome.
 
 No license has been chosen yet. All rights reserved.

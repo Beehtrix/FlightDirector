@@ -10,7 +10,8 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings).
 - **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`.
 - Daemon binds `127.0.0.1` only and requires the per-run token on every request.
-- The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, quitting) go through the preload's small IPC surface, and Electron main validates every message (only `https://github.com` links are opened).
+- The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, pop-outs, hotkey registration, quitting, updates) go through the preload's small IPC surface, and Electron main validates every message and its sender (only `https://github.com` links are opened).
+- Electron main runs an installer only from the user's builds folder (set through a folder picker in main, never by the page), and only after its size and SHA-512 match `update.json`.
 - Hooks reach the daemon as Claude Code `http` hooks (plus one `curl` command hook for `SessionStart`, which has no `http` support). Hook delivery must never block or break a Claude session, and the generated settings file must never contain the token.
 
 ## Conventions
@@ -19,7 +20,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - Windows is the primary target. Use `node:path` for paths, never hardcode `/`. Test path handling with drive letters and spaces.
 - Shell examples and scripts in docs use PowerShell.
 - Biome for lint and format. Vitest for tests.
-- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the PR.
+- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message.
 - Prefer small, pure functions in the daemon (status transitions, layout math, git output parsing) and unit test them.
 - Status transitions live in one reducer in `packages/daemon`. Do not set flight status anywhere else.
 - Git panel is read-only in v1. Do not add stage/commit/push actions.
