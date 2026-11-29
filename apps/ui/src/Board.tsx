@@ -40,6 +40,7 @@ import { type GitApi, GitPanel } from './GitPanel';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
 import { loadLayout, saveLayout } from './restore';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { Switcher } from './Switcher';
 import { useBoard } from './store';
 import { Tile } from './Tile';
 
@@ -153,6 +154,7 @@ export function Board({
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? GIT_PANEL_DEFAULT);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
@@ -258,6 +260,14 @@ export function Board({
   // Ctrl+Alt+1/2/4/8, Ctrl+Alt+B, and Ctrl+Shift+Q, caught before the focused terminal sees them.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+Alt+K: the flight switcher. (Plain Ctrl+K belongs to the terminal: delete to end of
+      // line in Claude Code's prompt.)
+      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyK') {
+        e.preventDefault();
+        e.stopPropagation();
+        setSwitcherOpen(true);
+        return;
+      }
       if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyB') {
         e.preventDefault();
         e.stopPropagation();
@@ -433,6 +443,12 @@ export function Board({
             </aside>
           )}
         </div>
+        {switcherOpen && (
+          <Switcher
+            onClose={() => setSwitcherOpen(false)}
+            onPick={(flight) => api && showFlight(api, flight)}
+          />
+        )}
       </GitContext.Provider>
     </ClientContext.Provider>
   );

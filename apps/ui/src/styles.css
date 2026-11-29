@@ -608,3 +608,88 @@ body,
 .row-action:focus-visible {
   opacity: 1;
 }
+
+.switcher-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.switcher {
+  width: min(560px, 90vw);
+  background: #252526;
+  border: 1px solid #454545;
+  border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.switcher input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  background: #1e1e1e;
+  color: #e0e0e0;
+  border: none;
+  border-bottom: 1px solid #333;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.switcher ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.switcher li button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switcher li button.selected {
+  background: #04395e;
+}
+
+.switcher .name {
+  flex: none;
+  color: #e0e0e0;
+}
+
+.switcher .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #888;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher .status {
+  flex: none;
+  color: #999;
+  font-size: 11px;
+}
+
+.switcher .none {
+  padding: 8px 12px;
+  color: #888;
+}
