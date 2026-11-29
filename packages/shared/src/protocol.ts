@@ -9,6 +9,14 @@ export const DaemonReady = z.object({
 });
 export type DaemonReady = z.infer<typeof DaemonReady>;
 
+// What Electron main hands the renderer through preload so it can reach the daemon.
+export const DaemonConnection = z.object({
+  port: z.number().int().min(1).max(65535),
+  token: z.string().min(32),
+  devCwd: z.string().min(1),
+});
+export type DaemonConnection = z.infer<typeof DaemonConnection>;
+
 // HTTP
 
 export const FlightId = z.string().min(1).max(64);

@@ -1,0 +1,19 @@
+{
+  "name": "@fd/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@fd/daemon": "workspace:*",
+    "@fd/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "electron": "45.5.0"
+  }
+}

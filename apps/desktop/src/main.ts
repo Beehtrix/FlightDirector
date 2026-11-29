@@ -1,0 +1,80 @@
+import { type ChildProcessByStdio, spawn } from 'node:child_process';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable, Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { type DaemonConnection, DaemonReady } from '@fd/shared';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Start the daemon with Electron's own Node runtime, so node-pty loads against the same binary
+ * in development and in a packaged app. Resolves with the ready line it prints on stdout.
+ */
+function startDaemon(): Promise<{
+  child: ChildProcessByStdio<Writable, Readable, null>;
+  ready: DaemonReady;
+}> {
+  const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
+  const child = spawn(process.execPath, [entry], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    stdio: ['pipe', 'pipe', 'inherit'],
+    windowsHide: true,
+  });
+  return new Promise((resolve, reject) => {
+    const lines = createInterface({ input: child.stdout });
+    lines.once('line', (line) => {
+      try {
+        resolve({ child, ready: DaemonReady.parse(JSON.parse(line)) });
+      } catch (err) {
+        reject(new Error(`daemon sent an invalid ready line: ${line}`, { cause: err }));
+      }
+    });
+    child.once('exit', (code) => reject(new Error(`daemon exited before ready (code ${code})`)));
+  });
+}
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    backgroundColor: '#1e1e1e',
+    title: 'FlightDirector',
+    webPreferences: {
+      preload: path.join(here, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+
+  const devUrl = process.env.FD_UI_URL;
+  if (devUrl) void win.loadURL(devUrl);
+  else void win.loadFile(path.join(here, '..', '..', 'ui', 'dist', 'index.html'));
+}
+
+app
+  .whenReady()
+  .then(async () => {
+    const { child, ready } = await startDaemon();
+    const connection: DaemonConnection = {
+      port: ready.port,
+      token: ready.token,
+      devCwd: process.env.FD_DEV_CWD ?? process.cwd(),
+    };
+    ipcMain.handle('fd:connection', () => connection);
+
+    // M0 has no Close vs Quit yet: closing the window quits. Closing the daemon's stdin
+    // makes it stop every flight; this also happens if this process dies.
+    app.on('will-quit', () => child.stdin.end());
+    app.on('window-all-closed', () => app.quit());
+
+    createWindow();
+  })
+  .catch((err: unknown) => {
+    dialog.showErrorBox('FlightDirector could not start', String(err));
+    app.quit();
+  });
