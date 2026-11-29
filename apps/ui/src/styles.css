@@ -145,3 +145,30 @@ body,
   opacity: 0.5;
   cursor: default;
 }
+
+.add-flight {
+  padding: 8px;
+  border-bottom: 1px solid #333;
+}
+
+.add-flight button {
+  width: 100%;
+  padding: 4px 0;
+  background: #0e639c;
+  color: #fff;
+  border: 1px solid #1177bb;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.add-flight button:hover {
+  background: #1177bb;
+}
+
+.error {
+  margin: 6px 0 0;
+  color: #f48771;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

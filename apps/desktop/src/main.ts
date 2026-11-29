@@ -92,6 +92,15 @@ app
       devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd()),
     };
     ipcMain.handle('fd:connection', () => connection);
+    // The folder for a new flight. Only the path the user picked goes back to the renderer.
+    ipcMain.handle('fd:pick-folder', async (event) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = { title: 'Start a flight in...', properties: ['openDirectory' as const] };
+      const result = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    });
 
     // M0 has no Close vs Quit yet: closing the window quits. Closing the daemon's stdin
     // makes it stop every flight; this also happens if this process dies.

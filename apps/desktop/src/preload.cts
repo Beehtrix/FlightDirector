@@ -3,4 +3,5 @@ const { contextBridge, ipcRenderer } = require('electron') as typeof import('ele
 
 contextBridge.exposeInMainWorld('fd', {
   getConnection: (): Promise<unknown> => ipcRenderer.invoke('fd:connection'),
+  pickFolder: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folder'),
 });

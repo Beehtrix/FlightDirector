@@ -5,9 +5,9 @@ import { parseDevCwds } from './dev-cwds.js';
 describe('parseDevCwds', () => {
   const fallback = 'D:\\FlightDirector';
 
-  it('falls back when unset or blank', () => {
-    expect(parseDevCwds(undefined, fallback, path.win32)).toEqual([fallback]);
-    expect(parseDevCwds(' ; ', fallback, path.win32)).toEqual([fallback]);
+  it('is empty when unset or blank, so the app opens with no flights', () => {
+    expect(parseDevCwds(undefined, fallback, path.win32)).toEqual([]);
+    expect(parseDevCwds(' ; ', fallback, path.win32)).toEqual([]);
   });
 
   it('splits on the Windows delimiter, trims, and keeps spaces inside paths', () => {

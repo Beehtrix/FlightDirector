@@ -13,8 +13,8 @@ export type DaemonReady = z.infer<typeof DaemonReady>;
 export const DaemonConnection = z.object({
   port: z.number().int().min(1).max(65535),
   token: z.string().min(32),
-  // Dev only until launches (M4): one flight per folder, from FD_DEV_CWD.
-  devCwds: z.array(z.string().min(1)).min(1),
+  // Dev only until launches (M4): one flight per folder, from FD_DEV_CWD. Often empty.
+  devCwds: z.array(z.string().min(1)),
 });
 export type DaemonConnection = z.infer<typeof DaemonConnection>;
 

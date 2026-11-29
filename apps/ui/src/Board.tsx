@@ -54,6 +54,10 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   return <Tile client={client} flightId={params.flightId} focused={active} />;
 }
 
+function Watermark() {
+  return <p className="empty">No flights yet. Click + Flight to start one in a folder.</p>;
+}
+
 function EmptyPanel() {
   return <p className="empty">Empty tile. Pick a flight from the list or drag one here.</p>;
 }
@@ -74,11 +78,14 @@ const SAVE_LAST_DELAY_MS = 500;
 export function Board({
   client,
   saveLayouts,
+  addFlight,
 }: {
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
+  addFlight: () => Promise<FlightInfo | null>;
 }) {
   const flights = useBoard((s) => s.flights);
+  const [addError, setAddError] = useState<string | null>(null);
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
   const [, setLayoutTick] = useState(0);
@@ -146,6 +153,17 @@ export function Board({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [preset]);
 
+  const onAddFlight = async () => {
+    setAddError(null);
+    try {
+      const flight = await addFlight();
+      // Before the board is first built, the flight list push builds it with this flight in it.
+      if (flight && api && built.current) showFlight(api, flight);
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const onDidDrop = useCallback(
     (event: DockviewDidDropEvent) => {
       const native = event.nativeEvent;
@@ -174,6 +192,12 @@ export function Board({
             ))}
           </div>
           <LayoutPicker api={api} saveLayouts={saveLayouts} />
+          <div className="add-flight">
+            <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
+              + Flight
+            </button>
+            {addError && <p className="error">{addError}</p>}
+          </div>
           <ul>
             {flights.map((f) => (
               <FlightRow key={f.id} flight={f} api={api} />
@@ -184,6 +208,7 @@ export function Board({
           className="dock"
           theme={themeDark}
           components={components}
+          watermarkComponent={Watermark}
           onReady={onReady}
           onDidDrop={onDidDrop}
         />

@@ -34,6 +34,14 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
   );
 }
 
+/** Ask the user for a folder and start a flight there. Resolves to null if they cancel. */
+export async function addFlight(conn: DaemonConnection): Promise<FlightInfo | null> {
+  const cwd = await window.fd.pickFolder();
+  if (cwd === null) return null;
+  if (typeof cwd !== 'string') throw new Error('folder picker returned an invalid path');
+  return FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
+}
+
 export async function getLayouts(conn: DaemonConnection): Promise<LayoutsState> {
   return LayoutsState.parse(await request(conn, 'GET', '/layouts'));
 }

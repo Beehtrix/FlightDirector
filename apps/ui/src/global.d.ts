@@ -1,4 +1,8 @@
 interface Window {
-  /** Exposed by apps/desktop preload. The result is validated with DaemonConnection. */
-  fd: { getConnection(): Promise<unknown> };
+  /** Exposed by apps/desktop preload. Results are validated before use. */
+  fd: {
+    getConnection(): Promise<unknown>;
+    /** Opens a folder picker; resolves to the chosen absolute path, or null if cancelled. */
+    pickFolder(): Promise<unknown>;
+  };
 }
