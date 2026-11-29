@@ -1,0 +1,211 @@
+# FlightDirector v1 Spec
+
+FlightDirector is a Windows-first desktop app for running many Claude Code sessions at once, watching them work, and reviewing what they changed, without a VS Code window per session.
+
+## Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| **Flight** | One Claude Code session running in one folder (a repo or a worktree). |
+| **Launch** | Starting one or more flights. A **saved launch** is a reusable batch. |
+| **Board** | The main view: every flight, its status, and its terminal tiles. |
+| **Houston** | An alert raised when a flight is blocked on the user. |
+| **Constellation** | v2 swarm mode: several flights coordinating on one repo. |
+
+## Goals (v1)
+
+1. Launch batches of flights from saved launches or ad hoc, one click.
+2. Run the real `claude` CLI in each flight, with full fidelity (slash commands, skills, auth, auto mode).
+3. Show live status for every flight and get the user to the next flight that needs them in one keystroke.
+4. Flexible layouts: 1, 2, 4, 8 tiles or custom, each switch one or two clicks.
+5. Read-only git visibility (status, diffs, commits, PR) without opening an editor.
+6. Flights survive closing the UI. Quitting stops everything cleanly.
+
+## Non-goals (v1)
+
+- Editing code in the app. Diffs and git are read-only.
+- Git actions (stage, commit, merge, PR create). Claude does those.
+- Multi-agent coordination on one repo (Constellation, v2).
+- Remote or phone access (v2, via Tailscale).
+- A unified approval queue. Approvals happen in each flight's terminal.
+- macOS/Linux packaging. Code should not block it, but Windows is the only v1 target.
+
+## Architecture
+
+Three processes:
+
+```
++-------------------+        spawns / stops        +---------------------------+
+|  Electron main    | ---------------------------> |  Daemon (Node)            |
+|  - window, tray   |                              |  - owns all PTYs          |
+|  - toasts         | <------ HTTP + WebSocket --> |  - flight registry/state  |
+|  - global hotkeys |        127.0.0.1 + token     |  - hook receiver          |
++---------+---------+                              |  - git watcher + queries  |
+          |                                        |  - persistence            |
+          | IPC (preload)                          +-------------+-------------+
++---------v---------+                                            |
+|  Renderer (React) |  <------- WebSocket (same API) ------------+
+|  - board, tiles   |                                            |
+|  - git panel      |                              +-------------v-------------+
+|  - launches UI    |                              |  claude (one per flight)  |
++-------------------+                              |  hooks -> fd-hook -> HTTP |
+                                                   +---------------------------+
+```
+
+- **Daemon** is the source of truth. It owns every PTY and every flight's state. The UI is a view and can be closed, reloaded, or crash without affecting flights.
+- **Electron main** starts the daemon if it is not running, owns the tray icon, toasts, and global hotkeys.
+- **Renderer** talks to the daemon over WebSocket directly, so the same API can serve a phone client in v2.
+
+### Lifecycle: Close vs Quit
+
+| Action | Trigger | Effect |
+| --- | --- | --- |
+| **Close** | Window X button, `Ctrl+W` on the board | Window hides. Daemon and flights keep running. Tray shows active count and a red dot if any flight needs the user. |
+| **Open** | Tray click, app launch | Window shows and reattaches to the running daemon. |
+| **Quit** | Tray menu "Quit FlightDirector", `Ctrl+Shift+Q` | Confirms if any flight is `working`. Records each flight's Claude session ID, terminates all PTYs (graceful, then forced after 5s), stops the daemon, exits. |
+| **Resume** | Next app start after Quit | Offers "Resume all" / per-flight resume using `claude --resume <sessionId>`. |
+
+No autostart at login. No Windows service. No idle auto-shutdown. The daemon exists only between app start and Quit.
+
+### Terminal state
+
+- Each flight's PTY output is mirrored into an `@xterm/headless` instance in the daemon.
+- When a tile attaches, the daemon sends a snapshot via `@xterm/addon-serialize`, then streams live output.
+- Tiles that are not visible detach and stop rendering. Their flights keep running. Reattaching is instant from the snapshot.
+
+## Status model
+
+States: `starting`, `working`, `needs-you`, `idle`, `exited`, `error`.
+
+| Source | Transition |
+| --- | --- |
+| PTY spawned | -> `starting` |
+| `SessionStart` hook | -> `idle` |
+| `UserPromptSubmit` hook | -> `working` |
+| `Notification` hook | -> `needs-you` (raises Houston) |
+| `Stop` hook | -> `idle` |
+| PTY output resumes while `needs-you` (debounced, 2s) | -> `working` |
+| PTY exit code 0 / non-zero | -> `exited` / `error` |
+
+`needs-you` and `idle` both count as "waiting on the user". Ordering for "next flight": `needs-you` first, then `idle`, oldest first, skipping the focused flight.
+
+### Hook wiring
+
+- The daemon spawns each flight with env vars `FD_FLIGHT_ID`, `FD_DAEMON_URL`, `FD_TOKEN`.
+- Hooks are injected per flight with `claude --settings <generated-file>`, pointing every hook event at `fd-hook` (a tiny Node script). The user's global `~/.claude/settings.json` is never modified.
+- `fd-hook` reads the hook JSON from stdin and POSTs it with the flight ID to the daemon. It must exit fast (target under 150ms) and always exit 0 so it can never block Claude.
+- The daemon records `session_id` from hook payloads for resume.
+
+## Layouts
+
+- Docking via **dockview**: drag, split, tab, resize, pop out to a new window (another monitor).
+- Presets: 1, 2, 4 (2x2), 8 (4x2). One click on the toolbar or `Ctrl+Alt+1/2/4/8`.
+- Custom layouts can be saved, named, and switched from a dropdown. Last layout is restored on open.
+- A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile.
+- Board also has a compact **list view** (no live terminals) for scanning many flights.
+
+## Git panel
+
+- One shared panel on the right, following the focused flight.
+- Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize, width remembered.
+- Sections (each collapsible):
+  - **Branch**: name, upstream, ahead/behind.
+  - **Changes**: changed files tree (staged and unstaged). Click opens a Monaco diff editor in the panel or a popped-out tile.
+  - **Commits**: recent commits on the branch vs its base, click for the commit diff.
+  - **PR**: current branch's PR via `gh pr view --json`, with checks status and a link out.
+- Read-only. Data from `git` and `gh` CLIs run by the daemon.
+- Refresh on file changes (chokidar, debounced 500ms, ignores `.git/objects`, `node_modules`, build output) and on every `Stop` hook.
+
+## Launches
+
+- Managed in the UI. Stored as JSON in Electron `userData` (`%APPDATA%\FlightDirector`).
+- **Saved launch**: a named list of flight templates. Launch all or pick a subset.
+- **Ad hoc**: pick a folder (or several), optional prompt, go.
+- Flight template fields:
+
+```ts
+interface FlightTemplate {
+  name: string;            // display name, unique within the launch
+  repoPath: string;        // absolute path to the repo
+  worktree?: {             // optional isolated worktree
+    branch: string;        // created from `base` if it does not exist
+    base?: string;         // default: current HEAD of repoPath
+  };
+  prompt?: string;         // optional initial prompt
+  claudeArgs?: string[];   // e.g. ["--permission-mode", "auto"]
+  color?: string;          // tile accent, auto-assigned if omitted
+}
+```
+
+- Worktrees are created under a configurable root (default `<repoParent>\.flights\<repo>\<name>`). Removing a worktree is an explicit action with a confirm and a dirty-tree warning.
+
+## Notifications (Houston)
+
+- Windows toast on `needs-you`, showing flight name and the hook message. Click focuses the app on that flight.
+- Taskbar badge and tray red dot while any flight needs the user.
+- Per-flight mute.
+
+## Hotkeys (defaults, all rebindable)
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+N` (global) | Focus the next flight that needs you |
+| `Ctrl+Alt+Space` (global) | Show/hide FlightDirector |
+| `Ctrl+K` | Flight switcher (fuzzy search) |
+| `Ctrl+Alt+1/2/4/8` | Layout presets |
+| `Ctrl+Alt+B` | Toggle git panel |
+| `Ctrl+Shift+L` | New launch |
+| `Ctrl+Shift+Q` | Quit (stop everything) |
+
+## Security
+
+- Daemon binds to `127.0.0.1` only. A random token is generated per daemon run, written to `userData` with user-only permissions, and required on every HTTP/WS request and hook POST.
+- No telemetry.
+- The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, and fixed read-only `git`/`gh` queries. No arbitrary shell endpoint.
+
+## Stack
+
+- TypeScript (strict) everywhere, pnpm workspaces.
+- Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `chokidar`, `ws`, `zod`.
+- UI: React, Vite, `@xterm/xterm` (+ fit, webgl addons), `dockview`, `monaco-editor` (diff only), Zustand for client state.
+- Desktop: Electron, `electron-builder` (NSIS installer).
+- Tests: Vitest. Lint/format: Biome.
+
+## Repo layout
+
+```
+apps/
+  desktop/        Electron main + preload (window, tray, toasts, hotkeys, daemon supervisor)
+  ui/             React renderer (board, tiles, git panel, launches)
+packages/
+  daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
+  shared/         Protocol types and zod schemas shared by daemon and UI
+  hook/           fd-hook script invoked by Claude Code hooks
+docs/
+  SPEC.md
+```
+
+## Milestones
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| M0 | Skeleton | Daemon spawns one `claude` PTY; UI renders it in xterm and accepts input. |
+| M1 | Many flights + layouts | N flights, dockview tiles, presets, hidden tiles reattach from snapshot. |
+| M2 | Status + Houston | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
+| M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
+| M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |
+| M5 | Lifecycle | Close vs Quit, daemon supervisor, resume after Quit. |
+| v1 | Daily driver | Replaces the 8-Cursor-window workflow for a full week. |
+
+## v2 (not in scope)
+
+- **Constellation**: multiple flights on one repo, each in its own worktree, a shared board via an MCP server hosted by the daemon (`list_flights`, `post_note`, `what_is_everyone_doing`), conflict prediction with `git merge-tree`, and a merge queue.
+- Phone/remote client over Tailscale.
+- Optional Agent SDK flights with a unified approval queue.
+
+## To verify early (M0)
+
+- `claude --settings <file>` merges hook config as expected without touching global settings.
+- Spawning `claude` through `node-pty` on Windows resolves both `claude.exe` (native install) and `claude.cmd` (npm install).
+- `node-pty` prebuilds match the Electron version, or `@electron/rebuild` works in CI.
+- Hook payload fields used (`hook_event_name`, `session_id`, `cwd`, `message`) match current Claude Code.
