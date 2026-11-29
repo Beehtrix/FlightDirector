@@ -318,15 +318,17 @@ export function Board({
               />
             )}
             <TilesHiddenContext.Provider value={listView}>
-              <DockviewReact
-                className={`dock ${listView ? 'dock-hidden' : ''}`}
-                theme={themeDark}
-                components={components}
-                defaultTabComponent={FlightTab}
-                watermarkComponent={Watermark}
-                onReady={onReady}
-                onDidDrop={onDidDrop}
-              />
+              {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
+              <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
+                <DockviewReact
+                  theme={themeDark}
+                  components={components}
+                  defaultTabComponent={FlightTab}
+                  watermarkComponent={Watermark}
+                  onReady={onReady}
+                  onDidDrop={onDidDrop}
+                />
+              </div>
             </TilesHiddenContext.Provider>
           </div>
           {gitPanel.open && (
