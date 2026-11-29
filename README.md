@@ -53,6 +53,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder after a confirm, and warns first if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
+| **Stop**, **Resume**, **Close** on a flight in the list | Stop ends a running flight (it stays resumable). Resume restarts an exited flight with its conversation, in the same tile. Close removes an exited flight; **Clear exited** at the foot of the list removes them all. |
 | **Mute** on a flight in the list | No toast, taskbar badge, or tray dot for it; its tile still turns red. |
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |

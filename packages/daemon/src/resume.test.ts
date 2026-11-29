@@ -91,6 +91,7 @@ describe('resumableRecords', () => {
     name: null,
     color: '#4e94ce',
     worktree: null,
+    stopped: false,
   });
 
   it('keeps running flights that have a session id and a conversation', () => {
@@ -135,5 +136,33 @@ describe('ResumeLog and live sessions', () => {
     await log.saveLive([{ ...rec('resumed', sid('a')) }]);
     expect(log.pending().map((r) => r.id)).toEqual(['b']);
     expect((await onDisk()).map((r) => r.id)).toEqual(['b', 'resumed']);
+  });
+});
+
+describe('resumableRecords and stopped flights', () => {
+  it('keeps a stopped flight with a conversation, and drops one ended any other way', () => {
+    const base = {
+      cwd: 'D:workapi',
+      args: [],
+      pid: 1,
+      exit: { exitCode: 1 },
+      status: 'exited' as const,
+      statusSince: 0,
+      sessionId: 'deadbeef-0000-4000-8000-000000000001',
+      hasConversation: true,
+      muted: false,
+      notice: null,
+      name: null,
+      color: '#4e94ce',
+      worktree: null,
+    };
+    const records = resumableRecords(
+      [
+        { ...base, id: 'stopped', stopped: true },
+        { ...base, id: 'ended', stopped: false },
+      ],
+      5,
+    );
+    expect(records.map((r) => r.id)).toEqual(['stopped']);
   });
 });

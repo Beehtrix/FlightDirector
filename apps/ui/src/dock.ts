@@ -54,6 +54,36 @@ function emptyPanelOptions() {
   return { id: emptyPanelId(), component: EMPTY, title: 'Empty' };
 }
 
+/** Show `flight` where `oldId`'s panel was (a resumed flight takes its old tile). */
+export function replaceFlightPanel(api: DockviewApi, oldId: string, flight: FlightInfo): void {
+  const old = api.getPanel(oldId);
+  if (!old) return;
+  api.addPanel({
+    ...flightPanelOptions(flight),
+    position: { referenceGroup: old.group, direction: 'within' },
+  });
+  api.removePanel(old);
+}
+
+/**
+ * A closed flight leaves the board: its panel and its diff and file tabs go, and a tile left
+ * with nothing in it gets an empty panel, so the layout keeps its shape.
+ */
+export function removeFlightPanels(api: DockviewApi, flightId: string): void {
+  for (const panel of [...api.panels]) {
+    const params = panel.params as { flightId?: unknown } | undefined;
+    if (panel.id !== flightId && params?.flightId !== flightId) continue;
+    const group = panel.group;
+    if (group.panels.length === 1) {
+      api.addPanel({
+        ...emptyPanelOptions(),
+        position: { referenceGroup: group, direction: 'within' },
+      });
+    }
+    api.removePanel(panel);
+  }
+}
+
 /** Rebuild the board as a preset grid, keeping visible flights and filling with hidden ones. */
 export function applyPreset(
   api: DockviewApi,

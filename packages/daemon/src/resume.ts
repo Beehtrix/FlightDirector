@@ -100,7 +100,9 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
   return flights
     .filter(
       (f) =>
-        f.status !== 'exited' && f.status !== 'error' && f.sessionId !== null && f.hasConversation,
+        (f.stopped || (f.status !== 'exited' && f.status !== 'error')) &&
+        f.sessionId !== null &&
+        f.hasConversation,
     )
     .map((f) => ({
       id: f.id,

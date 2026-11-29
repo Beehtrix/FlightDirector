@@ -54,6 +54,27 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
   );
 }
 
+/** Ending flights: stop a running one, resume an exited one in place, close (forget) one. */
+export interface FlightActions {
+  stop(flightId: string): Promise<void>;
+  /** Resolves to the new flight that replaces the exited one. */
+  resume(flightId: string): Promise<FlightInfo>;
+  close(flightId: string): Promise<void>;
+}
+
+export function flightActions(conn: DaemonConnection): FlightActions {
+  const path = (id: string) => `/flights/${encodeURIComponent(id)}`;
+  return {
+    stop: async (id) => {
+      await request(conn, 'POST', `${path(id)}/stop`);
+    },
+    resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
+    close: async (id) => {
+      await request(conn, 'DELETE', path(id));
+    },
+  };
+}
+
 /** Saved launches, and starting flights from templates (docs/SPEC.md, Launches). */
 export interface LaunchApi {
   get(): Promise<LaunchesState>;

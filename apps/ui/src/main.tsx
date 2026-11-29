@@ -17,6 +17,8 @@ import {
   addFlight,
   dismissResumable,
   ensureDevFlights,
+  type FlightActions,
+  flightActions,
   getConnection,
   getLayouts,
   getResumable,
@@ -41,6 +43,7 @@ type State =
       saveLayouts: (state: LayoutsState) => void;
       addFlight: () => Promise<FlightInfo | null>;
       launches: LaunchApi;
+      actions: FlightActions;
       resume: Resume;
       git: GitApi;
       saveSettings: (settings: Settings) => void;
@@ -114,6 +117,7 @@ function App() {
         saveLayouts,
         addFlight: () => addFlight(conn),
         launches: launchApi(conn),
+        actions: flightActions(conn),
         resume,
         git: gitApi(conn),
         saveSettings,
@@ -136,6 +140,7 @@ function App() {
       saveLayouts={state.saveLayouts}
       addFlight={state.addFlight}
       launches={state.launches}
+      actions={state.actions}
       resume={state.resume}
       git={state.git}
       saveSettings={state.saveSettings}

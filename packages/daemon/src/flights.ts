@@ -142,6 +142,7 @@ export class FlightRegistry {
         color:
           options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
         worktree: options.worktree ?? null,
+        stopped: false,
       },
       prompt: options.prompt ?? null,
       pty,
@@ -162,7 +163,7 @@ export class FlightRegistry {
       term.write('', () => {
         flight.info.exit = exit;
         broadcast(flight, { type: 'exited', flightId: id, exit });
-        this.#transition(flight, { type: 'exit', exitCode });
+        this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
         this.#pushList();
       });
     });
@@ -272,6 +273,28 @@ export class FlightRegistry {
     if (flight.info.exit) return;
     ignoreIfExited(() => flight.pty.resize(cols, rows));
     flight.term.resize(cols, rows);
+  }
+
+  /**
+   * End a running flight at the user's request. It stays resumable (see resumableRecords), and
+   * its exit counts as exited, not error.
+   */
+  stop(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (flight.info.exit) return;
+    flight.info.stopped = true;
+    this.#pushList();
+    ignoreIfExited(() => flight.pty.kill());
+  }
+
+  /** Forget an exited flight: it leaves the list and is no longer offered for resume. */
+  remove(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (!flight.info.exit) throw new FlightError('stop the flight before closing it');
+    this.#flights.delete(flightId);
+    flight.subscribers.clear();
+    flight.term.dispose();
+    this.#pushList();
   }
 
   shutdown(): void {

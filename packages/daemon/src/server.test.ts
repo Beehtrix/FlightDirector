@@ -59,13 +59,25 @@ const idlePty: PtyLike = {
   resize: () => {},
   kill: () => {},
 };
+/** Like idlePty, but exits (code 1, as a killed ConPTY does) when killed. */
+function killablePty(): PtyLike {
+  let onExit: ((e: { exitCode: number }) => void) | undefined;
+  return {
+    ...idlePty,
+    onExit: (fn) => {
+      onExit = fn;
+      return { dispose: () => {} };
+    },
+    kill: () => onExit?.({ exitCode: 1 }),
+  };
+}
 
 beforeEach(async () => {
   spawnedArgs = [];
   registry = new FlightRegistry(
     ({ args }) => {
       spawnedArgs.push(args);
-      return idlePty;
+      return killablePty();
     },
     () => true,
   );
@@ -285,5 +297,44 @@ describe('worktree removal API', () => {
       worktree: { branch: '--force' },
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('stop, resume, and close', () => {
+  const flushed = () => new Promise((r) => setTimeout(r, 30));
+
+  it('stops a flight, resumes it in place with the same session, then closes it', async () => {
+    const first = registry.create(previous.cwd, {
+      args: ['--model', 'opus'],
+      name: 'api',
+      color: '#123456',
+    });
+    registry.hook(first.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
+    expect((await call('DELETE', `/flights/${first.id}`)).status).toBe(409);
+    expect((await call('POST', `/flights/${first.id}/resume`)).status).toBe(409);
+
+    expect((await call('POST', `/flights/${first.id}/stop`)).status).toBe(200);
+    await flushed();
+    expect(registry.info(first.id)).toMatchObject({ status: 'exited', stopped: true });
+
+    const res = await call('POST', `/flights/${first.id}/resume`);
+    expect(res.status).toBe(201);
+    const next = await res.json();
+    expect(next).toMatchObject({ cwd: previous.cwd, name: 'api', color: '#123456' });
+    expect(spawnedArgs.at(-1)).toEqual(['--resume', SESSION, '--model', 'opus']);
+    expect(registry.list().map((f) => f.id)).toEqual([next.id]);
+
+    expect((await call('POST', `/flights/${next.id}/stop`)).status).toBe(200);
+    await flushed();
+    expect((await call('DELETE', `/flights/${next.id}`)).status).toBe(200);
+    expect(registry.list()).toEqual([]);
+    expect((await call('DELETE', `/flights/${next.id}`)).status).toBe(404);
+  });
+
+  it('will not resume an exited flight that never had a conversation', async () => {
+    const quiet = registry.create(previous.cwd);
+    await call('POST', `/flights/${quiet.id}/stop`);
+    await flushed();
+    expect((await call('POST', `/flights/${quiet.id}/resume`)).status).toBe(409);
   });
 });

@@ -155,6 +155,11 @@ body,
   border-bottom: 1px solid #333;
 }
 
+.clear-exited {
+  margin: 4px 10px;
+  align-self: flex-start;
+}
+
 .add-flight .error {
   flex-basis: 100%;
 }

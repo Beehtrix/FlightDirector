@@ -4,7 +4,8 @@ export type StatusEvent =
   | { type: 'hook'; payload: HookPayload }
   /** The user focused the flight in the UI. */
   | { type: 'seen' }
-  | { type: 'exit'; exitCode: number };
+  /** The PTY ended; `stopped` when the user stopped the flight, so the kill is not an error. */
+  | { type: 'exit'; exitCode: number; stopped?: boolean };
 
 /**
  * The one place flight status changes (see docs/SPEC.md, Status model). Pure: the registry
@@ -15,7 +16,7 @@ export function nextStatus(current: FlightStatus, event: StatusEvent): FlightSta
 
   switch (event.type) {
     case 'exit':
-      return event.exitCode === 0 ? 'exited' : 'error';
+      return event.exitCode === 0 || event.stopped ? 'exited' : 'error';
     case 'seen':
       return current === 'done' ? 'idle' : current;
     case 'hook':

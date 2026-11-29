@@ -8,6 +8,7 @@ import {
   LayoutsState,
   parseMessage,
   type ServerMessage,
+  SessionId,
   Settings,
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
@@ -261,6 +262,46 @@ async function handleHttp(
       return;
     }
     sendJson(res, 405, { error: 'method not allowed' });
+    return;
+  }
+
+  // One flight: stop it, resume it in place once it has exited, or close (forget) it.
+  const flightMatch = /^\/flights\/([^/]+)(?:\/(stop|resume))?$/.exec(pathname);
+  if (
+    flightMatch &&
+    (req.method === 'POST' ? flightMatch[2] : req.method === 'DELETE' && !flightMatch[2])
+  ) {
+    const id = decodeURIComponent(flightMatch[1] as string);
+    try {
+      if (req.method === 'DELETE') {
+        registry.remove(id);
+        sendJson(res, 200, {});
+      } else if (flightMatch[2] === 'stop') {
+        registry.stop(id);
+        sendJson(res, 200, registry.info(id));
+      } else {
+        const old = registry.info(id);
+        const session = SessionId.safeParse(old.sessionId);
+        if (!old.exit || !old.hasConversation || !session.success) {
+          sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
+          return;
+        }
+        const next = registry.create(old.cwd, {
+          args: old.args,
+          resumeSessionId: session.data,
+          muted: old.muted,
+          ...(old.name ? { name: old.name } : {}),
+          color: old.color,
+          ...(old.worktree ? { worktree: old.worktree } : {}),
+        });
+        registry.remove(id);
+        sendJson(res, 201, next);
+      }
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      const unknown = err.message.startsWith('unknown flight');
+      sendJson(res, unknown ? 404 : 409, { error: err.message });
+    }
     return;
   }
 

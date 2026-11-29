@@ -62,3 +62,10 @@ describe('nextStatus', () => {
     expect(nextStatus('idle', hook('SessionEnd'))).toBe('idle');
   });
 });
+
+describe('stopped flights', () => {
+  it('end as exited, not error, whatever the exit code', () => {
+    expect(nextStatus('working', { type: 'exit', exitCode: 1, stopped: true })).toBe('exited');
+    expect(nextStatus('working', { type: 'exit', exitCode: 1 })).toBe('error');
+  });
+});

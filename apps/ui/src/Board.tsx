@@ -23,7 +23,7 @@ import {
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
-import type { LaunchApi } from './daemon';
+import type { FlightActions, LaunchApi } from './daemon';
 import {
   applyPreset,
   FLIGHT_MIME,
@@ -31,6 +31,8 @@ import {
   fillEmptyTiles,
   openDiff,
   openFile,
+  removeFlightPanels,
+  replaceFlightPanel,
   showFlight,
 } from './dock';
 import { FlightRow } from './FlightRow';
@@ -39,7 +41,7 @@ import { HotkeysDialog } from './HotkeysDialog';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
-import { initialPreset, PRESETS, type Preset } from './layout';
+import { flightLabel, initialPreset, PRESETS, type Preset } from './layout';
 import { acceptsFlight, components, FlightTab, Watermark } from './panels';
 import { ResumeBanner } from './ResumeBanner';
 import { loadLayout, saveLayout } from './restore';
@@ -62,6 +64,7 @@ export function Board({
   saveLayouts,
   addFlight,
   launches,
+  actions,
   resume,
   git,
   saveSettings,
@@ -70,6 +73,7 @@ export function Board({
   saveLayouts: (state: LayoutsState) => void;
   addFlight: () => Promise<FlightInfo | null>;
   launches: LaunchApi;
+  actions: FlightActions;
   resume: Resume;
   git: GitApi;
   saveSettings: (settings: Settings) => void;
@@ -235,6 +239,59 @@ export function Board({
     }
   };
 
+  const failed = (what: string) => (err: unknown) =>
+    window.alert(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
+
+  // Stop ends Claude mid-turn if it is working, so it always asks. The flight stays resumable.
+  const onStop = (flight: FlightInfo) => {
+    const busy = flight.status === 'working' ? ' It is working now and stops mid-turn.' : '';
+    if (
+      !window.confirm(`Stop ${flightLabel(flight)}?${busy} You can resume it from the flight list.`)
+    ) {
+      return;
+    }
+    actions.stop(flight.id).catch(failed('stop the flight'));
+  };
+
+  // Resume an exited flight in place: the new flight takes the old one's tile.
+  const onResumeExited = (flight: FlightInfo) => {
+    actions.resume(flight.id).then((next) => {
+      if (api) replaceFlightPanel(api, flight.id, next);
+    }, failed('resume the flight'));
+  };
+
+  const closeFlight = async (flight: FlightInfo) => {
+    await actions.close(flight.id);
+    if (api) removeFlightPanels(api, flight.id);
+  };
+
+  // Closing forgets the flight. A worktree stays on disk, so say so first.
+  const onCloseFlight = (flight: FlightInfo) => {
+    if (
+      flight.worktree &&
+      !window.confirm(
+        `Close ${flightLabel(flight)}? Its worktree stays at\n${flight.worktree.path}\nand you can no longer remove it from here.`,
+      )
+    ) {
+      return;
+    }
+    closeFlight(flight).catch(failed('close the flight'));
+  };
+
+  const exited = flights.filter((f) => f.exit !== null);
+  const clearExited = async () => {
+    const trees = exited.filter((f) => f.worktree).length;
+    if (
+      trees > 0 &&
+      !window.confirm(
+        `Clear ${exited.length} exited flights? ${trees === 1 ? '1 has a worktree, which stays' : `${trees} have worktrees, which stay`} on disk.`,
+      )
+    ) {
+      return;
+    }
+    for (const f of exited) await closeFlight(f).catch(failed(`close ${flightLabel(f)}`));
+  };
+
   // Resume all previous flights, then lay the board out again with every one of them, so each
   // goes back to its own tile (layouts match flights by folder). Without this, flights arriving
   // one by one would fill tiles in arrival order.
@@ -338,9 +395,17 @@ export function Board({
                   api={api}
                   client={client}
                   onRemoveWorktree={onRemoveWorktree}
+                  onStop={onStop}
+                  onResume={onResumeExited}
+                  onClose={onCloseFlight}
                 />
               ))}
             </ul>
+            {exited.length > 0 && (
+              <button type="button" className="sidebar-link clear-exited" onClick={clearExited}>
+                Clear exited ({exited.length})
+              </button>
+            )}
             <div className="sidebar-footer">
               <button type="button" className="sidebar-link" onClick={() => setSettingsOpen(true)}>
                 Settings

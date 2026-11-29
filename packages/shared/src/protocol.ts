@@ -162,6 +162,8 @@ export const FlightInfo = z.object({
   color: FlightColor,
   /** The worktree the flight runs in, or null when it runs in its folder directly. */
   worktree: FlightWorktree.nullable(),
+  /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
+  stopped: z.boolean(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 

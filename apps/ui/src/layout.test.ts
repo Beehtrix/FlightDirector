@@ -17,6 +17,7 @@ const flight = (id: string, exited = false): FlightInfo => ({
   name: null,
   color: '#4e94ce',
   worktree: null,
+  stopped: false,
 });
 
 describe('presetShape', () => {

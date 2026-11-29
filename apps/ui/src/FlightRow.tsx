@@ -13,11 +13,17 @@ export function FlightRow({
   api,
   client,
   onRemoveWorktree,
+  onStop,
+  onResume,
+  onClose,
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
   client: DaemonClient;
   onRemoveWorktree: (flight: FlightInfo) => void;
+  onStop: (flight: FlightInfo) => void;
+  onResume: (flight: FlightInfo) => void;
+  onClose: (flight: FlightInfo) => void;
 }) {
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
@@ -50,20 +56,42 @@ export function FlightRow({
         </span>
         <span className="meta">
           {flight.exit
-            ? `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`
+            ? flight.stopped
+              ? 'stopped'
+              : `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`
             : `${STATUS_LABEL[flight.status]} · ${state}${flight.muted ? ' · muted' : ''}`}
         </span>
       </button>
-      {flight.exit && flight.worktree && (
+      {flight.exit && (
         <span className="row-actions">
+          {flight.hasConversation && flight.sessionId && (
+            <button
+              type="button"
+              className="row-action"
+              title="Start this flight again with its conversation (claude --resume)"
+              onClick={() => onResume(flight)}
+            >
+              Resume
+            </button>
+          )}
           <button
             type="button"
             className="row-action"
-            title={`Delete the worktree folder ${flight.worktree.path} (the branch ${flight.worktree.branch} stays)`}
-            onClick={() => onRemoveWorktree(flight)}
+            title="Remove this flight from the list"
+            onClick={() => onClose(flight)}
           >
-            Remove worktree
+            Close
           </button>
+          {flight.worktree && (
+            <button
+              type="button"
+              className="row-action"
+              title={`Delete the worktree folder ${flight.worktree.path} (the branch ${flight.worktree.branch} stays)`}
+              onClick={() => onRemoveWorktree(flight)}
+            >
+              Remove worktree
+            </button>
+          )}
         </span>
       )}
       {!flight.exit && (
@@ -90,6 +118,14 @@ export function FlightRow({
             onClick={() => client.setMuted(flight.id, !flight.muted)}
           >
             {flight.muted ? 'Unmute' : 'Mute'}
+          </button>
+          <button
+            type="button"
+            className="row-action"
+            title="End this flight; you can resume it from here or after a restart"
+            onClick={() => onStop(flight)}
+          >
+            Stop
           </button>
         </span>
       )}
