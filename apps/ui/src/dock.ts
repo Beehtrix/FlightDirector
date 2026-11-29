@@ -1,0 +1,143 @@
+import type { FlightId, FlightInfo } from '@fd/shared';
+import type {
+  Direction,
+  DockviewApi,
+  DockviewGroupPanel,
+  IDockviewPanel,
+  Position,
+} from 'dockview-react';
+import { assignSlots, flightTitle, type Preset, presetPlacements, presetShape } from './layout';
+
+// Dockview glue. Flight panels use the flight id as the panel id, which keeps a flight in at most
+// one tile: placing a flight that already has a panel moves that panel.
+
+export const FLIGHT = 'flight';
+export const EMPTY = 'empty';
+export const FLIGHT_MIME = 'application/x-fd-flight';
+
+export interface FlightParams {
+  flightId: FlightId;
+}
+
+let emptyCount = 0;
+
+function isFlightPanel(panel: IDockviewPanel): boolean {
+  return panel.api.component === FLIGHT;
+}
+
+/** Flights shown as the active tab of a group, in group order. */
+export function visibleFlights(api: DockviewApi): FlightId[] {
+  return api.groups
+    .map((g) => g.activePanel)
+    .filter((p): p is IDockviewPanel => p !== undefined && isFlightPanel(p))
+    .map((p) => p.id);
+}
+
+function flightPanelOptions(flight: FlightInfo) {
+  return {
+    id: flight.id,
+    component: FLIGHT,
+    title: flightTitle(flight.cwd),
+    params: { flightId: flight.id } satisfies FlightParams,
+  };
+}
+
+function emptyPanelOptions() {
+  emptyCount += 1;
+  return { id: `${EMPTY}:${emptyCount}`, component: EMPTY, title: 'Empty' };
+}
+
+/** Rebuild the board as a preset grid, keeping visible flights and filling with hidden ones. */
+export function applyPreset(
+  api: DockviewApi,
+  preset: Preset,
+  flights: readonly FlightInfo[],
+): void {
+  const slots = assignSlots(preset, visibleFlights(api), flights);
+  const byId = new Map(flights.map((f) => [f.id, f]));
+  api.clear();
+
+  const panels: IDockviewPanel[] = [];
+  for (const placement of presetPlacements(preset)) {
+    const flight = byId.get(slots[placement.slot] ?? '');
+    const options = flight ? flightPanelOptions(flight) : emptyPanelOptions();
+    const reference = 'reference' in placement ? panels[placement.reference] : undefined;
+    panels[placement.slot] = api.addPanel(
+      reference && 'direction' in placement
+        ? { ...options, position: { referencePanel: reference, direction: placement.direction } }
+        : options,
+    );
+  }
+
+  const { cols, rows } = presetShape(preset);
+  for (const panel of panels) {
+    panel.group.api.setSize({ width: api.width / cols, height: api.height / rows });
+  }
+  panels[0]?.api.setActive();
+}
+
+const DIRECTION: Record<Position, Direction> = {
+  top: 'above',
+  bottom: 'below',
+  left: 'left',
+  right: 'right',
+  center: 'within',
+};
+
+/**
+ * Show a flight. With no target it goes into the active group, or is just activated if already on
+ * the board. A target is a drop: a group and a side of it, or a side of the whole board when
+ * `group` is undefined. Dropping into the center of a group replaces its empty placeholder.
+ */
+export function showFlight(
+  api: DockviewApi,
+  flight: FlightInfo,
+  target?: { group: DockviewGroupPanel | undefined; position: Position },
+): void {
+  const existing = api.getPanel(flight.id);
+  if (!target) {
+    if (existing) {
+      existing.api.setActive();
+      return;
+    }
+    target = { group: api.activeGroup, position: 'center' };
+  }
+  const { group, position } = target;
+
+  if (existing && group) {
+    if (existing.group === group && position === 'center') existing.api.setActive();
+    else existing.api.moveTo({ group, position });
+  } else {
+    if (existing) api.removePanel(existing);
+    const direction = DIRECTION[position];
+    api.addPanel({
+      ...flightPanelOptions(flight),
+      position: group
+        ? { referenceGroup: group, direction }
+        : direction === 'within'
+          ? undefined
+          : { direction },
+    });
+  }
+
+  if (group && position === 'center') {
+    for (const panel of [...group.panels]) {
+      if (panel.api.component === EMPTY) api.removePanel(panel);
+    }
+  }
+}
+
+/** Put hidden live flights into empty placeholder tiles, oldest flight into the first tile. */
+export function fillEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[]): void {
+  const hidden = flights.filter((f) => f.exit === null && !api.getPanel(f.id));
+  const empties = api.panels.filter((p) => p.api.component === EMPTY);
+  for (const [i, empty] of empties.entries()) {
+    const flight = hidden[i];
+    if (!flight) break;
+    api.addPanel({
+      ...flightPanelOptions(flight),
+      position: { referencePanel: empty, direction: 'within' },
+    });
+    api.removePanel(empty);
+  }
+}

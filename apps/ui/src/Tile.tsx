@@ -3,40 +3,50 @@ import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import type { DaemonClient } from './client';
 
-export function Tile({ client, flightId }: { client: DaemonClient; flightId: string }) {
+export function Tile({
+  client,
+  flightId,
+  focused,
+}: {
+  client: DaemonClient;
+  flightId: string;
+  focused: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
+  const term = useRef<Terminal | null>(null);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
 
-    const term = new Terminal({
+    const t = new Terminal({
       fontFamily: '"Cascadia Mono", Consolas, monospace',
       fontSize: 13,
       theme: { background: '#1e1e1e' },
     });
     const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(el);
+    t.loadAddon(fit);
+    t.open(el);
     fit.fit();
+    term.current = t;
 
-    const detach = client.attach(flightId, term.cols, term.rows, (msg) => {
+    const detach = client.attach(flightId, t.cols, t.rows, (msg) => {
       switch (msg.type) {
         case 'snapshot':
-          term.reset();
-          term.write(msg.data);
+          t.reset();
+          t.write(msg.data);
           break;
         case 'output':
-          term.write(msg.data);
+          t.write(msg.data);
           break;
         case 'exited':
-          term.write(`\r\n[flight exited with code ${msg.exit.exitCode}]\r\n`);
+          t.write(`\r\n[flight exited with code ${msg.exit.exitCode}]\r\n`);
           break;
       }
     });
 
-    const input = term.onData((data) => client.input(flightId, data));
-    const resize = term.onResize(({ cols, rows }) => client.resize(flightId, cols, rows));
+    const input = t.onData((data) => client.input(flightId, data));
+    const resize = t.onResize(({ cols, rows }) => client.resize(flightId, cols, rows));
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(el);
 
@@ -45,9 +55,14 @@ export function Tile({ client, flightId }: { client: DaemonClient; flightId: str
       input.dispose();
       resize.dispose();
       detach();
-      term.dispose();
+      term.current = null;
+      t.dispose();
     };
   }, [client, flightId]);
+
+  useEffect(() => {
+    if (focused) term.current?.focus();
+  }, [focused]);
 
   return <div ref={host} className="tile" />;
 }

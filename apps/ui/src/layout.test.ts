@@ -1,6 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { assignSlots, presetPlacements, presetShape } from './layout';
+import { assignSlots, flightTitle, initialPreset, presetPlacements, presetShape } from './layout';
 
 const flight = (id: string, exited = false): FlightInfo => ({
   id,
@@ -16,6 +16,26 @@ describe('presetShape', () => {
     expect(presetShape(2)).toEqual({ cols: 2, rows: 1 });
     expect(presetShape(4)).toEqual({ cols: 2, rows: 2 });
     expect(presetShape(8)).toEqual({ cols: 4, rows: 2 });
+  });
+});
+
+describe('initialPreset', () => {
+  it('picks the smallest preset that shows every live flight, up to 8', () => {
+    expect(initialPreset(0)).toBe(1);
+    expect(initialPreset(1)).toBe(1);
+    expect(initialPreset(2)).toBe(2);
+    expect(initialPreset(3)).toBe(4);
+    expect(initialPreset(5)).toBe(8);
+    expect(initialPreset(12)).toBe(8);
+  });
+});
+
+describe('flightTitle', () => {
+  it('uses the last folder name of a Windows or POSIX path', () => {
+    expect(flightTitle('C:\\Users\\Jane Doe\\My Repo')).toBe('My Repo');
+    expect(flightTitle('D:\\work\\api\\')).toBe('api');
+    expect(flightTitle('/home/jane/repo')).toBe('repo');
+    expect(flightTitle('C:\\')).toBe('C:\\');
   });
 });
 

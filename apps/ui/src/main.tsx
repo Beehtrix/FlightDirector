@@ -1,11 +1,12 @@
 import '@xterm/xterm/css/xterm.css';
+import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Board } from './Board';
 import { DaemonClient } from './client';
 import { ensureDevFlights, getConnection, openSocket } from './daemon';
 import { useBoard } from './store';
-import { Tile } from './Tile';
 
 type State =
   | { kind: 'loading' }
@@ -37,17 +38,6 @@ function App() {
   if (state.kind === 'error')
     return <p className="status">Could not start the flights: {state.message}</p>;
   return <Board client={state.client} />;
-}
-
-function Board({ client }: { client: DaemonClient }) {
-  const flights = useBoard((s) => s.flights);
-  return (
-    <div className="grid">
-      {flights.map((f) => (
-        <Tile key={f.id} client={client} flightId={f.id} />
-      ))}
-    </div>
-  );
 }
 
 const root = document.getElementById('root');

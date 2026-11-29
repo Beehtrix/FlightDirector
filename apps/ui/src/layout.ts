@@ -14,6 +14,17 @@ export function presetShape(preset: Preset): { cols: number; rows: number } {
   return SHAPES[preset];
 }
 
+/** The smallest preset that shows `liveCount` flights, or 8 if none is big enough. */
+export function initialPreset(liveCount: number): Preset {
+  return PRESETS.find((p) => p >= liveCount) ?? 8;
+}
+
+/** A flight's display name: the last folder of its cwd. Not node:path, since this runs in the renderer. */
+export function flightTitle(cwd: string): string {
+  const parts = cwd.split(/[\\/]/).filter((part) => part !== '');
+  return parts.length > 1 ? (parts.at(-1) as string) : cwd;
+}
+
 export type Placement =
   | { slot: 0 }
   | { slot: number; reference: number; direction: 'right' | 'below' };
