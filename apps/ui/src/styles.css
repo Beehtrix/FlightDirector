@@ -693,3 +693,112 @@ body,
   padding: 8px 12px;
   color: #888;
 }
+
+.toolbar {
+  flex-wrap: wrap;
+}
+
+.dock-hidden {
+  display: none;
+}
+
+.list-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.list-view table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.list-view th {
+  position: sticky;
+  top: 0;
+  padding: 6px 10px;
+  background: #252526;
+  color: #999;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.list-view td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #2a2a2a;
+  vertical-align: top;
+}
+
+.list-view tr.row-needs-you {
+  background: rgba(241, 76, 76, 0.1);
+}
+
+.list-name {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #e0e0e0;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.list-name:hover {
+  text-decoration: underline;
+}
+
+.list-view .since {
+  color: #999;
+  white-space: nowrap;
+}
+
+.list-view .folder {
+  max-width: 0;
+  width: 40%;
+  overflow: hidden;
+  color: #888;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-view .notice {
+  margin-top: 2px;
+  color: #f48771;
+  font-size: 11px;
+}
+
+.list-view .muted-tag {
+  margin-left: 6px;
+  color: #888;
+  font-size: 11px;
+}
+
+.list-view .actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.list-view .actions button {
+  margin-left: 4px;
+  padding: 2px 8px;
+  background: #2d2d2d;
+  color: #ccc;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

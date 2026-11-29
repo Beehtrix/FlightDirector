@@ -37,6 +37,7 @@ import {
   showFlight,
 } from './dock';
 import { type GitApi, GitPanel } from './GitPanel';
+import { ListView } from './ListView';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
 import { loadLayout, saveLayout } from './restore';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -46,6 +47,8 @@ import { Tile } from './Tile';
 
 const ClientContext = createContext<DaemonClient | null>(null);
 const GitContext = createContext<GitApi | null>(null);
+// True while the list view replaces the tiles: terminals detach, as for any hidden tile.
+const TilesHiddenContext = createContext(false);
 
 // Monaco is large, so the diff view loads the first time a diff opens.
 const LazyDiffPanel = lazy(() => import('./DiffPanel'));
@@ -65,6 +68,7 @@ const GIT_PANEL_MIN = 220;
 
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const client = useContext(ClientContext);
+  const tilesHidden = useContext(TilesHiddenContext);
   const [visible, setVisible] = useState(api.isVisible);
   const [active, setActive] = useState(api.isActive);
 
@@ -93,7 +97,7 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
 
   // A tile that is not visible detaches and drops its terminal; the flight keeps running and the
   // tile reattaches from the daemon's snapshot when shown again.
-  if (!client || !visible) return null;
+  if (!client || !visible || tilesHidden) return null;
   return <Tile client={client} flightId={params.flightId} focused={active} />;
 }
 
@@ -155,6 +159,7 @@ export function Board({
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [listView, setListView] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
@@ -266,6 +271,12 @@ export function Board({
         e.preventDefault();
         e.stopPropagation();
         setSwitcherOpen(true);
+        return;
+      }
+      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyL') {
+        e.preventDefault();
+        e.stopPropagation();
+        setListView((v) => !v);
         return;
       }
       if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyB') {
@@ -386,6 +397,15 @@ export function Board({
               ))}
               <button
                 type="button"
+                className={listView ? 'on' : ''}
+                title="List view (Ctrl+Alt+L)"
+                aria-pressed={listView}
+                onClick={() => setListView((v) => !v)}
+              >
+                List
+              </button>
+              <button
+                type="button"
                 className={gitPanel.open ? 'on' : ''}
                 title="Git panel (Ctrl+Alt+B)"
                 aria-pressed={gitPanel.open}
@@ -409,15 +429,26 @@ export function Board({
           </aside>
           <div className="main">
             <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
-            <DockviewReact
-              className="dock"
-              theme={themeDark}
-              components={components}
-              defaultTabComponent={FlightTab}
-              watermarkComponent={Watermark}
-              onReady={onReady}
-              onDidDrop={onDidDrop}
-            />
+            {listView && (
+              <ListView
+                client={client}
+                onOpen={(flight) => {
+                  setListView(false);
+                  if (api) showFlight(api, flight);
+                }}
+              />
+            )}
+            <TilesHiddenContext.Provider value={listView}>
+              <DockviewReact
+                className={`dock ${listView ? 'dock-hidden' : ''}`}
+                theme={themeDark}
+                components={components}
+                defaultTabComponent={FlightTab}
+                watermarkComponent={Watermark}
+                onReady={onReady}
+                onDidDrop={onDidDrop}
+              />
+            </TilesHiddenContext.Provider>
           </div>
           {gitPanel.open && (
             <aside

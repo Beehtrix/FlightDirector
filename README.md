@@ -15,7 +15,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | Feature | What you get |
 | --- | --- |
 | **Launches** | Start a batch of flights in one click, from a saved launch or ad hoc. Each flight can get its own git worktree. |
-| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once (planned). |
+| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles; popping a tile out to another monitor is planned. |
 | **Git panel** | Read-only branch, changes, Monaco diffs, commits, and PR checks for the focused flight. |
@@ -23,7 +23,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
 
-Not built yet: launches and worktrees (M4, next), pop-out windows, the board's list view, rebindable hotkeys, and the installer. See [Roadmap](#roadmap).
+Not built yet: launches and worktrees (M4, next), pop-out windows, rebindable hotkeys, and the installer. See [Roadmap](#roadmap).
 
 ## Everyday use
 
@@ -36,6 +36,7 @@ Not built yet: launches and worktrees (M4, next), pop-out windows, the board's l
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |
 | `Ctrl+Alt+N` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+B` | Show or hide the git panel. |
+| `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. |
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
@@ -164,7 +165,7 @@ docs/
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Planned | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Planned | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
-| | Remaining v1 items | Planned | List view, rebindable hotkeys. |
+| | Remaining v1 items | Planned | Rebindable hotkeys. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.

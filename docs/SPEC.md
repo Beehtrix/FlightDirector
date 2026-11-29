@@ -117,7 +117,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - Presets: 1, 2, 4 (2x2), 8 (4x2). One click on the toolbar or `Ctrl+Alt+1/2/4/8`.
 - Custom layouts can be saved, named, and switched from a dropdown. Last layout is restored on open. The daemon stores layouts as JSON in `userData`, next to launches.
 - A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile. A flight is in at most one tile; dropping it into another tile moves it, so two tiles never fight over one PTY's size.
-- Board also has a compact **list view** (no live terminals) for scanning many flights.
+- Board also has a compact **list view** (no live terminals) for scanning many flights: status, time in that status, the permission message when blocked, and the folder, most urgent first, with Open and Mute. Toggle with the List button or `Ctrl+Alt+L`. While it shows, every terminal detaches and later reattaches from its snapshot.
 
 ## Git panel
 
@@ -169,6 +169,7 @@ interface FlightTemplate {
 | `Ctrl+Alt+K` | Flight switcher (fuzzy search). Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
 | `Ctrl+Alt+B` | Toggle git panel |
+| `Ctrl+Alt+L` | Toggle list view |
 | `Ctrl+Shift+L` | New launch |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
