@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 
@@ -19,9 +21,20 @@ const csp: Plugin = {
   ],
 };
 
+// Monaco's package exports only expose .js files, so its icon font CSS is reached by file path.
+// Its CommonJS entry is min/vs/index.js, two folders below the package root.
+const monacoRoot = path.resolve(
+  path.dirname(createRequire(import.meta.url).resolve('monaco-editor')),
+  '../..',
+);
+const codiconCss = path.join(monacoRoot, 'esm/vs/base/browser/ui/codicons/codicon/codicon.css');
+
 export default defineConfig({
   base: './',
   plugins: [react(), csp],
-  resolve: { conditions: ['@fd/source', ...defaultClientConditions] },
+  resolve: {
+    conditions: ['@fd/source', ...defaultClientConditions],
+    alias: { 'monaco-codicon.css': codiconCss },
+  },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
 });

@@ -7,6 +7,9 @@ import * as monaco from 'monaco-editor/editor/editor.api';
 import 'monaco-editor/basic-languages/monaco.contribution';
 import 'monaco-editor/editor/contrib/find/browser/findController';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker&inline';
+// The icon font (diff +/- markers, Find widget buttons). The full editor.main imports it; the
+// trimmed core above does not.
+import 'monaco-codicon.css';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
