@@ -80,6 +80,26 @@ export type FlightInfo = z.infer<typeof FlightInfo>;
 export const FlightList = z.array(FlightInfo);
 export type FlightList = z.infer<typeof FlightList>;
 
+// Layouts. The daemon stores dockview's serialized layout as opaque JSON; the renderer owns its
+// shape and falls back to a preset if it cannot load one.
+
+export const DockLayout = z.record(z.string(), z.unknown());
+export type DockLayout = z.infer<typeof DockLayout>;
+
+export const LayoutName = z.string().trim().min(1).max(64);
+
+export const LayoutsState = z.object({
+  /** The board as last seen, restored on open. */
+  last: DockLayout.nullable(),
+  saved: z
+    .array(z.object({ name: LayoutName, layout: DockLayout }))
+    .max(50)
+    .refine((list) => new Set(list.map((l) => l.name)).size === list.length, {
+      message: 'layout names must be unique',
+    }),
+});
+export type LayoutsState = z.infer<typeof LayoutsState>;
+
 export const ErrorResponse = z.object({ error: z.string() });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
 

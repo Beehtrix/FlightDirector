@@ -1,21 +1,33 @@
 import http from 'node:http';
-import { ClientMessage, CreateFlightRequest, parseMessage, type ServerMessage } from '@fd/shared';
+import {
+  ClientMessage,
+  CreateFlightRequest,
+  LayoutsState,
+  parseMessage,
+  type ServerMessage,
+} from '@fd/shared';
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
+import type { LayoutStore } from './layouts.js';
 
-const MAX_BODY = 64 * 1024;
+// Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
+const MAX_BODY = 1024 * 1024;
 
 // The renderer is a different origin (Vite dev server or file://). The token is the gate, not CORS.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
 };
 
-export function createDaemonServer(token: string, registry: FlightRegistry): http.Server {
+export function createDaemonServer(
+  token: string,
+  registry: FlightRegistry,
+  layouts: LayoutStore,
+): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry).catch((err: unknown) => {
+    handleHttp(req, res, token, registry, layouts).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
@@ -79,6 +91,7 @@ async function handleHttp(
   res: http.ServerResponse,
   token: string,
   registry: FlightRegistry,
+  layouts: LayoutStore,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -90,38 +103,62 @@ async function handleHttp(
   }
 
   const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
-  if (pathname !== '/flights') {
-    sendJson(res, 404, { error: 'not found' });
-    return;
+  const route = `${req.method} ${pathname}`;
+  switch (route) {
+    case 'GET /flights':
+      sendJson(res, 200, registry.list());
+      return;
+    case 'POST /flights': {
+      const body = await readJson(req, res, CreateFlightRequest);
+      if (!body) return;
+      try {
+        sendJson(res, 201, registry.create(body.cwd, body.args));
+      } catch (err) {
+        if (!(err instanceof FlightError)) throw err;
+        sendJson(res, 400, { error: err.message });
+      }
+      return;
+    }
+    case 'GET /layouts':
+      sendJson(res, 200, await layouts.get());
+      return;
+    case 'PUT /layouts': {
+      const body = await readJson(req, res, LayoutsState);
+      if (!body) return;
+      await layouts.put(body);
+      sendJson(res, 200, body);
+      return;
+    }
   }
-  if (req.method === 'GET') {
-    sendJson(res, 200, registry.list());
-    return;
-  }
-  if (req.method !== 'POST') {
+  if (pathname === '/flights' || pathname === '/layouts') {
     sendJson(res, 405, { error: 'method not allowed' });
-    return;
+  } else {
+    sendJson(res, 404, { error: 'not found' });
   }
+}
 
-  const body = await readBody(req);
+/** Read and validate a JSON body, or answer 400 and return null. */
+async function readJson<T>(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  schema: {
+    safeParse(data: unknown): { success: true; data: T } | { success: false; error: Error };
+  },
+): Promise<T | null> {
   let json: unknown;
   try {
-    json = JSON.parse(body);
-  } catch {
+    json = JSON.parse(await readBody(req));
+  } catch (err) {
+    if (err instanceof Error && err.message === 'request body too large') throw err;
     sendJson(res, 400, { error: 'invalid JSON' });
-    return;
+    return null;
   }
-  const parsed = CreateFlightRequest.safeParse(json);
+  const parsed = schema.safeParse(json);
   if (!parsed.success) {
     sendJson(res, 400, { error: parsed.error.message });
-    return;
+    return null;
   }
-  try {
-    sendJson(res, 201, registry.create(parsed.data.cwd, parsed.data.args));
-  } catch (err) {
-    if (!(err instanceof FlightError)) throw err;
-    sendJson(res, 400, { error: err.message });
-  }
+  return parsed.data;
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {

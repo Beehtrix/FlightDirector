@@ -1,13 +1,19 @@
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
 import { FlightRegistry } from './flights.js';
+import { LayoutStore } from './layouts.js';
 import { spawnClaudePty } from './pty.js';
 import { createDaemonServer } from './server.js';
 
+// Electron main passes its userData folder. Without it, layouts are kept in memory only.
+const dataDir = process.env.FD_DATA_DIR;
+
 const token = generateToken();
 const registry = new FlightRegistry(spawnClaudePty);
-const server = createDaemonServer(token, registry);
+const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
+const server = createDaemonServer(token, registry, layouts);
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;

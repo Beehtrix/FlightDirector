@@ -5,6 +5,7 @@ import {
   claudeArgsError,
   DaemonReady,
   FlightInfo,
+  LayoutsState,
   parseMessage,
   ServerMessage,
 } from './protocol.js';
@@ -92,6 +93,29 @@ describe('flight list push', () => {
     });
     const flights = [{ id: 'a', cwd: 'C:\\x', args: [], pid: 1, exit: null }];
     expect(ServerMessage.parse({ type: 'flights', flights })).toEqual({ type: 'flights', flights });
+  });
+});
+
+describe('LayoutsState', () => {
+  const layout = { grid: {}, panels: {} };
+
+  it('accepts an empty state and named layouts', () => {
+    expect(LayoutsState.parse({ last: null, saved: [] })).toEqual({ last: null, saved: [] });
+    const state = { last: layout, saved: [{ name: 'Four up', layout }] };
+    expect(LayoutsState.parse(state)).toEqual(state);
+  });
+
+  it('rejects duplicate or blank names', () => {
+    const dup = {
+      last: null,
+      saved: [
+        { name: 'a', layout },
+        { name: 'a', layout },
+      ],
+    };
+    expect(LayoutsState.safeParse(dup).success).toBe(false);
+    const blank = { last: null, saved: [{ name: '  ', layout }] };
+    expect(LayoutsState.safeParse(blank).success).toBe(false);
   });
 });
 

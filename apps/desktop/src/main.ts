@@ -19,7 +19,7 @@ function startDaemon(): Promise<{
 }> {
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
   const child = spawn(process.execPath, [entry], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FD_DATA_DIR: app.getPath('userData') },
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
   });
