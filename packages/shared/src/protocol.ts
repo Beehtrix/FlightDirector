@@ -78,12 +78,44 @@ export const ClaudeArgs = z
     if (error) ctx.addIssue({ code: 'custom', message: error });
   });
 
+/**
+ * A branch or base ref for a worktree. Stricter than git (which the daemon also asks, through
+ * check-ref-format): letters, digits, and . _ / - only, never starting with - (so it can never be
+ * read as an option), no "..", "//", "@{", or a trailing "/", ".", or ".lock".
+ */
+export const BranchName = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(
+    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*[/.]$)(?!.*\.lock$)[A-Za-z0-9._/-]+$/,
+    'not a valid branch name',
+  );
+
+/** Run the flight in its own git worktree on `branch`, created from `base` (default HEAD). */
+export const WorktreeSpec = z.object({
+  branch: BranchName,
+  base: BranchName.optional(),
+});
+export type WorktreeSpec = z.infer<typeof WorktreeSpec>;
+
+/** A worktree the daemon created (or reused) for a flight. */
+export const FlightWorktree = z.object({
+  /** The main repo's root. */
+  repo: z.string(),
+  /** The worktree folder. */
+  path: z.string(),
+  branch: z.string(),
+});
+export type FlightWorktree = z.infer<typeof FlightWorktree>;
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
   prompt: FirstPrompt.optional(),
   color: FlightColor.optional(),
   args: ClaudeArgs.optional(),
+  worktree: WorktreeSpec.optional(),
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
@@ -128,6 +160,8 @@ export const FlightInfo = z.object({
   name: z.string().nullable(),
   /** Tile accent color. */
   color: FlightColor,
+  /** The worktree the flight runs in, or null when it runs in its folder directly. */
+  worktree: FlightWorktree.nullable(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
@@ -161,6 +195,7 @@ export const FlightRecord = z.object({
   /** Display name and accent color, kept on resume. The first prompt is never kept. */
   name: FlightName.optional(),
   color: FlightColor.optional(),
+  worktree: FlightWorktree.optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 
@@ -427,6 +462,7 @@ export const FlightTemplate = z.object({
   prompt: FirstPrompt.optional(),
   claudeArgs: ClaudeArgs.optional(),
   color: FlightColor.optional(),
+  worktree: WorktreeSpec.optional(),
 });
 export type FlightTemplate = z.infer<typeof FlightTemplate>;
 

@@ -1,0 +1,180 @@
+// Worktrees for launched flights (docs/SPEC.md, Launches). The daemon's only git writes: fixed
+// `git worktree add` and `git worktree remove` argument arrays, never a shell string. Branch and
+// base names are checked by the shared BranchName schema (never starting with -) and by git's own
+// check-ref-format before use.
+import { execFile } from 'node:child_process';
+import { mkdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { FlightWorktree, WorktreeSpec } from '@fd/shared';
+import { GitError, type GitService, type RunGit } from './git.js';
+
+/** Like runGit, with a longer timeout: adding a worktree checks out a whole tree. */
+export const runGitWrite: RunGit = (cwd, args) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 * 1024,
+        timeout: 300_000,
+        windowsHide: true,
+      },
+      (err, stdout, stderr) => {
+        if (!err) resolve(stdout);
+        else reject(new GitError(String(stderr).trim() || err.message));
+      },
+    );
+  });
+
+/** A flight name as one safe folder name: Windows-reserved characters and trailing dots go. */
+export function folderName(name: string): string {
+  const clean = name
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are not allowed in Windows file names
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+    .replace(/[. ]+$/, '')
+    .trim();
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) || clean === '' ? `${clean}-flight` : clean;
+}
+
+/**
+ * Where a flight's worktree goes: <root>\<repo>\<flight>, with root defaulting to a .flights
+ * folder beside the repo.
+ */
+export function worktreePath(repoRoot: string, flight: string, root?: string): string {
+  const repo = path.basename(repoRoot);
+  const base = root ?? path.join(path.dirname(repoRoot), '.flights');
+  return path.join(base, repo, folderName(flight));
+}
+
+export interface ListedWorktree {
+  path: string;
+  /** The branch checked out (without refs/heads/), or null when detached. */
+  branch: string | null;
+}
+
+/** Parses `git worktree list --porcelain`. Pure. */
+export function parseWorktreeList(out: string): ListedWorktree[] {
+  const list: ListedWorktree[] = [];
+  for (const block of out.split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/);
+    const wt = lines.find((l) => l.startsWith('worktree '));
+    if (!wt) continue;
+    const branch = lines.find((l) => l.startsWith('branch '));
+    list.push({
+      path: path.normalize(wt.slice('worktree '.length)),
+      branch: branch ? branch.slice('branch '.length).replace(/^refs\/heads\//, '') : null,
+    });
+  }
+  return list;
+}
+
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => path.resolve(p).replace(/[\\/]+$/, '');
+  return process.platform === 'win32'
+    ? norm(a).toLowerCase() === norm(b).toLowerCase()
+    : norm(a) === norm(b);
+}
+
+export class WorktreeService {
+  readonly #git: GitService;
+  readonly #run: RunGit;
+
+  constructor(git: GitService, run: RunGit = runGitWrite) {
+    this.#git = git;
+    this.#run = run;
+  }
+
+  /**
+   * The worktree for a flight named `flight` of the repo containing `repoPath`: reused if it is
+   * already there on the same branch, otherwise created (and the branch too, from base, if it
+   * does not exist). Resolves to the folder to start the flight in: the worktree, or the same
+   * subfolder of it that `repoPath` is of the repo.
+   */
+  async ensure(
+    repoPath: string,
+    flight: string,
+    spec: WorktreeSpec,
+    root?: string,
+  ): Promise<{ cwd: string; worktree: FlightWorktree }> {
+    const repo = await this.#git.root(repoPath);
+    if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
+    const sub = path.relative(repo, path.resolve(repoPath));
+    const target = worktreePath(repo, flight, root);
+    await this.#run(repo, ['check-ref-format', '--branch', spec.branch]).catch(() => {
+      throw new GitError(`not a valid branch name: ${spec.branch}`);
+    });
+
+    const listed = parseWorktreeList(await this.#run(repo, ['worktree', 'list', '--porcelain']));
+    const existing = listed.find((w) => samePath(w.path, target));
+    if (existing) {
+      if (existing.branch !== spec.branch) {
+        throw new GitError(
+          `${target} is already a worktree on ${existing.branch ?? 'a detached HEAD'}, not ${spec.branch}`,
+        );
+      }
+    } else {
+      if (await exists(target)) throw new GitError(`folder already exists: ${target}`);
+      await mkdir(path.dirname(target), { recursive: true });
+      const hasBranch = await this.#run(repo, [
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        `refs/heads/${spec.branch}`,
+      ]).then(
+        () => true,
+        () => false,
+      );
+      await this.#run(
+        repo,
+        hasBranch
+          ? ['worktree', 'add', target, spec.branch]
+          : ['worktree', 'add', '-b', spec.branch, target, spec.base ?? 'HEAD'],
+      );
+    }
+    return {
+      cwd: path.join(target, sub),
+      worktree: { repo, path: target, branch: spec.branch },
+    };
+  }
+
+  /** How many files in the worktree have uncommitted changes (untracked files included). */
+  async changes(worktree: FlightWorktree): Promise<number> {
+    const out = await this.#run(worktree.path, [
+      'status',
+      '--porcelain',
+      '--untracked-files=normal',
+    ]);
+    return out.split(/\r?\n/).filter(Boolean).length;
+  }
+
+  /**
+   * Remove the worktree folder. The branch stays, so its commits are never lost. `force` also
+   * throws away uncommitted changes.
+   */
+  async remove(worktree: FlightWorktree, force: boolean): Promise<void> {
+    const listed = parseWorktreeList(
+      await this.#run(worktree.repo, ['worktree', 'list', '--porcelain']),
+    );
+    // Only a path git lists as a worktree of this repo (never the main worktree) is removed.
+    const known = listed.slice(1).some((w) => samePath(w.path, worktree.path));
+    if (!known) throw new GitError(`not a worktree of ${worktree.repo}: ${worktree.path}`);
+    await this.#run(worktree.repo, [
+      'worktree',
+      'remove',
+      ...(force ? ['--force'] : []),
+      worktree.path,
+    ]);
+  }
+}
+
+async function exists(p: string): Promise<boolean> {
+  try {
+    await stat(p);
+    return true;
+  } catch {
+    return false;
+  }
+}

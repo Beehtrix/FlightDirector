@@ -213,6 +213,28 @@ export function Board({
     built.current = true;
   };
 
+  // Removing a worktree deletes a folder, so it always asks first, and again with a warning if
+  // the worktree has uncommitted changes. The branch is kept either way.
+  const onRemoveWorktree = async (flight: FlightInfo) => {
+    const wt = flight.worktree;
+    if (!wt) return;
+    const what = `the worktree folder\n${wt.path}\n\nThe branch ${wt.branch} is kept.`;
+    if (!window.confirm(`Delete ${what}`)) return;
+    try {
+      const changes = await launches.removeWorktree(flight.id, false);
+      if (changes === 0) return;
+      const files = changes === 1 ? '1 file has' : `${changes} files have`;
+      if (!window.confirm(`${files} uncommitted changes that will be lost. Delete ${what}`)) {
+        return;
+      }
+      await launches.removeWorktree(flight.id, true);
+    } catch (err) {
+      window.alert(
+        `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
   // Resume all previous flights, then lay the board out again with every one of them, so each
   // goes back to its own tile (layouts match flights by folder). Without this, flights arriving
   // one by one would fill tiles in arrival order.
@@ -310,7 +332,13 @@ export function Board({
             </div>
             <ul>
               {flights.map((f) => (
-                <FlightRow key={f.id} flight={f} api={api} client={client} />
+                <FlightRow
+                  key={f.id}
+                  flight={f}
+                  api={api}
+                  client={client}
+                  onRemoveWorktree={onRemoveWorktree}
+                />
               ))}
             </ul>
             <div className="sidebar-footer">
@@ -374,6 +402,7 @@ export function Board({
         )}
         {settingsOpen && (
           <SettingsDialog
+            onSaveSettings={saveSettings}
             onClose={() => setSettingsOpen(false)}
             onHotkeys={() => {
               setSettingsOpen(false);

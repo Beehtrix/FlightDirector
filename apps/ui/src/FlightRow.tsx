@@ -12,10 +12,12 @@ export function FlightRow({
   flight,
   api,
   client,
+  onRemoveWorktree,
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
   client: DaemonClient;
+  onRemoveWorktree: (flight: FlightInfo) => void;
 }) {
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
@@ -32,7 +34,9 @@ export function FlightRow({
         type="button"
         className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
         draggable
-        title={flight.cwd}
+        title={
+          flight.worktree ? `${flight.cwd} (worktree on ${flight.worktree.branch})` : flight.cwd
+        }
         onDragStart={(e) => {
           e.dataTransfer.setData(FLIGHT_MIME, flight.id);
           e.dataTransfer.effectAllowed = 'move';
@@ -50,6 +54,18 @@ export function FlightRow({
             : `${STATUS_LABEL[flight.status]} · ${state}${flight.muted ? ' · muted' : ''}`}
         </span>
       </button>
+      {flight.exit && flight.worktree && (
+        <span className="row-actions">
+          <button
+            type="button"
+            className="row-action"
+            title={`Delete the worktree folder ${flight.worktree.path} (the branch ${flight.worktree.branch} stays)`}
+            onClick={() => onRemoveWorktree(flight)}
+          >
+            Remove worktree
+          </button>
+        </span>
+      )}
       {!flight.exit && (
         <span className="row-actions">
           {!popped && (

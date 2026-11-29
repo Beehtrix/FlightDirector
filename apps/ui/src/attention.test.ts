@@ -16,6 +16,7 @@ const flight = (id: string, status: FlightStatus, statusSince: number): FlightIn
   notice: null,
   name: null,
   color: '#4e94ce',
+  worktree: null,
 });
 
 describe('nextFlight', () => {

@@ -10,6 +10,7 @@ import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { PrCache } from './pr.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
+import { WorktreeService } from './worktrees.js';
 
 const TOKEN = 't'.repeat(64);
 let base: string;
@@ -81,6 +82,7 @@ beforeEach(async () => {
     new SettingsStore(null),
     new FileService(new GitService(fakeGit), fakeGit),
     new LaunchStore(null),
+    new WorktreeService(new GitService(fakeGit), fakeGit),
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -262,5 +264,26 @@ describe('launches API', () => {
         ])
       ).status,
     ).toBe(400);
+  });
+});
+
+describe('worktree removal API', () => {
+  it('needs a flight with a worktree that has exited', async () => {
+    const plain = registry.create(previous.cwd);
+    expect((await call('DELETE', `/flights/${plain.id}/worktree`)).status).toBe(404);
+    expect((await call('DELETE', '/flights/nope/worktree')).status).toBe(404);
+    const running = registry.create(previous.cwd, {
+      worktree: { repo: previous.cwd, path: `${previous.cwd}-tree`, branch: 'flight/x' },
+    });
+    expect(running.worktree?.branch).toBe('flight/x');
+    expect((await call('DELETE', `/flights/${running.id}/worktree`)).status).toBe(409);
+  });
+
+  it('refuses a worktree request with an option-like branch before running git', async () => {
+    const res = await call('POST', '/flights', {
+      cwd: previous.cwd,
+      worktree: { branch: '--force' },
+    });
+    expect(res.status).toBe(400);
   });
 });

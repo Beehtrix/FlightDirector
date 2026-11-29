@@ -7,7 +7,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - **The daemon is the source of truth.** It owns PTYs, flight state, hook events, git queries, and persistence. The UI renders daemon state and sends intents. Never put flight state that must survive a UI reload in the renderer.
 - **UI close must never kill flights.** Only Quit stops the daemon and its PTYs.
 - **All daemon/UI messages are defined once** in `packages/shared` as zod schemas with inferred types. Validate at the boundary on both sides.
-- **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings).
+- **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, also fixed argument arrays with validated branch names.
 - **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`.
 - Daemon binds `127.0.0.1` only and requires the per-run token on every request.
 - The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, pop-outs, hotkey registration, quitting, updates) go through the preload's small IPC surface, and Electron main validates every message and its sender (only `https://github.com` links are opened).

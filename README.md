@@ -4,7 +4,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Status: pre-alpha, private, version 0.1.3.** Milestones M0 to M3 and M5 are done: many flights in tiles, live status with Houston alerts, the Files and Git side panel, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. M4 is under way: launches (saved and ad hoc, with a first prompt and accent colors) are in; per-flight git worktrees are next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Status: pre-alpha, private, version 0.1.3.** Milestones M0 to M5 are done: many flights in tiles, live status with Houston alerts, the Files and Git side panel, launches with optional git worktrees, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. Next is the v1 daily-driver week. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -20,7 +20,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 | Feature | What you get |
 | --- | --- |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, and model. Each flight gets a name and an accent color on its tab. Per-flight git worktrees are next. |
+| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, and model. Each flight gets a name and an accent color on its tab, and can run in its own git worktree on its own branch. |
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
@@ -43,14 +43,14 @@ FlightDirector does not edit code, stage, commit, or open PRs. Claude does that 
 
 The screenshots use demo projects. Claude Code's account line (plan and organization) is removed from them.
 
-Not built yet: per-flight git worktrees (the rest of M4). See [Roadmap](#roadmap).
 
 ## Everyday use
 
 | Keys or action | What it does |
 | --- | --- |
 | **+ Flight** | Start a flight in a folder you pick. |
-| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt, permission mode, and model, then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. |
+| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt, permission mode, and model, then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
+| **Remove worktree** on an exited flight | Deletes that flight's worktree folder after a confirm, and warns first if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
 | **Mute** on a flight in the list | No toast, taskbar badge, or tray dot for it; its tile still turns red. |
@@ -172,7 +172,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `layouts.json` | The last board, saved layouts, and the side panel's width and view. |
 | `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
 | `settings.json` | Your hotkey changes. |
-| `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, and options. |
+| `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
 
@@ -202,7 +202,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | M1 | Many flights + layouts | Done | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot. |
 | M2 | Status + Houston | Done | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Done | Collapsible shared panel, changes, Monaco diff, commits, PR. |
-| M4 | Launches + worktrees | In progress (launches done) | Saved and ad hoc launches in the UI, optional worktree creation. |
+| M4 | Launches + worktrees | Done | Saved and ad hoc launches in the UI, optional worktree creation. |
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |

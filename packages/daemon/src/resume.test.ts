@@ -90,6 +90,7 @@ describe('resumableRecords', () => {
     notice: null,
     name: null,
     color: '#4e94ce',
+    worktree: null,
   });
 
   it('keeps running flights that have a session id and a conversation', () => {

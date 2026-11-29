@@ -17,6 +17,7 @@ import { FlightError, type FlightRegistry, type Subscriber } from './flights.js'
 import { GitError, type GitService } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import type { ResumeLog } from './resume.js';
+import type { WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
@@ -37,13 +38,24 @@ export function createDaemonServer(
   settings: SettingsStore,
   files: FileService,
   launches: LaunchStore,
+  worktrees: WorktreeService,
 ): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry, layouts, resume, git, settings, files, launches).catch(
-      (err: unknown) => {
-        sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
-      },
-    );
+    handleHttp(
+      req,
+      res,
+      token,
+      registry,
+      layouts,
+      resume,
+      git,
+      settings,
+      files,
+      launches,
+      worktrees,
+    ).catch((err: unknown) => {
+      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    });
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
@@ -119,6 +131,7 @@ async function handleHttp(
   settings: SettingsStore,
   files: FileService,
   launches: LaunchStore,
+  worktrees: WorktreeService,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -138,6 +151,44 @@ async function handleHttp(
     if (!body) return;
     registry.hook(decodeURIComponent(hookMatch[1] as string), body);
     sendJson(res, 200, {});
+    return;
+  }
+
+  // Remove a flight's worktree once it has exited. Without ?force=1, a worktree with uncommitted
+  // changes is kept and the answer says how many (docs/SPEC.md, Launches).
+  const worktreeMatch = /^\/flights\/([^/]+)\/worktree$/.exec(pathname);
+  if (worktreeMatch && req.method === 'DELETE') {
+    const id = decodeURIComponent(worktreeMatch[1] as string);
+    let info: ReturnType<FlightRegistry['info']>;
+    try {
+      info = registry.info(id);
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      sendJson(res, 404, { error: err.message });
+      return;
+    }
+    if (!info.worktree) {
+      sendJson(res, 404, { error: 'this flight has no worktree' });
+      return;
+    }
+    if (!info.exit) {
+      sendJson(res, 409, { error: 'the flight is still running' });
+      return;
+    }
+    try {
+      const force = searchParams.get('force') === '1';
+      const changes = force ? 0 : await worktrees.changes(info.worktree);
+      if (changes > 0) {
+        sendJson(res, 409, { error: 'uncommitted changes', changes });
+        return;
+      }
+      await worktrees.remove(info.worktree, force);
+      registry.clearWorktree(id);
+      sendJson(res, 200, {});
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err;
+      sendJson(res, 400, { error: err.message });
+    }
     return;
   }
 
@@ -195,6 +246,7 @@ async function handleHttp(
             muted: record.muted ?? false,
             name: record.name,
             color: record.color,
+            worktree: record.worktree,
           }),
         );
       } catch (err) {
@@ -221,10 +273,16 @@ async function handleHttp(
       const body = await readJson(req, res, CreateFlightRequest);
       if (!body) return;
       try {
-        const { cwd, ...options } = body;
-        sendJson(res, 201, registry.create(cwd, options));
+        const { cwd, worktree: spec, ...options } = body;
+        if (!spec) {
+          sendJson(res, 201, registry.create(cwd, options));
+          return;
+        }
+        const { worktreeRoot } = await settings.get();
+        const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
+        sendJson(res, 201, registry.create(made.cwd, { ...options, worktree: made.worktree }));
       } catch (err) {
-        if (!(err instanceof FlightError)) throw err;
+        if (!(err instanceof FlightError || err instanceof GitError)) throw err;
         sendJson(res, 400, { error: err.message });
       }
       return;

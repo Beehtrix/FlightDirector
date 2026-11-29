@@ -62,6 +62,11 @@ export interface LaunchApi {
   pickFolders(): Promise<string[]>;
   /** Start one flight per template, in order. */
   start(templates: readonly FlightTemplate[]): Promise<FlightInfo[]>;
+  /**
+   * Remove an exited flight's worktree. Without `force`, resolves to the number of files with
+   * uncommitted changes when there are any (and removes nothing); 0 means it was removed.
+   */
+  removeWorktree(flightId: string, force: boolean): Promise<number>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -86,10 +91,22 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
           ...(t.prompt ? { prompt: t.prompt } : {}),
           ...(t.color ? { color: t.color } : {}),
           ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
+          ...(t.worktree ? { worktree: t.worktree } : {}),
         };
         started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));
       }
       return started;
+    },
+    removeWorktree: async (flightId, force) => {
+      const res = await fetch(
+        `http://127.0.0.1:${conn.port}/flights/${encodeURIComponent(flightId)}/worktree${force ? '?force=1' : ''}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${conn.token}` } },
+      );
+      if (res.ok) return 0;
+      const body: unknown = await res.json().catch(() => ({}));
+      const changes = (body as { changes?: unknown }).changes;
+      if (res.status === 409 && typeof changes === 'number') return changes;
+      throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
     },
   };
 }

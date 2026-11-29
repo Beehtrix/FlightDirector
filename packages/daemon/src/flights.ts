@@ -5,6 +5,7 @@ import {
   FLIGHT_COLORS,
   type FlightExit,
   type FlightInfo,
+  type FlightWorktree,
   type HookPayload,
   type ServerMessage,
 } from '@fd/shared';
@@ -43,6 +44,8 @@ export interface CreateOptions {
   color?: string;
   /** Typed into the flight once, when Claude reports SessionStart (after any trust prompt). */
   prompt?: string;
+  /** The worktree `cwd` is in, when the daemon made one for the flight. */
+  worktree?: FlightWorktree;
 }
 
 /**
@@ -138,6 +141,7 @@ export class FlightRegistry {
         name: options.name ?? null,
         color:
           options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
+        worktree: options.worktree ?? null,
       },
       prompt: options.prompt ?? null,
       pty,
@@ -211,6 +215,14 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.muted === muted) return;
     flight.info.muted = muted;
+    this.#pushList();
+  }
+
+  /** The flight's worktree was removed; it no longer has one. */
+  clearWorktree(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (flight.info.worktree === null) return;
+    flight.info.worktree = null;
     this.#pushList();
   }
 

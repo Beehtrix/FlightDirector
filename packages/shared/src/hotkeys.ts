@@ -62,6 +62,15 @@ export const Binding = z.string().max(40).regex(BINDING);
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
+  /**
+   * Where launch worktrees go: <root>\<repo>\<flight>. Unset means beside each repo:
+   * <repo's parent>\.flights\<repo>\<flight>.
+   */
+  worktreeRoot: z
+    .string()
+    .max(1024)
+    .regex(/^(?:[A-Za-z]:[\\/]|\\\\|\/)/, 'must be an absolute path')
+    .optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

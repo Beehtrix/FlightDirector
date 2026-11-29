@@ -16,6 +16,7 @@ const flight = (id: string, cwd: string, status: FlightStatus = 'idle'): FlightI
   notice: null,
   name: null,
   color: '#4e94ce',
+  worktree: null,
 });
 
 describe('fuzzyScore', () => {

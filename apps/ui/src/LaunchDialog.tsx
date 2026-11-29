@@ -24,6 +24,19 @@ interface Row {
   name: string;
   repoPath: string;
   color: string;
+  /** Run in its own git worktree on `branch`, created from `base` (empty means HEAD). */
+  worktree: boolean;
+  branch: string;
+  base: string;
+}
+
+/** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
+function branchFor(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return `flight/${slug || 'work'}`;
 }
 
 let nextKey = 1;
@@ -95,6 +108,9 @@ export function LaunchDialog({
             ),
             repoPath,
             color: FLIGHT_COLORS[next.length % FLIGHT_COLORS.length] as string,
+            worktree: false,
+            branch: '',
+            base: '',
           });
         }
         return next;
@@ -124,6 +140,9 @@ export function LaunchDialog({
         name: t.name,
         repoPath: t.repoPath,
         color: t.color ?? (FLIGHT_COLORS[i % FLIGHT_COLORS.length] as string),
+        worktree: t.worktree !== undefined,
+        branch: t.worktree?.branch ?? '',
+        base: t.worktree?.base ?? '',
       })),
     );
     const first = launch.flights[0];
@@ -149,6 +168,14 @@ export function LaunchDialog({
         color: r.color,
         ...(prompt.trim() ? { prompt } : {}),
         ...(args.length ? { claudeArgs: args } : {}),
+        ...(r.worktree
+          ? {
+              worktree: {
+                branch: r.branch.trim(),
+                ...(r.base.trim() ? { base: r.base.trim() } : {}),
+              },
+            }
+          : {}),
       });
       if (!parsed.success) {
         return `${r.name || r.repoPath}: ${parsed.error.issues[0]?.message ?? 'invalid'}`;
@@ -308,6 +335,19 @@ export function LaunchDialog({
                   <span className="launch-path" title={r.repoPath}>
                     {r.repoPath}
                   </span>
+                  <label className="launch-wt" title="Run this flight in its own git worktree">
+                    <input
+                      type="checkbox"
+                      checked={r.worktree}
+                      onChange={(e) =>
+                        update(r.key, {
+                          worktree: e.target.checked,
+                          branch: r.branch || branchFor(r.name),
+                        })
+                      }
+                    />
+                    Worktree
+                  </label>
                   <button
                     type="button"
                     className="remove"
@@ -317,6 +357,28 @@ export function LaunchDialog({
                   >
                     x
                   </button>
+                  {r.worktree && (
+                    <div className="launch-wt-fields">
+                      <label>
+                        Branch
+                        <input
+                          value={r.branch}
+                          onChange={(e) => update(r.key, { branch: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        From
+                        <input
+                          value={r.base}
+                          placeholder="HEAD"
+                          onChange={(e) => update(r.key, { base: e.target.value })}
+                        />
+                      </label>
+                      <span className="muted">
+                        A new branch starts from here; an existing branch is checked out.
+                      </span>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

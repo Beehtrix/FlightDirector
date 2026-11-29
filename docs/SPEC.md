@@ -168,7 +168,9 @@ interface FlightTemplate {
 
 - A template's first prompt is typed into the flight by the daemon at the flight's first `SessionStart` hook, as one bracketed paste (so a multi-line prompt is one message, with control characters removed), then Enter. It is never passed as a CLI argument, which would break multi-line text through the npm `claude.cmd` shim, and it is never saved for resume.
 - Flights get an accent color (the template's, or the next of a fixed palette) shown on their tab and list row, and an optional display name in place of the folder name.
-- Worktrees are created under a configurable root (default `<repoParent>\.flights\<repo>\<name>`). Removing a worktree is an explicit action with a confirm and a dirty-tree warning.
+- Worktrees are created under a configurable root (default `<repoParent>\.flights\<repo>\<name>`; Settings can set one root for all, giving `<root>\<repo>\<name>`). A new branch is created from `base` (default HEAD); an existing branch is checked out. Launching again reuses a worktree already at that path on the same branch, and refuses one on another branch or a folder in the way. A flight launched from a repo subfolder starts in the same subfolder of its worktree.
+- Branch and base names must match a strict pattern (letters, digits, `. _ / -`, never starting with `-`) and pass `git check-ref-format`. These are the daemon's only git writes: `git worktree add` and `git worktree remove`, as fixed argument arrays.
+- Removing a worktree is an explicit action on an exited flight (**Remove worktree** in the flight list) with a confirm, and a second confirm naming the count of uncommitted files if there are any. Only a path git lists as a non-main worktree of the flight's repo is removed, and the branch is always kept.
 
 ## Notifications (Houston)
 
@@ -211,7 +213,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 
 - Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, main to the renderer through the preload, and to flights through `FD_TOKEN`. It is never written to disk, since the daemon never outlives Electron main.
 - No telemetry.
-- The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, and fixed read-only `git`/`gh` queries. No arbitrary shell endpoint.
+- The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, fixed read-only `git`/`gh` queries, and, for launches, fixed `git worktree add`/`remove` commands. No arbitrary shell endpoint.
 - The renderer has no Node access. Folder pickers, toasts, links out, pop-outs, hotkey registration, quitting, and updates go through the preload's small IPC surface; Electron main checks each message and its sender (pop-out windows cannot quit, raise Houston, or install updates). Only `https://github.com` links are opened, and an update installs only from the user's builds folder after its size and SHA-512 match `update.json`.
 - `claudeArgs` from the API are checked against an allowlist of flags and rejected otherwise. Flags that load config (`--settings`, `--mcp-config`, `--plugin-dir`, and the like) can run arbitrary commands through hooks or MCP servers, so they are never accepted. Initial allowlist: `--permission-mode <mode>`, `--model <name>`, `--add-dir <path>`. `--settings` and `--resume` are set by the daemon itself.
 

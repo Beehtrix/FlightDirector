@@ -1,0 +1,131 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { BranchName } from '@fd/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GitError, GitService } from './git.js';
+import { folderName, parseWorktreeList, WorktreeService, worktreePath } from './worktrees.js';
+
+describe('worktree helpers', () => {
+  it('makes safe folder names', () => {
+    expect(folderName('api: fix/tests?')).toBe('api- fix-tests-');
+    expect(folderName('web...')).toBe('web');
+    expect(folderName('CON')).toBe('CON-flight');
+  });
+
+  it('puts worktrees in .flights beside the repo, or under a chosen root', () => {
+    const repo = path.join('D:', 'work', 'My Repo');
+    expect(worktreePath(repo, 'api')).toBe(path.join('D:', 'work', '.flights', 'My Repo', 'api'));
+    expect(worktreePath(repo, 'api', path.join('E:', 'trees'))).toBe(
+      path.join('E:', 'trees', 'My Repo', 'api'),
+    );
+  });
+
+  it('parses git worktree list', () => {
+    const out =
+      'worktree D:/work/repo\nHEAD abc\nbranch refs/heads/main\n\nworktree D:/work/.flights/repo/api\nHEAD def\nbranch refs/heads/flight/api\n\nworktree D:/x\nHEAD 123\ndetached\n';
+    expect(parseWorktreeList(out)).toEqual([
+      { path: path.normalize('D:/work/repo'), branch: 'main' },
+      { path: path.normalize('D:/work/.flights/repo/api'), branch: 'flight/api' },
+      { path: path.normalize('D:/x'), branch: null },
+    ]);
+  });
+
+  it('accepts ordinary branch names and refuses option-like or malformed ones', () => {
+    for (const ok of ['main', 'flight/api', 'fix-1.2', 'origin/main', 'a_b']) {
+      expect(BranchName.safeParse(ok).success).toBe(true);
+    }
+    for (const bad of ['-b', '--force', 'a..b', 'a//b', 'a/', '/a', 'a.lock', 'a b', 'a~1', '.x']) {
+      expect(BranchName.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
+let base: string;
+let repo: string;
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+
+beforeAll(() => {
+  base = mkdtempSync(path.join(os.tmpdir(), 'fd worktrees '));
+  repo = path.join(base, 'My Repo');
+  mkdirSync(path.join(repo, 'packages', 'api'), { recursive: true });
+  git(repo, 'init', '-q', '-b', 'main');
+  writeFileSync(path.join(repo, 'packages', 'api', 'index.ts'), 'export {};\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'first');
+});
+
+afterAll(() => {
+  rmSync(base, { recursive: true, force: true });
+});
+
+describe('WorktreeService', () => {
+  const trees = new WorktreeService(new GitService());
+
+  it('creates a worktree and branch beside the repo, starting in the same subfolder', async () => {
+    const { cwd, worktree } = await trees.ensure(path.join(repo, 'packages', 'api'), 'api one', {
+      branch: 'flight/api',
+    });
+    const expected = path.join(base, '.flights', 'My Repo', 'api one');
+    expect(worktree.path).toBe(expected);
+    expect(cwd).toBe(path.join(expected, 'packages', 'api'));
+    expect(existsSync(path.join(cwd, 'index.ts'))).toBe(true);
+    expect(git(expected, 'branch', '--show-current').trim()).toBe('flight/api');
+  });
+
+  it('reuses the worktree on the same branch and refuses a different one', async () => {
+    const again = await trees.ensure(repo, 'api one', { branch: 'flight/api' });
+    expect(again.worktree.path).toBe(path.join(base, '.flights', 'My Repo', 'api one'));
+    await expect(trees.ensure(repo, 'api one', { branch: 'other' })).rejects.toThrow(GitError);
+  });
+
+  it('checks out an existing branch, and uses a chosen root', async () => {
+    git(repo, 'branch', 'existing');
+    const root = path.join(base, 'trees');
+    const { worktree } = await trees.ensure(repo, 'web', { branch: 'existing' }, root);
+    expect(worktree.path).toBe(path.join(root, 'My Repo', 'web'));
+    expect(git(worktree.path, 'branch', '--show-current').trim()).toBe('existing');
+  });
+
+  it('counts changes, refuses a dirty remove without force, and keeps the branch', async () => {
+    const { worktree } = await trees.ensure(repo, 'docs', { branch: 'flight/docs' });
+    expect(await trees.changes(worktree)).toBe(0);
+    writeFileSync(path.join(worktree.path, 'notes.md'), 'draft\n');
+    expect(await trees.changes(worktree)).toBe(1);
+    await expect(trees.remove(worktree, false)).rejects.toThrow(GitError);
+    await trees.remove(worktree, true);
+    expect(existsSync(worktree.path)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'flight/docs').trim()).toContain('flight/docs');
+  });
+
+  it('never removes the main worktree or an unknown folder', async () => {
+    await expect(trees.remove({ repo, path: repo, branch: 'main' }, true)).rejects.toThrow(
+      /not a worktree/,
+    );
+    await expect(
+      trees.remove({ repo, path: path.join(base, 'elsewhere'), branch: 'x' }, true),
+    ).rejects.toThrow(/not a worktree/);
+  });
+
+  it('refuses a folder that is in the way, and a repo-less folder', async () => {
+    mkdirSync(path.join(base, '.flights', 'My Repo', 'taken'), { recursive: true });
+    await expect(trees.ensure(repo, 'taken', { branch: 'flight/taken' })).rejects.toThrow(
+      /already exists/,
+    );
+    const before = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = base;
+    try {
+      const plain = path.join(base, 'plain');
+      mkdirSync(plain);
+      await expect(trees.ensure(plain, 'x', { branch: 'x' })).rejects.toThrow(/not in a git repo/);
+    } finally {
+      if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+      else process.env.GIT_CEILING_DIRECTORIES = before;
+    }
+  });
+});

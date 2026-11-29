@@ -110,6 +110,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       muted: f.muted,
       ...(f.name ? { name: f.name } : {}),
       color: f.color,
+      ...(f.worktree ? { worktree: f.worktree } : {}),
       savedAt: now,
     }));
 }

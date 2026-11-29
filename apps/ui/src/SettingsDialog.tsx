@@ -1,4 +1,4 @@
-import { UpdateStatus } from '@fd/shared';
+import { type Settings, UpdateStatus } from '@fd/shared';
 import { useState } from 'react';
 import { useBoard } from './store';
 import { relativeTime } from './time';
@@ -7,11 +7,22 @@ import { relativeTime } from './time';
 export function SettingsDialog({
   onClose,
   onHotkeys,
+  onSaveSettings,
 }: {
   onClose: () => void;
   onHotkeys: () => void;
+  onSaveSettings: (settings: Settings) => void;
 }) {
   const update = useBoard((s) => s.update);
+  const settings = useBoard((s) => s.settings);
+  const setWorktreeRoot = (worktreeRoot: string | undefined) => {
+    const { worktreeRoot: _old, ...rest } = settings;
+    onSaveSettings(worktreeRoot ? { ...rest, worktreeRoot } : rest);
+  };
+  const chooseWorktreeRoot = async () => {
+    const picked = await window.fd.pickFolder();
+    if (typeof picked === 'string') setWorktreeRoot(picked);
+  };
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -104,6 +115,25 @@ export function SettingsDialog({
             </button>
           </div>
           {message && <p className="error">{message}</p>}
+        </section>
+
+        <section>
+          <h3>Worktrees</h3>
+          <p className="muted source" title={settings.worktreeRoot}>
+            {settings.worktreeRoot
+              ? `Launch worktrees go in ${settings.worktreeRoot}`
+              : 'Launch worktrees go in a .flights folder beside each repo.'}
+          </p>
+          <div className="row">
+            <button type="button" onClick={chooseWorktreeRoot}>
+              Choose folder
+            </button>
+            {settings.worktreeRoot && (
+              <button type="button" onClick={() => setWorktreeRoot(undefined)}>
+                Beside each repo
+              </button>
+            )}
+          </div>
         </section>
 
         <section>

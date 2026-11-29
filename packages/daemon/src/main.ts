@@ -11,6 +11,7 @@ import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
+import { WorktreeService } from './worktrees.js';
 
 // Electron main passes its userData folder. Without it, layouts are kept in memory only and
 // hook settings files go to the temp folder.
@@ -53,6 +54,7 @@ const server = createDaemonServer(
   settings,
   new FileService(git),
   new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
+  new WorktreeService(git),
 );
 
 server.listen(0, '127.0.0.1', () => {
