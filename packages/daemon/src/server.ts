@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
 import type { LayoutStore } from './layouts.js';
+import type { ResumeLog } from './resume.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
@@ -19,16 +20,17 @@ const MAX_BODY = 1024 * 1024;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
 };
 
 export function createDaemonServer(
   token: string,
   registry: FlightRegistry,
   layouts: LayoutStore,
+  resume: ResumeLog,
 ): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry, layouts).catch((err: unknown) => {
+    handleHttp(req, res, token, registry, layouts, resume).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
@@ -96,6 +98,7 @@ async function handleHttp(
   token: string,
   registry: FlightRegistry,
   layouts: LayoutStore,
+  resume: ResumeLog,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -118,6 +121,33 @@ async function handleHttp(
     return;
   }
 
+  // Resume: previous flights waiting to be resumed or dismissed (docs/SPEC.md, Lifecycle).
+  const resumeMatch = /^\/resumable\/([^/]+)(\/resume)?$/.exec(pathname);
+  if (resumeMatch) {
+    const id = decodeURIComponent(resumeMatch[1] as string);
+    if (resumeMatch[2] && req.method === 'POST') {
+      const record = resume.take(id);
+      if (!record) {
+        sendJson(res, 404, { error: `nothing to resume with id ${id}` });
+        return;
+      }
+      try {
+        sendJson(res, 201, registry.create(record.cwd, record.args, record.sessionId));
+      } catch (err) {
+        if (!(err instanceof FlightError)) throw err;
+        sendJson(res, 400, { error: err.message });
+      }
+      return;
+    }
+    if (!resumeMatch[2] && req.method === 'DELETE') {
+      await resume.dismiss(id);
+      sendJson(res, 200, resume.pending());
+      return;
+    }
+    sendJson(res, 405, { error: 'method not allowed' });
+    return;
+  }
+
   const route = `${req.method} ${pathname}`;
   switch (route) {
     case 'GET /flights':
@@ -134,6 +164,13 @@ async function handleHttp(
       }
       return;
     }
+    case 'GET /resumable':
+      sendJson(res, 200, resume.pending());
+      return;
+    case 'DELETE /resumable':
+      await resume.dismiss();
+      sendJson(res, 200, []);
+      return;
     case 'GET /layouts':
       sendJson(res, 200, await layouts.get());
       return;
@@ -145,7 +182,7 @@ async function handleHttp(
       return;
     }
   }
-  if (pathname === '/flights' || pathname === '/layouts') {
+  if (pathname === '/flights' || pathname === '/layouts' || pathname === '/resumable') {
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
     sendJson(res, 404, { error: 'not found' });

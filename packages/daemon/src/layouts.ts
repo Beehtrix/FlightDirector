@@ -1,5 +1,6 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { LayoutsState } from '@fd/shared';
+import { JsonFileWriter } from './json-file.js';
 
 const EMPTY: LayoutsState = { last: null, saved: [] };
 
@@ -10,17 +11,17 @@ const EMPTY: LayoutsState = { last: null, saved: [] };
  */
 export class LayoutStore {
   readonly #file: string | null;
+  readonly #writer: JsonFileWriter | null;
   #memory: LayoutsState = EMPTY;
-  // Writes run one at a time, so a slow write cannot land after a newer one.
-  #writing: Promise<void> = Promise.resolve();
 
   constructor(file: string | null) {
     this.#file = file;
+    this.#writer = file ? new JsonFileWriter(file) : null;
   }
 
   async get(): Promise<LayoutsState> {
     if (!this.#file) return this.#memory;
-    await this.#writing;
+    await this.#writer?.settled();
     let raw: string;
     try {
       raw = await readFile(this.#file, 'utf8');
@@ -35,18 +36,10 @@ export class LayoutStore {
   }
 
   put(state: LayoutsState): Promise<void> {
-    if (!this.#file) {
+    if (!this.#writer) {
       this.#memory = state;
       return Promise.resolve();
     }
-    const file = this.#file;
-    // Write a temp file and rename it over the old one, so a crash never leaves half a file.
-    const write = async () => {
-      const tmp = `${file}.tmp`;
-      await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
-      await rename(tmp, file);
-    };
-    this.#writing = this.#writing.then(write, write);
-    return this.#writing;
+    return this.#writer.write(state);
   }
 }

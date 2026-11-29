@@ -1,15 +1,30 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { LayoutStore } from './layouts.js';
+import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
 
 const TOKEN = 't'.repeat(64);
 let base: string;
 let close: () => Promise<void>;
 let registry: FlightRegistry;
+let spawnedArgs: string[][];
+let dataDir: string;
+
+const SESSION = 'deadbeef-0000-4000-8000-000000000001';
+// A resumable flight from the previous run. Its folder only needs to be absolute; the test
+// registry accepts any directory.
+const previous = {
+  id: 'old-1',
+  cwd: path.join(os.tmpdir(), 'Jane Doe', 'repo'),
+  args: ['--model', 'opus'],
+  sessionId: SESSION,
+  savedAt: 1,
+};
 
 const idlePty: PtyLike = {
   pid: 1,
@@ -21,16 +36,27 @@ const idlePty: PtyLike = {
 };
 
 beforeEach(async () => {
+  spawnedArgs = [];
   registry = new FlightRegistry(
-    () => idlePty,
+    ({ args }) => {
+      spawnedArgs.push(args);
+      return idlePty;
+    },
     () => true,
   );
-  const server = createDaemonServer(TOKEN, registry, new LayoutStore(null));
+  dataDir = await mkdtemp(path.join(os.tmpdir(), 'fd server '));
+  const flightsFile = path.join(dataDir, 'flights.json');
+  await writeFile(flightsFile, JSON.stringify([previous]));
+  const resume = await ResumeLog.open(flightsFile);
+  const server = createDaemonServer(TOKEN, registry, new LayoutStore(null), resume);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   close = () => new Promise((r) => server.close(() => r()));
 });
-afterEach(() => close());
+afterEach(async () => {
+  await close();
+  await rm(dataDir, { recursive: true, force: true });
+});
 
 function call(method: string, path: string, body?: unknown, token = TOKEN) {
   return fetch(`${base}${path}`, {
@@ -91,5 +117,26 @@ describe('hooks API', () => {
       'x'.repeat(64),
     );
     expect(unauthorized.status).toBe(401);
+  });
+});
+
+describe('resume API', () => {
+  it('lists previous flights and resumes one with --resume added by the daemon', async () => {
+    expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
+    const res = await call('POST', '/resumable/old-1/resume');
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      cwd: previous.cwd,
+      args: ['--model', 'opus'],
+      sessionId: SESSION,
+    });
+    expect(spawnedArgs).toEqual([['--resume', SESSION, '--model', 'opus']]);
+    expect(await (await call('GET', '/resumable')).json()).toEqual([]);
+    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(404);
+  });
+
+  it('dismisses one or all', async () => {
+    expect(await (await call('DELETE', '/resumable/old-1')).json()).toEqual([]);
+    expect((await call('DELETE', '/resumable')).status).toBe(200);
   });
 });

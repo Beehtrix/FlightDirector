@@ -41,6 +41,7 @@ const SCROLLBACK = 5000;
 export class FlightRegistry {
   readonly #flights = new Map<string, Flight>();
   readonly #listSubscribers = new Set<Subscriber>();
+  readonly #changeListeners = new Set<() => void>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean;
   readonly #now: () => number;
@@ -55,12 +56,23 @@ export class FlightRegistry {
     this.#now = now;
   }
 
-  create(cwd: string, args: string[] = []): FlightInfo {
+  /**
+   * Start a flight. With `resumeSessionId`, the daemon itself adds `--resume <id>`; callers can
+   * never pass --resume through `args` (see claudeArgsError).
+   */
+  create(cwd: string, args: string[] = [], resumeSessionId?: string): FlightInfo {
     if (!path.isAbsolute(cwd)) throw new FlightError(`cwd must be an absolute path: ${cwd}`);
     if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
     const id = randomUUID();
-    const pty = this.#spawn({ flightId: id, cwd, args, cols: DEFAULT_COLS, rows: DEFAULT_ROWS });
+    const spawnArgs = resumeSessionId ? ['--resume', resumeSessionId, ...args] : args;
+    const pty = this.#spawn({
+      flightId: id,
+      cwd,
+      args: spawnArgs,
+      cols: DEFAULT_COLS,
+      rows: DEFAULT_ROWS,
+    });
     const term = new Terminal({
       cols: DEFAULT_COLS,
       rows: DEFAULT_ROWS,
@@ -79,7 +91,7 @@ export class FlightRegistry {
         exit: null,
         status: 'starting',
         statusSince: this.#now(),
-        sessionId: null,
+        sessionId: resumeSessionId ?? null,
         notice: null,
       },
       pty,
@@ -195,7 +207,13 @@ export class FlightRegistry {
     return true;
   }
 
+  /** Called after any change to the flight list: a flight added, exited, or changed. */
+  onChange(listener: () => void): void {
+    this.#changeListeners.add(listener);
+  }
+
   #pushList(): void {
+    for (const listener of this.#changeListeners) listener();
     const msg: ServerMessage = { type: 'flights', flights: this.list() };
     for (const sub of this.#listSubscribers) sub.send(msg);
   }

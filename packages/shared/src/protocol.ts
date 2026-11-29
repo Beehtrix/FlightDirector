@@ -109,6 +109,20 @@ export const HookPayload = z.looseObject({
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 
+// Resume. A Claude session id is a UUID; only that shape is passed to `claude --resume`.
+
+export const SessionId = z.string().regex(/^[0-9a-fA-F-]{8,64}$/);
+
+/** A flight that can be resumed: where it ran, its flags, and its Claude session. */
+export const FlightRecord = z.object({
+  id: FlightId,
+  cwd: z.string().min(1).max(1024),
+  args: z.array(z.string().max(4096)).max(64),
+  sessionId: SessionId,
+  savedAt: z.number(),
+});
+export type FlightRecord = z.infer<typeof FlightRecord>;
+
 // Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
 // badge, and the tray dot.
 

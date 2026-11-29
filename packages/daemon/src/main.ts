@@ -6,6 +6,7 @@ import { generateToken } from './auth.js';
 import { FlightRegistry } from './flights.js';
 import { LayoutStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
+import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 
 // Electron main passes its userData folder. Without it, layouts are kept in memory only and
@@ -22,7 +23,9 @@ const registry = new FlightRegistry(
   }),
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
-const server = createDaemonServer(token, registry, layouts);
+const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
+registry.onChange(() => void resume.saveLive(resumableRecords(registry.list(), Date.now())));
+const server = createDaemonServer(token, registry, layouts, resume);
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;
@@ -35,6 +38,8 @@ let stopping = false;
 function shutdown(): void {
   if (stopping) return;
   stopping = true;
+  // Flights stopped by Quit must stay resumable, so stop recording exits first.
+  resume.freeze();
   registry.shutdown();
   server.close();
   process.exit(0);

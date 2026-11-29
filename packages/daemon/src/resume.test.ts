@@ -1,0 +1,104 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { FlightInfo, FlightRecord } from '@fd/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ResumeLog, resumableRecords } from './resume.js';
+
+let dir: string;
+let file: string;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'fd resume '));
+  file = path.join(dir, 'flights.json');
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+// UUID-shaped, as Claude Code session ids are: the last group encodes the record id.
+const sid = (id: string) => `deadbeef-0000-4000-8000-${String(id.charCodeAt(0)).padStart(12, '0')}`;
+
+const rec = (id: string, sessionId = sid(id)): FlightRecord => ({
+  id,
+  cwd: `C:\\Users\\Jane Doe\\${id}`,
+  args: ['--model', 'opus'],
+  sessionId,
+  savedAt: 1,
+});
+
+const onDisk = async () => JSON.parse(await readFile(file, 'utf8')) as FlightRecord[];
+
+describe('ResumeLog', () => {
+  it('starts with nothing pending when there is no file or it is corrupt', async () => {
+    expect((await ResumeLog.open(file)).pending()).toEqual([]);
+    await writeFile(file, '{ nope');
+    expect((await ResumeLog.open(file)).pending()).toEqual([]);
+  });
+
+  it('offers the previous run as pending and keeps it on disk next to live flights', async () => {
+    await writeFile(file, JSON.stringify([rec('a'), rec('b')]));
+    const log = await ResumeLog.open(file);
+    expect(log.pending().map((r) => r.id)).toEqual(['a', 'b']);
+
+    await log.saveLive([rec('new')]);
+    expect((await onDisk()).map((r) => r.id)).toEqual(['a', 'b', 'new']);
+  });
+
+  it('take removes one pending record and returns it; dismiss drops one or all', async () => {
+    await writeFile(file, JSON.stringify([rec('a'), rec('b'), rec('c')]));
+    const log = await ResumeLog.open(file);
+    expect(log.take('b')?.sessionId).toBe(sid('b'));
+    expect(log.take('b')).toBeNull();
+    await log.dismiss('a');
+    expect(log.pending().map((r) => r.id)).toEqual(['c']);
+    await log.dismiss();
+    expect(log.pending()).toEqual([]);
+    expect(await onDisk()).toEqual([]);
+  });
+
+  it('stops writing once frozen, so flights stopped by Quit stay resumable', async () => {
+    const log = await ResumeLog.open(file);
+    await log.saveLive([rec('a')]);
+    log.freeze();
+    await log.saveLive([]);
+    expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('keeps everything in memory without a file', async () => {
+    const log = await ResumeLog.open(null);
+    await log.saveLive([rec('a')]);
+    expect(log.pending()).toEqual([]);
+  });
+});
+
+describe('resumableRecords', () => {
+  const info = (
+    id: string,
+    status: FlightInfo['status'],
+    sessionId: string | null,
+  ): FlightInfo => ({
+    id,
+    cwd: `D:work\${id}`,
+    args: [],
+    pid: 1,
+    exit: null,
+    status,
+    statusSince: 0,
+    sessionId,
+    notice: null,
+  });
+
+  it('keeps running flights that have a session id', () => {
+    const flights = [
+      info('working', 'working', sid('w')),
+      info('starting', 'starting', null),
+      info('exited', 'exited', sid('e')),
+      info('error', 'error', sid('r')),
+      info('done', 'done', sid('d')),
+    ];
+    expect(resumableRecords(flights, 7).map((r) => [r.id, r.savedAt])).toEqual([
+      ['working', 7],
+      ['done', 7],
+    ]);
+  });
+});
