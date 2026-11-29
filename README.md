@@ -113,7 +113,7 @@ docs/
 | # | Milestone | State | Done when |
 | --- | --- | --- | --- |
 | M0 | Skeleton | Done | The daemon spawns one `claude` PTY; the UI renders it and accepts input. |
-| M1 | Many flights + layouts | Next | N flights, dockview tiles, presets, hidden tiles reattach from snapshot. |
+| M1 | Many flights + layouts | Next | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot. |
 | M2 | Status + Houston | Planned | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Planned | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Planned | Saved and ad hoc launches in the UI, optional worktree creation. |

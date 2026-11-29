@@ -105,8 +105,8 @@ States: `starting`, `working`, `needs-you`, `idle`, `exited`, `error`.
 
 - Docking via **dockview**: drag, split, tab, resize, pop out to a new window (another monitor).
 - Presets: 1, 2, 4 (2x2), 8 (4x2). One click on the toolbar or `Ctrl+Alt+1/2/4/8`.
-- Custom layouts can be saved, named, and switched from a dropdown. Last layout is restored on open.
-- A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile.
+- Custom layouts can be saved, named, and switched from a dropdown. Last layout is restored on open. The daemon stores layouts as JSON in `userData`, next to launches.
+- A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile. A flight is in at most one tile; dropping it into another tile moves it, so two tiles never fight over one PTY's size.
 - Board also has a compact **list view** (no live terminals) for scanning many flights.
 
 ## Git panel
@@ -199,7 +199,7 @@ docs/
 | # | Milestone | Done when |
 | --- | --- | --- |
 | M0 | Skeleton | Daemon spawns one `claude` PTY; UI renders it in xterm and accepts input. |
-| M1 | Many flights + layouts | N flights, dockview tiles, presets, hidden tiles reattach from snapshot. |
+| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows follow right after. |
 | M2 | Status + Houston | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |
