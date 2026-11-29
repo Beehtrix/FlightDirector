@@ -25,16 +25,22 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 
 ## Commands
 
-Not scaffolded yet. Once M0 lands, document here:
-
 ```powershell
 pnpm install
-pnpm dev          # daemon + ui + electron
-pnpm test
-pnpm lint
-pnpm verify       # lint + typecheck + test + build, run before every commit
-pnpm build        # NSIS installer via electron-builder
+pnpm hooks:install   # once per clone: pre-push runs pnpm verify
+$env:FD_DEV_CWD = 'C:\path\to\repo'; pnpm dev   # daemon + ui + electron, one flight in FD_DEV_CWD
+pnpm test            # vitest run
+pnpm lint            # biome check
+pnpm format          # biome check --write
+pnpm typecheck       # tsc --noEmit in every workspace
+pnpm verify          # lint + typecheck + test + build, run before every commit
+pnpm build           # compile every workspace (NSIS installer via electron-builder comes later)
 ```
+
+- The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.
+- Workspace packages resolve to their TypeScript source through the `@fd/source` export condition for typecheck, Vite, and Vitest, and to `dist` at runtime. Each package has `tsconfig.json` (typecheck) and `tsconfig.build.json` (emit).
+- Biome does not touch Markdown. Keep doc tables hand-formatted.
+- `pnpm verify` and tests must never need a real `claude` binary. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`).
 
 ## Git
 
