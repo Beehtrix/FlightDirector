@@ -2,6 +2,14 @@ interface Window {
   /** Exposed by apps/desktop preload. Results are validated before use. */
   fd: {
     getConnection(): Promise<unknown>;
+    /** The update status (an UpdateStatus): version, update folder, any newer build. */
+    getUpdateStatus(): Promise<unknown>;
+    /** Pick the update folder with a folder picker; resolves to the new UpdateStatus. */
+    chooseUpdateSource(): Promise<unknown>;
+    /** Install the available update: quits on success, else resolves to why not. */
+    installUpdate(): Promise<unknown>;
+    /** Called with a new UpdateStatus whenever Electron main checks. */
+    onUpdateStatus(listener: (status: unknown) => void): () => void;
     /** Open a flight in its own window, or focus that window if it is open. */
     popout(flightId: string, title: string): Promise<unknown>;
     /** Bring a flight's pop-out window to the front. */

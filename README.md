@@ -44,7 +44,7 @@ Not built yet: launches and worktrees (M4, next). See [Roadmap](#roadmap).
 
 Status dots: red means a flight is blocked on you (a permission prompt) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle.
 
-Change any of these under **Hotkeys** in the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
+Change any of these under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 
 ## How it works
 
@@ -105,6 +105,10 @@ Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependenci
 
 Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup 0.1.0.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
+### Update
+
+Run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), commits that as `chore(release): 0.1.2` (not pushed), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder.
+
 ### Develop
 
 ```powershell
@@ -129,7 +133,8 @@ pnpm dev
 | `pnpm lint` / `pnpm format` | Biome check, or check and fix. |
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. |
-| `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS). Not part of `pnpm verify`. |
+| `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
+| `pnpm update-app` | Verify, bump the patch version, commit it, and package; the installed app then offers the update. |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 
 ## Where data lives
@@ -141,6 +146,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `layouts.json` | The last board, saved layouts, and the git panel's width. |
 | `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
 | `settings.json` | Your hotkey changes. |
+| `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
 
 The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.

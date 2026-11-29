@@ -3,6 +3,14 @@ const { contextBridge, ipcRenderer } = require('electron') as typeof import('ele
 
 contextBridge.exposeInMainWorld('fd', {
   getConnection: (): Promise<unknown> => ipcRenderer.invoke('fd:connection'),
+  getUpdateStatus: (): Promise<unknown> => ipcRenderer.invoke('fd:get-update-status'),
+  chooseUpdateSource: (): Promise<unknown> => ipcRenderer.invoke('fd:choose-update-source'),
+  installUpdate: (): Promise<unknown> => ipcRenderer.invoke('fd:install-update'),
+  onUpdateStatus: (listener: (status: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, status: unknown) => listener(status);
+    ipcRenderer.on('fd:update-status', handler);
+    return () => ipcRenderer.off('fd:update-status', handler);
+  },
   popout: (flightId: string, title: string): Promise<unknown> =>
     ipcRenderer.invoke('fd:popout', flightId, title),
   focusPopout: (flightId: string): void => ipcRenderer.send('fd:focus-popout', flightId),

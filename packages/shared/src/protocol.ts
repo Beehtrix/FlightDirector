@@ -236,6 +236,32 @@ export type PrInfo = z.infer<typeof PrInfo>;
 /** GET /flights/<id>/git/pr: null when there is no PR, gh is missing, or it cannot be read. */
 export const PrResponse = PrInfo.nullable();
 
+// Updates. `pnpm package` writes update.json beside the installer; Electron main reads it from
+// the update folder and tells the renderer what it found.
+
+export const UpdateManifest = z.object({
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  file: z.string().min(1).max(260),
+  sha512: z.string().regex(/^[0-9a-f]{128}$/),
+  size: z.number().int().positive(),
+  builtAt: z.string(),
+});
+export type UpdateManifest = z.infer<typeof UpdateManifest>;
+
+export const UpdateStatus = z.object({
+  /** The running app's version. */
+  current: z.string(),
+  /** The folder updates come from, or null if none is set. */
+  source: z.string().nullable(),
+  /** A newer build in that folder, or null. */
+  available: UpdateManifest.nullable(),
+  /** False when running from the repo (pnpm dev, FlightDirector.cmd): only installs update. */
+  canInstall: z.boolean(),
+  /** Why the last check failed, if it did. */
+  error: z.string().nullable(),
+});
+export type UpdateStatus = z.infer<typeof UpdateStatus>;
+
 // Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
 // badge, and the tray dot.
 

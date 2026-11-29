@@ -9,6 +9,7 @@ import {
   type LayoutsState,
   resolveHotkeys,
   type Settings,
+  UpdateStatus,
 } from '@fd/shared';
 import {
   type DockviewApi,
@@ -52,6 +53,7 @@ import { HotkeysDialog } from './HotkeysDialog';
 import { ListView } from './ListView';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
 import { loadLayout, saveLayout } from './restore';
+import { SettingsDialog } from './SettingsDialog';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { Switcher } from './Switcher';
 import { useBoard } from './store';
@@ -207,6 +209,18 @@ export function Board({
     return window.fd.onPopouts(set);
   }, []);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const update = useBoard((s) => s.update);
+
+  // Version and updates from Electron main: asked once, then pushed on every check.
+  useEffect(() => {
+    const set = (raw: unknown) => {
+      const parsed = UpdateStatus.safeParse(raw);
+      if (parsed.success) useBoard.setState({ update: parsed.data });
+    };
+    void window.fd.getUpdateStatus().then(set);
+    return window.fd.onUpdateStatus(set);
+  }, []);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? GIT_PANEL_DEFAULT);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
@@ -469,14 +483,26 @@ export function Board({
               </button>
               {addError && <p className="error">{addError}</p>}
             </div>
-            <button type="button" className="sidebar-link" onClick={() => setHotkeysOpen(true)}>
-              Hotkeys
-            </button>
             <ul>
               {flights.map((f) => (
                 <FlightRow key={f.id} flight={f} api={api} client={client} />
               ))}
             </ul>
+            <div className="sidebar-footer">
+              <button type="button" className="sidebar-link" onClick={() => setSettingsOpen(true)}>
+                Settings
+              </button>
+              {update && <span className="version">v{update.current}</span>}
+              {update?.available && (
+                <button
+                  type="button"
+                  className="sidebar-link update-link"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  Update ready
+                </button>
+              )}
+            </div>
           </aside>
           <div className="main">
             <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
@@ -525,6 +551,15 @@ export function Board({
             </aside>
           )}
         </div>
+        {settingsOpen && (
+          <SettingsDialog
+            onClose={() => setSettingsOpen(false)}
+            onHotkeys={() => {
+              setSettingsOpen(false);
+              setHotkeysOpen(true);
+            }}
+          />
+        )}
         {hotkeysOpen && (
           <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
         )}

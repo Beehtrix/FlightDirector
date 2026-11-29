@@ -1,4 +1,11 @@
-import type { FlightInfo, FlightRecord, HotkeyAction, LayoutsState, Settings } from '@fd/shared';
+import type {
+  FlightInfo,
+  FlightRecord,
+  HotkeyAction,
+  LayoutsState,
+  Settings,
+  UpdateStatus,
+} from '@fd/shared';
 import { create } from 'zustand';
 
 interface BoardState {
@@ -18,6 +25,8 @@ interface BoardState {
   recordingHotkey: boolean;
   /** Flights open in their own pop-out windows; the board does not show them. */
   poppedOut: string[];
+  /** The installed app's version and any newer build, from Electron main. */
+  update: UpdateStatus | null;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -29,4 +38,5 @@ export const useBoard = create<BoardState>()(() => ({
   unavailableHotkeys: [],
   recordingHotkey: false,
   poppedOut: [],
+  update: null,
 }));
