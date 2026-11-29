@@ -202,9 +202,16 @@ export function Board({
     });
   }, [api]);
 
-  // Ctrl+Alt+1/2/4/8, caught before the focused terminal sees the keys.
+  // Ctrl+Alt+1/2/4/8 and Ctrl+Shift+Q, caught before the focused terminal sees the keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+Shift+Q: Quit (Electron main confirms if any flight is working).
+      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyQ') {
+        e.preventDefault();
+        e.stopPropagation();
+        window.fd.quit();
+        return;
+      }
       if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return;
       const p = PRESETS.find((n) => e.code === `Digit${n}`);
       if (!p) return;

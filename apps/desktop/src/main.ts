@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { type DaemonConnection, DaemonReady, HoustonState } from '@fd/shared';
+import { type DaemonConnection, DaemonReady, FlightList, HoustonState } from '@fd/shared';
 import {
   app,
   BrowserWindow,
@@ -109,11 +109,7 @@ function dot(rgb: readonly [number, number, number], size = 16) {
  * badge is already in view), a red overlay on the taskbar button, and a red tray dot while any
  * flight needs the user. Clicking a toast focuses that flight.
  */
-function startHouston(win: BrowserWindow): void {
-  const tray = new Tray(dot(GRAY));
-  tray.setToolTip('FlightDirector');
-  tray.on('click', () => showWindow(win));
-
+function startHouston(win: BrowserWindow, tray: Tray): void {
   let blocked = new Set<string>();
   // Held so click handlers stay alive, and closed once the flight no longer needs the user.
   const toasts = new Map<string, Notification>();
@@ -154,6 +150,33 @@ function startHouston(win: BrowserWindow): void {
   });
 }
 
+/** The tray icon: click to show the window; its menu shows the window or quits. */
+function createTray(win: BrowserWindow, requestQuit: () => void): Tray {
+  const tray = new Tray(dot(GRAY));
+  tray.setToolTip('FlightDirector');
+  tray.on('click', () => showWindow(win));
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Show FlightDirector', click: () => showWindow(win) },
+      { type: 'separator' },
+      { label: 'Quit FlightDirector', click: requestQuit },
+    ]),
+  );
+  return tray;
+}
+
+/** The daemon's flight list, or null if it cannot be read (then Quit does not ask). */
+async function daemonFlights(conn: DaemonConnection): Promise<FlightList | null> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${conn.port}/flights`, {
+      headers: { Authorization: `Bearer ${conn.token}` },
+    });
+    return FlightList.parse(await res.json());
+  } catch {
+    return null;
+  }
+}
+
 /** Bring the window to the front, restoring it if minimized. */
 function showWindow(win: BrowserWindow): void {
   if (win.isMinimized()) win.restore();
@@ -173,6 +196,8 @@ function registerHotkeys(win: BrowserWindow): void {
   if (!ok) console.error('Ctrl+Alt+N is taken by another app; next-flight hotkey is off');
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }
+
+if (!app.requestSingleInstanceLock()) app.exit(0);
 
 app
   .whenReady()
@@ -194,15 +219,64 @@ app
       return result.canceled ? null : (result.filePaths[0] ?? null);
     });
 
-    // M0 has no Close vs Quit yet: closing the window quits. Closing the daemon's stdin
-    // makes it stop every flight; this also happens if this process dies.
+    // Quit ends this process, and closing the daemon's stdin makes it stop every flight. That
+    // also happens if this process dies.
     app.on('will-quit', () => child.stdin.end());
-    app.on('window-all-closed', () => app.quit());
 
     installMenu();
     const win = createWindow();
+
+    // Close hides the window; flights keep running. Only Quit stops them (docs/SPEC.md, Lifecycle).
+    let quitting = false;
+    let toldAboutTray = false;
+    win.on('close', (event) => {
+      if (quitting) return;
+      event.preventDefault();
+      win.hide();
+      if (!toldAboutTray) {
+        toldAboutTray = true;
+        tray.displayBalloon({
+          title: 'FlightDirector is still running',
+          content: 'Your flights keep going. Quit from the tray icon menu.',
+        });
+      }
+    });
+
+    let asking = false;
+    const requestQuit = async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        const working = (await daemonFlights(connection))?.filter((f) => f.status === 'working');
+        if (working && working.length > 0) {
+          const n = working.length;
+          const { response } = await dialog.showMessageBox(win, {
+            type: 'question',
+            buttons: ['Quit', 'Cancel'],
+            defaultId: 1,
+            cancelId: 1,
+            title: 'Quit FlightDirector',
+            message: `${n} flight${n === 1 ? ' is' : 's are'} still working.`,
+            detail: 'Quitting stops every flight. You can resume them the next time you start.',
+          });
+          if (response !== 0) return;
+        }
+        quitting = true;
+        app.quit();
+      } finally {
+        asking = false;
+      }
+    };
+    ipcMain.on('fd:quit', (event) => {
+      if (event.sender === win.webContents) void requestQuit();
+    });
+
+    const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
-    startHouston(win);
+    startHouston(win, tray);
+
+    // A second launch (double-clicking the launcher again) shows this window instead.
+    app.on('second-instance', () => showWindow(win));
   })
   .catch((err: unknown) => {
     dialog.showErrorBox('FlightDirector could not start', String(err));
