@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ClientMessage,
   CreateFlightRequest,
+  claudeArgsError,
   DaemonReady,
   FlightInfo,
   parseMessage,
@@ -29,6 +30,58 @@ describe('CreateFlightRequest', () => {
   it('rejects an empty cwd and non-string args', () => {
     expect(CreateFlightRequest.safeParse({ cwd: '' }).success).toBe(false);
     expect(CreateFlightRequest.safeParse({ cwd: 'C:\\x', args: [1] }).success).toBe(false);
+  });
+
+  it('rejects args outside the allowlist', () => {
+    const args = ['--settings', 'C:\\evil.json'];
+    expect(CreateFlightRequest.safeParse({ cwd: 'C:\\x', args }).success).toBe(false);
+  });
+});
+
+describe('claudeArgsError', () => {
+  it('accepts allowlisted flags with values', () => {
+    expect(claudeArgsError([])).toBeNull();
+    expect(
+      claudeArgsError([
+        '--permission-mode',
+        'auto',
+        '--model',
+        'opus',
+        '--add-dir',
+        'C:\\Users\\Jane Doe\\Other Repo',
+        '--add-dir',
+        'D:\\shared',
+      ]),
+    ).toBeNull();
+  });
+
+  it.each([
+    [['--settings', 'C:\\x.json']],
+    [['--mcp-config', 'C:\\x.json']],
+    [['--plugin-dir', 'C:\\x']],
+    [['--dangerously-skip-permissions']],
+    [['--resume', 'abc']],
+    [['-p', 'hi']],
+    [['stray']],
+  ])('rejects %j', (args) => {
+    expect(claudeArgsError(args)).toMatch(/not allowed/);
+  });
+
+  it('rejects the --flag=value form', () => {
+    expect(claudeArgsError(['--model=opus'])).toMatch(/not allowed/);
+  });
+
+  it('rejects a missing value', () => {
+    expect(claudeArgsError(['--model'])).toMatch(/needs a value/);
+  });
+
+  it('rejects a value that looks like a flag', () => {
+    expect(claudeArgsError(['--model', '--settings', 'C:\\x.json'])).toMatch(/needs a value/);
+  });
+
+  it('rejects a relative --add-dir path', () => {
+    expect(claudeArgsError(['--add-dir', 'other'])).toMatch(/absolute/);
+    expect(claudeArgsError(['--add-dir', 'C:other'])).toMatch(/absolute/);
   });
 });
 

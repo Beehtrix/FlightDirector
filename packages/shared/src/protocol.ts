@@ -22,9 +22,42 @@ export type DaemonConnection = z.infer<typeof DaemonConnection>;
 export const FlightId = z.string().min(1).max(64);
 export type FlightId = z.infer<typeof FlightId>;
 
+// Flags that load config (--settings, --mcp-config, --plugin-dir, ...) can run arbitrary
+// commands through hooks or MCP servers, so claudeArgs are allowlisted, never denylisted.
+// Each allowed flag takes exactly one value as the next argument. The daemon sets
+// --settings and --resume itself.
+const ALLOWED_CLAUDE_FLAGS = new Set(['--permission-mode', '--model', '--add-dir']);
+
+// Drive-letter (C:\ or C:/), UNC (\\server), or POSIX root. Not node:path, because the
+// renderer validates with this schema too.
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
+
+/** Why `args` may not be passed to `claude`, or null if every flag is allowlisted. */
+export function claudeArgsError(args: readonly string[]): string | null {
+  for (let i = 0; i < args.length; i += 2) {
+    const flag = args[i] as string;
+    if (!ALLOWED_CLAUDE_FLAGS.has(flag)) return `claude argument not allowed: ${flag}`;
+    const value = args[i + 1];
+    if (value === undefined || value === '' || value.startsWith('-')) {
+      return `${flag} needs a value`;
+    }
+    if (flag === '--add-dir' && !ABSOLUTE_PATH.test(value)) {
+      return `--add-dir must be an absolute path: ${value}`;
+    }
+  }
+  return null;
+}
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
-  args: z.array(z.string().max(4096)).max(64).optional(),
+  args: z
+    .array(z.string().max(4096))
+    .max(64)
+    .superRefine((args, ctx) => {
+      const error = claudeArgsError(args);
+      if (error) ctx.addIssue({ code: 'custom', message: error });
+    })
+    .optional(),
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
