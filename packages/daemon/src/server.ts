@@ -7,12 +7,13 @@ import {
   LayoutsState,
   parseMessage,
   type ServerMessage,
+  Settings,
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
 import { GitError, type GitService } from './git.js';
-import type { LayoutStore } from './layouts.js';
+import type { LayoutStore, SettingsStore } from './layouts.js';
 import type { ResumeLog } from './resume.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
@@ -31,9 +32,10 @@ export function createDaemonServer(
   layouts: LayoutStore,
   resume: ResumeLog,
   git: GitService,
+  settings: SettingsStore,
 ): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry, layouts, resume, git).catch((err: unknown) => {
+    handleHttp(req, res, token, registry, layouts, resume, git, settings).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
@@ -108,6 +110,7 @@ async function handleHttp(
   layouts: LayoutStore,
   resume: ResumeLog,
   git: GitService,
+  settings: SettingsStore,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -193,6 +196,16 @@ async function handleHttp(
       await resume.dismiss();
       sendJson(res, 200, []);
       return;
+    case 'GET /settings':
+      sendJson(res, 200, await settings.get());
+      return;
+    case 'PUT /settings': {
+      const body = await readJson(req, res, Settings);
+      if (!body) return;
+      await settings.put(body);
+      sendJson(res, 200, body);
+      return;
+    }
     case 'GET /layouts':
       sendJson(res, 200, await layouts.get());
       return;
@@ -204,7 +217,7 @@ async function handleHttp(
       return;
     }
   }
-  if (pathname === '/flights' || pathname === '/layouts' || pathname === '/resumable') {
+  if (['/flights', '/layouts', '/resumable', '/settings'].includes(pathname)) {
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
     sendJson(res, 404, { error: 'not found' });

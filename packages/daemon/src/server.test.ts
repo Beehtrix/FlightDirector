@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService, type RunGit } from './git.js';
-import { LayoutStore } from './layouts.js';
+import { LayoutStore, SettingsStore } from './layouts.js';
 import { PrCache } from './pr.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -77,6 +77,7 @@ beforeEach(async () => {
     new LayoutStore(null),
     resume,
     new GitService(fakeGit, new PrCache(async () => PR)),
+    new SettingsStore(null),
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -200,5 +201,15 @@ describe('PR API', () => {
     const res = await call('GET', `/flights/${id}/git/pr`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(PR);
+  });
+});
+
+describe('settings API', () => {
+  it('stores hotkey overrides and rejects bad bindings', async () => {
+    expect(await (await call('GET', '/settings')).json()).toEqual({});
+    const s = { hotkeys: { switcher: 'Ctrl+Shift+K' } };
+    expect((await call('PUT', '/settings', s)).status).toBe(200);
+    expect(await (await call('GET', '/settings')).json()).toEqual(s);
+    expect((await call('PUT', '/settings', { hotkeys: { quit: 'rm -rf /' } })).status).toBe(400);
   });
 });

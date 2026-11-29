@@ -6,7 +6,7 @@ import { generateToken } from './auth.js';
 import { FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
 import { GitWatch } from './git-watch.js';
-import { LayoutStore } from './layouts.js';
+import { LayoutStore, SettingsStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -42,7 +42,8 @@ registry.onChange(() => {
 registry.onHook((flightId, payload) => {
   if (payload.hook_event_name === 'Stop') gitWatch.poke(flightId);
 });
-const server = createDaemonServer(token, registry, layouts, resume, git);
+const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
+const server = createDaemonServer(token, registry, layouts, resume, git, settings);
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;
