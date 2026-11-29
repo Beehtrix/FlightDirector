@@ -3,7 +3,14 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { type DaemonConnection, DaemonReady, FlightList, HoustonState } from '@fd/shared';
+import {
+  bindingProblem,
+  type DaemonConnection,
+  DaemonReady,
+  DEFAULT_HOTKEYS,
+  FlightList,
+  HoustonState,
+} from '@fd/shared';
 import {
   app,
   BrowserWindow,
@@ -196,22 +203,50 @@ function showWindow(win: BrowserWindow): void {
   win.focus();
 }
 
+type GlobalAction = 'nextFlight' | 'showHide';
+
 /**
- * Ctrl+Alt+N from anywhere: bring FlightDirector forward and jump to the next flight that needs
- * the user. The renderer picks the flight, since it knows which one is focused.
+ * The global hotkeys, which work while another app has focus. Next flight brings FlightDirector
+ * forward and lets the renderer pick the flight (it knows which one is focused); show/hide hides
+ * the window when it is in front and brings it forward otherwise. The renderer sends the user's
+ * bindings; until then the defaults apply.
  */
 function registerHotkeys(win: BrowserWindow): void {
-  const ok = globalShortcut.register('Ctrl+Alt+N', () => {
-    showWindow(win);
-    win.webContents.send('fd:next-flight');
+  const run: Record<GlobalAction, () => void> = {
+    nextFlight: () => {
+      showWindow(win);
+      win.webContents.send('fd:next-flight');
+    },
+    showHide: () => {
+      if (win.isVisible() && win.isFocused()) win.hide();
+      else showWindow(win);
+    },
+  };
+  const current: Partial<Record<GlobalAction, string>> = {};
+
+  /** Re-register with these bindings; returns the actions another app already holds. */
+  const apply = (bindings: Record<GlobalAction, string>): GlobalAction[] => {
+    const failed: GlobalAction[] = [];
+    for (const action of Object.keys(run) as GlobalAction[]) {
+      const old = current[action];
+      if (old) globalShortcut.unregister(old);
+      delete current[action];
+      const binding = bindings[action];
+      if (bindingProblem(binding) !== null) continue;
+      if (globalShortcut.register(binding, run[action])) current[action] = binding;
+      else failed.push(action);
+    }
+    return failed;
+  };
+
+  apply({ nextFlight: DEFAULT_HOTKEYS.nextFlight, showHide: DEFAULT_HOTKEYS.showHide });
+  ipcMain.handle('fd:set-global-hotkeys', (event, raw: unknown) => {
+    if (event.sender !== win.webContents || typeof raw !== 'object' || raw === null) return [];
+    const given = raw as Record<string, unknown>;
+    const pick = (a: GlobalAction) =>
+      typeof given[a] === 'string' ? (given[a] as string) : DEFAULT_HOTKEYS[a];
+    return apply({ nextFlight: pick('nextFlight'), showHide: pick('showHide') });
   });
-  if (!ok) console.error('Ctrl+Alt+N is taken by another app; next-flight hotkey is off');
-  // Ctrl+Alt+Space from anywhere: hide FlightDirector if it is in front, otherwise bring it forward.
-  const okShow = globalShortcut.register('Ctrl+Alt+Space', () => {
-    if (win.isVisible() && win.isFocused()) win.hide();
-    else showWindow(win);
-  });
-  if (!okShow) console.error('Ctrl+Alt+Space is taken by another app; show/hide hotkey is off');
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }
 

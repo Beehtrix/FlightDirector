@@ -23,7 +23,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
 
-Not built yet: launches and worktrees (M4, next), pop-out windows, rebindable hotkeys, and the installer. See [Roadmap](#roadmap).
+Not built yet: launches and worktrees (M4, next), pop-out windows and the installer. See [Roadmap](#roadmap).
 
 ## Everyday use
 
@@ -43,7 +43,7 @@ Not built yet: launches and worktrees (M4, next), pop-out windows, rebindable ho
 
 Status dots: red means a flight is blocked on you (a permission prompt) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle.
 
-Keys a terminal needs, such as `Ctrl+R` and `Ctrl+W`, always go to the focused flight.
+Change any of these under **Hotkeys** in the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 
 ## How it works
 
@@ -165,7 +165,6 @@ docs/
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Planned | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Planned | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
-| | Remaining v1 items | Planned | Rebindable hotkeys. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.

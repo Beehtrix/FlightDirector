@@ -11,6 +11,7 @@ import {
   GitSummaryResponse,
   LayoutsState,
   PrResponse,
+  Settings,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
 
@@ -87,6 +88,14 @@ export function gitApi(conn: DaemonConnection): GitApi {
         await request(conn, 'GET', `${base(flightId)}/commits/${encodeURIComponent(sha)}/files`),
       ),
   };
+}
+
+export async function getSettings(conn: DaemonConnection): Promise<Settings> {
+  return Settings.parse(await request(conn, 'GET', '/settings'));
+}
+
+export async function putSettings(conn: DaemonConnection, settings: Settings): Promise<void> {
+  await request(conn, 'PUT', '/settings', settings);
 }
 
 export async function getLayouts(conn: DaemonConnection): Promise<LayoutsState> {

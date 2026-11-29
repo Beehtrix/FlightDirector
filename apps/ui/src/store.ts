@@ -1,4 +1,4 @@
-import type { FlightInfo, FlightRecord, LayoutsState } from '@fd/shared';
+import type { FlightInfo, FlightRecord, HotkeyAction, LayoutsState, Settings } from '@fd/shared';
 import { create } from 'zustand';
 
 interface BoardState {
@@ -10,6 +10,12 @@ interface BoardState {
   resumable: FlightRecord[];
   /** Bumped per flight when the daemon says its repo changed; git views refetch on change. */
   gitTicks: Record<string, number>;
+  /** The user's settings (hotkey overrides), loaded from the daemon. */
+  settings: Settings;
+  /** Global hotkeys Electron main could not register, because another app holds them. */
+  unavailableHotkeys: HotkeyAction[];
+  /** True while the hotkeys dialog records a key press, so hotkeys stand down. */
+  recordingHotkey: boolean;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -17,4 +23,7 @@ export const useBoard = create<BoardState>()(() => ({
   layouts: { last: null, saved: [] },
   resumable: [],
   gitTicks: {},
+  settings: {},
+  unavailableHotkeys: [],
+  recordingHotkey: false,
 }));

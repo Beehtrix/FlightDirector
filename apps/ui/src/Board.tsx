@@ -1,4 +1,15 @@
-import type { DiffSpec, FlightInfo, GitPanelState, HoustonState, LayoutsState } from '@fd/shared';
+import {
+  bindingFromEvent,
+  type DiffSpec,
+  type FlightInfo,
+  type GitPanelState,
+  GLOBAL_ACTIONS,
+  HotkeyAction,
+  type HoustonState,
+  type LayoutsState,
+  resolveHotkeys,
+  type Settings,
+} from '@fd/shared';
 import {
   type DockviewApi,
   DockviewDefaultTab,
@@ -37,6 +48,7 @@ import {
   showFlight,
 } from './dock';
 import { type GitApi, GitPanel } from './GitPanel';
+import { HotkeysDialog } from './HotkeysDialog';
 import { ListView } from './ListView';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
 import { loadLayout, saveLayout } from './restore';
@@ -147,14 +159,18 @@ export function Board({
   addFlight,
   resume,
   git,
+  saveSettings,
 }: {
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
   addFlight: () => Promise<FlightInfo | null>;
   resume: Resume;
   git: GitApi;
+  saveSettings: (settings: Settings) => void;
 }) {
   const flights = useBoard((s) => s.flights);
+  const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
+  const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? GIT_PANEL_DEFAULT);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
@@ -262,42 +278,33 @@ export function Board({
     setGitPanel({ ...current, open: !current.open });
   }, [setGitPanel]);
 
-  // Ctrl+Alt+1/2/4/8, Ctrl+Alt+B, and Ctrl+Shift+Q, caught before the focused terminal sees them.
+  // In-app hotkeys (the user's bindings), caught before the focused terminal sees the keys. The
+  // global ones (next flight, show/hide) are registered by Electron main instead.
   useEffect(() => {
+    const actions: Partial<Record<HotkeyAction, () => void>> = {
+      switcher: () => setSwitcherOpen(true),
+      listView: () => setListView((v) => !v),
+      gitPanel: toggleGitPanel,
+      quit: () => window.fd.quit(),
+      preset1: () => preset(1),
+      preset2: () => preset(2),
+      preset4: () => preset(4),
+      preset8: () => preset(8),
+    };
     const onKey = (e: KeyboardEvent) => {
-      // Ctrl+Alt+K: the flight switcher. (Plain Ctrl+K belongs to the terminal: delete to end of
-      // line in Claude Code's prompt.)
-      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyK') {
-        e.preventDefault();
-        e.stopPropagation();
-        setSwitcherOpen(true);
-        return;
-      }
-      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyL') {
-        e.preventDefault();
-        e.stopPropagation();
-        setListView((v) => !v);
-        return;
-      }
-      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyB') {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleGitPanel();
-        return;
-      }
-      // Ctrl+Shift+Q: Quit (Electron main confirms if any flight is working).
-      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyQ') {
-        e.preventDefault();
-        e.stopPropagation();
-        window.fd.quit();
-        return;
-      }
-      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return;
-      const p = PRESETS.find((n) => e.code === `Digit${n}`);
-      if (!p) return;
+      const { recordingHotkey, settings } = useBoard.getState();
+      if (recordingHotkey) return;
+      const binding = bindingFromEvent(e);
+      if (!binding) return;
+      const hotkeys = resolveHotkeys(settings);
+      const action = HotkeyAction.options.find(
+        (a) => hotkeys[a] === binding && !GLOBAL_ACTIONS.includes(a),
+      );
+      const run = action && actions[action];
+      if (!run) return;
       e.preventDefault();
       e.stopPropagation();
-      preset(p);
+      run();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -389,7 +396,7 @@ export function Board({
                 <button
                   key={p}
                   type="button"
-                  title={`${p} tile${p === 1 ? '' : 's'} (Ctrl+Alt+${p})`}
+                  title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
                   onClick={() => preset(p)}
                 >
                   {p}
@@ -398,7 +405,7 @@ export function Board({
               <button
                 type="button"
                 className={listView ? 'on' : ''}
-                title="List view (Ctrl+Alt+L)"
+                title={`List view (${hotkeys.listView})`}
                 aria-pressed={listView}
                 onClick={() => setListView((v) => !v)}
               >
@@ -407,7 +414,7 @@ export function Board({
               <button
                 type="button"
                 className={gitPanel.open ? 'on' : ''}
-                title="Git panel (Ctrl+Alt+B)"
+                title={`Git panel (${hotkeys.gitPanel})`}
                 aria-pressed={gitPanel.open}
                 onClick={toggleGitPanel}
               >
@@ -421,6 +428,9 @@ export function Board({
               </button>
               {addError && <p className="error">{addError}</p>}
             </div>
+            <button type="button" className="sidebar-link" onClick={() => setHotkeysOpen(true)}>
+              Hotkeys
+            </button>
             <ul>
               {flights.map((f) => (
                 <FlightRow key={f.id} flight={f} api={api} client={client} />
@@ -474,6 +484,9 @@ export function Board({
             </aside>
           )}
         </div>
+        {hotkeysOpen && (
+          <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
+        )}
         {switcherOpen && (
           <Switcher
             onClose={() => setSwitcherOpen(false)}

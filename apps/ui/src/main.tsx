@@ -1,7 +1,14 @@
 import '@xterm/xterm/css/xterm.css';
 import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
-import type { FlightInfo, LayoutsState } from '@fd/shared';
+import {
+  type FlightInfo,
+  GLOBAL_ACTIONS,
+  HotkeyAction,
+  type LayoutsState,
+  resolveHotkeys,
+  type Settings,
+} from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, type Resume } from './Board';
@@ -13,9 +20,11 @@ import {
   getConnection,
   getLayouts,
   getResumable,
+  getSettings,
   gitApi,
   openSocket,
   putLayouts,
+  putSettings,
   resumeFlight,
 } from './daemon';
 import type { GitApi } from './GitPanel';
@@ -30,6 +39,7 @@ type State =
       addFlight: () => Promise<FlightInfo | null>;
       resume: Resume;
       git: GitApi;
+      saveSettings: (settings: Settings) => void;
     }
   | { kind: 'error'; message: string };
 
@@ -41,13 +51,34 @@ function App() {
     let client: DaemonClient | undefined;
     (async () => {
       const conn = await getConnection();
-      const [layouts, resumable] = await Promise.all([
+      const [layouts, resumable, settings] = await Promise.all([
         getLayouts(conn),
         getResumable(conn),
+        getSettings(conn),
         ensureDevFlights(conn),
       ]);
       if (cancelled) return;
-      useBoard.setState({ layouts, resumable });
+      useBoard.setState({ layouts, resumable, settings });
+
+      // Global hotkeys are registered by Electron main; it reports the ones another app holds.
+      const applyGlobal = async (s: Settings) => {
+        const hotkeys = resolveHotkeys(s);
+        const failed = await window.fd.setGlobalHotkeys(
+          Object.fromEntries(GLOBAL_ACTIONS.map((a) => [a, hotkeys[a]])),
+        );
+        const unavailable = Array.isArray(failed)
+          ? failed.filter((a): a is HotkeyAction => HotkeyAction.safeParse(a).success)
+          : [];
+        useBoard.setState({ unavailableHotkeys: unavailable });
+      };
+      void applyGlobal(settings);
+      const saveSettings = (next: Settings) => {
+        useBoard.setState({ settings: next });
+        void applyGlobal(next);
+        putSettings(conn, next).catch((err: unknown) =>
+          console.error('could not save settings:', err),
+        );
+      };
       const resume: Resume = {
         one: async (id) => {
           const flight = await resumeFlight(conn, id);
@@ -80,6 +111,7 @@ function App() {
         addFlight: () => addFlight(conn),
         resume,
         git: gitApi(conn),
+        saveSettings,
       });
     })().catch((err: unknown) => {
       if (!cancelled) setState({ kind: 'error', message: String(err) });
@@ -100,6 +132,7 @@ function App() {
       addFlight={state.addFlight}
       resume={state.resume}
       git={state.git}
+      saveSettings={state.saveSettings}
     />
   );
 }
