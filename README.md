@@ -2,13 +2,19 @@
 
 **Mission control for Claude Code.** Run a fleet of Claude Code sessions side by side, see at a glance which ones need you, and review what they changed, all from one window on Windows.
 
-> **Status: pre-alpha, private, version 0.1.2.** Milestones M0 to M3 and M5 are done: many flights in tiles, live status with Houston alerts, the git panel, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. M4 (launches and worktrees) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
+![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
+
+> **Status: pre-alpha, private, version 0.1.3.** Milestones M0 to M3 and M5 are done: many flights in tiles, live status with Houston alerts, the Files and Git side panel, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. M4 (launches and worktrees) is next. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
 Running eight Claude Code sessions today means eight editor windows. Each one costs memory and screen space, and you have to keep checking them all to find the one that stopped to ask for permission. Most of your time goes on finding the window that needs you, not on the work itself.
 
 FlightDirector replaces those windows with one **board**. Each session is a **flight**: the real `claude` CLI running in its own folder, with full fidelity (slash commands, skills, auth, permission modes). The board shows every flight's status, raises a **Houston** alert when a flight is blocked on you, and takes you to the next one with a single keystroke.
+
+![Demo: approve a blocked flight, watch it work, then browse its files and open a diff.](docs/images/demo.gif)
+
+*Approve a flight that needs you, watch it work, then browse its files and review the diff, without leaving the board. (The wait while Claude works is sped up.)*
 
 ## What v1 does
 
@@ -23,6 +29,19 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings. |
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
+
+### Screenshots
+
+| | |
+| --- | --- |
+| ![Files view: the flight's folder as a tree with git colors, and a file open read-only](docs/images/files.png) | ![Git panel: branch, changes, and commits, with a Monaco diff open next to the terminals](docs/images/git.png) |
+| **Files**: the focused flight's folder with git colors. Click a file to read it in a tab. | **Git**: branch, changes, and commits. Click a change for a read-only diff. |
+
+![List view: every flight with its status, time in that status, the permission message when blocked, and its folder](docs/images/list.png)
+
+**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked.
+
+The screenshots use demo projects. Claude Code's account line (plan and organization) is removed from them.
 
 Not built yet: launches and worktrees (M4, next). See [Roadmap](#roadmap).
 
