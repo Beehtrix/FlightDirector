@@ -73,14 +73,23 @@ FlightDirector does not edit code, stage, commit, or open PRs. Claude does that 
 
 ### Run it
 
+Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
+
+A real installer (`FlightDirector Setup.exe`) comes after M1.
+
+### Develop
+
 ```powershell
 git clone https://github.com/TMHSDigital/FlightDirector.git
 cd FlightDirector
 pnpm install
 pnpm hooks:install          # once per clone: pre-push runs pnpm verify
 
+pnpm dev                    # daemon + UI (Vite, hot reload) + Electron
+
+# Optional: start flights in these folders on launch (separate with ;)
 $env:FD_DEV_CWD = 'C:\path\to\repo-a;D:\path\to\repo-b'
-pnpm dev                    # daemon + UI + Electron, one flight per folder (separate with ;)
+pnpm dev
 ```
 
 ### Commands

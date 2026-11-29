@@ -28,7 +28,8 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 ```powershell
 pnpm install
 pnpm hooks:install   # once per clone: pre-push runs pnpm verify
-$env:FD_DEV_CWD = 'C:\repo-a;D:\repo-b'; pnpm dev   # daemon + ui + electron, one flight per folder (separate with ;)
+pnpm dev             # daemon + ui (vite) + electron; FD_DEV_CWD='C:\a;D:\b' optionally starts flights
+.\FlightDirector.cmd # what users double-click: build, then run the built app without vite
 pnpm test            # vitest run
 pnpm lint            # biome check
 pnpm format          # biome check --write

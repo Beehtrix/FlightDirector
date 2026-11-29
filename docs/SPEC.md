@@ -199,7 +199,7 @@ docs/
 | # | Milestone | Done when |
 | --- | --- | --- |
 | M0 | Skeleton | Daemon spawns one `claude` PTY; UI renders it in xterm and accepts input. |
-| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows follow right after. |
+| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows and the NSIS installer follow right after. |
 | M2 | Status + Houston | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |
