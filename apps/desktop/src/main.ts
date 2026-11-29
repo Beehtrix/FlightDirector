@@ -202,10 +202,11 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app
   .whenReady()
   .then(async () => {
-    const { child, ready } = await startDaemon();
+    let daemon = await startDaemon();
+    // Updated in place when the daemon is restarted; the renderer reads it on every load.
     const connection: DaemonConnection = {
-      port: ready.port,
-      token: ready.token,
+      port: daemon.ready.port,
+      token: daemon.ready.token,
       devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd()),
     };
     ipcMain.handle('fd:connection', () => connection);
@@ -221,7 +222,7 @@ app
 
     // Quit ends this process, and closing the daemon's stdin makes it stop every flight. That
     // also happens if this process dies.
-    app.on('will-quit', () => child.stdin.end());
+    app.on('will-quit', () => daemon.child.stdin.end());
 
     installMenu();
     const win = createWindow();
@@ -274,6 +275,46 @@ app
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
     startHouston(win, tray);
+
+    // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
+    // stopped with it; say so and offer a fresh daemon, which offers to resume them.
+    const supervise = () => {
+      daemon.child.once('exit', async (code: number | null) => {
+        if (quitting) return;
+        console.error(`daemon exited unexpectedly (code ${code})`);
+        showWindow(win);
+        // Windows may keep the dialog from taking focus; flash the taskbar button instead.
+        win.flashFrame(true);
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'error',
+          buttons: ['Restart', 'Quit'],
+          defaultId: 0,
+          cancelId: 1,
+          title: 'FlightDirector',
+          message: 'The FlightDirector daemon stopped unexpectedly.',
+          detail: 'Your flights stopped with it. Restart to resume them.',
+        });
+        win.flashFrame(false);
+        if (response !== 0) {
+          quitting = true;
+          app.quit();
+          return;
+        }
+        try {
+          daemon = await startDaemon();
+        } catch (err) {
+          dialog.showErrorBox('FlightDirector could not restart', String(err));
+          quitting = true;
+          app.quit();
+          return;
+        }
+        connection.port = daemon.ready.port;
+        connection.token = daemon.ready.token;
+        supervise();
+        win.reload();
+      });
+    };
+    supervise();
 
     // A second launch (double-clicking the launcher again) shows this window instead.
     app.on('second-instance', () => showWindow(win));
