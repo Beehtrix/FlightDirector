@@ -1,0 +1,29 @@
+// Variables a running Claude Code session sets for its own children. If FlightDirector is started
+// from inside a Claude Code terminal, these would make every flight think it is a child session
+// (for example, transcript saving turns off). User configuration such as
+// CLAUDE_CODE_GIT_BASH_PATH is kept.
+const STRIP = new Set(
+  [
+    'ELECTRON_RUN_AS_NODE',
+    'CLAUDECODE',
+    'CLAUDE_PID',
+    'CLAUDE_EFFORT',
+    'CLAUDE_CODE_ENTRYPOINT',
+    'CLAUDE_CODE_EXECPATH',
+    'CLAUDE_CODE_SESSION_ID',
+    'CLAUDE_CODE_SESSION_ATTENDED',
+    'CLAUDE_CODE_CHILD_SESSION',
+    'CLAUDE_CODE_CHILD_NOTES_DIR',
+    'CLAUDE_CODE_MESSAGING_SOCKET',
+    'CLAUDE_CODE_MESSAGING_TOKEN',
+  ].map((k) => k.toUpperCase()),
+);
+
+/** The environment a flight's claude process starts with. Keys compare case-insensitively. */
+export function flightEnv(env: Record<string, string | undefined>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined && !STRIP.has(key.toUpperCase())) out[key] = value;
+  }
+  return out;
+}

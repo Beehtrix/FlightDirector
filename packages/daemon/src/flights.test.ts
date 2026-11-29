@@ -1,0 +1,149 @@
+import os from 'node:os';
+import path from 'node:path';
+import type { ServerMessage } from '@fd/shared';
+import { describe, expect, it } from 'vitest';
+import { FlightError, FlightRegistry, type PtyLike, type Subscriber } from './flights.js';
+
+class FakePty implements PtyLike {
+  pid = 1234;
+  writes: string[] = [];
+  sizes: [number, number][] = [];
+  killed = false;
+  #data: ((d: string) => void)[] = [];
+  #exit: ((e: { exitCode: number; signal?: number }) => void)[] = [];
+
+  onData = (fn: (d: string) => void) => {
+    this.#data.push(fn);
+    return { dispose: () => {} };
+  };
+  onExit = (fn: (e: { exitCode: number; signal?: number }) => void) => {
+    this.#exit.push(fn);
+    return { dispose: () => {} };
+  };
+  write(d: string) {
+    this.writes.push(d);
+  }
+  resize(c: number, r: number) {
+    this.sizes.push([c, r]);
+  }
+  kill() {
+    this.killed = true;
+  }
+  emitData(d: string) {
+    for (const fn of this.#data) fn(d);
+  }
+  emitExit(exitCode: number) {
+    for (const fn of this.#exit) fn({ exitCode });
+  }
+}
+
+function setup() {
+  const ptys: FakePty[] = [];
+  const spawned: { cwd: string; args: string[] }[] = [];
+  const registry = new FlightRegistry(
+    (cwd, args) => {
+      spawned.push({ cwd, args });
+      const p = new FakePty();
+      ptys.push(p);
+      return p;
+    },
+    () => true,
+  );
+  return { registry, ptys, spawned };
+}
+
+function collector(): Subscriber & { msgs: ServerMessage[] } {
+  const msgs: ServerMessage[] = [];
+  return { msgs, send: (m) => msgs.push(m) };
+}
+
+// Headless xterm parses writes asynchronously; give its queue time to drain.
+const flushed = () => new Promise((r) => setTimeout(r, 20));
+
+// Absolute on every platform (with a drive letter on Windows), and contains spaces.
+const CWD = path.join(os.tmpdir(), 'Jane Doe', 'My Repo');
+
+describe('FlightRegistry', () => {
+  it('spawns with the given cwd and args and lists the flight', () => {
+    const { registry, spawned } = setup();
+    const info = registry.create(CWD, ['--permission-mode', 'auto']);
+    expect(spawned).toEqual([{ cwd: CWD, args: ['--permission-mode', 'auto'] }]);
+    expect(info).toMatchObject({ cwd: CWD, pid: 1234, exit: null });
+    expect(registry.list()).toEqual([info]);
+  });
+
+  it('rejects relative or missing directories', () => {
+    const { registry } = setup();
+    expect(() => registry.create('relative\\dir')).toThrow(FlightError);
+    const missing = new FlightRegistry(
+      () => new FakePty(),
+      () => false,
+    );
+    expect(() => missing.create(CWD)).toThrow(/not a directory/);
+  });
+
+  it('sends a snapshot of earlier output on attach, then streams live output', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    ptys[0]?.emitData('hello ');
+    await flushed();
+
+    const sub = collector();
+    registry.attach(id, sub);
+    ptys[0]?.emitData('world');
+    await flushed();
+
+    expect(sub.msgs[0]).toMatchObject({ type: 'snapshot', cols: 120, rows: 30 });
+    expect(sub.msgs[0]?.type === 'snapshot' && sub.msgs[0].data).toContain('hello');
+    expect(sub.msgs.slice(1)).toEqual([{ type: 'output', flightId: id, data: 'world' }]);
+  });
+
+  it('writes input and resizes both the pty and the mirror', () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    registry.input(id, 'hi\r');
+    registry.resize(id, 100, 40);
+    expect(ptys[0]?.writes).toEqual(['hi\r']);
+    expect(ptys[0]?.sizes).toEqual([[100, 40]]);
+    const sub = collector();
+    registry.attach(id, sub);
+    expect(sub.msgs[0]).toMatchObject({ cols: 100, rows: 40 });
+  });
+
+  it('broadcasts exit, ignores later input, and tells late attachers', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const sub = collector();
+    registry.attach(id, sub);
+    ptys[0]?.emitExit(2);
+    await flushed();
+    expect(sub.msgs.at(-1)).toEqual({ type: 'exited', flightId: id, exit: { exitCode: 2 } });
+
+    registry.input(id, 'x');
+    expect(ptys[0]?.writes).toEqual([]);
+
+    const late = collector();
+    registry.attach(id, late);
+    expect(late.msgs.map((m) => m.type)).toEqual(['snapshot', 'exited']);
+    expect(registry.list()[0]?.exit).toEqual({ exitCode: 2 });
+  });
+
+  it('stops sending after detach', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const sub = collector();
+    registry.attach(id, sub);
+    registry.detachAll(sub);
+    ptys[0]?.emitData('x');
+    await flushed();
+    expect(sub.msgs.map((m) => m.type)).toEqual(['snapshot']);
+  });
+
+  it('throws on unknown flights and kills live ptys on shutdown', () => {
+    const { registry, ptys } = setup();
+    expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);
+    registry.create(CWD);
+    registry.shutdown();
+    expect(ptys[0]?.killed).toBe(true);
+  });
+});
