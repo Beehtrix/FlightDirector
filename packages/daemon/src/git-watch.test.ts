@@ -111,8 +111,8 @@ describe('GitWatch root lookups', () => {
       () => {},
       () => new FakeWatcher(),
     );
-    await Promise.all([gw.track('f1', 'C:plain'), gw.track('f1', 'C:plain')]);
-    await gw.track('f1', 'C:plain');
+    await Promise.all([gw.track('f1', 'C:\\plain'), gw.track('f1', 'C:\\plain')]);
+    await gw.track('f1', 'C:\\plain');
     expect(lookups).toBe(1);
   });
 });
