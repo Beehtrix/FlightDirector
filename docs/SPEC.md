@@ -190,7 +190,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 - TypeScript (strict) everywhere, pnpm workspaces.
 - Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `ws`, `zod`.
 - UI: React, Vite, `@xterm/xterm` (+ fit addon; the WebGL renderer only if many tiles turn out slow), `dockview-react`, `monaco-editor` (core editor, basic language coloring, and Find only, loaded with the first diff), Zustand for client state.
-- Desktop: Electron, `electron-builder` (NSIS installer, added later; `pnpm build` only compiles the workspaces for now).
+- Desktop: Electron, `electron-builder` (NSIS installer via `pnpm package`: a per-user, one-click install with Start menu and desktop shortcuts; no asar archive, since the daemon runs as its own Node process and node-pty loads native binaries; not code-signed yet).
 - Tests: Vitest. Lint/format: Biome.
 - CI: local only (`pnpm verify` + a `pre-push` hook) while the repo is private. GitHub Actions on `windows-latest` once public.
 
@@ -212,7 +212,7 @@ docs/
 | # | Milestone | Done when |
 | --- | --- | --- |
 | M0 | Skeleton | Daemon spawns one `claude` PTY; UI renders it in xterm and accepts input. |
-| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows came later; the NSIS installer is still to do (see the README roadmap). |
+| M1 | Many flights + layouts | N flights, dockview tiles, presets, saved layouts, hidden tiles reattach from snapshot, own app menu. Pop-out windows and the NSIS installer came later. |
 | M2 | Status + Houston | Hook wiring, status badges, next-needs-you hotkey, toasts, tray dot. |
 | M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |

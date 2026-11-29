@@ -14,11 +14,13 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "hooks:install": "git config core.hooksPath .githooks"
+    "hooks:install": "git config core.hooksPath .githooks",
+    "package": "node scripts/package.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@types/node": "^24.0.0",
+    "electron-builder": "26.18.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

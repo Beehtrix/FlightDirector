@@ -1,0 +1,22 @@
+{
+  "appId": "com.flightdirector.app",
+  "productName": "FlightDirector",
+  "electronVersion": "45.5.0",
+  "asar": false,
+  "npmRebuild": false,
+  "directories": {
+    "output": "../dist"
+  },
+  "files": ["**/*"],
+  "win": {
+    "target": "nsis"
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "FlightDirector",
+    "artifactName": "FlightDirector Setup ${version}.exe"
+  }
+}

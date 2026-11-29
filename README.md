@@ -23,7 +23,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
 
-Not built yet: launches and worktrees (M4, next), the installer. See [Roadmap](#roadmap).
+Not built yet: launches and worktrees (M4, next). See [Roadmap](#roadmap).
 
 ## Everyday use
 
@@ -101,7 +101,9 @@ Change any of these under **Hotkeys** in the sidebar. Keys a terminal needs, suc
 
 Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
 
-A real installer (`FlightDirector Setup.exe`) comes later; see the [Roadmap](#roadmap).
+### Install
+
+Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup 0.1.0.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
 ### Develop
 
@@ -126,7 +128,8 @@ pnpm dev
 | `pnpm test` | Runs the Vitest suite. Needs `git`; never needs `claude` or `gh`. |
 | `pnpm lint` / `pnpm format` | Biome check, or check and fix. |
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
-| `pnpm build` | Compiles every workspace. The NSIS installer comes later. |
+| `pnpm build` | Compiles every workspace. |
+| `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS). Not part of `pnpm verify`. |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 
 ## Where data lives
@@ -166,7 +169,7 @@ docs/
 | M4 | Launches + worktrees | Next | Saved and ad hoc launches in the UI, optional worktree creation. |
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
-| | Installer | Planned | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
+| | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.

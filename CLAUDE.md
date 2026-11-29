@@ -36,7 +36,8 @@ pnpm lint            # biome check
 pnpm format          # biome check --write
 pnpm typecheck       # tsc --noEmit in every workspace
 pnpm verify          # lint + typecheck + test + build, run before every commit
-pnpm build           # compile every workspace (NSIS installer via electron-builder comes later)
+pnpm build           # compile every workspace
+pnpm package         # release\dist\FlightDirector Setup <version>.exe (NSIS); slow, not part of verify
 ```
 
 - The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.

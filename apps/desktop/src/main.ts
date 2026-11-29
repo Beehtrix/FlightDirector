@@ -1,4 +1,5 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
@@ -80,6 +81,17 @@ function installMenu(): void {
 }
 
 /**
+ * The built UI: beside the app in an installed build (packaging copies it to ui/), or in the
+ * monorepo's apps/ui/dist when run from the repo (FlightDirector.cmd).
+ */
+function uiIndex(): string {
+  const installed = path.join(here, '..', 'ui', 'index.html');
+  return existsSync(installed)
+    ? installed
+    : path.join(here, '..', '..', 'ui', 'dist', 'index.html');
+}
+
+/**
  * A window running the UI, sandboxed, with no navigation or new windows. `hash` selects a mode:
  * empty for the board, "popout=<flightId>" for one flight in its own window.
  */
@@ -104,7 +116,7 @@ function createWindow(
 
   const devUrl = process.env.FD_UI_URL;
   if (devUrl) void win.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
-  else void win.loadFile(path.join(here, '..', '..', 'ui', 'dist', 'index.html'), { hash });
+  else void win.loadFile(uiIndex(), { hash });
   return win;
 }
 
@@ -149,7 +161,9 @@ function startPopouts(board: BrowserWindow): void {
 }
 
 // Toasts need an app identity on Windows. Unpackaged, Electron's own exe stands in for it.
-app.setAppUserModelId(app.isPackaged ? 'FlightDirector' : process.execPath);
+// Installed, it matches the installer's appId (scripts/electron-builder.json), which Windows ties
+// to the Start menu shortcut.
+app.setAppUserModelId(app.isPackaged ? 'com.flightdirector.app' : process.execPath);
 
 const RED = [241, 76, 76] as const;
 const GRAY = [150, 150, 150] as const;
