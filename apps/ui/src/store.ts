@@ -8,10 +8,13 @@ interface BoardState {
   layouts: LayoutsState;
   /** Previous flights offered for resume, until resumed or dismissed. */
   resumable: FlightRecord[];
+  /** Bumped per flight when the daemon says its repo changed; git views refetch on change. */
+  gitTicks: Record<string, number>;
 }
 
 export const useBoard = create<BoardState>()(() => ({
   flights: [],
   layouts: { last: null, saved: [] },
   resumable: [],
+  gitTicks: {},
 }));

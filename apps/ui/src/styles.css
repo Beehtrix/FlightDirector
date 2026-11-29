@@ -320,3 +320,204 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Git panel and diff tiles */
+
+.git-panel {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid #333;
+  background: #1e1e1e;
+}
+
+.git-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 1;
+}
+
+.git-resize:hover,
+.git-resize.dragging {
+  background: #4e94ce;
+}
+
+.git-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid #333;
+  color: #e0e0e0;
+}
+
+.git-head .flight {
+  color: #888;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.git-sections details {
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.git-sections summary {
+  padding: 6px 10px;
+  color: #bbb;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+}
+
+.git-sections .count {
+  color: #888;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.git-note {
+  margin: 0;
+  padding: 8px 10px;
+  color: #888;
+}
+
+.git-branch {
+  padding: 0 10px 8px;
+}
+
+.git-branch-name {
+  color: #e0e0e0;
+}
+
+.git-meta {
+  color: #888;
+  font-size: 11px;
+}
+
+.git-subhead {
+  padding: 4px 10px 2px;
+  color: #999;
+  font-size: 11px;
+}
+
+.git-files,
+.git-commits {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+}
+
+.git-files button,
+.git-commit {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 10px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.git-files button:hover,
+.git-commit:hover {
+  background: #2a2a2a;
+}
+
+.git-files.nested button {
+  padding-left: 22px;
+}
+
+.git-files .kind {
+  flex: none;
+  width: 12px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.kind-added,
+.kind-untracked {
+  color: #3fb950;
+}
+
+.kind-modified,
+.kind-renamed,
+.kind-copied,
+.kind-typechange {
+  color: #d29922;
+}
+
+.kind-deleted,
+.kind-conflicted {
+  color: #f14c4c;
+}
+
+.git-files .file {
+  flex: none;
+  color: #e0e0e0;
+}
+
+.git-files .dir {
+  min-width: 0;
+  overflow: hidden;
+  color: #888;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-commit {
+  flex-direction: column;
+  gap: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.git-commit .subject {
+  color: #e0e0e0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.diff {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.diff-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.diff-editor[hidden] {
+  display: none;
+}
+
+.toolbar button.on {
+  background: #37373d;
+  border-color: #4e94ce;
+}

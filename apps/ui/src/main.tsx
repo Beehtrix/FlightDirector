@@ -13,10 +13,12 @@ import {
   getConnection,
   getLayouts,
   getResumable,
+  gitApi,
   openSocket,
   putLayouts,
   resumeFlight,
 } from './daemon';
+import type { GitApi } from './GitPanel';
 import { useBoard } from './store';
 
 type State =
@@ -27,6 +29,7 @@ type State =
       saveLayouts: (state: LayoutsState) => void;
       addFlight: () => Promise<FlightInfo | null>;
       resume: Resume;
+      git: GitApi;
     }
   | { kind: 'error'; message: string };
 
@@ -62,8 +65,22 @@ function App() {
           console.error('could not save layouts:', err),
         );
       };
-      client = new DaemonClient(openSocket(conn), (flights) => useBoard.setState({ flights }));
-      setState({ kind: 'ready', client, saveLayouts, addFlight: () => addFlight(conn), resume });
+      client = new DaemonClient(
+        openSocket(conn),
+        (flights) => useBoard.setState({ flights }),
+        (flightId) =>
+          useBoard.setState((s) => ({
+            gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },
+          })),
+      );
+      setState({
+        kind: 'ready',
+        client,
+        saveLayouts,
+        addFlight: () => addFlight(conn),
+        resume,
+        git: gitApi(conn),
+      });
     })().catch((err: unknown) => {
       if (!cancelled) setState({ kind: 'error', message: String(err) });
     });
@@ -82,6 +99,7 @@ function App() {
       saveLayouts={state.saveLayouts}
       addFlight={state.addFlight}
       resume={state.resume}
+      git={state.git}
     />
   );
 }

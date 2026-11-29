@@ -237,9 +237,17 @@ export type DockLayout = z.infer<typeof DockLayout>;
 
 export const LayoutName = z.string().trim().min(1).max(64);
 
+export const GitPanelState = z.object({
+  open: z.boolean(),
+  width: z.number().int().min(200).max(2000),
+});
+export type GitPanelState = z.infer<typeof GitPanelState>;
+
 export const LayoutsState = z.object({
   /** The board as last seen, restored on open. */
   last: DockLayout.nullable(),
+  /** The git panel's open state and width; missing means the defaults. */
+  gitPanel: GitPanelState.optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(50)

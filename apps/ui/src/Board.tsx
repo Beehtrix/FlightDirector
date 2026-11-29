@@ -1,4 +1,4 @@
-import type { FlightInfo, HoustonState, LayoutsState } from '@fd/shared';
+import type { DiffSpec, FlightInfo, GitPanelState, HoustonState, LayoutsState } from '@fd/shared';
 import {
   type DockviewApi,
   DockviewDefaultTab,
@@ -13,6 +13,9 @@ import {
 import {
   createContext,
   type FormEvent,
+  lazy,
+  type PointerEvent as ReactPointerEvent,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -21,15 +24,19 @@ import {
 } from 'react';
 import { nextFlight } from './attention';
 import type { DaemonClient } from './client';
+import type { DiffParams } from './DiffPanel';
 import {
   applyPreset,
+  DIFF,
   EMPTY,
   FLIGHT,
   FLIGHT_MIME,
   type FlightParams,
   fillEmptyTiles,
+  openDiff,
   showFlight,
 } from './dock';
+import { type GitApi, GitPanel } from './GitPanel';
 import { flightTitle, initialPreset, PRESETS, type Preset } from './layout';
 import { loadLayout, saveLayout } from './restore';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -37,6 +44,23 @@ import { useBoard } from './store';
 import { Tile } from './Tile';
 
 const ClientContext = createContext<DaemonClient | null>(null);
+const GitContext = createContext<GitApi | null>(null);
+
+// Monaco is large, so the diff view loads the first time a diff opens.
+const LazyDiffPanel = lazy(() => import('./DiffPanel'));
+
+function DiffTile({ params }: IDockviewPanelProps<DiffParams>) {
+  const git = useContext(GitContext);
+  if (!git) return null;
+  return (
+    <Suspense fallback={<p className="git-note">Loading the diff view...</p>}>
+      <LazyDiffPanel git={git} params={params} />
+    </Suspense>
+  );
+}
+
+const GIT_PANEL_DEFAULT: GitPanelState = { open: true, width: 360 };
+const GIT_PANEL_MIN = 220;
 
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const client = useContext(ClientContext);
@@ -74,7 +98,8 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
 
 /** dockview's own tab, with the flight's status dot in front. */
 function FlightTab(props: IDockviewPanelHeaderProps) {
-  const flightId = (props.params as Partial<FlightParams>).flightId;
+  const flightId =
+    props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
   return (
     <div className="fd-tab">
@@ -92,7 +117,7 @@ function EmptyPanel() {
   return <p className="empty">Empty tile. Pick a flight from the list or drag one here.</p>;
 }
 
-const components = { [FLIGHT]: FlightPanel, [EMPTY]: EmptyPanel };
+const components = { [FLIGHT]: FlightPanel, [EMPTY]: EmptyPanel, [DIFF]: DiffTile };
 
 function acceptsFlight(event: DockviewDndOverlayEvent): void {
   if (
@@ -116,13 +141,18 @@ export function Board({
   saveLayouts,
   addFlight,
   resume,
+  git,
 }: {
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
   addFlight: () => Promise<FlightInfo | null>;
   resume: Resume;
+  git: GitApi;
 }) {
   const flights = useBoard((s) => s.flights);
+  const gitPanel = useBoard((s) => s.layouts.gitPanel ?? GIT_PANEL_DEFAULT);
+  // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
+  const [gitFlight, setGitFlight] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
@@ -134,7 +164,12 @@ export function Board({
   const onReady = useCallback((event: DockviewReadyEvent) => {
     event.api.onUnhandledDragOver(acceptsFlight);
     event.api.onDidLayoutChange(() => setLayoutTick((t) => t + 1));
-    event.api.onDidActivePanelChange(() => setLayoutTick((t) => t + 1));
+    event.api.onDidActivePanelChange(() => {
+      setLayoutTick((t) => t + 1);
+      const panel = event.api.activePanel;
+      const flightId = panel ? (panel.params as Partial<FlightParams> | undefined)?.flightId : null;
+      if (flightId) setGitFlight(flightId);
+    });
     setApi(event.api);
   }, []);
 
@@ -210,9 +245,24 @@ export function Board({
     });
   }, [api]);
 
-  // Ctrl+Alt+1/2/4/8 and Ctrl+Shift+Q, caught before the focused terminal sees the keys.
+  const setGitPanel = useCallback(
+    (next: GitPanelState) => saveLayouts({ ...useBoard.getState().layouts, gitPanel: next }),
+    [saveLayouts],
+  );
+  const toggleGitPanel = useCallback(() => {
+    const current = useBoard.getState().layouts.gitPanel ?? GIT_PANEL_DEFAULT;
+    setGitPanel({ ...current, open: !current.open });
+  }, [setGitPanel]);
+
+  // Ctrl+Alt+1/2/4/8, Ctrl+Alt+B, and Ctrl+Shift+Q, caught before the focused terminal sees them.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyB') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleGitPanel();
+        return;
+      }
       // Ctrl+Shift+Q: Quit (Electron main confirms if any flight is working).
       if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyQ') {
         e.preventDefault();
@@ -229,7 +279,38 @@ export function Board({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [preset]);
+  }, [preset, toggleGitPanel]);
+
+  const onOpenDiff = useCallback(
+    (flightId: string, spec: DiffSpec, title: string) => {
+      if (api) openDiff(api, `${flightId}:${JSON.stringify(spec)}`, title, { flightId, spec });
+    },
+    [api],
+  );
+
+  // Drag the panel's left edge to resize it; the width is saved when the drag ends.
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = gitPanel.width;
+    const clamp = (w: number) =>
+      Math.round(Math.max(GIT_PANEL_MIN, Math.min(w, window.innerWidth * 0.6)));
+    let width = startWidth;
+    const move = (ev: PointerEvent) => {
+      width = clamp(startWidth + (startX - ev.clientX));
+      setDragWidth(width);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDragWidth(null);
+      setGitPanel({ ...gitPanel, width });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const gitFlightInfo = flights.find((f) => f.id === gitFlight) ?? null;
 
   const onAddFlight = async () => {
     setAddError(null);
@@ -278,46 +359,80 @@ export function Board({
 
   return (
     <ClientContext.Provider value={client}>
-      <div className="board">
-        <aside className="flight-list">
-          <div className="toolbar">
-            {PRESETS.map((p) => (
+      <GitContext.Provider value={git}>
+        <div className="board">
+          <aside className="flight-list">
+            <div className="toolbar">
+              {PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  title={`${p} tile${p === 1 ? '' : 's'} (Ctrl+Alt+${p})`}
+                  onClick={() => preset(p)}
+                >
+                  {p}
+                </button>
+              ))}
               <button
-                key={p}
                 type="button"
-                title={`${p} tile${p === 1 ? '' : 's'} (Ctrl+Alt+${p})`}
-                onClick={() => preset(p)}
+                className={gitPanel.open ? 'on' : ''}
+                title="Git panel (Ctrl+Alt+B)"
+                aria-pressed={gitPanel.open}
+                onClick={toggleGitPanel}
               >
-                {p}
+                Git
               </button>
-            ))}
+            </div>
+            <LayoutPicker api={api} saveLayouts={saveLayouts} />
+            <div className="add-flight">
+              <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
+                + Flight
+              </button>
+              {addError && <p className="error">{addError}</p>}
+            </div>
+            <ul>
+              {flights.map((f) => (
+                <FlightRow key={f.id} flight={f} api={api} />
+              ))}
+            </ul>
+          </aside>
+          <div className="main">
+            <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
+            <DockviewReact
+              className="dock"
+              theme={themeDark}
+              components={components}
+              defaultTabComponent={FlightTab}
+              watermarkComponent={Watermark}
+              onReady={onReady}
+              onDidDrop={onDidDrop}
+            />
           </div>
-          <LayoutPicker api={api} saveLayouts={saveLayouts} />
-          <div className="add-flight">
-            <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
-              + Flight
-            </button>
-            {addError && <p className="error">{addError}</p>}
-          </div>
-          <ul>
-            {flights.map((f) => (
-              <FlightRow key={f.id} flight={f} api={api} />
-            ))}
-          </ul>
-        </aside>
-        <div className="main">
-          <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
-          <DockviewReact
-            className="dock"
-            theme={themeDark}
-            components={components}
-            defaultTabComponent={FlightTab}
-            watermarkComponent={Watermark}
-            onReady={onReady}
-            onDidDrop={onDidDrop}
-          />
+          {gitPanel.open && (
+            <aside
+              className="git-panel"
+              style={{ width: dragWidth ?? gitPanel.width }}
+              aria-label="Git"
+            >
+              <div
+                className={`git-resize ${dragWidth !== null ? 'dragging' : ''}`}
+                onPointerDown={startResize}
+                // A mouse affordance; the panel's width has no keyboard control yet.
+                aria-hidden="true"
+              />
+              <div className="git-head">
+                <span>Git</span>
+                <span className="flight">
+                  {gitFlightInfo ? flightTitle(gitFlightInfo.cwd) : ''}
+                </span>
+              </div>
+              <div className="git-body">
+                <GitPanel flightId={gitFlight} git={git} onOpenDiff={onOpenDiff} />
+              </div>
+            </aside>
+          )}
         </div>
-      </div>
+      </GitContext.Provider>
     </ClientContext.Provider>
   );
 }

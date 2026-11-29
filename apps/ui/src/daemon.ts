@@ -1,12 +1,17 @@
 import {
   DaemonConnection,
+  DiffResponse,
+  type DiffSpec,
   ErrorResponse,
+  FileChangeList,
   FlightInfo,
   FlightList,
   type FlightRecord,
   FlightRecordList,
+  GitSummaryResponse,
   LayoutsState,
 } from '@fd/shared';
+import type { GitApi } from './GitPanel';
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
@@ -65,6 +70,21 @@ export async function resumeFlight(conn: DaemonConnection, id: string): Promise<
 /** Forget every previous flight. */
 export async function dismissResumable(conn: DaemonConnection): Promise<void> {
   await request(conn, 'DELETE', '/resumable');
+}
+
+/** Read-only git queries for one flight's repo. */
+export function gitApi(conn: DaemonConnection): GitApi {
+  const base = (flightId: string) => `/flights/${encodeURIComponent(flightId)}/git`;
+  return {
+    summary: async (flightId) =>
+      GitSummaryResponse.parse(await request(conn, 'GET', base(flightId))),
+    diff: async (flightId, spec: DiffSpec) =>
+      DiffResponse.parse(await request(conn, 'POST', `${base(flightId)}/diff`, spec)),
+    commitFiles: async (flightId, sha) =>
+      FileChangeList.parse(
+        await request(conn, 'GET', `${base(flightId)}/commits/${encodeURIComponent(sha)}/files`),
+      ),
+  };
 }
 
 export async function getLayouts(conn: DaemonConnection): Promise<LayoutsState> {

@@ -1,0 +1,25 @@
+// Monaco for the read-only diff tiles. Loaded lazily with DiffPanel, so the board does not pay for
+// it. Only the core editor, syntax coloring for each language (loaded on demand), and Find: a
+// read-only diff needs no language services, whose workers would add megabytes. The editor worker
+// is inlined (a blob URL) because packaged builds load from file://, where Chromium refuses
+// worker scripts.
+import * as monaco from 'monaco-editor/editor/editor.api';
+import 'monaco-editor/basic-languages/monaco.contribution';
+import 'monaco-editor/editor/contrib/find/browser/findController';
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker&inline';
+
+self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+
+/** Monaco's language id for a file name, or plaintext. */
+export function languageFor(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+  const dot = name.lastIndexOf('.');
+  const ext = dot < 0 ? '' : name.slice(dot);
+  for (const lang of monaco.languages.getLanguages()) {
+    if (lang.filenames?.some((f) => f.toLowerCase() === name)) return lang.id;
+    if (ext && lang.extensions?.includes(ext)) return lang.id;
+  }
+  return 'plaintext';
+}
+
+export { monaco };

@@ -13,6 +13,7 @@ import { assignSlots, flightTitle, type Preset, presetPlacements, presetShape } 
 
 export const FLIGHT = 'flight';
 export const EMPTY = 'empty';
+export const DIFF = 'diff';
 export const FLIGHT_MIME = 'application/x-fd-flight';
 
 export interface FlightParams {
@@ -129,6 +130,27 @@ export function showFlight(
       if (panel.api.component === EMPTY) api.removePanel(panel);
     }
   }
+}
+
+/**
+ * Open a read-only diff as a tab next to the active tile, or focus it if it is already open.
+ * `key` identifies the file and versions, so the same diff never opens twice.
+ */
+export function openDiff(api: DockviewApi, key: string, title: string, params: object): void {
+  const id = `${DIFF}:${key}`;
+  const existing = api.getPanel(id);
+  if (existing) {
+    existing.api.setActive();
+    return;
+  }
+  const group = api.activeGroup;
+  api.addPanel({
+    id,
+    component: DIFF,
+    title,
+    params,
+    position: group ? { referenceGroup: group, direction: 'within' } : undefined,
+  });
 }
 
 /** Put hidden live flights into empty placeholder tiles, oldest flight into the first tile. */

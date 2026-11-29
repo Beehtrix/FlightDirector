@@ -15,7 +15,10 @@ export interface SocketLike {
   onmessage: ((event: MessageEvent) => void) | null;
 }
 
-export type TileMessage = Extract<ServerMessage, { flightId: FlightId }>;
+export type TileMessage = Exclude<
+  Extract<ServerMessage, { flightId: FlightId }>,
+  { type: 'git-changed' }
+>;
 type TileHandler = (msg: TileMessage) => void;
 
 const OPEN = 1;
@@ -29,7 +32,11 @@ export class DaemonClient {
   readonly #socket: SocketLike;
   readonly #tiles = new Map<FlightId, { handler: TileHandler; cols: number; rows: number }>();
 
-  constructor(socket: SocketLike, onFlights: (flights: FlightInfo[]) => void) {
+  constructor(
+    socket: SocketLike,
+    onFlights: (flights: FlightInfo[]) => void,
+    onGitChanged: (flightId: FlightId) => void = () => {},
+  ) {
     this.#socket = socket;
     socket.onopen = () => {
       this.#send({ type: 'subscribe-flights' });
@@ -39,6 +46,7 @@ export class DaemonClient {
       const msg = parseMessage(ServerMessage, String(event.data));
       if (!msg) return;
       if (msg.type === 'flights') onFlights(msg.flights);
+      else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
       else if (msg.type === 'error') console.error('daemon:', msg.message);
       else this.#tiles.get(msg.flightId)?.handler(msg);
     };
