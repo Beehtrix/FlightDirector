@@ -1,7 +1,7 @@
 import type { FlightInfo } from '@fd/shared';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { rankFlights } from './fuzzy';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
@@ -75,7 +75,7 @@ export function Switcher({
                 onClick={() => pick(f)}
               >
                 <StatusDot status={f.status} />
-                <span className="name">{flightTitle(f.cwd)}</span>
+                <span className="name">{flightLabel(f)}</span>
                 <span className="path">{f.cwd}</span>
                 <span className="status">{STATUS_LABEL[f.status]}</span>
               </button>

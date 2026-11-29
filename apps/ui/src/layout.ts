@@ -25,6 +25,11 @@ export function flightTitle(cwd: string): string {
   return parts.length > 1 ? (parts.at(-1) as string) : cwd;
 }
 
+/** What to call a flight: its launch name, or its folder name. */
+export function flightLabel(flight: { cwd: string; name?: string | null }): string {
+  return flight.name ?? flightTitle(flight.cwd);
+}
+
 export type Placement =
   | { slot: 0 }
   | { slot: number; reference: number; direction: 'right' | 'below' };

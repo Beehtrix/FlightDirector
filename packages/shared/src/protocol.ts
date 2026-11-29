@@ -69,19 +69,21 @@ export const FlightName = z.string().trim().min(1).max(80);
 /** A first prompt, typed into the flight once Claude is ready. */
 export const FirstPrompt = z.string().trim().min(1).max(20_000);
 
+/** Extra `claude` flags, checked against the allowlist. */
+export const ClaudeArgs = z
+  .array(z.string().max(4096))
+  .max(64)
+  .superRefine((args, ctx) => {
+    const error = claudeArgsError(args);
+    if (error) ctx.addIssue({ code: 'custom', message: error });
+  });
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
   prompt: FirstPrompt.optional(),
   color: FlightColor.optional(),
-  args: z
-    .array(z.string().max(4096))
-    .max(64)
-    .superRefine((args, ctx) => {
-      const error = claudeArgsError(args);
-      if (error) ctx.addIssue({ code: 'custom', message: error });
-    })
-    .optional(),
+  args: ClaudeArgs.optional(),
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
@@ -414,3 +416,37 @@ export function parseMessage<T>(schema: z.ZodType<T>, raw: string): T | null {
   const result = schema.safeParse(json);
   return result.success ? result.data : null;
 }
+
+// Launches (docs/SPEC.md, Launches): saved lists of flight templates, stored by the daemon in
+// launches.json.
+
+export const FlightTemplate = z.object({
+  /** Display name, unique within its launch. */
+  name: FlightName,
+  repoPath: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
+  prompt: FirstPrompt.optional(),
+  claudeArgs: ClaudeArgs.optional(),
+  color: FlightColor.optional(),
+});
+export type FlightTemplate = z.infer<typeof FlightTemplate>;
+
+const unique = (names: string[]) =>
+  new Set(names.map((n) => n.toLowerCase())).size === names.length;
+
+export const SavedLaunch = z.object({
+  name: z.string().trim().min(1).max(80),
+  flights: z
+    .array(FlightTemplate)
+    .min(1)
+    .max(32)
+    .refine((t) => unique(t.map((f) => f.name)), 'flight names must be unique within a launch'),
+});
+export type SavedLaunch = z.infer<typeof SavedLaunch>;
+
+export const LaunchesState = z.object({
+  launches: z
+    .array(SavedLaunch)
+    .max(100)
+    .refine((l) => unique(l.map((x) => x.name)), 'launch names must be unique'),
+});
+export type LaunchesState = z.infer<typeof LaunchesState>;

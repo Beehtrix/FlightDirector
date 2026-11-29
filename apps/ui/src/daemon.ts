@@ -1,4 +1,5 @@
 import {
+  type CreateFlightRequest,
   DaemonConnection,
   DiffResponse,
   type DiffSpec,
@@ -10,7 +11,9 @@ import {
   FlightList,
   type FlightRecord,
   FlightRecordList,
+  type FlightTemplate,
   GitSummaryResponse,
+  LaunchesState,
   LayoutsState,
   PrResponse,
   Settings,
@@ -49,6 +52,46 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
       return live ?? FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
     }),
   );
+}
+
+/** Saved launches, and starting flights from templates (docs/SPEC.md, Launches). */
+export interface LaunchApi {
+  get(): Promise<LaunchesState>;
+  put(state: LaunchesState): Promise<void>;
+  /** Folders from a multi-folder picker; empty if cancelled. */
+  pickFolders(): Promise<string[]>;
+  /** Start one flight per template, in order. */
+  start(templates: readonly FlightTemplate[]): Promise<FlightInfo[]>;
+}
+
+export function launchApi(conn: DaemonConnection): LaunchApi {
+  return {
+    get: async () => LaunchesState.parse(await request(conn, 'GET', '/launches')),
+    put: async (state) => {
+      await request(conn, 'PUT', '/launches', state);
+    },
+    pickFolders: async () => {
+      const picked = await window.fd.pickFolders();
+      if (!Array.isArray(picked) || !picked.every((p) => typeof p === 'string')) {
+        throw new Error('folder picker returned invalid paths');
+      }
+      return picked;
+    },
+    start: async (templates) => {
+      const started: FlightInfo[] = [];
+      for (const t of templates) {
+        const body: CreateFlightRequest = {
+          cwd: t.repoPath,
+          name: t.name,
+          ...(t.prompt ? { prompt: t.prompt } : {}),
+          ...(t.color ? { color: t.color } : {}),
+          ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
+        };
+        started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));
+      }
+      return started;
+    },
+  };
 }
 
 /** Ask the user for a folder and start a flight there. Resolves to null if they cancel. */

@@ -78,8 +78,12 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   const flightId =
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
   return (
-    <div className="fd-tab">
+    <div
+      className={`fd-tab ${color ? 'accented' : ''}`}
+      style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
+    >
       {status && <StatusDot status={status} />}
       <DockviewDefaultTab {...props} />
     </div>

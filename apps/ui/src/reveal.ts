@@ -1,7 +1,7 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { showFlight } from './dock';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { useBoard } from './store';
 
 /** The flights the board may place in tiles: all but those in their own pop-out windows. */
@@ -24,5 +24,5 @@ export function revealFlight(
 export function popOut(api: DockviewApi | null, flight: FlightInfo): void {
   const panel = api?.getPanel(flight.id);
   if (api && panel) api.removePanel(panel);
-  void window.fd.popout(flight.id, flightTitle(flight.cwd));
+  void window.fd.popout(flight.id, flightLabel(flight));
 }

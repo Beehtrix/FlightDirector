@@ -13,7 +13,7 @@ import type { DockviewApi } from 'dockview-react';
 import { useEffect, useRef } from 'react';
 import { nextFlight } from './attention';
 import { FLIGHT } from './dock';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { revealFlight } from './reveal';
 import { useBoard } from './store';
 
@@ -52,7 +52,7 @@ export function useHoustonSync(flights: FlightInfo[]): void {
     const state: HoustonState = {
       blocked: flights
         .filter((f) => f.status === 'needs-you' && !f.muted)
-        .map((f) => ({ id: f.id, name: flightTitle(f.cwd), notice: f.notice })),
+        .map((f) => ({ id: f.id, name: flightLabel(f), notice: f.notice })),
       active: flights.filter((f) => f.exit === null).length,
     };
     const key = JSON.stringify(state);

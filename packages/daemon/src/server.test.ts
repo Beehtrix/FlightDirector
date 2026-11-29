@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService, type RunGit } from './git.js';
-import { LayoutStore, SettingsStore } from './layouts.js';
+import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { PrCache } from './pr.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -80,6 +80,7 @@ beforeEach(async () => {
     new GitService(fakeGit, new PrCache(async () => PR)),
     new SettingsStore(null),
     new FileService(new GitService(fakeGit), fakeGit),
+    new LaunchStore(null),
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -232,5 +233,34 @@ describe('files API', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('launches API', () => {
+  it('stores saved launches and rejects invalid ones', async () => {
+    expect(await (await call('GET', '/launches')).json()).toEqual({ launches: [] });
+    const launch = {
+      name: 'Morning',
+      flights: [
+        { name: 'api', repoPath: 'D:\\work\\api', prompt: 'Run the tests', color: '#4e94ce' },
+        { name: 'web', repoPath: 'D:\\work\\web', claudeArgs: ['--model', 'opus'] },
+      ],
+    };
+    expect((await call('PUT', '/launches', { launches: [launch] })).status).toBe(200);
+    expect(await (await call('GET', '/launches')).json()).toEqual({ launches: [launch] });
+    const bad = (flights: unknown[]) =>
+      call('PUT', '/launches', { launches: [{ name: 'x', flights }] });
+    expect((await bad([{ name: 'a', repoPath: 'relative' }])).status).toBe(400);
+    expect(
+      (await bad([{ name: 'a', repoPath: 'C:\\a', claudeArgs: ['--settings', 'x.json'] }])).status,
+    ).toBe(400);
+    expect(
+      (
+        await bad([
+          { name: 'a', repoPath: 'C:\\a' },
+          { name: 'A', repoPath: 'C:\\b' },
+        ])
+      ).status,
+    ).toBe(400);
   });
 });

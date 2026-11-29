@@ -4,6 +4,7 @@ import {
   CreateFlightRequest,
   DiffSpec,
   HookPayload,
+  LaunchesState,
   LayoutsState,
   parseMessage,
   type ServerMessage,
@@ -14,7 +15,7 @@ import { requestToken, tokensMatch } from './auth.js';
 import type { FileService } from './files.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
 import { GitError, type GitService } from './git.js';
-import type { LayoutStore, SettingsStore } from './layouts.js';
+import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import type { ResumeLog } from './resume.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
@@ -35,9 +36,10 @@ export function createDaemonServer(
   git: GitService,
   settings: SettingsStore,
   files: FileService,
+  launches: LaunchStore,
 ): http.Server {
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, registry, layouts, resume, git, settings, files).catch(
+    handleHttp(req, res, token, registry, layouts, resume, git, settings, files, launches).catch(
       (err: unknown) => {
         sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
       },
@@ -116,6 +118,7 @@ async function handleHttp(
   git: GitService,
   settings: SettingsStore,
   files: FileService,
+  launches: LaunchStore,
 ): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
@@ -243,6 +246,16 @@ async function handleHttp(
       sendJson(res, 200, body);
       return;
     }
+    case 'GET /launches':
+      sendJson(res, 200, await launches.get());
+      return;
+    case 'PUT /launches': {
+      const body = await readJson(req, res, LaunchesState);
+      if (!body) return;
+      await launches.put(body);
+      sendJson(res, 200, body);
+      return;
+    }
     case 'GET /layouts':
       sendJson(res, 200, await layouts.get());
       return;
@@ -254,7 +267,7 @@ async function handleHttp(
       return;
     }
   }
-  if (['/flights', '/layouts', '/resumable', '/settings'].includes(pathname)) {
+  if (['/flights', '/launches', '/layouts', '/resumable', '/settings'].includes(pathname)) {
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
     sendJson(res, 404, { error: 'not found' });

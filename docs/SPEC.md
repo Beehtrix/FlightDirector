@@ -148,6 +148,8 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - Managed in the UI. Stored as JSON in Electron `userData` (`%APPDATA%\FlightDirector`).
 - **Saved launch**: a named list of flight templates. Launch all or pick a subset.
 - **Ad hoc**: pick a folder (or several), optional prompt, go.
+- One Launch dialog (the **Launch** button beside **+ Flight**, or `Ctrl+Shift+L`) does both: pick folders or load a saved launch, untick flights to launch a subset, set a name and color per flight and a first prompt, permission mode, and model for all of them, then Launch, or Save launch under a name. The dialog offers `manual`, `acceptEdits`, `auto`, and `plan`, never the modes that skip permission prompts. The board then shows just the launched flights, in the smallest preset that fits.
+- The daemon keeps saved launches in `launches.json` (GET/PUT `/launches`, validated with the `LaunchesState` schema: unique launch names, unique flight names within a launch, absolute paths, allowlisted flags).
 - Flight template fields:
 
 ```ts
@@ -185,7 +187,7 @@ interface FlightTemplate {
 | `Ctrl+Alt+B` | Toggle the side panel (Files and Git) |
 | `Ctrl+Alt+E` | Show the Files view |
 | `Ctrl+Alt+L` | Toggle list view |
-| `Ctrl+Shift+L` | New launch (M4; not built yet) |
+| `Ctrl+Shift+L` | New launch |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
 Every hotkey can be changed in the Hotkeys dialog (Settings, at the bottom of the sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use. Global hotkeys are registered by Electron main, and the dialog flags any another app already holds.

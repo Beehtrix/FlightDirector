@@ -15,6 +15,7 @@ export const HotkeyAction = z.enum([
   'gitPanel',
   'filesPanel',
   'listView',
+  'launch',
   'quit',
 ]);
 export type HotkeyAction = z.infer<typeof HotkeyAction>;
@@ -31,6 +32,7 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   gitPanel: 'Show or hide the side panel (Files and Git)',
   filesPanel: 'Show the Files view',
   listView: 'Switch between tiles and the list view',
+  launch: 'New launch: start flights in several folders',
   quit: 'Quit FlightDirector',
 };
 
@@ -48,6 +50,7 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   gitPanel: 'Ctrl+Alt+B',
   filesPanel: 'Ctrl+Alt+E',
   listView: 'Ctrl+Alt+L',
+  launch: 'Ctrl+Shift+L',
   quit: 'Ctrl+Shift+Q',
 };
 

@@ -1,7 +1,7 @@
 import type { DockLayout, FlightId, FlightInfo } from '@fd/shared';
 import type { DockviewApi, GroupviewPanelState, SerializedDockview } from 'dockview-react';
 import { EMPTY, emptyPanelId, FLIGHT, type FlightParams, fillEmptyTiles } from './dock';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 
 interface GridNode {
   type: 'leaf' | 'branch';
@@ -47,7 +47,7 @@ export function remapLayout(
           ...state,
           id: flight.id,
           contentComponent: FLIGHT,
-          title: flightTitle(flight.cwd),
+          title: flightLabel(flight),
           params: { flightId: flight.id, cwd: flight.cwd } satisfies FlightParams,
         }
       : { id: emptyPanelId(), contentComponent: EMPTY, title: 'Empty' };

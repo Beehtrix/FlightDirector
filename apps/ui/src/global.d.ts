@@ -20,6 +20,8 @@ interface Window {
     onPopouts(listener: (flightIds: unknown) => void): () => void;
     /** Opens a folder picker; resolves to the chosen absolute path, or null if cancelled. */
     pickFolder(): Promise<unknown>;
+    /** Opens a multi-folder picker; resolves to the chosen absolute paths (empty if cancelled). */
+    pickFolders(): Promise<unknown>;
     /** Which flights need the user (a HoustonState), for toasts, the taskbar, and the tray. */
     setHouston(state: unknown): void;
     /** Open a GitHub https link in the default browser; anything else is ignored. */

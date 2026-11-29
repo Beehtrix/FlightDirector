@@ -1,7 +1,7 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DaemonClient } from './client';
 import { rankFlights } from './fuzzy';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { relativeTime } from './time';
@@ -40,7 +40,8 @@ export function ListView({
               <td>
                 <button type="button" className="list-name" onClick={() => onOpen(f)}>
                   <StatusDot status={f.status} />
-                  {flightTitle(f.cwd)}
+                  <span className="accent" style={{ background: f.color }} aria-hidden="true" />
+                  {flightLabel(f)}
                 </button>
               </td>
               <td>

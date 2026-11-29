@@ -6,7 +6,7 @@ import type {
   IDockviewPanel,
   Position,
 } from 'dockview-react';
-import { assignSlots, flightTitle, type Preset, presetPlacements, presetShape } from './layout';
+import { assignSlots, flightLabel, type Preset, presetPlacements, presetShape } from './layout';
 
 // Dockview glue. Flight panels use the flight id as the panel id, which keeps a flight in at most
 // one tile: placing a flight that already has a panel moves that panel.
@@ -45,7 +45,7 @@ function flightPanelOptions(flight: FlightInfo) {
   return {
     id: flight.id,
     component: FLIGHT,
-    title: flightTitle(flight.cwd),
+    title: flightLabel(flight),
     params: { flightId: flight.id, cwd: flight.cwd } satisfies FlightParams,
   };
 }

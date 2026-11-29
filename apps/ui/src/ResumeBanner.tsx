@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { useBoard } from './store';
 
 /** Previous flights to resume, shown until they are all resumed or dismissed. */
@@ -46,7 +46,7 @@ export function ResumeBanner({
       <ul>
         {records.map((r) => (
           <li key={r.id} title={r.cwd}>
-            <span className="name">{flightTitle(r.cwd)}</span>
+            <span className="name">{flightLabel(r)}</span>
             <span className="path">{r.cwd}</span>
             <button type="button" disabled={busy} onClick={() => run(() => onResume(r.id))}>
               Resume

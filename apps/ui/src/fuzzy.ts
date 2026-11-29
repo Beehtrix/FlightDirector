@@ -1,5 +1,5 @@
 import type { FlightInfo, FlightStatus } from '@fd/shared';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 
 /**
  * How well `query` matches `text` as letters in order (case-insensitive), or null if it does
@@ -36,12 +36,12 @@ export function rankFlights(flights: readonly FlightInfo[], query: string): Flig
     return [...flights].sort(
       (a, b) =>
         (URGENCY[a.status] ?? 3) - (URGENCY[b.status] ?? 3) ||
-        flightTitle(a.cwd).localeCompare(flightTitle(b.cwd)),
+        flightLabel(a).localeCompare(flightLabel(b)),
     );
   }
   const scored: { flight: FlightInfo; score: number }[] = [];
   for (const flight of flights) {
-    const byName = fuzzyScore(q, flightTitle(flight.cwd));
+    const byName = fuzzyScore(q, flightLabel(flight));
     const byPath = fuzzyScore(q, flight.cwd);
     if (byName === null && byPath === null) continue;
     // A name match beats a path match.

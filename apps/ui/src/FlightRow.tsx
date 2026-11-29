@@ -2,7 +2,7 @@ import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { popOut, revealFlight } from './reveal';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -41,7 +41,8 @@ export function FlightRow({
       >
         <span className="name">
           <StatusDot status={flight.status} />
-          {flightTitle(flight.cwd)}
+          <span className="accent" style={{ background: flight.color }} aria-hidden="true" />
+          {flightLabel(flight)}
         </span>
         <span className="meta">
           {flight.exit

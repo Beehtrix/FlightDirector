@@ -7,7 +7,7 @@ import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
 import { GitWatch } from './git-watch.js';
-import { LayoutStore, SettingsStore } from './layouts.js';
+import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -52,6 +52,7 @@ const server = createDaemonServer(
   git,
   settings,
   new FileService(git),
+  new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
 );
 
 server.listen(0, '127.0.0.1', () => {

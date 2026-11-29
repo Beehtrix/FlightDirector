@@ -22,6 +22,8 @@ import {
   getResumable,
   getSettings,
   gitApi,
+  type LaunchApi,
+  launchApi,
   openSocket,
   putLayouts,
   putSettings,
@@ -38,6 +40,7 @@ type State =
       client: DaemonClient;
       saveLayouts: (state: LayoutsState) => void;
       addFlight: () => Promise<FlightInfo | null>;
+      launches: LaunchApi;
       resume: Resume;
       git: GitApi;
       saveSettings: (settings: Settings) => void;
@@ -110,6 +113,7 @@ function App() {
         client,
         saveLayouts,
         addFlight: () => addFlight(conn),
+        launches: launchApi(conn),
         resume,
         git: gitApi(conn),
         saveSettings,
@@ -131,6 +135,7 @@ function App() {
       client={state.client}
       saveLayouts={state.saveLayouts}
       addFlight={state.addFlight}
+      launches={state.launches}
       resume={state.resume}
       git={state.git}
       saveSettings={state.saveSettings}

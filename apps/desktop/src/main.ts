@@ -37,6 +37,18 @@ app
         : await dialog.showOpenDialog(options);
       return result.canceled ? null : (result.filePaths[0] ?? null);
     });
+    // Folders for a launch: several at once. Only the picked paths go back to the renderer.
+    ipcMain.handle('fd:pick-folders', async (event) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: 'Add folders to the launch',
+        properties: ['openDirectory' as const, 'multiSelections' as const],
+      };
+      const result = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled ? [] : result.filePaths;
+    });
 
     // Quit ends this process, and closing the daemon's stdin makes it stop every flight. That
     // also happens if this process dies.

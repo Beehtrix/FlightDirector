@@ -2,7 +2,7 @@ import type { DaemonConnection } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { DaemonClient } from './client';
 import { getConnection, openSocket } from './daemon';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
@@ -38,7 +38,7 @@ export function Popout({ flightId }: { flightId: string }) {
 
   // The window title carries the status, so it reads in the taskbar too.
   useEffect(() => {
-    if (flight) document.title = `${flightTitle(flight.cwd)} (${STATUS_LABEL[flight.status]})`;
+    if (flight) document.title = `${flightLabel(flight)} (${STATUS_LABEL[flight.status]})`;
   }, [flight]);
 
   // Looking at a done flight marks it seen, as on the board.
@@ -53,7 +53,7 @@ export function Popout({ flightId }: { flightId: string }) {
     <div className="popout">
       <div className={`popout-head row-${flight.status}`}>
         <StatusDot status={flight.status} />
-        <span className="name">{flightTitle(flight.cwd)}</span>
+        <span className="name">{flightLabel(flight)}</span>
         <span className="meta">{STATUS_LABEL[flight.status]}</span>
         {flight.status === 'needs-you' && flight.notice && (
           <span className="notice">{flight.notice}</span>

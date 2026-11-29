@@ -2,7 +2,7 @@ import type { GitPanelState } from '@fd/shared';
 import { type PointerEvent as ReactPointerEvent, useState } from 'react';
 import { FilesPanel, type OpenFile } from './FilesPanel';
 import { type GitApi, GitPanel, type OpenDiff } from './GitPanel';
-import { flightTitle } from './layout';
+import { flightLabel } from './layout';
 import { useBoard } from './store';
 
 export const SIDE_PANEL_DEFAULT: GitPanelState = { open: true, width: 360, view: 'git' };
@@ -80,7 +80,7 @@ export function SidePanel({
             </button>
           ))}
         </div>
-        <span className="flight">{flight ? flightTitle(flight.cwd) : ''}</span>
+        <span className="flight">{flight ? flightLabel(flight) : ''}</span>
       </div>
       <div className="git-body">
         {view === 'files' ? (

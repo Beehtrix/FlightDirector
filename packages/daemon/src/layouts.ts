@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { LayoutsState, Settings } from '@fd/shared';
+import { LaunchesState, LayoutsState, Settings } from '@fd/shared';
 import type { z } from 'zod';
 import { JsonFileWriter } from './json-file.js';
 
@@ -59,5 +59,12 @@ export class LayoutStore extends JsonStore<LayoutsState> {
 export class SettingsStore extends JsonStore<Settings> {
   constructor(file: string | null) {
     super(file, Settings, {});
+  }
+}
+
+/** launches.json: the user's saved launches. */
+export class LaunchStore extends JsonStore<LaunchesState> {
+  constructor(file: string | null) {
+    super(file, LaunchesState, { launches: [] });
   }
 }

@@ -23,6 +23,7 @@ import {
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
+import type { LaunchApi } from './daemon';
 import {
   applyPreset,
   FLIGHT_MIME,
@@ -35,6 +36,7 @@ import {
 import { FlightRow } from './FlightRow';
 import type { GitApi } from './GitPanel';
 import { HotkeysDialog } from './HotkeysDialog';
+import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
 import { initialPreset, PRESETS, type Preset } from './layout';
@@ -59,6 +61,7 @@ export function Board({
   client,
   saveLayouts,
   addFlight,
+  launches,
   resume,
   git,
   saveSettings,
@@ -66,6 +69,7 @@ export function Board({
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
   addFlight: () => Promise<FlightInfo | null>;
+  launches: LaunchApi;
   resume: Resume;
   git: GitApi;
   saveSettings: (settings: Settings) => void;
@@ -79,6 +83,7 @@ export function Board({
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [launchOpen, setLaunchOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [listView, setListView] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -163,6 +168,7 @@ export function Board({
   useInAppHotkeys({
     switcher: () => setSwitcherOpen(true),
     listView: () => setListView((v) => !v),
+    launch: () => setLaunchOpen(true),
     gitPanel: togglePanel,
     filesPanel: () => showView('files'),
     quit: () => window.fd.quit(),
@@ -195,6 +201,16 @@ export function Board({
     } catch (err) {
       setAddError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  // A launch lays the board out with just its flights, in the smallest preset that fits them.
+  // Other flights stay in the list.
+  const onLaunched = (started: FlightInfo[]) => {
+    setListView(false);
+    if (!api || started.length === 0) return;
+    api.clear();
+    applyPreset(api, initialPreset(started.length), started);
+    built.current = true;
   };
 
   // Resume all previous flights, then lay the board out again with every one of them, so each
@@ -283,6 +299,13 @@ export function Board({
               <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
                 + Flight
               </button>
+              <button
+                type="button"
+                onClick={() => setLaunchOpen(true)}
+                title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
+              >
+                Launch
+              </button>
               {addError && <p className="error">{addError}</p>}
             </div>
             <ul>
@@ -342,6 +365,13 @@ export function Board({
             />
           )}
         </div>
+        {launchOpen && (
+          <LaunchDialog
+            launches={launches}
+            onLaunched={onLaunched}
+            onClose={() => setLaunchOpen(false)}
+          />
+        )}
         {settingsOpen && (
           <SettingsDialog
             onClose={() => setSettingsOpen(false)}
