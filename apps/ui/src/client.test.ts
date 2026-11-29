@@ -52,7 +52,19 @@ describe('DaemonClient', () => {
 
     socket.receive({ type: 'output', flightId: 'b', data: 'hi' });
     socket.receive({ type: 'exited', flightId: 'a', exit: { exitCode: 0 } });
-    const flights = [{ id: 'a', cwd: 'C:\\x', args: [], pid: 1, exit: null }];
+    const flights = [
+      {
+        id: 'a',
+        cwd: 'C:\\x',
+        args: [],
+        pid: 1,
+        exit: null,
+        status: 'idle' as const,
+        statusSince: 0,
+        sessionId: null,
+        notice: null,
+      },
+    ];
     socket.receive({ type: 'flights', flights });
 
     expect(a).toEqual([{ type: 'exited', flightId: 'a', exit: { exitCode: 0 } }]);

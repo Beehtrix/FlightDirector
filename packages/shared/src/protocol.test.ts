@@ -91,7 +91,19 @@ describe('flight list push', () => {
     expect(ClientMessage.parse({ type: 'subscribe-flights' })).toEqual({
       type: 'subscribe-flights',
     });
-    const flights = [{ id: 'a', cwd: 'C:\\x', args: [], pid: 1, exit: null }];
+    const flights = [
+      {
+        id: 'a',
+        cwd: 'C:\\x',
+        args: [],
+        pid: 1,
+        exit: null,
+        status: 'idle' as const,
+        statusSince: 0,
+        sessionId: null,
+        notice: null,
+      },
+    ];
     expect(ServerMessage.parse({ type: 'flights', flights })).toEqual({ type: 'flights', flights });
   });
 });
@@ -121,7 +133,16 @@ describe('LayoutsState', () => {
 
 describe('FlightInfo', () => {
   it('allows a null or populated exit', () => {
-    const base = { id: 'a', cwd: 'C:\\x', args: [], pid: 42 };
+    const base = {
+      id: 'a',
+      cwd: 'C:\\x',
+      args: [],
+      pid: 42,
+      status: 'idle' as const,
+      statusSince: 0,
+      sessionId: null,
+      notice: null,
+    };
     expect(FlightInfo.safeParse({ ...base, exit: null }).success).toBe(true);
     expect(FlightInfo.safeParse({ ...base, exit: { exitCode: 1 } }).success).toBe(true);
     expect(FlightInfo.safeParse({ ...base, exit: { exitCode: 1.5 } }).success).toBe(false);

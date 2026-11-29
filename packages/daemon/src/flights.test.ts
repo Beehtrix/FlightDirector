@@ -38,6 +38,7 @@ class FakePty implements PtyLike {
 }
 
 function setup() {
+  const clock = { now: 1000 };
   const ptys: FakePty[] = [];
   const spawned: { cwd: string; args: string[] }[] = [];
   const registry = new FlightRegistry(
@@ -48,8 +49,9 @@ function setup() {
       return p;
     },
     () => true,
+    () => clock.now,
   );
-  return { registry, ptys, spawned };
+  return { registry, ptys, spawned, clock };
 }
 
 function collector(): Subscriber & { msgs: ServerMessage[] } {
@@ -153,7 +155,7 @@ describe('FlightRegistry', () => {
     await flushed();
     expect(sub.msgs.at(-1)).toEqual({
       type: 'flights',
-      flights: [{ ...a, exit: { exitCode: 0 } }, b],
+      flights: [{ ...a, exit: { exitCode: 0 }, status: 'exited' }, b],
     });
     expect(sub.msgs).toHaveLength(3);
   });
@@ -165,6 +167,59 @@ describe('FlightRegistry', () => {
     registry.detachAll(sub);
     registry.create(CWD);
     expect(sub.msgs).toHaveLength(1);
+  });
+
+  it('drives status from hooks and records the session id and permission message', () => {
+    const { registry, clock } = setup();
+    const { id, status, statusSince } = registry.create(CWD);
+    expect({ status, statusSince }).toEqual({ status: 'starting', statusSince: 1000 });
+
+    clock.now = 2000;
+    registry.hook(id, { hook_event_name: 'SessionStart', session_id: 's-1' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', session_id: 's-1' });
+    registry.hook(id, {
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+      message: 'Claude needs your permission to use Bash',
+    });
+    expect(registry.list()[0]).toMatchObject({
+      status: 'needs-you',
+      statusSince: 2000,
+      sessionId: 's-1',
+      notice: 'Claude needs your permission to use Bash',
+    });
+
+    registry.hook(id, { hook_event_name: 'PostToolUse' });
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(registry.list()[0]).toMatchObject({ status: 'done', notice: null });
+    registry.seen(id);
+    expect(registry.list()[0]?.status).toBe('idle');
+  });
+
+  it('pushes the list only when a hook changes something, and ignores unknown flights', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.hook(id, { hook_event_name: 'PreToolUse' });
+    registry.hook(id, { hook_event_name: 'PostToolUse' });
+    registry.hook('nope', { hook_event_name: 'Stop' });
+    expect(sub.msgs).toHaveLength(1);
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(sub.msgs).toHaveLength(2);
+  });
+
+  it('moves to exited or error on PTY exit and ignores later hooks', async () => {
+    const { registry, ptys } = setup();
+    const a = registry.create(CWD);
+    const b = registry.create(CWD);
+    ptys[0]?.emitExit(0);
+    ptys[1]?.emitExit(3);
+    await flushed();
+    registry.hook(a.id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.list().map((f) => f.status)).toEqual(['exited', 'error']);
+    expect(b.id).not.toBe(a.id);
   });
 
   it('throws on unknown flights and kills live ptys on shutdown', () => {

@@ -68,17 +68,46 @@ export const FlightExit = z.object({
 });
 export type FlightExit = z.infer<typeof FlightExit>;
 
+export const FlightStatus = z.enum([
+  'starting',
+  'working',
+  'needs-you',
+  'done',
+  'idle',
+  'exited',
+  'error',
+]);
+export type FlightStatus = z.infer<typeof FlightStatus>;
+
 export const FlightInfo = z.object({
   id: FlightId,
   cwd: z.string(),
   args: z.array(z.string()),
   pid: z.number().int(),
   exit: FlightExit.nullable(),
+  status: FlightStatus,
+  /** When status last changed (ms since epoch). Orders "next flight", oldest first. */
+  statusSince: z.number(),
+  /** Claude's session id from hook payloads, for resume. */
+  sessionId: z.string().nullable(),
+  /** The notification message while needs-you, for the Houston toast. */
+  notice: z.string().nullable(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
 export const FlightList = z.array(FlightInfo);
 export type FlightList = z.infer<typeof FlightList>;
+
+// Hooks. Claude Code POSTs each hook event's JSON to /hooks/<flightId>. Only the fields the
+// daemon reads are checked; the rest pass through untouched.
+
+export const HookPayload = z.looseObject({
+  hook_event_name: z.string().max(64),
+  session_id: z.string().max(256).optional(),
+  notification_type: z.string().max(64).optional(),
+  message: z.string().max(4096).optional(),
+});
+export type HookPayload = z.infer<typeof HookPayload>;
 
 // Layouts. The daemon stores dockview's serialized layout as opaque JSON; the renderer owns its
 // shape and falls back to a preset if it cannot load one.

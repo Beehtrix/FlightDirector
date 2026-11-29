@@ -9,6 +9,10 @@ const flight = (id: string, cwd: string, exited = false): FlightInfo => ({
   args: [],
   pid: 1,
   exit: exited ? { exitCode: 0 } : null,
+  status: exited ? 'exited' : 'idle',
+  statusSince: 0,
+  sessionId: null,
+  notice: null,
 });
 
 const A = 'C:\\Users\\Jane Doe\\repo-a';

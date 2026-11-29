@@ -1,0 +1,64 @@
+import type { FlightStatus } from '@fd/shared';
+import { describe, expect, it } from 'vitest';
+import { nextStatus, type StatusEvent } from './status.js';
+
+const hook = (hook_event_name: string, extra: Record<string, unknown> = {}): StatusEvent => ({
+  type: 'hook',
+  payload: { hook_event_name, ...extra },
+});
+const permission = hook('Notification', { notification_type: 'permission_prompt' });
+
+describe('nextStatus', () => {
+  it('runs a normal turn: start, prompt, finish, seen', () => {
+    let s: FlightStatus = 'starting';
+    s = nextStatus(s, hook('SessionStart', { source: 'startup' }));
+    expect(s).toBe('idle');
+    s = nextStatus(s, hook('UserPromptSubmit'));
+    expect(s).toBe('working');
+    s = nextStatus(s, hook('Stop'));
+    expect(s).toBe('done');
+    s = nextStatus(s, { type: 'seen' });
+    expect(s).toBe('idle');
+  });
+
+  it('goes to needs-you on a permission prompt and back to working on the next tool event', () => {
+    expect(nextStatus('working', permission)).toBe('needs-you');
+    expect(nextStatus('needs-you', hook('PreToolUse'))).toBe('working');
+    expect(nextStatus('needs-you', hook('PostToolUse'))).toBe('working');
+    expect(nextStatus('needs-you', hook('Stop'))).toBe('done');
+  });
+
+  it('ignores tool events outside needs-you', () => {
+    expect(nextStatus('working', hook('PreToolUse'))).toBe('working');
+    expect(nextStatus('done', hook('PostToolUse'))).toBe('done');
+  });
+
+  it('ignores other notification types, such as the idle reminder', () => {
+    const idlePing = hook('Notification', { notification_type: 'idle_prompt' });
+    expect(nextStatus('done', idlePing)).toBe('done');
+    expect(nextStatus('working', hook('Notification'))).toBe('working');
+  });
+
+  it('only lets SessionStart end starting, since /clear and compaction also fire it', () => {
+    expect(nextStatus('working', hook('SessionStart', { source: 'compact' }))).toBe('working');
+    expect(nextStatus('done', hook('SessionStart', { source: 'clear' }))).toBe('done');
+  });
+
+  it('marks only done flights as seen', () => {
+    expect(nextStatus('needs-you', { type: 'seen' })).toBe('needs-you');
+    expect(nextStatus('working', { type: 'seen' })).toBe('working');
+  });
+
+  it('maps the PTY exit code, and nothing moves an exited flight', () => {
+    expect(nextStatus('working', { type: 'exit', exitCode: 0 })).toBe('exited');
+    expect(nextStatus('needs-you', { type: 'exit', exitCode: 1 })).toBe('error');
+    expect(nextStatus('exited', hook('UserPromptSubmit'))).toBe('exited');
+    expect(nextStatus('error', { type: 'seen' })).toBe('error');
+    expect(nextStatus('exited', { type: 'exit', exitCode: 1 })).toBe('exited');
+  });
+
+  it('ignores unknown events', () => {
+    expect(nextStatus('working', hook('SomeFutureEvent'))).toBe('working');
+    expect(nextStatus('idle', hook('SessionEnd'))).toBe('idle');
+  });
+});

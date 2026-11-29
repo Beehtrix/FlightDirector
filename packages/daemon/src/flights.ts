@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import type { FlightExit, FlightInfo, ServerMessage } from '@fd/shared';
+import type { FlightExit, FlightInfo, HookPayload, ServerMessage } from '@fd/shared';
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
+import { nextStatus, type StatusEvent } from './status.js';
 
 const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
@@ -35,10 +36,16 @@ export class FlightRegistry {
   readonly #listSubscribers = new Set<Subscriber>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean;
+  readonly #now: () => number;
 
-  constructor(spawn: SpawnPty, isDirectory: (p: string) => boolean = defaultIsDirectory) {
+  constructor(
+    spawn: SpawnPty,
+    isDirectory: (p: string) => boolean = defaultIsDirectory,
+    now: () => number = Date.now,
+  ) {
     this.#spawn = spawn;
     this.#isDirectory = isDirectory;
+    this.#now = now;
   }
 
   create(cwd: string, args: string[] = []): FlightInfo {
@@ -57,7 +64,17 @@ export class FlightRegistry {
     term.loadAddon(serializer);
 
     const flight: Flight = {
-      info: { id, cwd, args, pid: pty.pid, exit: null },
+      info: {
+        id,
+        cwd,
+        args,
+        pid: pty.pid,
+        exit: null,
+        status: 'starting',
+        statusSince: this.#now(),
+        sessionId: null,
+        notice: null,
+      },
       pty,
       term,
       serializer,
@@ -76,12 +93,39 @@ export class FlightRegistry {
       term.write('', () => {
         flight.info.exit = exit;
         broadcast(flight, { type: 'exited', flightId: id, exit });
+        this.#transition(flight, { type: 'exit', exitCode });
         this.#pushList();
       });
     });
 
     this.#pushList();
     return { ...flight.info };
+  }
+
+  /** A Claude Code hook event for this flight. Unknown flights are ignored. */
+  hook(flightId: string, payload: HookPayload): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight) return;
+    let changed = this.#transition(flight, { type: 'hook', payload });
+    if (payload.session_id && payload.session_id !== flight.info.sessionId) {
+      flight.info.sessionId = payload.session_id;
+      changed = true;
+    }
+    if (flight.info.status === 'needs-you' && payload.notification_type === 'permission_prompt') {
+      const notice = payload.message ?? null;
+      if (notice !== flight.info.notice) {
+        flight.info.notice = notice;
+        changed = true;
+      }
+    }
+    // Most events (tool calls in a busy turn) change nothing; only push real changes.
+    if (changed) this.#pushList();
+  }
+
+  /** The user focused this flight, which turns a done flight into idle. */
+  seen(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (this.#transition(flight, { type: 'seen' })) this.#pushList();
   }
 
   list(): FlightInfo[] {
@@ -132,6 +176,16 @@ export class FlightRegistry {
       if (!flight.info.exit) flight.pty.kill();
       flight.term.dispose();
     }
+  }
+
+  /** Apply the status reducer; returns whether the status changed. */
+  #transition(flight: Flight, event: StatusEvent): boolean {
+    const next = nextStatus(flight.info.status, event);
+    if (next === flight.info.status) return false;
+    flight.info.status = next;
+    flight.info.statusSince = this.#now();
+    if (next !== 'needs-you') flight.info.notice = null;
+    return true;
   }
 
   #pushList(): void {
