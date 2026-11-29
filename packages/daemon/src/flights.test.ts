@@ -222,6 +222,34 @@ describe('FlightRegistry', () => {
     expect(b.id).not.toBe(a.id);
   });
 
+  it('marks a conversation on the first prompt, and from the start when resumed', () => {
+    const { registry } = setup();
+    const fresh = registry.create(CWD);
+    expect(fresh.hasConversation).toBe(false);
+    registry.hook(fresh.id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.list()[0]?.hasConversation).toBe(true);
+    const resumed = registry.create(CWD, [], 'deadbeef-0000-4000-8000-000000000001');
+    expect(resumed).toMatchObject({
+      hasConversation: true,
+      sessionId: 'deadbeef-0000-4000-8000-000000000001',
+    });
+  });
+
+  it('ignores resize and input for a PTY that exited before its exit event arrived', () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const pty = ptys[0];
+    if (!pty) throw new Error('no pty');
+    pty.resize = () => {
+      throw new Error('Cannot resize a pty that has already exited');
+    };
+    pty.write = () => {
+      throw new Error('Cannot write to a pty that has already exited');
+    };
+    expect(() => registry.resize(id, 100, 40)).not.toThrow();
+    expect(() => registry.input(id, 'x')).not.toThrow();
+  });
+
   it('throws on unknown flights and kills live ptys on shutdown', () => {
     const { registry, ptys } = setup();
     expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);

@@ -11,6 +11,7 @@ const flight = (id: string, exited = false): FlightInfo => ({
   status: exited ? 'exited' : 'idle',
   statusSince: 0,
   sessionId: null,
+  hasConversation: false,
   notice: null,
 });
 

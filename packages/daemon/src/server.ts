@@ -58,8 +58,10 @@ export function createDaemonServer(
         try {
           handleClientMessage(registry, sub, msg);
         } catch (err) {
-          if (!(err instanceof FlightError)) throw err;
-          sub.send({ type: 'error', message: err.message });
+          // One flight's failure must never take down the daemon and every other flight.
+          if (!(err instanceof FlightError))
+            console.error('daemon: websocket message failed:', err);
+          sub.send({ type: 'error', message: err instanceof Error ? err.message : String(err) });
         }
       });
       ws.on('close', () => registry.detachAll(sub));

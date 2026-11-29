@@ -101,6 +101,7 @@ describe('flight list push', () => {
         status: 'idle' as const,
         statusSince: 0,
         sessionId: null,
+        hasConversation: false,
         notice: null,
       },
     ];
@@ -141,6 +142,7 @@ describe('FlightInfo', () => {
       status: 'idle' as const,
       statusSince: 0,
       sessionId: null,
+      hasConversation: false,
       notice: null,
     };
     expect(FlightInfo.safeParse({ ...base, exit: null }).success).toBe(true);

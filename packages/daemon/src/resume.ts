@@ -1,9 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { type FlightInfo, FlightRecord } from '@fd/shared';
-import { z } from 'zod';
+import { type FlightInfo, type FlightRecord, FlightRecordList } from '@fd/shared';
 import { JsonFileWriter } from './json-file.js';
-
-const Records = z.array(FlightRecord);
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
 export const MAX_PENDING = 20;
@@ -45,7 +42,7 @@ export class ResumeLog {
     if (!file) return new ResumeLog(null, []);
     let pending: FlightRecord[] = [];
     try {
-      pending = carryOver(Records.parse(JSON.parse(await readFile(file, 'utf8'))));
+      pending = carryOver(FlightRecordList.parse(JSON.parse(await readFile(file, 'utf8'))));
     } catch {
       // Missing or unreadable: nothing to resume.
     }
@@ -98,10 +95,13 @@ export class ResumeLog {
   }
 }
 
-/** This run's resumable flights: still running, with a Claude session id. */
+/** This run's resumable flights: still running, with a Claude session and a conversation. */
 export function resumableRecords(flights: readonly FlightInfo[], now: number): FlightRecord[] {
   return flights
-    .filter((f) => f.status !== 'exited' && f.status !== 'error' && f.sessionId !== null)
+    .filter(
+      (f) =>
+        f.status !== 'exited' && f.status !== 'error' && f.sessionId !== null && f.hasConversation,
+    )
     .map((f) => ({
       id: f.id,
       cwd: f.cwd,

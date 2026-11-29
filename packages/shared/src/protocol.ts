@@ -90,6 +90,11 @@ export const FlightInfo = z.object({
   statusSince: z.number(),
   /** Claude's session id from hook payloads, for resume. */
   sessionId: z.string().nullable(),
+  /**
+   * Whether the session has a conversation (a prompt was sent, or it was resumed). Claude Code
+   * writes no transcript before that, so only such flights can be resumed.
+   */
+  hasConversation: z.boolean(),
   /** The notification message while needs-you, for the Houston toast. */
   notice: z.string().nullable(),
 });
@@ -122,6 +127,8 @@ export const FlightRecord = z.object({
   savedAt: z.number(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
+
+export const FlightRecordList = z.array(FlightRecord);
 
 // Houston: the renderer tells Electron main which flights need the user, for toasts, the taskbar
 // badge, and the tray dot.

@@ -85,16 +85,18 @@ describe('resumableRecords', () => {
     status,
     statusSince: 0,
     sessionId,
+    hasConversation: id !== 'empty',
     notice: null,
   });
 
-  it('keeps running flights that have a session id', () => {
+  it('keeps running flights that have a session id and a conversation', () => {
     const flights = [
       info('working', 'working', sid('w')),
       info('starting', 'starting', null),
       info('exited', 'exited', sid('e')),
       info('error', 'error', sid('r')),
       info('done', 'done', sid('d')),
+      info('empty', 'idle', sid('x')),
     ];
     expect(resumableRecords(flights, 7).map((r) => [r.id, r.savedAt])).toEqual([
       ['working', 7],

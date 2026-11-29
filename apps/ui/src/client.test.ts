@@ -62,6 +62,7 @@ describe('DaemonClient', () => {
         status: 'idle' as const,
         statusSince: 0,
         sessionId: null,
+        hasConversation: false,
         notice: null,
       },
     ];

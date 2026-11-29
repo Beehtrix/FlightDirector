@@ -92,6 +92,7 @@ export class FlightRegistry {
         status: 'starting',
         statusSince: this.#now(),
         sessionId: resumeSessionId ?? null,
+        hasConversation: resumeSessionId !== undefined,
         notice: null,
       },
       pty,
@@ -126,6 +127,10 @@ export class FlightRegistry {
     const flight = this.#flights.get(flightId);
     if (!flight) return;
     let changed = this.#transition(flight, { type: 'hook', payload });
+    if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
+      flight.info.hasConversation = true;
+      changed = true;
+    }
     if (payload.session_id && payload.session_id !== flight.info.sessionId) {
       flight.info.sessionId = payload.session_id;
       changed = true;
@@ -180,13 +185,13 @@ export class FlightRegistry {
 
   input(flightId: string, data: string): void {
     const flight = this.#get(flightId);
-    if (!flight.info.exit) flight.pty.write(data);
+    if (!flight.info.exit) ignoreIfExited(() => flight.pty.write(data));
   }
 
   resize(flightId: string, cols: number, rows: number): void {
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
-    flight.pty.resize(cols, rows);
+    ignoreIfExited(() => flight.pty.resize(cols, rows));
     flight.term.resize(cols, rows);
   }
 
@@ -222,6 +227,18 @@ export class FlightRegistry {
     const flight = this.#flights.get(flightId);
     if (!flight) throw new FlightError(`unknown flight: ${flightId}`);
     return flight;
+  }
+}
+
+/**
+ * node-pty throws when a PTY has exited but its exit event has not been handled yet (for example
+ * a resize from a tile in that moment). The exit arrives right after; until then, ignore it.
+ */
+function ignoreIfExited(action: () => void): void {
+  try {
+    action();
+  } catch (err) {
+    if (!(err instanceof Error && /exited/i.test(err.message))) throw err;
   }
 }
 
