@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { FLIGHT_COLORS, type ServerMessage } from '@fd/shared';
+import { FLIGHT_COLORS, type ServerMessage, TILE_SCROLLBACK } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   FlightError,
@@ -122,6 +122,22 @@ describe('FlightRegistry', () => {
 
     expect(sub.msgs[0]).toMatchObject({ type: 'snapshot', cols: 120, rows: 30 });
     expect(sub.msgs[0]?.type === 'snapshot' && sub.msgs[0].data).toContain('hello');
+  });
+
+  it('sends no more scrollback in a snapshot than a tile keeps', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const probe = collector();
+    registry.attach(id, probe);
+    const lines = Array.from({ length: 2000 }, (_, i) => `line ${String(i).padStart(4, '0')}`);
+    ptys[0]?.emitData(lines.join('\r\n'));
+    await vi.waitFor(() => expect(probe.msgs).toHaveLength(2));
+    const sub = collector();
+    registry.attach(id, sub);
+    const data = sub.msgs[0]?.type === 'snapshot' ? sub.msgs[0].data : '';
+    expect(data).toContain('line 1999');
+    expect(data).toContain(`line ${String(1999 - TILE_SCROLLBACK).padStart(4, '0')}`);
+    expect(data).not.toContain('line 0100');
   });
 
   it('writes input and resizes both the pty and the mirror', () => {

@@ -1,3 +1,4 @@
+import { TILE_SCROLLBACK } from '@fd/shared';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
@@ -22,6 +23,7 @@ export function Tile({
     const t = new Terminal({
       fontFamily: '"Cascadia Mono", Consolas, monospace',
       fontSize: 13,
+      scrollback: TILE_SCROLLBACK,
       theme: { background: '#0f1114' },
     });
     const fit = new FitAddon();

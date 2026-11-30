@@ -10,6 +10,7 @@ import {
   type HookPayload,
   type ServerMessage,
   SessionId,
+  TILE_SCROLLBACK,
 } from '@fd/shared';
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
@@ -304,7 +305,9 @@ export class FlightRegistry {
     sub.send({
       type: 'snapshot',
       flightId,
-      data: flight.serializer.serialize(),
+      // A tile keeps TILE_SCROLLBACK lines; serializing the mirror's full scrollback would
+      // be wasted work on the daemon's one event loop.
+      data: flight.serializer.serialize({ scrollback: TILE_SCROLLBACK }),
       cols: flight.term.cols,
       rows: flight.term.rows,
     });

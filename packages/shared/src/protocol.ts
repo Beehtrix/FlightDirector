@@ -20,6 +20,9 @@ export type DaemonConnection = z.infer<typeof DaemonConnection>;
 
 // HTTP
 
+/** Lines of scrollback a tile keeps, so the daemon's attach snapshot sends no more than that. */
+export const TILE_SCROLLBACK = 1000;
+
 export const FlightId = z.string().min(1).max(64);
 export type FlightId = z.infer<typeof FlightId>;
 
