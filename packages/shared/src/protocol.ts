@@ -499,6 +499,11 @@ export const GitPanelState = z.object({
 });
 export type GitPanelState = z.infer<typeof GitPanelState>;
 
+/** The most saved layouts layouts.json holds. */
+export const MAX_SAVED_LAYOUTS = 50;
+/** What must differ between saved layouts' names: the names themselves, case included. */
+export const layoutNameKey = (name: string): string => name;
+
 export const LayoutsState = z.object({
   /** The board as last seen, restored on open. */
   last: DockLayout.nullable(),
@@ -506,8 +511,8 @@ export const LayoutsState = z.object({
   gitPanel: GitPanelState.optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
-    .max(50)
-    .refine((list) => new Set(list.map((l) => l.name)).size === list.length, {
+    .max(MAX_SAVED_LAYOUTS)
+    .refine((list) => new Set(list.map((l) => layoutNameKey(l.name))).size === list.length, {
       message: 'layout names must be unique',
     }),
 });
@@ -580,8 +585,12 @@ export const FlightTemplate = z.object({
 });
 export type FlightTemplate = z.infer<typeof FlightTemplate>;
 
-const unique = (names: string[]) =>
-  new Set(names.map((n) => n.toLowerCase())).size === names.length;
+/** The most saved launches launches.json holds. */
+export const MAX_SAVED_LAUNCHES = 100;
+/** What must differ between saved launches' names, and flights' names in one: case is ignored. */
+export const launchNameKey = (name: string): string => name.toLowerCase();
+
+const unique = (names: string[]) => new Set(names.map(launchNameKey)).size === names.length;
 
 export const SavedLaunch = z.object({
   name: z.string().trim().min(1).max(80),
@@ -596,7 +605,7 @@ export type SavedLaunch = z.infer<typeof SavedLaunch>;
 export const LaunchesState = z.object({
   launches: z
     .array(SavedLaunch)
-    .max(100)
+    .max(MAX_SAVED_LAUNCHES)
     .refine((l) => unique(l.map((x) => x.name)), 'launch names must be unique'),
 });
 export type LaunchesState = z.infer<typeof LaunchesState>;

@@ -1,10 +1,10 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { LayoutsState } from '@fd/shared';
+import { LaunchesState, LayoutsState, MAX_SAVED_LAUNCHES, MAX_SAVED_LAYOUTS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ReadText } from './json-file.js';
-import { JsonStore, LaunchStore, LayoutStore } from './layouts.js';
+import { JsonStore, LaunchStore, LayoutStore, salvageLaunches, salvageLayouts } from './layouts.js';
 
 const layout = { grid: { root: {} }, panels: {} };
 let dir: string;
@@ -74,6 +74,39 @@ describe('LaunchStore', () => {
     const aside = (await readdir(dir)).filter((f) => f.startsWith('launches.corrupt-'));
     expect(aside).toHaveLength(1);
     expect(await readFile(path.join(dir, aside[0] as string), 'utf8')).toBe(original);
+  });
+});
+
+describe('salvage', () => {
+  it('keeps at most the schema cap of layouts, the first of each name, case kept apart', () => {
+    const saved = [
+      { name: 'Work', layout },
+      { name: 'Work', layout: { other: true } },
+      { name: 'work', layout },
+      ...Array.from({ length: MAX_SAVED_LAYOUTS + 5 }, (_, i) => ({ name: `L${i}`, layout })),
+    ];
+    const out = salvageLayouts({ last: 'not a layout', saved });
+    expect(out.saved).toHaveLength(MAX_SAVED_LAYOUTS);
+    expect(out.saved.slice(0, 2)).toEqual([
+      { name: 'Work', layout },
+      { name: 'work', layout },
+    ]);
+    expect(LayoutsState.safeParse(out).success).toBe(true);
+  });
+
+  it('keeps at most the schema cap of launches, the first of each name ignoring case', () => {
+    const launch = (name: string) => ({ name, flights: [{ name: 'api', repoPath: 'C:\\a' }] });
+    const launches = [
+      launch('Morning'),
+      launch('MORNING'),
+      ...Array.from({ length: MAX_SAVED_LAUNCHES + 5 }, (_, i) => launch(`L${i}`)),
+    ];
+    const out = salvageLaunches({ launches });
+    expect(out.launches).toHaveLength(MAX_SAVED_LAUNCHES);
+    expect(out.launches.filter((l) => l.name.toLowerCase() === 'morning')).toEqual([
+      launch('Morning'),
+    ]);
+    expect(LaunchesState.safeParse(out).success).toBe(true);
   });
 });
 

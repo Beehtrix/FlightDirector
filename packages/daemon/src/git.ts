@@ -19,23 +19,45 @@ import { PrCache } from './pr.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
 
-/** Runs git and resolves with stdout; rejects on a non-zero exit or a timeout. */
-export const runGit: RunGit = (cwd, args) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      {
-        cwd,
-        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-        timeout: 15_000,
-        windowsHide: true,
-      },
-      (err, stdout) => (err ? reject(err) : resolve(stdout)),
-    );
-  });
+/** A request the daemon refuses (400): a git failure, or a bad path or name from the panel. */
+export class GitError extends Error {}
+
+/**
+ * A git runner: resolves with stdout, rejects on a non-zero exit or a timeout with a GitError
+ * carrying git's own message. `env` is added to the daemon's environment on every run.
+ */
+export function makeGitRunner(options: {
+  timeout: number;
+  maxBuffer: number;
+  env: Record<string, string>;
+}): RunGit {
+  return (cwd, args) =>
+    new Promise((resolve, reject) => {
+      execFile(
+        'git',
+        args,
+        {
+          cwd,
+          env: { ...process.env, ...options.env },
+          encoding: 'utf8',
+          maxBuffer: options.maxBuffer,
+          timeout: options.timeout,
+          windowsHide: true,
+        },
+        (err, stdout, stderr) => {
+          if (!err) resolve(stdout);
+          else reject(new GitError(String(stderr).trim() || err.message));
+        },
+      );
+    });
+}
+
+/** Read-only queries. They never take the index lock, so the panel never blocks Claude's git. */
+export const runGit: RunGit = makeGitRunner({
+  timeout: 15_000,
+  maxBuffer: 32 * 1024 * 1024,
+  env: { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+});
 
 const MAX_COMMITS = 50;
 const RECENT_COMMITS = 20;
@@ -43,8 +65,6 @@ const RECENT_COMMITS = 20;
 export const MAX_LISTED_CHANGES = 500;
 /** Files above this are not sent to the diff view. */
 export const MAX_DIFF_BYTES = 2 * 1024 * 1024;
-
-export class GitError extends Error {}
 
 /**
  * Runs work for a key at most once at a time. A call while a run is going joins a single next

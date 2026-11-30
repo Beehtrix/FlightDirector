@@ -170,6 +170,11 @@ describe('GitService', () => {
     const root = (await svc.root(repo)) as string;
     await expect(svc.diff(root, { kind: 'unstaged', path: '../secret' })).rejects.toThrow(GitError);
     await expect(svc.commitFiles(root, 'HEAD; rm')).rejects.toThrow(GitError);
+    // A well-formed id git does not know fails in git itself, with git's message (a 400).
+    const unknown = svc.commitFiles(root, 'deadbeef');
+    await expect(unknown).rejects.toThrow(GitError);
+    await expect(unknown).rejects.toThrow(/deadbeef/);
+    await expect(unknown).rejects.not.toThrow(/Command failed/);
     for (const bad of ['C:\\Windows\\win.ini', '/etc/passwd', 'a/../../b', '']) {
       expect(() => checkRelative(bad)).toThrow(GitError);
     }

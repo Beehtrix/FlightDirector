@@ -2,32 +2,20 @@
 // `git worktree add` and `git worktree remove` argument arrays, never a shell string. Branch and
 // base names are checked by the shared BranchName schema (never starting with -) and by git's own
 // check-ref-format before use.
-import { execFile } from 'node:child_process';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
-import { GitError, type GitService, type RunGit } from './git.js';
+import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
 
-/** Like runGit, with a longer timeout: adding a worktree checks out a whole tree. */
-export const runGitWrite: RunGit = (cwd, args) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      {
-        cwd,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-        encoding: 'utf8',
-        maxBuffer: 8 * 1024 * 1024,
-        timeout: 300_000,
-        windowsHide: true,
-      },
-      (err, stdout, stderr) => {
-        if (!err) resolve(stdout);
-        else reject(new GitError(String(stderr).trim() || err.message));
-      },
-    );
-  });
+/**
+ * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
+ * lock allowed, since these commands write.
+ */
+export const runGitWrite: RunGit = makeGitRunner({
+  timeout: 300_000,
+  maxBuffer: 8 * 1024 * 1024,
+  env: { GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+});
 
 /** A flight name as one safe folder name: Windows-reserved characters and trailing dots go. */
 export function folderName(name: string): string {

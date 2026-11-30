@@ -1,5 +1,15 @@
 import path from 'node:path';
-import { GitPanelState, LaunchesState, LayoutsState, SavedLaunch, Settings } from '@fd/shared';
+import {
+  GitPanelState,
+  LaunchesState,
+  LayoutsState,
+  launchNameKey,
+  layoutNameKey,
+  MAX_SAVED_LAUNCHES,
+  MAX_SAVED_LAYOUTS,
+  SavedLaunch,
+  Settings,
+} from '@fd/shared';
 import type { z } from 'zod';
 import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
 
@@ -91,8 +101,10 @@ export function salvageLayouts(json: unknown): LayoutsState {
   const saved: LayoutsState['saved'] = [];
   for (const entry of Array.isArray(o.saved) ? o.saved : []) {
     const one = LayoutsState.shape.saved.element.safeParse(entry);
-    if (!one.success || names.has(one.data.name) || saved.length >= 50) continue;
-    names.add(one.data.name);
+    if (!one.success || saved.length >= MAX_SAVED_LAYOUTS) continue;
+    const key = layoutNameKey(one.data.name);
+    if (names.has(key)) continue;
+    names.add(key);
     saved.push(one.data);
   }
   return {
@@ -109,8 +121,8 @@ export function salvageLaunches(json: unknown): LaunchesState {
   const launches: SavedLaunch[] = [];
   for (const entry of list) {
     const one = SavedLaunch.safeParse(entry);
-    if (!one.success || launches.length >= 100) continue;
-    const key = one.data.name.toLowerCase();
+    if (!one.success || launches.length >= MAX_SAVED_LAUNCHES) continue;
+    const key = launchNameKey(one.data.name);
     if (names.has(key)) continue;
     names.add(key);
     launches.push(one.data);
