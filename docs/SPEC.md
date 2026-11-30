@@ -225,7 +225,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 - TypeScript (strict) everywhere, pnpm workspaces.
 - Daemon: Node 22+, `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`, `ws`, `zod`.
 - UI: React, Vite, `@xterm/xterm` (+ fit addon; the WebGL renderer only if many tiles turn out slow), `dockview-react`, `monaco-editor` (core editor, basic language coloring, and Find only, loaded with the first diff), Zustand for client state.
-- Icon: drawn in code by `scripts/make-icons.mjs` (shapes as signed distance functions, supersampled, encoded as PNG and a multi-size .ico with Node only) into `apps/desktop/assets`: the app and installer icon, and tray icons with and without the red "needs you" badge.
+- Brand (`docs/BRAND.md`): a wall-of-screens mark in the Ops Black palette. Icons are drawn in code by `scripts/make-icons.mjs` (shapes as signed distance functions, supersampled, pixel-snapped at 16 to 32 px, encoded as PNG and a multi-size .ico with Node only) into `apps/desktop/assets`: the app and installer icon, and tray icons with and without the red screen. The wordmark artwork (mark, lockup, README banner, social card) comes from `scripts/brand.mjs`, rendered to PNG in Electron.
 - Desktop: Electron, `electron-builder` (NSIS installer via `pnpm package`: a per-user, one-click install with Start menu and desktop shortcuts; no asar archive, since the daemon runs as its own Node process and node-pty loads native binaries; not code-signed yet).
 - Tests: Vitest. Lint/format: Biome.
 - CI: local only (`pnpm verify` + a `pre-push` hook) while the repo is private. GitHub Actions on `windows-latest` once public.

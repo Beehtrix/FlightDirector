@@ -1,0 +1,98 @@
+// pnpm brand: draw the brand artwork into docs/brand (docs/BRAND.md).
+//
+// Writes the SVG sources, then renders PNGs with the repo's own Electron (Chromium), because the
+// wordmark needs real font rendering: it is set in Bahnschrift, which ships with Windows 10 and
+// 11. Run it on Windows and commit the results. The app and tray icons are not made here; they
+// come from `pnpm icons` (scripts/make-icons.mjs), drawn without any font.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const out = path.join(root, 'docs', 'brand');
+mkdirSync(out, { recursive: true });
+
+// Ops Black (docs/BRAND.md). Keep in step with scripts/make-icons.mjs.
+const C = {
+  ground: '#0A0B0D',
+  screen: '#1B1E22',
+  bezel: '#2C3138',
+  live: '#E9ECEF',
+  flag: '#FF3B30',
+  text: '#F1F3F5',
+};
+const FONT = "Bahnschrift, 'Segoe UI', sans-serif";
+// Screen states, row by row: the flagged screen is top right, the dark one bottom middle.
+const STATES = ['live', 'live', 'flag', 'live', 'off', 'live'];
+
+/** One display: a dark screen in a bezel (red for the flagged one) with lit terminal lines. */
+function screen(x, y, w, h, state) {
+  const r = w * 0.06;
+  const flag = state === 'flag';
+  const sw = w * (flag ? 0.045 : 0.03);
+  let s = `<rect x="${x + sw / 2}" y="${y + sw / 2}" width="${w - sw}" height="${h - sw}" rx="${r}" fill="${C.screen}" stroke="${flag ? C.flag : C.bezel}" stroke-width="${sw}"/>`;
+  if (state === 'off') return s;
+  const lens = flag ? [0.24, 0.6, 0.42] : [0.6, 0.42, 0.68];
+  const lh = h * 0.1;
+  lens.forEach((len, i) => {
+    s += `<rect x="${x + w * 0.14}" y="${y + h * (0.24 + i * 0.22)}" width="${w * len}" height="${lh}" rx="${lh / 2}" fill="${flag ? C.flag : C.live}"/>`;
+  });
+  return s;
+}
+
+/** The wall: 3x2 screens, `W` wide, top left at (x0, y0). Returns its SVG and height. */
+function wall(x0, y0, W) {
+  const gap = W * 0.06;
+  const w = (W - gap * 2) / 3;
+  const h = w * 0.72;
+  const svg = STATES.map((state, i) =>
+    screen(x0 + (i % 3) * (w + gap), y0 + Math.floor(i / 3) * (h + gap), w, h, state),
+  ).join('');
+  return { svg, height: h * 2 + gap };
+}
+
+const wordmark = (x, y, size) =>
+  `<text x="${x}" y="${y}" font-family="${FONT}" font-stretch="semi-condensed" font-size="${size}" font-weight="600" letter-spacing="${size * 0.13}" fill="${C.text}">FLIGHT DIRECTOR</text>`;
+
+const svgDoc = (w, h, body, ground = true) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img"><title>FlightDirector</title>${ground ? `<rect width="${w}" height="${h}" fill="${C.ground}"/>` : ''}${body}</svg>\n`;
+
+function centeredWall(cx, cy, W) {
+  const { height } = wall(0, 0, W);
+  return wall(cx - W / 2, cy - height / 2, W).svg;
+}
+
+const MARK_H = Math.round(wall(0, 0, 480).height + 32);
+
+const files = {
+  // The mark alone on a transparent ground, for docs and anywhere the icon tile is too heavy.
+  // Cropped to the wall (plus a small margin) so it sits snugly above or beside text.
+  'mark.svg': svgDoc(512, MARK_H, centeredWall(256, MARK_H / 2, 480), false),
+  // Mark and wordmark side by side.
+  'lockup.svg': svgDoc(1200, 260, `${centeredWall(242, 130, 260)}${wordmark(432, 157, 76)}`),
+  // The README banner: the lockup with more room around it.
+  'banner.svg': svgDoc(1280, 360, `${centeredWall(265, 180, 300)}${wordmark(475, 207, 80)}`),
+  // GitHub's social preview card (1280x640): the mark over the wordmark.
+  'social-preview.svg': svgDoc(
+    1280,
+    640,
+    `${centeredWall(640, 270, 420)}${wordmark(640, 520, 72).replace('<text ', '<text text-anchor="middle" ')}`,
+  ),
+};
+for (const [name, svg] of Object.entries(files)) writeFileSync(path.join(out, name), svg);
+
+// Render each SVG to PNG at its own size (the mark also at 1024 for sharp scaling).
+const electron = createRequire(path.join(root, 'apps', 'desktop', 'package.json'))('electron');
+const jobs = [
+  `${path.join(out, 'mark.svg')}:512x${MARK_H},1024x${MARK_H * 2}`,
+  `${path.join(out, 'lockup.svg')}:1200x260`,
+  `${path.join(out, 'banner.svg')}:1280x360`,
+  `${path.join(out, 'social-preview.svg')}:1280x640`,
+];
+const run = spawnSync(electron, [path.join(root, 'scripts', 'brand-render.cjs'), out, ...jobs], {
+  stdio: 'inherit',
+});
+if (run.status !== 0) process.exit(run.status ?? 1);
+console.log(`wrote ${Object.keys(files).join(', ')} and their PNGs to ${out}`);
