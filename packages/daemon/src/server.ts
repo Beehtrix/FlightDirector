@@ -28,6 +28,8 @@ import type { WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
+// Hook posts carry tool input and output (a whole file Claude wrote, a large tool result).
+const MAX_HOOK_BODY = 16 * 1024 * 1024;
 // An edited file from the Files view: up to 2 MB of text, which JSON escaping can grow.
 const MAX_SAVE_BODY = 8 * 1024 * 1024;
 
@@ -143,7 +145,13 @@ async function handleHttp(
       sendJson(res, 401, { error: 'unauthorized' });
       return;
     }
-    const body = await readJson(req, res, HookPayload);
+    const raw = await readBody(req, MAX_HOOK_BODY);
+    // Even an oversized post gets 200, so the hook never reports an error in the session.
+    if (raw === null) {
+      sendJson(res, 200, {});
+      return;
+    }
+    const body = parseJson(res, raw, HookPayload);
     if (!body) return;
     registry.hook(id, body);
     sendJson(res, 200, {});
@@ -420,20 +428,31 @@ async function handleGit(
   }
 }
 
-/** Read and validate a JSON body, or answer 400 and return null. */
+interface Schema<T> {
+  safeParse(data: unknown): { success: true; data: T } | { success: false; error: Error };
+}
+
+/** Read and validate a JSON body, or answer 413 or 400 and return null. */
 async function readJson<T>(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  schema: {
-    safeParse(data: unknown): { success: true; data: T } | { success: false; error: Error };
-  },
+  schema: Schema<T>,
   limit = MAX_BODY,
 ): Promise<T | null> {
+  const raw = await readBody(req, limit);
+  if (raw === null) {
+    sendJson(res, 413, { error: 'request body too large' });
+    return null;
+  }
+  return parseJson(res, raw, schema);
+}
+
+/** Parse and validate JSON text, or answer 400 and return null. */
+function parseJson<T>(res: http.ServerResponse, raw: string, schema: Schema<T>): T | null {
   let json: unknown;
   try {
-    json = JSON.parse(await readBody(req, limit));
-  } catch (err) {
-    if (err instanceof Error && err.message === 'request body too large') throw err;
+    json = JSON.parse(raw);
+  } catch {
     sendJson(res, 400, { error: 'invalid JSON' });
     return null;
   }
@@ -445,20 +464,20 @@ async function readJson<T>(
   return parsed.data;
 }
 
-function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
+/**
+ * The body as text, or null if it is over `limit`. An oversized body is read to the end and
+ * dropped, not cut off, so the client still gets an answer instead of a reset connection.
+ */
+function readBody(req: http.IncomingMessage, limit: number): Promise<string | null> {
   return new Promise((resolve, reject) => {
     let size = 0;
-    const chunks: Buffer[] = [];
+    let chunks: Buffer[] | null = [];
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > limit) {
-        reject(new Error('request body too large'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
+      if (size > limit) chunks = null;
+      else chunks?.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(chunks ? Buffer.concat(chunks).toString('utf8') : null));
     req.on('error', reject);
   });
 }

@@ -197,6 +197,17 @@ describe('hooks API', () => {
     expect(unauthorized.status).toBe(401);
   });
 
+  it('takes large hook posts, and answers 200 even to one over the limit', async () => {
+    const { id } = registry.create(previous.cwd);
+    const big = { hook_event_name: 'UserPromptSubmit', tool_response: 'x'.repeat(2 * 1024 * 1024) };
+    expect((await call('POST', `/hooks/${id}`, big)).status).toBe(200);
+    expect(registry.info(id).status).toBe('working');
+    const huge = { hook_event_name: 'Stop', tool_response: 'x'.repeat(17 * 1024 * 1024) };
+    const res = await call('POST', `/hooks/${id}`, huge);
+    expect(res.status).toBe(200);
+    expect(registry.info(id).status).toBe('working');
+  });
+
   it("accepts a flight's own hook token only on that flight's hook route", async () => {
     const a = registry.create(previous.cwd);
     const b = registry.create(previous.cwd);
@@ -556,8 +567,7 @@ describe('unknown flights', () => {
 describe('HTTP limits', () => {
   it('refuses a layouts body over 1 MB and stores nothing', async () => {
     const big = { last: { blob: 'x'.repeat(1024 * 1024) }, saved: [] };
-    const res = await call('PUT', '/layouts', big).catch(() => null);
-    expect(res?.ok ?? false).toBe(false);
+    expect((await call('PUT', '/layouts', big)).status).toBe(413);
     expect(await (await call('GET', '/layouts')).json()).toEqual({ last: null, saved: [] });
   });
 
