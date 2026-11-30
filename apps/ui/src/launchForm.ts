@@ -1,0 +1,119 @@
+// The Launch dialog's form logic, kept pure so it can be tested (docs/SPEC.md, Launches): rows
+// in the dialog, the options shared by every flight, and how they turn into flight templates and
+// back from a saved launch.
+import { FLIGHT_COLORS, FlightTemplate, type SavedLaunch } from '@fd/shared';
+
+export interface Row {
+  key: number;
+  include: boolean;
+  name: string;
+  repoPath: string;
+  color: string;
+  /** Run in its own git worktree on `branch`, created from `base` (empty means HEAD). */
+  worktree: boolean;
+  branch: string;
+  base: string;
+  /** This flight's own first prompt, or null to use the prompt shared by every flight. */
+  prompt: string | null;
+}
+
+/** What applies to every flight in the launch, unless a row has its own prompt. */
+export interface Shared {
+  prompt: string;
+  mode: string;
+  model: string;
+}
+
+/** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
+export function branchFor(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return `flight/${slug || 'work'}`;
+}
+
+/** A name not already used in `taken` (case-insensitive): `base`, then "base 2", "base 3", ... */
+export function uniqueName(base: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  if (!used.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+}
+
+/** The shared options as claude flags (all on the daemon's allowlist). */
+export function argsFor(mode: string, model: string): string[] {
+  return [
+    ...(mode ? ['--permission-mode', mode] : []),
+    ...(model.trim() ? ['--model', model.trim()] : []),
+  ];
+}
+
+/** The value after `flag` in `args`, or ''. */
+export function flagValue(args: readonly string[] | undefined, flag: string): string {
+  const i = args?.indexOf(flag) ?? -1;
+  return i >= 0 ? (args?.[i + 1] ?? '') : '';
+}
+
+/**
+ * A saved launch as dialog rows and shared options. When every flight has the same first prompt
+ * (or none), it is the shared prompt; otherwise each row keeps its own, so saving again never
+ * loses one. The permission mode and model come from the first flight, since the dialog sets
+ * them for all.
+ */
+export function rowsFromLaunch(
+  launch: SavedLaunch,
+  nextKey: () => number,
+): { rows: Row[]; shared: Shared } {
+  const prompts = launch.flights.map((t) => t.prompt ?? '');
+  const same = prompts.every((p) => p === prompts[0]);
+  const first = launch.flights[0];
+  return {
+    rows: launch.flights.map((t, i) => ({
+      key: nextKey(),
+      include: true,
+      name: t.name,
+      repoPath: t.repoPath,
+      color: t.color ?? (FLIGHT_COLORS[i % FLIGHT_COLORS.length] as string),
+      worktree: t.worktree !== undefined,
+      branch: t.worktree?.branch ?? '',
+      base: t.worktree?.base ?? '',
+      prompt: same ? null : (t.prompt ?? ''),
+    })),
+    shared: {
+      prompt: same ? (prompts[0] ?? '') : '',
+      mode: flagValue(first?.claudeArgs, '--permission-mode'),
+      model: flagValue(first?.claudeArgs, '--model'),
+    },
+  };
+}
+
+/** Flight templates for these rows, or a message saying what to fix. */
+export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTemplate[] | string {
+  const names = rows.map((r) => r.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length) return 'Each flight needs its own name.';
+  const args = argsFor(shared.mode, shared.model);
+  const out: FlightTemplate[] = [];
+  for (const r of rows) {
+    const prompt = r.prompt ?? shared.prompt;
+    const parsed = FlightTemplate.safeParse({
+      name: r.name,
+      repoPath: r.repoPath,
+      color: r.color,
+      ...(prompt.trim() ? { prompt } : {}),
+      ...(args.length ? { claudeArgs: args } : {}),
+      ...(r.worktree
+        ? {
+            worktree: {
+              branch: r.branch.trim(),
+              ...(r.base.trim() ? { base: r.base.trim() } : {}),
+            },
+          }
+        : {}),
+    });
+    if (!parsed.success) {
+      return `${r.name || r.repoPath}: ${parsed.error.issues[0]?.message ?? 'invalid'}`;
+    }
+    out.push(parsed.data);
+  }
+  return out;
+}

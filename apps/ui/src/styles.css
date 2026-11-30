@@ -1212,6 +1212,32 @@ body,
   font-size: 12px;
 }
 
+.launch .launch-own {
+  flex: none;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.launch .launch-own.on {
+  border-color: var(--fd-select);
+  color: var(--fd-select);
+}
+
+.launch-own-prompt {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0 4px 44px;
+  color: #bbb;
+  font-size: 12px;
+}
+
+.launch-own-prompt textarea {
+  resize: vertical;
+  font: inherit;
+}
+
 .launch-wt-fields {
   display: flex;
   flex-basis: 100%;

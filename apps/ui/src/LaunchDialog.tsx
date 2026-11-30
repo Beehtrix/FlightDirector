@@ -1,12 +1,7 @@
-import {
-  FLIGHT_COLORS,
-  type FlightInfo,
-  FlightTemplate,
-  type LaunchesState,
-  SavedLaunch,
-} from '@fd/shared';
+import { FLIGHT_COLORS, type FlightInfo, type LaunchesState, SavedLaunch } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
+import { branchFor, type Row, rowsFromLaunch, templatesFrom, uniqueName } from './launchForm';
 import { flightTitle } from './layout';
 
 /** Permission modes a launch offers. The two that skip prompts entirely are left out on purpose. */
@@ -18,48 +13,7 @@ const MODES = [
   { value: 'plan', label: 'Plan' },
 ] as const;
 
-interface Row {
-  key: number;
-  include: boolean;
-  name: string;
-  repoPath: string;
-  color: string;
-  /** Run in its own git worktree on `branch`, created from `base` (empty means HEAD). */
-  worktree: boolean;
-  branch: string;
-  base: string;
-}
-
-/** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
-function branchFor(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/^[-.]+|[-.]+$/g, '');
-  return `flight/${slug || 'work'}`;
-}
-
 let nextKey = 1;
-
-/** A name not already used in `taken` (case-insensitive): the folder name, then "name 2", ... */
-function uniqueName(base: string, taken: readonly string[]): string {
-  const used = new Set(taken.map((t) => t.toLowerCase()));
-  if (!used.has(base.toLowerCase())) return base;
-  for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
-}
-
-/** The shared options as claude flags (all on the daemon's allowlist). */
-function argsFor(mode: string, model: string): string[] {
-  return [
-    ...(mode ? ['--permission-mode', mode] : []),
-    ...(model.trim() ? ['--model', model.trim()] : []),
-  ];
-}
-
-function flagValue(args: readonly string[] | undefined, flag: string): string {
-  const i = args?.indexOf(flag) ?? -1;
-  return i >= 0 ? (args?.[i + 1] ?? '') : '';
-}
 
 /**
  * Start flights in several folders at once, with an optional first prompt and Claude options,
@@ -111,6 +65,7 @@ export function LaunchDialog({
             worktree: false,
             branch: '',
             base: '',
+            prompt: null,
           });
         }
         return next;
@@ -133,57 +88,18 @@ export function LaunchDialog({
       setSaveName('');
       return;
     }
-    setRows(
-      launch.flights.map((t, i) => ({
-        key: nextKey++,
-        include: true,
-        name: t.name,
-        repoPath: t.repoPath,
-        color: t.color ?? (FLIGHT_COLORS[i % FLIGHT_COLORS.length] as string),
-        worktree: t.worktree !== undefined,
-        branch: t.worktree?.branch ?? '',
-        base: t.worktree?.base ?? '',
-      })),
-    );
-    const first = launch.flights[0];
-    setPrompt(first?.prompt ?? '');
-    setMode(flagValue(first?.claudeArgs, '--permission-mode'));
-    setModel(flagValue(first?.claudeArgs, '--model'));
+    const loaded = rowsFromLaunch(launch, () => nextKey++);
+    setRows(loaded.rows);
+    setPrompt(loaded.shared.prompt);
+    setMode(loaded.shared.mode);
+    setModel(loaded.shared.model);
     setSaveName(launch.name);
   };
 
   const update = (key: number, change: Partial<Row>) =>
     setRows((old) => old.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
-  /** Templates for these rows, or an error message. */
-  const templates = (which: readonly Row[]): FlightTemplate[] | string => {
-    const names = which.map((r) => r.name.trim().toLowerCase());
-    if (new Set(names).size !== names.length) return 'Each flight needs its own name.';
-    const args = argsFor(mode, model);
-    const out: FlightTemplate[] = [];
-    for (const r of which) {
-      const parsed = FlightTemplate.safeParse({
-        name: r.name,
-        repoPath: r.repoPath,
-        color: r.color,
-        ...(prompt.trim() ? { prompt } : {}),
-        ...(args.length ? { claudeArgs: args } : {}),
-        ...(r.worktree
-          ? {
-              worktree: {
-                branch: r.branch.trim(),
-                ...(r.base.trim() ? { base: r.base.trim() } : {}),
-              },
-            }
-          : {}),
-      });
-      if (!parsed.success) {
-        return `${r.name || r.repoPath}: ${parsed.error.issues[0]?.message ?? 'invalid'}`;
-      }
-      out.push(parsed.data);
-    }
-    return out;
-  };
+  const templates = (which: readonly Row[]) => templatesFrom(which, { prompt, mode, model });
 
   const launch = async () => {
     setError(null);
@@ -365,6 +281,15 @@ export function LaunchDialog({
                   </label>
                   <button
                     type="button"
+                    className={`launch-own ${r.prompt !== null ? 'on' : ''}`}
+                    aria-pressed={r.prompt !== null}
+                    title="Give this flight its own first prompt instead of the shared one"
+                    onClick={() => update(r.key, { prompt: r.prompt === null ? '' : null })}
+                  >
+                    Prompt
+                  </button>
+                  <button
+                    type="button"
                     className="remove"
                     aria-label={`Remove ${r.name}`}
                     title="Remove"
@@ -394,6 +319,16 @@ export function LaunchDialog({
                       </span>
                     </div>
                   )}
+                  {r.prompt !== null && (
+                    <label className="launch-own-prompt">
+                      <span>{r.name}'s first prompt (instead of the shared one)</span>
+                      <textarea
+                        rows={2}
+                        value={r.prompt}
+                        onChange={(e) => update(r.key, { prompt: e.target.value })}
+                      />
+                    </label>
+                  )}
                 </li>
               ))}
             </ul>
@@ -402,7 +337,10 @@ export function LaunchDialog({
 
         <section>
           <label className="launch-field">
-            <span>First prompt (optional, sent to every flight once Claude is ready)</span>
+            <span>
+              First prompt (optional, sent to each flight once Claude is ready; a flight with its
+              own Prompt gets that instead)
+            </span>
             <textarea
               rows={3}
               value={prompt}

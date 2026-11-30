@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Launch: each flight can have its own first prompt (the **Prompt** button on its row) instead of the shared one.
+- Fixed: loading a saved launch whose flights had different first prompts, then saving it, gave every flight the first one's prompt.
 - `pnpm update-app` tags each release commit (`vX.Y.Z`).
 
 ## 0.1.6 (2026-11-29)

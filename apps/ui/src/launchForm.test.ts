@@ -1,0 +1,113 @@
+import type { SavedLaunch } from '@fd/shared';
+import { describe, expect, it } from 'vitest';
+import {
+  argsFor,
+  branchFor,
+  flagValue,
+  type Row,
+  rowsFromLaunch,
+  templatesFrom,
+  uniqueName,
+} from './launchForm';
+
+const row = (over: Partial<Row>): Row => ({
+  key: 1,
+  include: true,
+  name: 'api',
+  repoPath: 'D:\\work\\api',
+  color: '#4e94ce',
+  worktree: false,
+  branch: '',
+  base: '',
+  prompt: null,
+  ...over,
+});
+const shared = { prompt: '', mode: '', model: '' };
+let key = 0;
+const nextKey = () => ++key;
+
+describe('launch form helpers', () => {
+  it('makes branch names safe and unique names unique', () => {
+    expect(branchFor('Billing API (v2)')).toBe('flight/billing-api-v2');
+    expect(branchFor('...')).toBe('flight/work');
+    expect(uniqueName('api', ['API', 'api 2'])).toBe('api 3');
+    expect(uniqueName('web', ['api'])).toBe('web');
+  });
+
+  it('turns the shared options into allowlisted flags and back', () => {
+    const args = argsFor('plan', ' opus ');
+    expect(args).toEqual(['--permission-mode', 'plan', '--model', 'opus']);
+    expect(argsFor('', '  ')).toEqual([]);
+    expect(flagValue(args, '--model')).toBe('opus');
+    expect(flagValue(undefined, '--model')).toBe('');
+  });
+});
+
+describe('templatesFrom', () => {
+  it('uses the shared prompt unless a row has its own', () => {
+    const t = templatesFrom(
+      [row({ name: 'api' }), row({ key: 2, name: 'web', prompt: 'Fix the lint' })],
+      { prompt: 'Run the tests', mode: 'plan', model: '' },
+    );
+    expect(t).toEqual([
+      expect.objectContaining({
+        name: 'api',
+        prompt: 'Run the tests',
+        claudeArgs: ['--permission-mode', 'plan'],
+      }),
+      expect.objectContaining({ name: 'web', prompt: 'Fix the lint' }),
+    ]);
+  });
+
+  it('leaves the prompt out when it is blank, even with a blank own prompt', () => {
+    const t = templatesFrom([row({ prompt: '   ' })], { ...shared, prompt: 'shared' });
+    expect(t).toEqual([expect.not.objectContaining({ prompt: expect.anything() })]);
+  });
+
+  it('adds a worktree only when asked, trimming branch and base', () => {
+    const t = templatesFrom([row({ worktree: true, branch: ' flight/api ', base: ' ' })], shared);
+    expect(t).toEqual([expect.objectContaining({ worktree: { branch: 'flight/api' } })]);
+  });
+
+  it('says what to fix: duplicate names, bad branches, relative paths', () => {
+    expect(templatesFrom([row({}), row({ key: 2, name: 'API' })], shared)).toBe(
+      'Each flight needs its own name.',
+    );
+    expect(templatesFrom([row({ worktree: true, branch: '--force' })], shared)).toMatch(/^api: /);
+    expect(templatesFrom([row({ repoPath: 'relative' })], shared)).toMatch(/absolute path/);
+  });
+});
+
+describe('rowsFromLaunch', () => {
+  const launch = (prompts: (string | undefined)[]): SavedLaunch => ({
+    name: 'Morning',
+    flights: prompts.map((prompt, i) => ({
+      name: `f${i}`,
+      repoPath: `D:\\work\\f${i}`,
+      ...(prompt === undefined ? {} : { prompt }),
+      claudeArgs: ['--permission-mode', 'auto', '--model', 'sonnet'],
+      ...(i === 0 ? { worktree: { branch: 'flight/f0', base: 'main' } } : {}),
+    })),
+  });
+
+  it('makes a prompt every flight shares the shared prompt', () => {
+    const { rows, shared } = rowsFromLaunch(launch(['Go', 'Go']), nextKey);
+    expect(shared).toEqual({ prompt: 'Go', mode: 'auto', model: 'sonnet' });
+    expect(rows.map((r) => r.prompt)).toEqual([null, null]);
+    expect(rows[0]).toMatchObject({ worktree: true, branch: 'flight/f0', base: 'main' });
+    expect(rows[1]).toMatchObject({ worktree: false, color: expect.stringMatching(/^#/) });
+  });
+
+  it('keeps different prompts per flight, so saving again loses none', () => {
+    const saved = launch(['Run the tests', undefined, 'Fix the lint']);
+    const { rows, shared } = rowsFromLaunch(saved, nextKey);
+    expect(shared.prompt).toBe('');
+    expect(rows.map((r) => r.prompt)).toEqual(['Run the tests', '', 'Fix the lint']);
+    const again = templatesFrom(rows, shared);
+    expect(Array.isArray(again) && again.map((t) => t.prompt)).toEqual([
+      'Run the tests',
+      undefined,
+      'Fix the lint',
+    ]);
+  });
+});
