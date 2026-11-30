@@ -7,6 +7,7 @@ import {
   type Row,
   rowsFromLaunch,
   templatesFrom,
+  toggleOwnPrompt,
   uniqueName,
 } from './launchForm';
 
@@ -109,5 +110,18 @@ describe('rowsFromLaunch', () => {
       undefined,
       'Fix the lint',
     ]);
+  });
+});
+
+describe('toggleOwnPrompt', () => {
+  it('keeps the text when switched off, and brings it back when switched on', () => {
+    const on = row({ prompt: 'Fix the lint' });
+    const off = { ...on, ...toggleOwnPrompt(on) };
+    expect(off.prompt).toBeNull();
+    expect(templatesFrom([off], { ...shared, prompt: 'Shared' })).toEqual([
+      expect.objectContaining({ prompt: 'Shared' }),
+    ]);
+    expect({ ...off, ...toggleOwnPrompt(off) }.prompt).toBe('Fix the lint');
+    expect(toggleOwnPrompt(row({}))).toEqual({ prompt: '', draft: undefined });
   });
 });

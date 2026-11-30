@@ -15,6 +15,15 @@ export interface Row {
   base: string;
   /** This flight's own first prompt, or null to use the prompt shared by every flight. */
   prompt: string | null;
+  /** The own prompt's text while it is switched off, so switching it back on restores it. */
+  draft?: string;
+}
+
+/** Switch a row's own prompt on or off, keeping its text either way. */
+export function toggleOwnPrompt(row: Row): Pick<Row, 'prompt' | 'draft'> {
+  return row.prompt === null
+    ? { prompt: row.draft ?? '', draft: undefined }
+    : { prompt: null, draft: row.prompt };
 }
 
 /** What applies to every flight in the launch, unless a row has its own prompt. */

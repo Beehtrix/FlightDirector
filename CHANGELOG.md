@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Launch: switching a flight's own **Prompt** off and on again keeps what you typed.
+
 ## 0.1.7 (2026-11-29)
 
 - Launch: each flight can have its own first prompt (the **Prompt** button on its row) instead of the shared one.

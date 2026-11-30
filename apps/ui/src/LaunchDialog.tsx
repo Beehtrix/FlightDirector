@@ -1,7 +1,14 @@
 import { FLIGHT_COLORS, type FlightInfo, type LaunchesState, SavedLaunch } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
-import { branchFor, type Row, rowsFromLaunch, templatesFrom, uniqueName } from './launchForm';
+import {
+  branchFor,
+  type Row,
+  rowsFromLaunch,
+  templatesFrom,
+  toggleOwnPrompt,
+  uniqueName,
+} from './launchForm';
 import { flightTitle } from './layout';
 
 /** Permission modes a launch offers. The two that skip prompts entirely are left out on purpose. */
@@ -284,7 +291,7 @@ export function LaunchDialog({
                     className={`launch-own ${r.prompt !== null ? 'on' : ''}`}
                     aria-pressed={r.prompt !== null}
                     title="Give this flight its own first prompt instead of the shared one"
-                    onClick={() => update(r.key, { prompt: r.prompt === null ? '' : null })}
+                    onClick={() => update(r.key, toggleOwnPrompt(r))}
                   >
                     Prompt
                   </button>
