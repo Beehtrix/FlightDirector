@@ -109,6 +109,11 @@ export const FlightWorktree = z.object({
   /** The worktree folder. */
   path: z.string(),
   branch: z.string(),
+  /**
+   * What the branch was launched from (the launch's base, or the branch the repo had checked out),
+   * so the Git panel compares against it. Missing for worktrees made before it was kept.
+   */
+  base: BranchName.optional(),
 });
 export type FlightWorktree = z.infer<typeof FlightWorktree>;
 
@@ -300,6 +305,10 @@ export const GitSummary = z.object({
   commits: z.array(CommitInfo),
   /** True when commits are the branch's own (base..HEAD), false when recent history. */
   ahead: z.boolean(),
+  /** Where the branch left base (git merge-base), or null when it has no commits of its own. */
+  mergeBase: z.string().nullable(),
+  /** Every file the branch changed since mergeBase, committed only; empty when mergeBase is null. */
+  branchFiles: z.array(FileChange),
 });
 export type GitSummary = z.infer<typeof GitSummary>;
 
@@ -339,6 +348,8 @@ export const DiffSpec = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unstaged'), path: RepoPath }),
   z.object({ kind: z.literal('staged'), path: RepoPath, origPath: RepoPath.optional() }),
   z.object({ kind: z.literal('commit'), sha: Sha, path: RepoPath, origPath: RepoPath.optional() }),
+  // The branch's whole change: the file at the merge base against HEAD.
+  z.object({ kind: z.literal('branch'), base: Sha, path: RepoPath, origPath: RepoPath.optional() }),
 ]);
 export type DiffSpec = z.infer<typeof DiffSpec>;
 

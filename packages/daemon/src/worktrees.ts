@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { FlightWorktree, WorktreeSpec } from '@fd/shared';
+import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { GitError, type GitService, type RunGit } from './git.js';
 
 /** Like runGit, with a longer timeout: adding a worktree checks out a whole tree. */
@@ -155,10 +155,22 @@ export class WorktreeService {
           : ['worktree', 'add', '-b', spec.branch, target, spec.base ?? 'HEAD'],
       );
     }
+    // What the Git panel compares the branch against: the launch's base, or else the branch the
+    // repo has checked out (what HEAD meant when the branch was made). None when detached.
+    const base = spec.base ?? (await this.#currentBranch(repo));
     return {
       cwd: path.join(target, sub),
-      worktree: { repo, path: target, branch: spec.branch },
+      worktree: { repo, path: target, branch: spec.branch, ...(base ? { base } : {}) },
     };
+  }
+
+  /** The branch checked out in `repo`, or undefined when detached or not a plain branch name. */
+  async #currentBranch(repo: string): Promise<string | undefined> {
+    const name = await this.#run(repo, ['rev-parse', '--abbrev-ref', 'HEAD']).then(
+      (out) => out.trim(),
+      () => '',
+    );
+    return name !== 'HEAD' && BranchName.safeParse(name).success ? name : undefined;
   }
 
   /**

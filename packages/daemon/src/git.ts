@@ -4,14 +4,15 @@
 import { execFile } from 'node:child_process';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type {
-  CommitInfo,
-  DiffResponse,
-  DiffSpec,
-  FileChange,
-  FileText,
-  GitSummary,
-  PrInfo,
+import {
+  BranchName,
+  type CommitInfo,
+  type DiffResponse,
+  type DiffSpec,
+  type FileChange,
+  type FileText,
+  type GitSummary,
+  type PrInfo,
 } from '@fd/shared';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 import { PrCache } from './pr.js';
@@ -66,8 +67,11 @@ export class GitService {
     }
   }
 
-  /** Everything the panel shows for a repo, or null if `cwd` is not in one. */
-  async summary(cwd: string): Promise<GitSummary | null> {
+  /**
+   * Everything the panel shows for a repo, or null if `cwd` is not in one. `preferredBase` (a
+   * worktree flight's launch base) is compared against when it exists, else the default base.
+   */
+  async summary(cwd: string, preferredBase?: string): Promise<GitSummary | null> {
     const root = await this.root(cwd);
     if (!root) return null;
     const status = parseStatus(
@@ -76,7 +80,9 @@ export class GitService {
         ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'],
       ),
     );
-    const base = await this.#baseRef(root);
+    const base =
+      (preferredBase && (await this.#isCommit(root, preferredBase)) ? preferredBase : null) ??
+      (await this.#baseRef(root));
     let commits: CommitInfo[] = [];
     let ahead = false;
     try {
@@ -100,7 +106,40 @@ export class GitService {
       // No commits yet.
       commits = [];
     }
-    return { root, status, base, commits, ahead };
+    let mergeBase: string | null = null;
+    let branchFiles: FileChange[] = [];
+    if (base && ahead) {
+      try {
+        mergeBase = (await this.#run(root, ['merge-base', base, 'HEAD'])).trim();
+        checkSha(mergeBase);
+        branchFiles = parseNameStatus(
+          await this.#run(root, [
+            'diff-tree',
+            '-r',
+            '-z',
+            '--name-status',
+            '-M',
+            mergeBase,
+            'HEAD',
+          ]),
+        );
+      } catch {
+        mergeBase = null;
+        branchFiles = [];
+      }
+    }
+    return { root, status, base, commits, ahead, mergeBase, branchFiles };
+  }
+
+  /** Whether `ref` (a checked branch-name-shaped string) names a commit in the repo. */
+  async #isCommit(root: string, ref: string): Promise<boolean> {
+    if (!BranchName.safeParse(ref).success) return false;
+    try {
+      await this.#run(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Files changed by a commit. */
@@ -141,6 +180,12 @@ export class GitService {
         return {
           original: await this.#show(root, `${spec.sha}^:${before}`),
           modified: await this.#show(root, `${spec.sha}:${spec.path}`),
+        };
+      case 'branch':
+        checkSha(spec.base);
+        return {
+          original: await this.#show(root, `${spec.base}:${before}`),
+          modified: await this.#show(root, `HEAD:${spec.path}`),
         };
     }
   }

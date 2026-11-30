@@ -482,7 +482,7 @@ async function handleGit(
   const { cwd } = flight;
   try {
     if (!sub && req.method === 'GET') {
-      sendJson(res, 200, await git.summary(cwd));
+      sendJson(res, 200, await git.summary(cwd, flight.worktree?.base));
       return;
     }
     const root = await git.root(cwd);

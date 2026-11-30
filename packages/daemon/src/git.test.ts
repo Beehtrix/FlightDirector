@@ -137,3 +137,81 @@ describe('inside', () => {
     expect(inside(repoDir, path.join(repoDir, '..', 'x'))).toBe(false);
   });
 });
+
+describe('GitService branch changes', () => {
+  const svc = new GitService();
+  let stacked: string;
+  const run = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: stacked,
+      encoding: 'utf8',
+    });
+
+  // main <- develop (dev.txt) <- feature (feat.txt, and a rename of keep me.txt).
+  beforeAll(async () => {
+    stacked = await mkdtemp(path.join(os.tmpdir(), 'fd git stacked '));
+    run('init', '-q', '-b', 'main');
+    await writeFile(path.join(stacked, 'keep me.txt'), 'kept\n');
+    run('add', '.');
+    run('commit', '-q', '-m', 'first');
+    run('checkout', '-q', '-b', 'develop');
+    await writeFile(path.join(stacked, 'dev.txt'), 'dev\n');
+    run('add', '.');
+    run('commit', '-q', '-m', 'dev');
+    run('checkout', '-q', '-b', 'feature');
+    await writeFile(path.join(stacked, 'feat.txt'), 'feat\n');
+    run('mv', 'keep me.txt', 'moved.txt');
+    run('add', '.');
+    run('commit', '-q', '-m', 'feat');
+  });
+
+  afterAll(async () => {
+    await rm(stacked, { recursive: true, force: true });
+  });
+
+  it("lists every file the branch changed since main's merge base by default", async () => {
+    const s = await svc.summary(stacked);
+    expect(s?.base).toBe('main');
+    expect(s?.commits.map((c) => c.subject)).toEqual(['feat', 'dev']);
+    expect(s?.mergeBase).toBe(run('rev-parse', 'main').trim());
+    expect(s?.branchFiles).toEqual(
+      expect.arrayContaining([
+        { path: 'dev.txt', kind: 'added' },
+        { path: 'feat.txt', kind: 'added' },
+        { path: 'moved.txt', kind: 'renamed', origPath: 'keep me.txt' },
+      ]),
+    );
+    expect(s?.branchFiles).toHaveLength(3);
+  });
+
+  it('compares against the launch base when there is one', async () => {
+    const s = await svc.summary(stacked, 'develop');
+    expect(s?.base).toBe('develop');
+    expect(s?.commits.map((c) => c.subject)).toEqual(['feat']);
+    expect(s?.mergeBase).toBe(run('rev-parse', 'develop').trim());
+    expect(s?.branchFiles.map((f) => f.path).sort()).toEqual(['feat.txt', 'moved.txt']);
+  });
+
+  it('falls back to the default base for a missing or malformed launch base', async () => {
+    expect((await svc.summary(stacked, 'gone'))?.base).toBe('main');
+    expect((await svc.summary(stacked, '--output=x'))?.base).toBe('main');
+  });
+
+  it('has no branch changes on the base branch itself', async () => {
+    const s = await svc.summary(stacked, 'feature');
+    expect(s).toMatchObject({ ahead: false, mergeBase: null, branchFiles: [] });
+  });
+
+  it('diffs a file from the merge base to HEAD', async () => {
+    const s = await svc.summary(stacked, 'develop');
+    const root = s?.root as string;
+    const base = s?.mergeBase as string;
+    expect(await svc.diff(root, { kind: 'branch', base, path: 'feat.txt' })).toEqual({
+      original: { text: '' },
+      modified: { text: 'feat\n' },
+    });
+    expect(
+      await svc.diff(root, { kind: 'branch', base, path: 'moved.txt', origPath: 'keep me.txt' }),
+    ).toEqual({ original: { text: 'kept\n' }, modified: { text: 'kept\n' } });
+  });
+});

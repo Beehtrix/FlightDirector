@@ -70,7 +70,7 @@ export function GitPanel({
   if (load.kind === 'error') return <p className="git-note error">{load.message}</p>;
   if (!load.summary) return <p className="git-note">This folder is not in a git repository.</p>;
 
-  const { status, base, commits, ahead } = load.summary;
+  const { status, base, commits, ahead, mergeBase, branchFiles } = load.summary;
   const open = (spec: DiffSpec, file: FileChange, label: string) =>
     onOpenDiff(flightId, spec, `${fileName(file.path)} (${label})`);
 
@@ -114,6 +114,25 @@ export function GitPanel({
       </details>
 
       <PrSection flightId={flightId} git={git} branch={status.branch} />
+
+      {mergeBase && base && branchFiles.length > 0 && (
+        <details open>
+          <summary>
+            Branch changes <span className="count">{branchFiles.length}</span>
+          </summary>
+          <FileList
+            title={`Since ${base}`}
+            files={branchFiles}
+            onOpen={(f) =>
+              open(
+                { kind: 'branch', base: mergeBase, path: f.path, origPath: f.origPath },
+                f,
+                'branch',
+              )
+            }
+          />
+        </details>
+      )}
 
       <details open>
         <summary>

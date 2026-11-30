@@ -136,6 +136,12 @@ describe('WorktreeService', () => {
     const head = git(worktree.path, 'rev-parse', 'HEAD').trim();
     expect(head).toBe(git(repo, 'rev-parse', 'start').trim());
     expect(head).not.toBe(git(repo, 'rev-parse', 'main').trim());
+    expect(worktree.base).toBe('start');
+  });
+
+  it("keeps the repo's checked-out branch as the base when none is given", async () => {
+    const { worktree } = await trees.ensure(repo, 'from head', { branch: 'flight/head' });
+    expect(worktree.base).toBe('main');
   });
 
   it('counts changes, refuses a dirty remove without force, and keeps the branch', async () => {
