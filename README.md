@@ -4,7 +4,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Status: pre-alpha, private, version 0.1.3.** Milestones M0 to M5 are done: many flights in tiles, live status with Houston alerts, the Files and Git side panel, launches with optional git worktrees, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. Next is the v1 daily-driver week. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Status: pre-alpha, private.** (The installed version is shown under **Settings**.) Milestones M0 to M5 are done: many flights in tiles, live status with Houston alerts, the Files and Git side panel, launches with optional git worktrees, stopping, resuming, and closing single flights, and Close/Quit/Resume, plus pop-out windows, a flight switcher, a list view, rebindable hotkeys, an installer, and in-app updates. Next is the v1 daily-driver week. The full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -79,11 +79,11 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 |  toasts, hotkeys, | <------ HTTP + WebSocket --> |  flight state + status    |
 |  updates          |                              |  persistence              |
 +---------+---------+        127.0.0.1 + token     |  hook receiver            |
-          | preload                                |  git queries              |
+          | preload                                |  git queries, worktrees   |
 +---------v---------+                              +-------------+-------------+
 |  Renderer (React) | <------- WebSocket ----------------------- |
 |  board, tiles,    |                                            |
-|  git panel        |                              +-------------v-------------+
+|  side panel       |                              +-------------v-------------+
 +-------------------+                              |  claude, one per flight   |
                                                    |  hooks POST to daemon     |
                                                    +---------------------------+
@@ -101,11 +101,12 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 | Tool use after a permission prompt | `working` |
 | `Stop` | `done` until you look at it, then `idle` |
 | PTY exits 0 / non-zero | `exited` / `error` |
+| **Stop** in the flight list | `exited` (shown as stopped, and resumable) |
 
 ## Security model
 
 - The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP, WebSocket, and hook request.
-- The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings).
+- The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, with branch names checked so they can never be read as options.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
 - The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512.
@@ -184,13 +185,14 @@ The daemon's token is never written to disk. Claude Code's own sessions and sett
 ```
 apps/
   desktop/    Electron main and preload: windows, tray, toasts, hotkeys, pop-outs, updates, daemon supervisor
-  ui/         React renderer: board, tiles, Files and Git panels, switcher, list view, settings
+  ui/         React renderer: board, tiles, Files and Git panels, launches, switcher, list view, settings
 packages/
   daemon/     PTYs, flight registry, hook receiver, git service, persistence, HTTP and WebSocket API
   shared/     Every daemon/UI message as a zod schema with inferred types; hotkey model
 scripts/      dev runner, installer packaging, update-app release, icon drawing, electron-builder config
 docs/
   SPEC.md     The v1 spec
+  images/     README screenshots and demo (demo projects; account details removed)
 .githooks/    pre-push: pnpm verify
 FlightDirector.cmd   Double-click launcher for running from the repo
 ```
@@ -208,7 +210,8 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
 | | In-app updates | Done | `pnpm update-app` builds the next version; the installed app offers it in Settings. |
-| | Extras | Done | Flight switcher, list view, per-flight mute, rebindable hotkeys, tray counts. |
+| | Files view | Done | The focused flight's folder as a tree with git colors; files open read-only. |
+| | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.

@@ -41,12 +41,13 @@ Three processes:
 |  - toasts         | <------ HTTP + WebSocket --> |  - flight registry/state  |
 |  - global hotkeys |        127.0.0.1 + token     |  - hook receiver          |
 +---------+---------+                              |  - git watcher + queries  |
+          |                                        |  - launch worktrees       |
           |                                        |  - persistence            |
           | IPC (preload)                          +-------------+-------------+
 +---------v---------+                                            |
 |  Renderer (React) |  <------- WebSocket (same API) ------------+
 |  - board, tiles   |                                            |
-|  - git panel      |                              +-------------v-------------+
+|  - side panel     |                              +-------------v-------------+
 |  - launches UI    |                              |  claude (one per flight)  |
 +-------------------+                              |  hooks POST to daemon     |
                                                    +---------------------------+
@@ -93,6 +94,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 | `Stop` hook | -> `done` |
 | The user focuses a `done` flight | -> `idle` |
 | PTY exit code 0 / non-zero | -> `exited` / `error` |
+| PTY exit after the user pressed Stop | -> `exited` (whatever the code; the flight is marked stopped and stays resumable) |
 
 - `needs-you` means blocked: Claude cannot continue without the user. It raises Houston (toast, taskbar badge, tray dot).
 - `done` means a run finished and the user has not looked at it yet, like an unread mark. It shows a badge on the board but raises no toast. Focusing the flight turns it into `idle`.
