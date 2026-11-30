@@ -21,6 +21,21 @@ const csp: Plugin = {
   ],
 };
 
+// pnpm dev passes a random nonce and reads it back from here before Electron loads this server,
+// so another process already listening on the port can never be given the daemon token.
+const devNonce: Plugin = {
+  name: 'fd-dev-nonce',
+  apply: 'serve',
+  configureServer(server) {
+    const nonce = process.env.FD_DEV_NONCE;
+    if (!nonce) return;
+    server.middlewares.use('/__fd-dev-nonce', (_req, res) => {
+      res.setHeader('Content-Type', 'text/plain');
+      res.end(nonce);
+    });
+  },
+};
+
 // Size budgets instead of Vite's single 500 kB warning (issue #9). The entry chunk is
 // React, dockview, xterm, and zod, all needed for the first paint of the board, about 1.1 MB, and
 // it loads from local disk. Monaco is its own lazy chunk (about 3.2 MB) loaded with the first diff
@@ -52,7 +67,7 @@ const codiconCss = path.join(monacoRoot, 'esm/vs/base/browser/ui/codicons/codico
 
 export default defineConfig({
   base: './',
-  plugins: [react(), csp, budgets],
+  plugins: [react(), csp, budgets, devNonce],
   resolve: {
     conditions: ['@fd/source', ...defaultClientConditions],
     alias: { 'monaco-codicon.css': codiconCss },
