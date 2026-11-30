@@ -15,7 +15,12 @@ import {
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import type { FileService } from './files.js';
-import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
+import {
+  FlightError,
+  type FlightRegistry,
+  type Subscriber,
+  UnknownFlightError,
+} from './flights.js';
 import { GitError, type GitService } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import type { ResumeLog } from './resume.js';
@@ -33,31 +38,22 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
 };
 
-export function createDaemonServer(
-  token: string,
-  registry: FlightRegistry,
-  layouts: LayoutStore,
-  resume: ResumeLog,
-  git: GitService,
-  settings: SettingsStore,
-  files: FileService,
-  launches: LaunchStore,
-  worktrees: WorktreeService,
-): http.Server {
+/** What the daemon's API serves, created once in main.ts. */
+export interface DaemonServices {
+  registry: FlightRegistry;
+  layouts: LayoutStore;
+  resume: ResumeLog;
+  git: GitService;
+  settings: SettingsStore;
+  files: FileService;
+  launches: LaunchStore;
+  worktrees: WorktreeService;
+}
+
+export function createDaemonServer(token: string, services: DaemonServices): http.Server {
+  const { registry } = services;
   const server = http.createServer((req, res) => {
-    handleHttp(
-      req,
-      res,
-      token,
-      registry,
-      layouts,
-      resume,
-      git,
-      settings,
-      files,
-      launches,
-      worktrees,
-    ).catch((err: unknown) => {
+    handleHttp(req, res, token, services).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
@@ -128,15 +124,9 @@ async function handleHttp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   token: string,
-  registry: FlightRegistry,
-  layouts: LayoutStore,
-  resume: ResumeLog,
-  git: GitService,
-  settings: SettingsStore,
-  files: FileService,
-  launches: LaunchStore,
-  worktrees: WorktreeService,
+  services: DaemonServices,
 ): Promise<void> {
+  const { registry, layouts, resume, git, settings, files, launches, worktrees } = services;
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
     return;
@@ -163,14 +153,8 @@ async function handleHttp(
   const worktreeMatch = /^\/flights\/([^/]+)\/worktree$/.exec(pathname);
   if (worktreeMatch && req.method === 'DELETE') {
     const id = decodeURIComponent(worktreeMatch[1] as string);
-    let info: ReturnType<FlightRegistry['info']>;
-    try {
-      info = registry.info(id);
-    } catch (err) {
-      if (!(err instanceof FlightError)) throw err;
-      sendJson(res, 404, { error: err.message });
-      return;
-    }
+    const info = flightOr404(res, registry, id);
+    if (!info) return;
     if (!info.worktree) {
       sendJson(res, 404, { error: 'this flight has no worktree' });
       return;
@@ -219,14 +203,9 @@ async function handleHttp(
   const filesMatch = /^\/flights\/([^/]+)\/(files|file)$/.exec(pathname);
   const saving = filesMatch?.[2] === 'file' && req.method === 'PUT';
   if (filesMatch && (req.method === 'GET' || saving)) {
-    let cwd: string;
-    try {
-      cwd = registry.info(decodeURIComponent(filesMatch[1] as string)).cwd;
-    } catch (err) {
-      if (!(err instanceof FlightError)) throw err;
-      sendJson(res, 404, { error: err.message });
-      return;
-    }
+    const flight = flightOr404(res, registry, decodeURIComponent(filesMatch[1] as string));
+    if (!flight) return;
+    const { cwd } = flight;
     const rel = searchParams.get('path') ?? '';
     try {
       if (saving) {
@@ -320,8 +299,7 @@ async function handleHttp(
       }
     } catch (err) {
       if (!(err instanceof FlightError)) throw err;
-      const unknown = err.message.startsWith('unknown flight');
-      sendJson(res, unknown ? 404 : 409, { error: err.message });
+      sendJson(res, err instanceof UnknownFlightError ? 404 : 409, { error: err.message });
     }
     return;
   }
@@ -402,14 +380,9 @@ async function handleGit(
   match: RegExpExecArray,
 ): Promise<void> {
   const [, rawId, sub, sha] = match;
-  let cwd: string;
-  try {
-    cwd = registry.info(decodeURIComponent(rawId as string)).cwd;
-  } catch (err) {
-    if (!(err instanceof FlightError)) throw err;
-    sendJson(res, 404, { error: err.message });
-    return;
-  }
+  const flight = flightOr404(res, registry, decodeURIComponent(rawId as string));
+  if (!flight) return;
+  const { cwd } = flight;
   try {
     if (!sub && req.method === 'GET') {
       sendJson(res, 200, await git.summary(cwd));
@@ -481,6 +454,21 @@ function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+/** The flight with this id, or null after answering 404. */
+function flightOr404(
+  res: http.ServerResponse,
+  registry: FlightRegistry,
+  id: string,
+): ReturnType<FlightRegistry['info']> | null {
+  try {
+    return registry.info(id);
+  } catch (err) {
+    if (!(err instanceof UnknownFlightError)) throw err;
+    sendJson(res, 404, { error: err.message });
+    return null;
+  }
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {

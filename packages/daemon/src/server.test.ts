@@ -113,17 +113,16 @@ beforeEach(async () => {
   const flightsFile = path.join(dataDir, 'flights.json');
   await writeFile(flightsFile, JSON.stringify([previous]));
   const resume = await ResumeLog.open(flightsFile);
-  const server = createDaemonServer(
-    TOKEN,
+  const server = createDaemonServer(TOKEN, {
     registry,
-    new LayoutStore(null),
+    layouts: new LayoutStore(null),
     resume,
-    new GitService(fakeGit, new PrCache(async () => PR)),
-    new SettingsStore(null),
-    new FileService(new GitService(fakeGit), fakeGit),
-    new LaunchStore(null),
-    new WorktreeService(new GitService(fakeGit), fakeGit),
-  );
+    git: new GitService(fakeGit, new PrCache(async () => PR)),
+    settings: new SettingsStore(null),
+    files: new FileService(new GitService(fakeGit), fakeGit),
+    launches: new LaunchStore(null),
+    worktrees: new WorktreeService(new GitService(fakeGit), fakeGit),
+  });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -513,6 +512,25 @@ describe('websocket', () => {
     expect(await other.next()).toEqual({ type: 'output', flightId: id, data: 'second' });
     expect(socket.queued()).toEqual([]);
     other.ws.close();
+  });
+});
+
+describe('unknown flights', () => {
+  it('answers 404 on every flight route', async () => {
+    const routes: [string, string, unknown?][] = [
+      ['PUT', '/flights/nope/file?path=a.ts', { text: 'x', baseHash: 'h' }],
+      ['GET', '/flights/nope/files'],
+      ['GET', '/flights/nope/git'],
+      ['DELETE', '/flights/nope/worktree'],
+      ['POST', '/flights/nope/stop'],
+      ['POST', '/flights/nope/resume'],
+      ['DELETE', '/flights/nope'],
+    ];
+    for (const [method, route, body] of routes) {
+      const res = await call(method, route, body);
+      expect({ route, status: res.status }).toEqual({ route, status: 404 });
+      expect(await res.json()).toEqual({ error: 'unknown flight: nope' });
+    }
   });
 });
 

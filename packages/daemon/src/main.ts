@@ -50,17 +50,16 @@ registry.onHook((flightId, payload) => {
   if (payload.hook_event_name === 'Stop') gitWatch.poke(flightId);
 });
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
-const server = createDaemonServer(
-  token,
+const server = createDaemonServer(token, {
   registry,
   layouts,
   resume,
   git,
   settings,
-  new FileService(git),
-  new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
-  new WorktreeService(git),
-);
+  files: new FileService(git),
+  launches: new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
+  worktrees: new WorktreeService(git),
+});
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as AddressInfo;

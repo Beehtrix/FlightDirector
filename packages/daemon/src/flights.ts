@@ -34,6 +34,9 @@ export interface Subscriber {
 
 export class FlightError extends Error {}
 
+/** No flight has the id asked for (a 404, where other FlightErrors are conflicts). */
+export class UnknownFlightError extends FlightError {}
+
 export interface CreateOptions {
   /** Allowlisted claude flags (see claudeArgsError). */
   args?: string[];
@@ -343,7 +346,7 @@ export class FlightRegistry {
 
   #get(flightId: string): Flight {
     const flight = this.#flights.get(flightId);
-    if (!flight) throw new FlightError(`unknown flight: ${flightId}`);
+    if (!flight) throw new UnknownFlightError(`unknown flight: ${flightId}`);
     return flight;
   }
 }
