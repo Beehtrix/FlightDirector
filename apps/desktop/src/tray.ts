@@ -47,40 +47,52 @@ export function createTray(win: BrowserWindow, requestQuit: () => void): AppTray
 /**
  * Houston: a toast when a flight newly needs the user (unless the window has focus, where the
  * badge is already in view), a red overlay on the taskbar button, and a red tray dot while any
- * flight needs the user. Clicking a toast focuses that flight.
+ * flight needs the user. A flight that crashes gets one plain toast and no badge. Clicking a toast
+ * focuses that flight.
  */
 export function startHouston(win: BrowserWindow, tray: AppTray): void {
   let blocked = new Set<string>();
+  let crashed = new Set<string>();
   // Held so click handlers stay alive, and closed once the flight no longer needs the user.
   const toasts = new Map<string, Notification>();
+
+  const toast = (id: string, title: string, body: string) => {
+    const note = new Notification({ title, body });
+    note.on('click', () => {
+      showWindow(win);
+      win.webContents.send('fd:focus-flight', id);
+    });
+    note.show();
+    toasts.set(id, note);
+  };
 
   ipcMain.on('fd:houston', (event, raw: unknown) => {
     if (!fromWindow(event, win.webContents)) return;
     const parsed = HoustonState.safeParse(raw);
     if (!parsed.success) return;
     const now = parsed.data.blocked;
+    const nowCrashed = parsed.data.crashed;
 
     if (!win.isFocused() && Notification.isSupported()) {
       for (const flight of newlyBlocked(blocked, now)) {
-        const toast = new Notification({
-          title: `${flight.name} needs you`,
-          body: flight.notice ?? 'Claude is waiting for you.',
-        });
-        toast.on('click', () => {
-          showWindow(win);
-          win.webContents.send('fd:focus-flight', flight.id);
-        });
-        toast.show();
-        toasts.set(flight.id, toast);
+        toast(flight.id, `${flight.name} needs you`, flight.notice ?? 'Claude is waiting for you.');
+      }
+      for (const flight of newlyBlocked(crashed, nowCrashed)) {
+        toast(
+          flight.id,
+          `${flight.name} stopped unexpectedly`,
+          `Claude exited with code ${flight.exitCode}.`,
+        );
       }
     }
-    for (const [id, toast] of toasts) {
-      if (!now.some((f) => f.id === id)) {
-        toast.close();
+    for (const [id, note] of toasts) {
+      if (!now.some((f) => f.id === id) && !nowCrashed.some((f) => f.id === id)) {
+        note.close();
         toasts.delete(id);
       }
     }
     blocked = new Set(now.map((f) => f.id));
+    crashed = new Set(nowCrashed.map((f) => f.id));
 
     const count = now.length;
     const summary = traySummary(parsed.data.active, count);

@@ -7,8 +7,14 @@ export interface BlockedFlight {
   notice: string | null;
 }
 
-/** Flights in `now` that were not in `before`: each gets one toast when it becomes blocked. */
-export function newlyBlocked(before: ReadonlySet<string>, now: readonly BlockedFlight[]) {
+/**
+ * Flights in `now` that were not in `before`: each gets one toast when it becomes blocked (or
+ * crashes).
+ */
+export function newlyBlocked<T extends { id: string }>(
+  before: ReadonlySet<string>,
+  now: readonly T[],
+) {
   return now.filter((f) => !before.has(f.id));
 }
 

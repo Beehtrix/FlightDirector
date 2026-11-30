@@ -100,8 +100,9 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - `needs-you` means blocked: Claude cannot continue without the user. It raises Houston (toast, taskbar badge, tray dot).
 - `done` means a run finished and the user has not looked at it yet, like an unread mark. It shows a badge on the board but raises no toast. Focusing the flight turns it into `idle`.
 - Other notification types (for example `idle_prompt`, sent after Claude has waited about a minute) change nothing.
+- `error` means the flight's `claude` process ended with a non-zero code without the user pressing Stop. It raises one plain toast (no badge or tray dot, since red is for `needs-you`). The flight stays `error`, but focusing it marks the crash seen (a flag beside the status, kept by the daemon).
 - Exited flights ignore hook events.
-- Ordering for "next flight": `needs-you` first, then `done`, oldest first within each, skipping the focused flight. `idle` flights are not visited.
+- Ordering for "next flight": `needs-you` first, then `done`, then `error` flights whose crash is not yet seen, oldest first within each, skipping the focused flight. `idle` flights are not visited.
 
 ### Hook wiring
 
@@ -183,6 +184,7 @@ interface FlightTemplate {
 
 - Windows toast on `needs-you`, showing flight name and the hook message. Click focuses the app on that flight.
 - Taskbar badge and tray red dot while any flight needs the user.
+- A flight that crashes (`error`) raises one plain toast, "<name> stopped unexpectedly" with its exit code, and no badge or dot. Click focuses it. Like `needs-you` toasts, none is shown while the window has focus.
 - Per-flight mute, from the flight list: a muted flight raises no toast, taskbar badge, or tray dot, but still shows `needs-you` on the board and is still visited by "next flight". The daemon keeps the flag, and resumed flights keep it.
 
 ## Hotkeys (defaults, all rebindable)

@@ -303,6 +303,28 @@ describe('FlightRegistry', () => {
     expect(b.id).not.toBe(a.id);
   });
 
+  it('marks a crashed flight seen once the user focuses it, keeping its error status', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    ptys[0]?.emitExit(1);
+    await vi.waitFor(() => expect(registry.info(id).status).toBe('error'));
+    expect(registry.info(id).crashSeen).toBe(false);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.seen(id);
+    expect(registry.info(id)).toMatchObject({ status: 'error', crashSeen: true });
+    expect(sub.msgs).toHaveLength(2);
+    registry.seen(id);
+    expect(sub.msgs).toHaveLength(2);
+  });
+
+  it('never marks a running flight crash-seen', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.seen(id);
+    expect(registry.info(id).crashSeen).toBe(false);
+  });
+
   it('marks a conversation on the first prompt, and from the start when resumed', () => {
     const { registry } = setup();
     const fresh = registry.create(CWD);

@@ -189,6 +189,11 @@ export const FlightInfo = z.object({
   worktree: FlightWorktree.nullable(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
+  /**
+   * The flight crashed (status error) and the user has since focused it. Until then "next flight"
+   * visits it, like an unseen done flight.
+   */
+  crashSeen: z.boolean(),
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
 });
@@ -414,6 +419,16 @@ export const HoustonState = z.object({
         id: FlightId,
         name: z.string().max(256),
         notice: z.string().max(4096).nullable(),
+      }),
+    )
+    .max(256),
+  /** Crashed flights not yet seen, for one plain toast each (no badge: red is for needs-you). */
+  crashed: z
+    .array(
+      z.object({
+        id: FlightId,
+        name: z.string().max(256),
+        exitCode: z.number().int(),
       }),
     )
     .max(256),

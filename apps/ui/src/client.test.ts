@@ -74,6 +74,7 @@ describe('DaemonClient', () => {
         color: '#4e94ce',
         worktree: null,
         stopped: false,
+        crashSeen: false,
       },
     ];
     socket.receive({ type: 'flights', flights });

@@ -117,6 +117,7 @@ describe('flight list push', () => {
         color: '#4e94ce',
         worktree: null,
         stopped: false,
+        crashSeen: false,
       },
     ];
     expect(ServerMessage.parse({ type: 'flights', flights })).toEqual({ type: 'flights', flights });
@@ -163,6 +164,7 @@ describe('FlightInfo', () => {
       color: '#4e94ce',
       worktree: null,
       stopped: false,
+      crashSeen: false,
     };
     expect(FlightInfo.safeParse({ ...base, exit: null }).success).toBe(true);
     expect(FlightInfo.safeParse({ ...base, exit: { exitCode: 1 } }).success).toBe(true);

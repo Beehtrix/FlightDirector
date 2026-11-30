@@ -122,6 +122,7 @@ const flight = (id: string, exited = false): FlightInfo => ({
   color: '#4e94ce',
   worktree: null,
   stopped: false,
+  crashSeen: false,
 });
 
 const components = (fake: ReturnType<typeof fakeDock>['fake']) =>

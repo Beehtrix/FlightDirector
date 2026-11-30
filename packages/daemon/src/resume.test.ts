@@ -114,6 +114,7 @@ describe('resumableRecords', () => {
     color: '#4e94ce',
     worktree: null,
     stopped: false,
+    crashSeen: false,
   });
 
   it('keeps running flights that have a session id and a conversation', () => {
@@ -177,6 +178,7 @@ describe('resumableRecords and stopped flights', () => {
       name: null,
       color: '#4e94ce',
       worktree: null,
+      crashSeen: false,
     };
     const records = resumableRecords(
       [

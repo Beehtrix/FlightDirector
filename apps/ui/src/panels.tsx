@@ -7,6 +7,7 @@ import {
 } from 'dockview-react';
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
+import { unseen } from './attention';
 import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
 import type { DiffParams } from './DiffPanel';
 import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
@@ -45,7 +46,10 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const [visible, setVisible] = useState(api.isVisible);
   const [active, setActive] = useState(api.isActive);
 
-  const status = useBoard((s) => s.flights.find((f) => f.id === params.flightId)?.status);
+  const hasNews = useBoard((s) => {
+    const flight = s.flights.find((f) => f.id === params.flightId);
+    return flight !== undefined && unseen(flight);
+  });
 
   useEffect(() => {
     const a = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
@@ -56,17 +60,17 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
     };
   }, [api]);
 
-  // Looking at a done flight marks it seen: when you focus it, or when it finishes while focused
-  // and the window has focus. Coming back to the window re-checks.
+  // Looking at a done or crashed flight marks it seen: when you focus it, or when it finishes
+  // while focused and the window has focus. Coming back to the window re-checks.
   useEffect(() => {
-    if (!client || !active || !visible || status !== 'done') return;
+    if (!client || !active || !visible || !hasNews) return;
     const markSeen = () => {
       if (document.hasFocus()) client.seen(params.flightId);
     };
     markSeen();
     window.addEventListener('focus', markSeen);
     return () => window.removeEventListener('focus', markSeen);
-  }, [client, active, visible, status, params.flightId]);
+  }, [client, active, visible, hasNews, params.flightId]);
 
   // A tile that is not visible detaches and drops its terminal; the flight keeps running and the
   // tile reattaches from the daemon's snapshot when shown again.

@@ -184,6 +184,7 @@ export class FlightRegistry {
           options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
         worktree: options.worktree ?? null,
         stopped: false,
+        crashSeen: false,
       },
       hookToken,
       prompt: options.prompt ?? null,
@@ -270,10 +271,18 @@ export class FlightRegistry {
     if (changed) this.#pushList();
   }
 
-  /** The user focused this flight, which turns a done flight into idle. */
+  /**
+   * The user focused this flight, which turns a done flight into idle. A crashed flight keeps its
+   * error status but is marked seen, so "next flight" stops visiting it.
+   */
   seen(flightId: string): void {
     const flight = this.#get(flightId);
-    if (this.#transition(flight, { type: 'seen' })) this.#pushList();
+    let changed = this.#transition(flight, { type: 'seen' });
+    if (flight.info.status === 'error' && !flight.info.crashSeen) {
+      flight.info.crashSeen = true;
+      changed = true;
+    }
+    if (changed) this.#pushList();
   }
 
   /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */

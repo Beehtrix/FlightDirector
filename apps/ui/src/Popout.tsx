@@ -1,5 +1,6 @@
 import type { DaemonConnection } from '@fd/shared';
 import { useEffect, useState } from 'react';
+import { unseen } from './attention';
 import { DaemonClient } from './client';
 import { getConnection, openSocket } from './daemon';
 import { flightLabel } from './layout';
@@ -47,10 +48,11 @@ export function Popout({ flightId }: { flightId: string }) {
     if (flight) document.title = `${flightLabel(flight)} (${STATUS_LABEL[flight.status]})`;
   }, [flight]);
 
-  // Looking at a done flight marks it seen, as on the board.
+  // Looking at a done or crashed flight marks it seen, as on the board.
+  const hasNews = flight !== undefined && unseen(flight);
   useEffect(() => {
-    if (client && focused && flight?.status === 'done') client.seen(flightId);
-  }, [client, focused, flight?.status, flightId]);
+    if (client && focused && hasNews) client.seen(flightId);
+  }, [client, focused, hasNews, flightId]);
 
   if (error) return <p className="app-status">Could not reach FlightDirector: {error}</p>;
   if (!client) return <p className="app-status">Connecting...</p>;

@@ -20,6 +20,7 @@ const flight = (id: string, cwd: string): FlightInfo => ({
   color: '#4e94ce',
   worktree: null,
   stopped: false,
+  crashSeen: false,
 });
 
 const json = (status: number, body: unknown) =>
