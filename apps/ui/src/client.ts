@@ -2,6 +2,7 @@ import {
   type ClientMessage,
   type FlightId,
   type FlightInfo,
+  INPUT_MAX,
   parseMessage,
   ServerMessage,
 } from '@fd/shared';
@@ -25,6 +26,24 @@ type TileHandler = (msg: TileMessage) => void;
 const OPEN = 1;
 /** How long a tile's size must hold still before it is sent to the daemon. */
 const RESIZE_QUIET_MS = 120;
+
+/**
+ * Split input into pieces of at most `max` characters, never between the two halves of a
+ * surrogate pair, so each piece is valid text on its own.
+ */
+export function inputChunks(data: string, max = INPUT_MAX): string[] {
+  const chunks: string[] = [];
+  let start = 0;
+  while (data.length - start > max) {
+    let end = start + max;
+    const last = data.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) end--;
+    chunks.push(data.slice(start, end));
+    start = end;
+  }
+  chunks.push(data.slice(start));
+  return chunks;
+}
 
 /**
  * One WebSocket per window, shared by every tile. Messages carry a flightId, so each is routed to
@@ -73,8 +92,9 @@ export class DaemonClient {
     };
   }
 
+  /** Typed or pasted text. A paste over INPUT_MAX goes as several messages, in order. */
   input(flightId: FlightId, data: string): void {
-    this.#send({ type: 'input', flightId, data });
+    for (const chunk of inputChunks(data)) this.#send({ type: 'input', flightId, data: chunk });
   }
 
   /**

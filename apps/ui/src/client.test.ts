@@ -1,6 +1,7 @@
 import type { ClientMessage, FlightInfo, ServerMessage } from '@fd/shared';
+import { ClientMessage as ClientSchema, INPUT_MAX } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DaemonClient, type SocketLike, type TileMessage } from './client';
+import { DaemonClient, inputChunks, type SocketLike, type TileMessage } from './client';
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -120,6 +121,17 @@ describe('DaemonClient', () => {
     expect(closed).toBe(1);
   });
 
+  it('sends a paste over the input limit as valid messages, in order', () => {
+    const { socket, client } = setup();
+    socket.open();
+    const paste = 'abcdefghij'.repeat(20_000);
+    client.input('a', paste);
+    const inputs = socket.sent.filter((m) => m.type === 'input');
+    expect(inputs).toHaveLength(Math.ceil(paste.length / INPUT_MAX));
+    for (const m of inputs) expect(ClientSchema.safeParse(m).success).toBe(true);
+    expect(inputs.map((m) => m.data).join('')).toBe(paste);
+  });
+
   it('drops input and resize while the socket is not open', () => {
     vi.useFakeTimers();
     const { socket, client } = setup();
@@ -145,5 +157,18 @@ describe('DaemonClient', () => {
       { type: 'resize', flightId: 'a', cols: 100, rows: 40 },
       { type: 'resize', flightId: 'b', cols: 100, rows: 30 },
     ]);
+  });
+});
+
+describe('inputChunks', () => {
+  it('keeps short input whole', () => {
+    expect(inputChunks('hello', 4096)).toEqual(['hello']);
+    expect(inputChunks('', 4)).toEqual(['']);
+  });
+
+  it('never splits a surrogate pair', () => {
+    const chunks = inputChunks('abc\u{1F600}def', 4);
+    expect(chunks).toEqual(['abc', '\u{1F600}de', 'f']);
+    expect(chunks.join('')).toBe('abc\u{1F600}def');
   });
 });

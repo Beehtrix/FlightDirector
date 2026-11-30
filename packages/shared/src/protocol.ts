@@ -23,6 +23,9 @@ export type DaemonConnection = z.infer<typeof DaemonConnection>;
 /** Lines of scrollback a tile keeps, so the daemon's attach snapshot sends no more than that. */
 export const TILE_SCROLLBACK = 1000;
 
+/** Characters in one `input` message. The client splits a longer paste into several. */
+export const INPUT_MAX = 65536;
+
 export const FlightId = z.string().min(1).max(64);
 export type FlightId = z.infer<typeof FlightId>;
 
@@ -513,7 +516,7 @@ export const ClientMessage = z.discriminatedUnion('type', [
   // Type the flight's pending first prompt now, without waiting for SessionStart.
   z.object({ type: z.literal('send-prompt'), flightId: FlightId }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),
-  z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(65536) }),
+  z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(INPUT_MAX) }),
   z.object({ type: z.literal('resize'), flightId: FlightId, cols: Cols, rows: Rows }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
