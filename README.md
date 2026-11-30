@@ -22,13 +22,13 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 | Feature | What you get |
 | --- | --- |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, and model. Each flight gets a name and an accent color on its tab, and can run in its own git worktree on its own branch. |
-| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
-| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+F12` jumps to the next one from anywhere. |
-| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
-| **Side panel** | **Files**: the focused flight's folder as a tree with git colors; click a file to open it in a simple editor. **Git**: read-only branch, changes, Monaco diffs, commits, and PR checks. |
-| **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
-| **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings. |
+| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, model, and extra folders Claude may use. Saved launches are also one-click buttons in the sidebar. Each flight gets a name (which you can change later) and an accent color on its tab, and can run in its own git worktree on its own branch. |
+| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited, error (crashed). A compact list view for scanning many at once, which can also send one follow-up prompt to several idle or finished flights. A flight whose hooks never reach FlightDirector says so. |
+| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, and a toast when one crashes. The tray menu lists the flights that need you or finished. `Ctrl+Alt+F12` jumps to the next one from anywhere. |
+| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. Find in a tile's scrollback, and pick the terminal font size. |
+| **Side panel** | **Files**: the focused flight's folder as a tree with git colors and a **Go to file** box; click a file to open it in a simple editor. **Git**: read-only branch, changes, the branch's whole change since its base, Monaco diffs, commits, and PR checks. |
+| **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time, all at once or one by one. |
+| **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings, after checking the installer and that no other user can change its folder. |
 
 FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing, with a simple editor for quick fixes of your own.
 
@@ -41,7 +41,7 @@ FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude
 
 ![List view: every flight with its status, time in that status, the permission message when blocked, and its folder](docs/images/list.png)
 
-**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked.
+**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked and the start of Claude's last message when a run has finished.
 
 The screenshots use demo projects. Claude Code's account line (plan and organization) is removed from them.
 
@@ -51,24 +51,28 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | Keys or action | What it does |
 | --- | --- |
 | **+ Flight** | Start a flight in a folder you pick. |
-| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, and model, then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
+| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
+| A saved launch under **Launch** in the sidebar | Start all of its flights in one click, without opening the Launch dialog. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder after a confirm, and warns first if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
-| **Stop**, **Resume**, **Close** on a flight in the list | Stop ends a running flight (it stays resumable). Resume restarts an exited flight with its conversation, in the same tile. Close removes an exited flight; **Clear exited** at the foot of the list removes them all. |
-| **Mute** on a flight in the list | No toast, taskbar badge, or tray dot for it; its tile still turns red. |
+| **Stop**, **Resume**, **Start again**, **Close** on a flight in the list | Stop ends a running flight (it stays resumable). Resume restarts an exited flight with its conversation, in the same tile. Start again starts an exited flight that had no conversation to resume (for example one that exited at sign-in), with the same folder and options. Close removes an exited flight; **Clear exited** at the foot of the list removes them all. |
+| **Rename** on a flight in the list | Give it a name for its tab, switcher, pop-out, and toasts, for example to tell apart two flights in one folder. Clear the name to go back to the folder name. |
+| **Mute** on a flight in the list | No toast, taskbar badge, tray dot, or tray menu item for it; its tile still turns red. |
+| Resume banner after a restart | **Resume** or **Dismiss** each previous flight, or **Resume all** and **Dismiss all**. Nothing restarts without asking. |
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |
 | `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
-| `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Click a file to open it in a simple editor; `Ctrl+S` saves. If Claude changed the file since you opened it, the save stops and asks: reload it, or overwrite with yours. |
-| `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. |
+| `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Type part of a path in **Go to file** to open a file without expanding folders. Click a file to open it in a simple editor; `Ctrl+S` saves. If Claude changed the file since you opened it, the save stops and asks: reload it, or overwrite with yours. |
+| `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. In the list, tick flights, write a prompt above the table, and **Send** (or `Ctrl+Enter`) to type it into each one that is idle or done; the others are skipped and named. |
+| `Ctrl+Alt+F` | Find in the focused tile's or pop-out's scrollback: Enter for next, Shift+Enter for previous, Esc to close. |
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
-| **Settings** (bottom of the sidebar) | Version, updates, where launch worktrees go, and hotkeys. **Update ready** appears there when a new build is available. |
+| **Settings** (bottom of the sidebar) | Version, updates, terminal font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
 
-Status dots: red means a flight is blocked on you (a permission prompt) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle.
+Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; amber means the flight's `claude` process crashed, which raises one toast.
 
 Change any of these under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 
@@ -97,10 +101,11 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 | Event | Flight status |
 | --- | --- |
 | PTY spawned | `starting` |
-| `SessionStart` | `idle` |
+| First `SessionStart` | `idle` (later ones, after `/clear`, a resume, or compaction, change nothing) |
 | `UserPromptSubmit` | `working` |
-| `Notification` (permission prompt) | `needs-you` (raises Houston) |
-| Tool use after a permission prompt | `working` |
+| `Notification` (permission prompt, or an MCP server asking for input) | `needs-you` (raises Houston) |
+| `PreToolUse` for `AskUserQuestion` (Claude asks you a question) | `needs-you` (raises Houston) |
+| Tool use after a prompt or question | `working` |
 | `Stop` | `done` until you look at it, then `idle` |
 | PTY exits 0 / non-zero | `exited` / `error` |
 | **Stop** in the flight list | `exited` (shown as stopped, and resumable) |
@@ -112,7 +117,7 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 - Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
-- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512.
+- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512, and only if no other user of the PC can change that folder. It runs a private copy of the installer, checked again just before it starts. `pnpm package` makes `release\dist` private each time.
 - No telemetry.
 
 ## Getting started (development)
@@ -176,13 +181,14 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | File | What it holds |
 | --- | --- |
 | `layouts.json` | The last board, saved layouts, and the side panel's width and view. |
-| `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
-| `settings.json` | Your hotkey changes and, if you chose one, the folder for launch worktrees. |
+| `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
+| `settings.json` | Your hotkey changes, the terminal font size, and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
+| `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. |
 
-The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
+A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
 
 ## Repo layout
 
@@ -219,6 +225,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | In-app updates | Done | `pnpm update-app` builds the next version; the installed app offers it in Settings. |
 | | Files view | Done | The focused flight's folder as a tree with git colors; files open in a simple editor. |
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
+| | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.
