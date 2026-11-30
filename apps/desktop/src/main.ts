@@ -1,8 +1,10 @@
 // Electron main: starts the daemon, opens the board, and wires the tray, Houston, hotkeys,
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
+import path from 'node:path';
 import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { allowedExternalUrl, fromWindow, mayGetConnection } from './checks.js';
+import { DaemonLog } from './daemon-log.js';
 import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { registerHotkeys } from './global-hotkeys.js';
@@ -21,7 +23,10 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app
   .whenReady()
   .then(async () => {
-    let daemon = await startDaemon();
+    // The daemon's stderr, since the installed app has no console (docs/SPEC.md, Lifecycle).
+    const logsDir = path.join(app.getPath('userData'), 'logs');
+    const log = new DaemonLog(logsDir);
+    let daemon = await startDaemon(log);
     // Updated in place when the daemon is restarted; the renderer reads it on every load.
     const connection: DaemonConnection = {
       port: daemon.ready.port,
@@ -124,6 +129,10 @@ app
     ipcMain.on('fd:quit', (event) => {
       if (fromWindow(event, win.webContents)) void requestQuit();
     });
+    // The logs folder, from Settings. Main builds the path; the page never sends one.
+    ipcMain.on('fd:open-logs', (event) => {
+      if (fromWindow(event, win.webContents)) void shell.openPath(logsDir);
+    });
 
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
@@ -151,11 +160,13 @@ app
     );
 
     // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
-    // stopped with it; say so and offer a fresh daemon, which offers to resume them.
+    // stopped with it; say so and offer a fresh daemon, which offers to resume them. 'close'
+    // rather than 'exit', so its last stderr is in the log before the dialog shows it.
     const supervise = () => {
-      daemon.child.once('exit', async (code: number | null) => {
+      daemon.child.once('close', async (code: number | null) => {
         if (quitting) return;
-        console.error(`daemon exited unexpectedly (code ${code})`);
+        log.write(`daemon exited unexpectedly (code ${code})\n`);
+        const why = `Last lines of ${log.file}:\n${log.tail(8)}`;
         showWindow(win);
         // Windows may keep the dialog from taking focus; flash the taskbar button instead.
         win.flashFrame(true);
@@ -166,7 +177,7 @@ app
           cancelId: 1,
           title: 'FlightDirector',
           message: 'The FlightDirector daemon stopped unexpectedly.',
-          detail: 'Your flights stopped with it. Restart to resume them.',
+          detail: `Your flights stopped with it. Restart to resume them.\n\n${why}`,
         });
         win.flashFrame(false);
         if (response !== 0) {
@@ -175,7 +186,7 @@ app
           return;
         }
         try {
-          daemon = await startDaemon();
+          daemon = await startDaemon(log);
         } catch (err) {
           dialog.showErrorBox('FlightDirector could not restart', String(err));
           quitting = true;

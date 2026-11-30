@@ -4,22 +4,29 @@ import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type DaemonConnection, DaemonReady, FlightList } from '@fd/shared';
 import { app } from 'electron';
+import type { DaemonLog } from './daemon-log.js';
 
 export interface DaemonProcess {
-  child: ChildProcessByStdio<Writable, Readable, null>;
+  child: ChildProcessByStdio<Writable, Readable, Readable>;
   ready: DaemonReady;
 }
 
 /**
  * Start the daemon with Electron's own Node runtime, so node-pty loads against the same binary
- * in development and in a packaged app. Resolves with the ready line it prints on stdout.
+ * in development and in a packaged app. Resolves with the ready line it prints on stdout. Its
+ * stderr goes to `log`, and in development to this process's stderr as well.
  */
-export function startDaemon(): Promise<DaemonProcess> {
+export function startDaemon(log: DaemonLog): Promise<DaemonProcess> {
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
   const child = spawn(process.execPath, [entry], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FD_DATA_DIR: app.getPath('userData') },
-    stdio: ['pipe', 'pipe', 'inherit'],
+    stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
+  });
+  log.start();
+  child.stderr.on('data', (chunk: Buffer) => {
+    log.write(chunk);
+    if (!app.isPackaged) process.stderr.write(chunk);
   });
   return new Promise((resolve, reject) => {
     const lines = createInterface({ input: child.stdout });

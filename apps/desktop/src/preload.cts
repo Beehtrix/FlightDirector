@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('fd', {
   pickFolders: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folders'),
   setHouston: (state: unknown): void => ipcRenderer.send('fd:houston', state),
   quit: (): void => ipcRenderer.send('fd:quit'),
+  openLogs: (): void => ipcRenderer.send('fd:open-logs'),
   setGlobalHotkeys: (bindings: Record<string, string>): Promise<unknown> =>
     ipcRenderer.invoke('fd:set-global-hotkeys', bindings),
   openExternal: (url: string): void => ipcRenderer.send('fd:open-external', url),

@@ -68,7 +68,9 @@ Three processes:
 
 No autostart at login. No Windows service. No idle auto-shutdown. The daemon exists only between app start and Quit.
 
-The daemon lives exactly as long as Electron main. Close only hides the window, so Electron main keeps running; Quit ends Electron main, which stops the daemon. If Electron main crashes, the daemon exits with it and the next start offers Resume. There is no reattach to an orphaned daemon in v1. If the daemon exits unexpectedly, Electron main says so and offers to restart it; the restarted daemon offers Resume.
+The daemon lives exactly as long as Electron main. Close only hides the window, so Electron main keeps running; Quit ends Electron main, which stops the daemon. If Electron main crashes, the daemon exits with it and the next start offers Resume. There is no reattach to an orphaned daemon in v1. If the daemon exits unexpectedly, Electron main says so, with the last lines of its log, and offers to restart it; the restarted daemon offers Resume.
+
+The installed app has no console, so Electron main writes the daemon's stderr to `userData\logs\daemon.log`. Past 1 MB it becomes `daemon.old.log` and a new file starts, so the logs never take more than about 2 MB. Settings has **Open logs folder**; Electron main builds that path, and the page never sends one.
 
 - The daemon keeps `flights.json` in `userData`: every live flight with a session ID, plus previous flights still waiting to be resumed or dismissed. It is rewritten whenever a flight starts, exits, or gets its session ID, so a crash or reboot loses nothing resumable. A flight the user ends (for example with `/exit`) drops out of it; flights stopped by Quit or by Stop stay in it.
 - Ending one flight, from its row in the flight list: **Stop** (running flights, with a confirm) ends it like Quit does, so it stays resumable and shows as stopped. **Resume** (an exited flight that had a conversation) starts it again with `claude --resume` and the same folder, flags, name, color, and worktree, in the same tile. **Close** (exited flights) removes it from the list and from resume; its tile becomes an empty tile, and its diff and file tabs close. **Clear exited** closes them all. A closed flight's worktree stays on disk, so Close says so first.
@@ -220,14 +222,14 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 
 ## Settings
 
-A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; and a way into the Hotkeys dialog.
+A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; **Open logs folder**; and a way into the Hotkeys dialog.
 
 ## Security
 
 - Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, and main to the renderer through the preload. It is never written to disk, since the daemon never outlives Electron main. Flights never get it: everything Claude runs inherits the flight's environment, so each flight's `FD_TOKEN` is its own random hook token, which opens only that flight's hook endpoint.
 - No telemetry.
 - The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, fixed read-only `git`/`gh` queries, and, for launches, fixed `git worktree add`/`remove` commands. It writes files only to save the Files view's editor, under the rules there. No arbitrary shell endpoint.
-- The renderer has no Node access. Folder pickers, toasts, links out, pop-outs, hotkey registration, quitting, and updates go through the preload's small IPC surface; Electron main checks each message and its sender (pop-out windows cannot quit, raise Houston, or install updates). Only `https://github.com` links are opened, and an update installs only from the user's builds folder after its size and SHA-512 match `update.json`.
+- The renderer has no Node access. Folder pickers, toasts, links out, pop-outs, hotkey registration, quitting, opening the logs folder, and updates go through the preload's small IPC surface; Electron main checks each message and its sender (pop-out windows cannot quit, raise Houston, or install updates). Only `https://github.com` links are opened, and an update installs only from the user's builds folder after its size and SHA-512 match `update.json`.
 - `claudeArgs` from the API are checked against an allowlist of flags and rejected otherwise. Flags that load config (`--settings`, `--mcp-config`, `--plugin-dir`, and the like) can run arbitrary commands through hooks or MCP servers, so they are never accepted. Initial allowlist: `--permission-mode <mode>`, `--model <name>`, `--add-dir <path>`. `--settings` and `--resume` are set by the daemon itself.
 
 ## Stack

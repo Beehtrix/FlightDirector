@@ -200,6 +200,16 @@ export function SettingsDialog({
         </section>
 
         <section>
+          <h3>Logs</h3>
+          <p className="muted">The daemon's messages and errors are kept in daemon.log.</p>
+          <div className="row">
+            <button type="button" onClick={() => window.fd.openLogs()}>
+              Open logs folder
+            </button>
+          </div>
+        </section>
+
+        <section>
           <h3>Hotkeys</h3>
           <div className="row">
             <button type="button" onClick={onHotkeys}>

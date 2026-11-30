@@ -33,6 +33,8 @@ interface Window {
     setGlobalHotkeys(bindings: Record<string, string>): Promise<unknown>;
     /** Quit FlightDirector; Electron main confirms first if any flight is working. */
     quit(): void;
+    /** Open the folder with the daemon's log in Explorer. Electron main picks the folder. */
+    openLogs(): void;
     /** A Houston toast was clicked; focus that flight. Returns a function that stops listening. */
     onFocusFlight(listener: (flightId: unknown) => void): () => void;
     /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
