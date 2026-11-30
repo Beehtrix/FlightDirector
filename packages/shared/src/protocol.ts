@@ -194,6 +194,13 @@ export const FlightInfo = z.object({
    * visits it, like an unseen done flight.
    */
   crashSeen: z.boolean(),
+  /**
+   * No hook event has arrived since the flight started (HOOKS_MISSING_MS ago), so its status cannot
+   * move past starting. A flag, not a status; cleared by the first hook that arrives.
+   */
+  hooksMissing: z.boolean(),
+  /** A launch's first prompt is still waiting for SessionStart, so it has not been typed yet. */
+  promptPending: z.boolean(),
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
 });
@@ -483,6 +490,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('seen'), flightId: FlightId }),
   // Mute or unmute Houston for this flight.
   z.object({ type: z.literal('set-muted'), flightId: FlightId, muted: z.boolean() }),
+  // Type the flight's pending first prompt now, without waiting for SessionStart.
+  z.object({ type: z.literal('send-prompt'), flightId: FlightId }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),
   z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(65536) }),
   z.object({ type: z.literal('resize'), flightId: FlightId, cols: Cols, rows: Rows }),

@@ -20,6 +20,8 @@ const flight = (id: string, cwd: string, exited = false): FlightInfo => ({
   worktree: null,
   stopped: false,
   crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
 });
 
 const A = 'C:\\Users\\Jane Doe\\repo-a';

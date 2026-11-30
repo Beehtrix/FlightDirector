@@ -19,6 +19,8 @@ const flight = (id: string, status: FlightStatus, statusSince: number): FlightIn
   worktree: null,
   stopped: false,
   crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
 });
 
 describe('nextFlight', () => {

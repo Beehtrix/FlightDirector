@@ -123,6 +123,8 @@ const flight = (id: string, exited = false): FlightInfo => ({
   worktree: null,
   stopped: false,
   crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
 });
 
 const components = (fake: ReturnType<typeof fakeDock>['fake']) =>

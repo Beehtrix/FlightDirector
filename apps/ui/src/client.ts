@@ -99,6 +99,11 @@ export class DaemonClient {
     this.#send({ type: 'set-muted', flightId, muted });
   }
 
+  /** Type the flight's pending first prompt now (its hooks are not reaching the daemon). */
+  sendPrompt(flightId: FlightId): void {
+    this.#send({ type: 'send-prompt', flightId });
+  }
+
   /** The user is looking at this flight, so a done flight becomes idle. */
   seen(flightId: FlightId): void {
     this.#send({ type: 'seen', flightId });

@@ -19,6 +19,8 @@ const flight = (id: string, exited = false): FlightInfo => ({
   worktree: null,
   stopped: false,
   crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
 });
 
 describe('presetShape', () => {

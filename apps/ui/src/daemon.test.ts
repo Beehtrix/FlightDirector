@@ -21,6 +21,8 @@ const flight = (id: string, cwd: string): FlightInfo => ({
   worktree: null,
   stopped: false,
   crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
 });
 
 const json = (status: number, body: unknown) =>

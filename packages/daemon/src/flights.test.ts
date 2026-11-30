@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FlightError,
   FlightRegistry,
+  HOOKS_MISSING_MS,
   type PtyLike,
   promptPaste,
   SUMMARY_LENGTH,
@@ -408,6 +409,47 @@ describe('launch options', () => {
     registry.hook(id, { hook_event_name: 'SessionStart', session_id: 'abc' });
     expect(pty.writes).toHaveLength(2);
     expect(timers).toHaveLength(0);
+  });
+
+  it('flags a flight whose hooks never arrive, and clears it on the first hook', () => {
+    const timers: { fn: () => void; ms: number }[] = [];
+    const registry = new FlightRegistry(
+      () => new FakePty(),
+      () => true,
+      Date.now,
+      (fn, ms) => timers.push({ fn, ms }),
+    );
+    const quiet = registry.create(CWD);
+    const hooked = registry.create(CWD);
+    registry.hook(hooked.id, { hook_event_name: 'SessionStart' });
+    expect(timers.map((t) => t.ms)).toEqual([HOOKS_MISSING_MS, HOOKS_MISSING_MS]);
+    for (const { fn } of timers.splice(0)) fn();
+    expect(registry.info(quiet.id).hooksMissing).toBe(true);
+    expect(registry.info(hooked.id).hooksMissing).toBe(false);
+    registry.hook(quiet.id, { hook_event_name: 'SessionStart' });
+    expect(registry.info(quiet.id)).toMatchObject({ hooksMissing: false, status: 'idle' });
+  });
+
+  it('types a pending first prompt by hand, once, and not again at SessionStart', () => {
+    const pty = new FakePty();
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      (fn) => timers.push(fn),
+    );
+    const { id, promptPending } = registry.create(CWD, { prompt: 'fix it' });
+    expect(promptPending).toBe(true);
+    registry.sendPrompt(id);
+    expect(pty.writes).toEqual(['\u001b[200~fix it\u001b[201~']);
+    expect(registry.info(id).promptPending).toBe(false);
+    for (const fn of timers.splice(0)) fn();
+    expect(pty.writes.at(-1)).toBe('\r');
+    registry.sendPrompt(id);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(pty.writes).toHaveLength(2);
+    expect(registry.create(CWD).promptPending).toBe(false);
   });
 
   it('promptPaste keeps newlines and tabs and drops other control characters', () => {

@@ -4,7 +4,7 @@ import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
 import { flightLabel } from './layout';
 import { popOut, revealFlight } from './reveal';
-import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
 /** One flight in the sidebar list: click or drag to show it, plus Pop out and Mute. */
@@ -64,6 +64,11 @@ export function FlightRow({
               : `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`
             : `${STATUS_LABEL[flight.status]} · ${state}${flight.muted ? ' · muted' : ''}`}
         </span>
+        {flight.hooksMissing && !flight.exit && (
+          <span className="hooks-missing" title={HOOKS_MISSING_HELP}>
+            {HOOKS_MISSING_NOTE}
+          </span>
+        )}
       </button>
       {flight.exit && (
         <span className="row-actions">
@@ -99,6 +104,16 @@ export function FlightRow({
       )}
       {!flight.exit && (
         <span className="row-actions">
+          {flight.hooksMissing && flight.promptPending && (
+            <button
+              type="button"
+              className="row-action"
+              title="Type this flight's launch prompt now instead of waiting for Claude's SessionStart hook"
+              onClick={() => client.sendPrompt(flight.id)}
+            >
+              Send first prompt
+            </button>
+          )}
           {!popped && (
             <button
               type="button"

@@ -2,7 +2,7 @@ import type { FlightInfo } from '@fd/shared';
 import type { DaemonClient } from './client';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
-import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 
@@ -52,6 +52,11 @@ export function ListView({
                 {STATUS_LABEL[f.status]}
                 {f.muted && <span className="muted-tag">muted</span>}
                 {f.status === 'needs-you' && f.notice && <div className="notice">{f.notice}</div>}
+                {f.hooksMissing && !f.exit && (
+                  <div className="hooks-missing" title={HOOKS_MISSING_HELP}>
+                    {HOOKS_MISSING_NOTE}
+                  </div>
+                )}
                 {(f.status === 'done' || f.status === 'idle') && f.summary && (
                   <div className="summary">{f.summary}</div>
                 )}

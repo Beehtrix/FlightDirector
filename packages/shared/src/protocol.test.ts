@@ -118,6 +118,8 @@ describe('flight list push', () => {
         worktree: null,
         stopped: false,
         crashSeen: false,
+        hooksMissing: false,
+        promptPending: false,
       },
     ];
     expect(ServerMessage.parse({ type: 'flights', flights })).toEqual({ type: 'flights', flights });
@@ -165,6 +167,8 @@ describe('FlightInfo', () => {
       worktree: null,
       stopped: false,
       crashSeen: false,
+      hooksMissing: false,
+      promptPending: false,
     };
     expect(FlightInfo.safeParse({ ...base, exit: null }).success).toBe(true);
     expect(FlightInfo.safeParse({ ...base, exit: { exitCode: 1 } }).success).toBe(true);

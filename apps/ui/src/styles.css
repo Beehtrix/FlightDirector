@@ -993,6 +993,14 @@ body,
   font-size: 11px;
 }
 
+/* Hooks are not reaching the daemon. Amber, not red: red is only for needs-you. */
+.flight-row .hooks-missing,
+.list-view .hooks-missing {
+  margin-top: 2px;
+  color: var(--amber);
+  font-size: 11px;
+}
+
 /* What a finished flight's last message began with. Not red: red is only for needs-you. */
 .list-view .summary {
   max-width: 48ch;

@@ -97,12 +97,17 @@ export function promptPaste(prompt: string): string {
 /** How long after the paste the daemon presses Enter, so Claude has taken the paste in. */
 export const PROMPT_ENTER_DELAY_MS = 300;
 
+/** How long a flight may run without any hook event before it is flagged hooksMissing. */
+export const HOOKS_MISSING_MS = 20_000;
+
 interface Flight {
   info: FlightInfo;
   /** Accepted only on this flight's /hooks/<id>, never as the API token. */
   hookToken: string;
   /** A first prompt still waiting for SessionStart. */
   prompt: string | null;
+  /** Whether any hook event has arrived for this flight. */
+  hooked: boolean;
   pty: PtyLike;
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
@@ -185,9 +190,12 @@ export class FlightRegistry {
         worktree: options.worktree ?? null,
         stopped: false,
         crashSeen: false,
+        hooksMissing: false,
+        promptPending: options.prompt !== undefined,
       },
       hookToken,
       prompt: options.prompt ?? null,
+      hooked: false,
       pty,
       term,
       serializer,
@@ -211,6 +219,14 @@ export class FlightRegistry {
       });
     });
 
+    // Hooks fail silently by design (curl or Git Bash missing, hooks turned off in the user's
+    // Claude settings), which would leave the flight starting forever. Say so instead.
+    this.#later(() => {
+      if (flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
+      flight.info.hooksMissing = true;
+      this.#pushList();
+    }, HOOKS_MISSING_MS);
+
     this.#pushList();
     return { ...flight.info };
   }
@@ -226,15 +242,14 @@ export class FlightRegistry {
     const flight = this.#flights.get(flightId);
     if (!flight) return;
     for (const listener of this.#hookListeners) listener(flightId, payload);
-    if (payload.hook_event_name === 'SessionStart' && flight.prompt !== null) {
-      const prompt = flight.prompt;
-      flight.prompt = null;
-      this.input(flightId, promptPaste(prompt));
-      this.#later(() => {
-        if (this.#flights.has(flightId)) this.input(flightId, '\r');
-      }, PROMPT_ENTER_DELAY_MS);
+    let changed = false;
+    flight.hooked = true;
+    if (flight.info.hooksMissing) {
+      flight.info.hooksMissing = false;
+      changed = true;
     }
-    let changed = this.#transition(flight, { type: 'hook', payload });
+    if (payload.hook_event_name === 'SessionStart' && this.#typePrompt(flight)) changed = true;
+    if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;
       changed = true;
@@ -283,6 +298,15 @@ export class FlightRegistry {
       changed = true;
     }
     if (changed) this.#pushList();
+  }
+
+  /**
+   * Type the flight's pending first prompt now, for when SessionStart never arrives (hooks are
+   * not reaching the daemon). Does nothing once the prompt has been typed.
+   */
+  sendPrompt(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (!flight.info.exit && this.#typePrompt(flight)) this.#pushList();
   }
 
   /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */
@@ -377,6 +401,23 @@ export class FlightRegistry {
       if (!flight.info.exit) flight.pty.kill();
       flight.term.dispose();
     }
+  }
+
+  /**
+   * Type the pending first prompt as one paste, then Enter a moment later. Returns whether there
+   * was one; it is typed at most once.
+   */
+  #typePrompt(flight: Flight): boolean {
+    if (flight.prompt === null) return false;
+    const { id } = flight.info;
+    const prompt = flight.prompt;
+    flight.prompt = null;
+    flight.info.promptPending = false;
+    this.input(id, promptPaste(prompt));
+    this.#later(() => {
+      if (this.#flights.has(id)) this.input(id, '\r');
+    }, PROMPT_ENTER_DELAY_MS);
+    return true;
   }
 
   /** Apply the status reducer; returns whether the status changed. */

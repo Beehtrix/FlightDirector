@@ -75,6 +75,8 @@ describe('DaemonClient', () => {
         worktree: null,
         stopped: false,
         crashSeen: false,
+        hooksMissing: false,
+        promptPending: false,
       },
     ];
     socket.receive({ type: 'flights', flights });
