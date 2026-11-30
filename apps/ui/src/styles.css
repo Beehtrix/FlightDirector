@@ -101,12 +101,64 @@ body,
   min-width: 0;
 }
 
+.tile-wrap {
+  position: relative;
+  height: 100%;
+}
+
 .tile {
   box-sizing: border-box;
   height: 100%;
   overflow: hidden;
   padding: 4px;
   background: var(--surface-0);
+}
+
+/* Find in a tile's scrollback, over the tile's top right corner. */
+.find-bar {
+  position: absolute;
+  top: 6px;
+  right: 18px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.find-bar input[type="text"] {
+  width: 160px;
+  padding: 2px 6px;
+  background: var(--surface-0);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.find-bar label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-2);
+}
+
+.find-bar button {
+  padding: 1px 6px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.find-bar .find-missed {
+  color: var(--text-3);
 }
 
 .empty {
@@ -1216,7 +1268,7 @@ body,
   background: rgba(255, 59, 48, 0.12);
 }
 
-.popout .tile {
+.popout .tile-wrap {
   flex: 1;
   min-height: 0;
 }

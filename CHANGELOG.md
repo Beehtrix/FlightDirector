@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Find in a terminal's scrollback: `Ctrl+Alt+F` in a focused tile or pop-out opens a find bar with Next, Previous, and Match case. The hotkey can be changed under **Hotkeys**.
 - List view rows have the same actions as the flight's sidebar row: Pop out and Stop while it runs, and Resume, Close, and Remove worktree once it has exited, not just Open and Mute.
 - The installer and update download are about 55 MB smaller: they no longer carry node-pty's builds for other platforms, its debug symbols, or its sources. `pnpm package` stops if a file node-pty loads on Windows x64 is missing from the build.
 - While the board is closed to the tray, its tiles stop drawing flight output, so long sessions in the tray use less CPU and battery. Opening the board again restores each terminal from the flight's snapshot. The Git view also runs at most one repository summary at a time per repo, and changes in `obj`, `.venv`, and `.gradle` folders no longer refresh it.

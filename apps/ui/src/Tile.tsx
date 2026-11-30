@@ -1,8 +1,10 @@
-import { TILE_SCROLLBACK } from '@fd/shared';
+import { matchesBinding, resolveHotkeys, TILE_SCROLLBACK } from '@fd/shared';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
-import { useEffect, useRef } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
+import { useBoard } from './store';
 
 export function Tile({
   client,
@@ -15,6 +17,8 @@ export function Tile({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
+  const search = useRef<SearchAddon | null>(null);
+  const [finding, setFinding] = useState(false);
 
   useEffect(() => {
     const el = host.current;
@@ -28,6 +32,9 @@ export function Tile({
     });
     const fit = new FitAddon();
     t.loadAddon(fit);
+    const find = new SearchAddon();
+    t.loadAddon(find);
+    search.current = find;
     t.open(el);
     fit.fit();
     term.current = t;
@@ -58,6 +65,7 @@ export function Tile({
       resize.dispose();
       detach();
       term.current = null;
+      search.current = null;
       t.dispose();
     };
   }, [client, flightId]);
@@ -66,5 +74,93 @@ export function Tile({
     if (focused) term.current?.focus();
   }, [focused]);
 
-  return <div ref={host} className="tile" />;
+  // The find hotkey opens the find bar while this tile has focus. A capture listener sees the key
+  // before xterm would send it to the flight.
+  const onKeyDownCapture = (e: KeyboardEvent) => {
+    const binding = resolveHotkeys(useBoard.getState().settings).findInTile;
+    if (!matchesBinding(binding, e.nativeEvent)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setFinding(true);
+  };
+
+  const closeFind = () => {
+    setFinding(false);
+    term.current?.clearSelection();
+    term.current?.focus();
+  };
+
+  return (
+    <div className="tile-wrap" onKeyDownCapture={onKeyDownCapture}>
+      <div ref={host} className="tile" />
+      {finding && <FindBar search={search} onClose={closeFind} />}
+    </div>
+  );
+}
+
+/** Find in a tile's scrollback: next, previous, and match case. The match is selected. */
+function FindBar({
+  search,
+  onClose,
+}: {
+  search: RefObject<SearchAddon | null>;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const [missed, setMissed] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => input.current?.focus(), []);
+
+  // Typing searches as you go (incremental keeps the current match while it still matches).
+  const find = (forward: boolean, text = query, incremental = false) => {
+    const addon = search.current;
+    if (!addon || text === '') {
+      setMissed(false);
+      return;
+    }
+    const options = { caseSensitive, incremental };
+    setMissed(!(forward ? addon.findNext(text, options) : addon.findPrevious(text, options)));
+  };
+
+  return (
+    <search className="find-bar" aria-label="Find in terminal">
+      <input
+        ref={input}
+        type="text"
+        value={query}
+        placeholder="Find"
+        aria-label="Find"
+        aria-invalid={missed}
+        spellCheck={false}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          find(true, e.target.value, true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') find(!e.shiftKey);
+          else if (e.key === 'Escape') onClose();
+        }}
+      />
+      {missed && <span className="find-missed">No matches</span>}
+      <label title="Match case">
+        <input
+          type="checkbox"
+          checked={caseSensitive}
+          onChange={(e) => setCaseSensitive(e.target.checked)}
+        />
+        Aa
+      </label>
+      <button type="button" title="Previous match (Shift+Enter)" onClick={() => find(false)}>
+        Previous
+      </button>
+      <button type="button" title="Next match (Enter)" onClick={() => find(true)}>
+        Next
+      </button>
+      <button type="button" title="Close (Esc)" onClick={onClose}>
+        Close
+      </button>
+    </search>
+  );
 }

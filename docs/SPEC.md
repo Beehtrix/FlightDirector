@@ -126,6 +126,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - Presets: 1, 2, 4 (2x2), 8 (4x2). One click on the toolbar or `Ctrl+Alt+1/2/4/8`.
 - Custom layouts can be saved, named, and switched from a dropdown. Last layout is restored on open. The daemon stores layouts as JSON in `userData`, next to launches. Restoring fits a layout to the flights running now: a tile keeps its flight, or takes a live flight in the same folder (flight ids change when the daemon restarts), or becomes an empty tile. Diff and file tabs follow their flight and are dropped if it is gone.
 - A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile. A flight is in at most one tile; dropping it into another tile moves it, so two tiles never fight over one PTY's size.
+- **Find**: `Ctrl+Alt+F` in a focused tile or pop-out opens a find bar over it that searches the tile's scrollback as you type, with Next (Enter), Previous (Shift+Enter), and Match case. The match is selected. Esc closes it.
 - Board also has a compact **list view** (no live terminals) for scanning many flights: status, time in that status, the permission message when blocked, and the folder, most urgent first, with Open and the same actions as the flight's sidebar row (Pop out, Mute, and Stop while it runs; Resume, Close, and Remove worktree once it has exited). Toggle with the List button or `Ctrl+Alt+L`. While it shows, every terminal detaches and later reattaches from its snapshot.
 
 ## Side panel
@@ -205,6 +206,7 @@ interface FlightTemplate {
 | `Ctrl+Alt+B` | Toggle the side panel (Files and Git) |
 | `Ctrl+Alt+E` | Show the Files view |
 | `Ctrl+Alt+L` | Toggle list view |
+| `Ctrl+Alt+F` | Find in the focused tile's scrollback |
 | `Ctrl+Shift+L` | New launch |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 

@@ -2,7 +2,7 @@ import type { DaemonConnection } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { unseen } from './attention';
 import { DaemonClient } from './client';
-import { getConnection, openSocket } from './daemon';
+import { getConnection, getSettings, openSocket } from './daemon';
 import { flightLabel } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -27,6 +27,11 @@ export function Popout({ flightId }: { flightId: string }) {
           () => setDisconnected(true),
         );
         setClient(c);
+        // For the tile's hotkeys; the defaults apply until this arrives.
+        getSettings(conn).then(
+          (settings) => useBoard.setState({ settings }),
+          (err: unknown) => console.error('could not load settings:', err),
+        );
       })
       .catch((err: unknown) => setError(String(err)));
     return () => c?.close();
