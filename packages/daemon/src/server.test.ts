@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { ServerMessage } from '@fd/shared';
@@ -11,6 +10,7 @@ import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService, type RunGit } from './git.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
+import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -130,8 +130,7 @@ beforeEach(async () => {
     launches: new LaunchStore(null),
     worktrees: new WorktreeService(new GitService()),
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
 });
 afterEach(async () => {

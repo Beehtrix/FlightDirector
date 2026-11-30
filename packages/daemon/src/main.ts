@@ -1,4 +1,3 @@
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
@@ -8,6 +7,7 @@ import { FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
 import { GitWatch } from './git-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
+import { listenLocal } from './port.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
@@ -60,12 +60,17 @@ const server = createDaemonServer(token, {
   worktrees: new WorktreeService(git),
 });
 
-server.listen(0, '127.0.0.1', () => {
-  const { port } = server.address() as AddressInfo;
-  daemonUrl = `http://127.0.0.1:${port}`;
-  const ready: DaemonReady = { type: 'ready', port, token };
-  process.stdout.write(`${JSON.stringify(ready)}\n`);
-});
+listenLocal(server).then(
+  (port) => {
+    daemonUrl = `http://127.0.0.1:${port}`;
+    const ready: DaemonReady = { type: 'ready', port, token };
+    process.stdout.write(`${JSON.stringify(ready)}\n`);
+  },
+  (err: unknown) => {
+    console.error('daemon: could not listen:', err);
+    process.exit(1);
+  },
+);
 
 let stopping = false;
 function shutdown(): void {

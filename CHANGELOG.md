@@ -40,6 +40,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: in a large repo where `git status` is slow, the Files view could miss a change made while a status was running and keep showing old colors until the next change.
 - Fixed: the list view's **Since** column did not advance while no flight changed, so a flight waiting on you for minutes could still say "just now". It now updates every 30 seconds.
 - Fixed: if `layouts.json`, `launches.json`, `settings.json`, or `flights.json` was briefly held by another program (antivirus, an indexer, or a backup tool) when FlightDirector read it, it read as empty and the next save overwrote it. The read is now retried, and a file that still cannot be read is never saved over: the daemon reports the error, or for `flights.json` waits until it can read it.
+- Fixed: on a PC whose port range was widened (common with Hyper-V, WSL, or Docker), the daemon could be given a port that the board is not allowed to connect to. It now picks another port when that happens.
 
 ## 0.1.9 (2026-11-29)
 
