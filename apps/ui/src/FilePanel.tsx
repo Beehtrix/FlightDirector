@@ -46,15 +46,20 @@ export default function FilePanel({
   git,
   params,
   panelId,
+  visible,
 }: {
   git: GitApi;
   params: FileParams;
   panelId: string;
+  /** Whether the tab is shown; a hidden tab reads the file once it is shown again. */
+  visible: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const base = useRef<Base | null>(null);
   const tick = useBoard((s) => s.gitTicks[params.flightId] ?? 0);
+  /** The repo change the file was last read for, so it is not read again until the next one. */
+  const readAt = useRef<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   /** The file changed on disk while there were unsaved changes, or a save was refused for it. */
@@ -97,13 +102,19 @@ export default function FilePanel({
     [markDirty, checkEndings],
   );
 
-  // Read the file on open and whenever the daemon says the repo changed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a reread when the repo changes
+  // Read the file on open and whenever the daemon says the repo changed, while the tab is shown.
+  // The daemon answers "unchanged" instead of the text when the file still has the base's hash.
   useEffect(() => {
+    if (!visible || readAt.current === tick) return;
     let cancelled = false;
-    git.readFile(params.flightId, params.path).then(
+    git.readFile(params.flightId, params.path, base.current?.hash).then(
       (file) => {
         if (cancelled) return;
+        readAt.current = tick;
+        if ('unchanged' in file) {
+          setNote(null);
+          return;
+        }
         const reason = why(file);
         setNote(reason);
         if (reason || !('text' in file)) return;
@@ -126,7 +137,7 @@ export default function FilePanel({
     return () => {
       cancelled = true;
     };
-  }, [git, params.flightId, params.path, tick, showFromDisk]);
+  }, [git, params.flightId, params.path, tick, visible, showFromDisk, checkEndings]);
 
   const save = useCallback(
     async (overwrite = false) => {

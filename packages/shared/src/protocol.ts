@@ -312,6 +312,15 @@ export const GitSummary = z.object({
   mergeBase: z.string().nullable(),
   /** Every file the branch changed since mergeBase, committed only; empty when mergeBase is null. */
   branchFiles: z.array(FileChange),
+  /**
+   * How many files status.staged, status.unstaged, and branchFiles held before each was capped
+   * (a codemod can change thousands of files; the panel lists the first few hundred).
+   */
+  totals: z.object({
+    staged: z.number().int(),
+    unstaged: z.number().int(),
+    branchFiles: z.number().int(),
+  }),
 });
 export type GitSummary = z.infer<typeof GitSummary>;
 
@@ -327,6 +336,13 @@ export const FileText = z.union([
   z.object({ tooLarge: z.literal(true) }),
 ]);
 export type FileText = z.infer<typeof FileText>;
+
+/**
+ * GET /flights/<id>/file?path=&known=<hash>: the file, or that it still has the hash the editor
+ * already holds, so an unchanged file is not sent again.
+ */
+export const FileRead = z.union([FileText, z.object({ unchanged: z.literal(true) })]);
+export type FileRead = z.infer<typeof FileRead>;
 
 /** PUT /flights/<id>/file?path=: save an edited file (docs/SPEC.md, Files view). */
 export const SaveFileRequest = z.object({

@@ -239,7 +239,9 @@ async function handleHttp(
       sendJson(
         res,
         200,
-        filesMatch[2] === 'files' ? await files.list(cwd, rel) : await files.read(cwd, rel),
+        filesMatch[2] === 'files'
+          ? await files.list(cwd, rel)
+          : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
       );
     } catch (err) {
       if (!(err instanceof GitError)) throw err;

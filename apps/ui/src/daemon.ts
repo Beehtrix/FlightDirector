@@ -6,7 +6,7 @@ import {
   DirListing,
   ErrorResponse,
   FileChangeList,
-  FileText,
+  FileRead,
   FlightInfo,
   FlightList,
   type FlightRecord,
@@ -214,12 +214,14 @@ export function gitApi(conn: DaemonConnection): GitApi {
           `/flights/${encodeURIComponent(flightId)}/files?path=${encodeURIComponent(path)}`,
         ),
       ),
-    readFile: async (flightId, path) =>
-      FileText.parse(
+    readFile: async (flightId, path, known) =>
+      FileRead.parse(
         await request(
           conn,
           'GET',
-          `/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}`,
+          `/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}${
+            known ? `&known=${encodeURIComponent(known)}` : ''
+          }`,
         ),
       ),
     saveFile: async (flightId, path, text, baseHash) => {

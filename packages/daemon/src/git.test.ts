@@ -5,7 +5,14 @@ import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkRelative, GitError, GitService, inside } from './git.js';
+import {
+  checkRelative,
+  GitError,
+  GitService,
+  inside,
+  MAX_LISTED_CHANGES,
+  type RunGit,
+} from './git.js';
 
 let repo: string;
 const git = (...args: string[]) =>
@@ -69,6 +76,20 @@ describe('GitService', () => {
     expect(s?.base).toBe('main');
     expect(s?.ahead).toBe(true);
     expect(s?.commits.map((c) => c.subject)).toEqual(['feat: two']);
+  });
+
+  it('caps each change list and counts every change in the totals', async () => {
+    const many = MAX_LISTED_CHANGES + 7;
+    const status = Array.from({ length: many }, (_, i) => `? new ${i}.txt`).join('\0');
+    const fake: RunGit = async (_cwd, args) => {
+      if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return `${repo}\n`;
+      if (args[0] === 'status') return `# branch.head main\0${status}\0`;
+      throw new Error('not in this test');
+    };
+    const s = await new GitService(fake).summary(repo);
+    expect(s?.status.unstaged).toHaveLength(MAX_LISTED_CHANGES);
+    expect(s?.status.unstaged[0]).toEqual({ path: 'new 0.txt', kind: 'untracked' });
+    expect(s?.totals).toEqual({ staged: 0, unstaged: many, branchFiles: 0 });
   });
 
   it('gives both sides of unstaged, staged, and commit diffs', async () => {

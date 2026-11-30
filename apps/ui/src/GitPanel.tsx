@@ -9,9 +9,12 @@ export interface GitApi {
   diff(flightId: string, spec: DiffSpec): Promise<import('@fd/shared').DiffResponse>;
   commitFiles(flightId: string, sha: string): Promise<FileChange[]>;
   pr(flightId: string): Promise<PrInfo | null>;
-  /** Files view: one folder of the flight's root, and one file's text. */
+  /**
+   * Files view: one folder of the flight's root, and one file's text. With `known`, the hash the
+   * editor holds, an unchanged file answers { unchanged: true } instead of its text.
+   */
   listDir(flightId: string, path: string): Promise<import('@fd/shared').DirListing>;
-  readFile(flightId: string, path: string): Promise<import('@fd/shared').FileText>;
+  readFile(flightId: string, path: string, known?: string): Promise<import('@fd/shared').FileRead>;
   /** Save an edited file; refused with { conflict: true } if it changed since `baseHash`. */
   saveFile(
     flightId: string,
@@ -70,7 +73,7 @@ export function GitPanel({
   if (load.kind === 'error') return <p className="git-note error">{load.message}</p>;
   if (!load.summary) return <p className="git-note">This folder is not in a git repository.</p>;
 
-  const { status, base, commits, ahead, mergeBase, branchFiles } = load.summary;
+  const { status, base, commits, ahead, mergeBase, branchFiles, totals } = load.summary;
   const open = (spec: DiffSpec, file: FileChange, label: string) =>
     onOpenDiff(flightId, spec, `${fileName(file.path)} (${label})`);
 
@@ -90,7 +93,7 @@ export function GitPanel({
 
       <details open>
         <summary>
-          Changes <span className="count">{status.staged.length + status.unstaged.length}</span>
+          Changes <span className="count">{totals.staged + totals.unstaged}</span>
         </summary>
         {status.staged.length === 0 && status.unstaged.length === 0 && (
           <p className="git-note">No changes.</p>
@@ -99,6 +102,7 @@ export function GitPanel({
           <FileList
             title="Staged"
             files={status.staged}
+            total={totals.staged}
             onOpen={(f) =>
               open({ kind: 'staged', path: f.path, origPath: f.origPath }, f, 'staged')
             }
@@ -108,6 +112,7 @@ export function GitPanel({
           <FileList
             title="Not staged"
             files={status.unstaged}
+            total={totals.unstaged}
             onOpen={(f) => open({ kind: 'unstaged', path: f.path }, f, 'working tree')}
           />
         )}
@@ -118,11 +123,12 @@ export function GitPanel({
       {mergeBase && base && branchFiles.length > 0 && (
         <details open>
           <summary>
-            Branch changes <span className="count">{branchFiles.length}</span>
+            Branch changes <span className="count">{totals.branchFiles}</span>
           </summary>
           <FileList
             title={`Since ${base}`}
             files={branchFiles}
+            total={totals.branchFiles}
             onOpen={(f) =>
               open(
                 { kind: 'branch', base: mergeBase, path: f.path, origPath: f.origPath },
@@ -239,16 +245,19 @@ function PrSection({
 function FileList({
   title,
   files,
+  total,
   onOpen,
 }: {
   title: string;
   files: FileChange[];
+  /** How many files changed; the daemon lists only the first few hundred. */
+  total: number;
   onOpen: (file: FileChange) => void;
 }) {
   return (
     <>
       <div className="git-subhead">
-        {title} <span className="count">{files.length}</span>
+        {title} <span className="count">{total}</span>
       </div>
       <ul className="git-files">
         {files.map((f) => (
@@ -265,6 +274,7 @@ function FileList({
           </li>
         ))}
       </ul>
+      {total > files.length && <p className="git-note">{total - files.length} more not listed.</p>}
     </>
   );
 }

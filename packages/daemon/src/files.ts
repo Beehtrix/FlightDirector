@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ChangeKind, DirEntry, DirListing, FileChange, FileText } from '@fd/shared';
+import type { ChangeKind, DirEntry, DirListing, FileChange, FileRead } from '@fd/shared';
 import {
   checkRelative,
   GitError,
@@ -73,12 +73,34 @@ const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true
  */
 const STATUS_REUSE_MS = 250;
 
+/**
+ * How long a flight folder's tree root is reused. The Files view lists every open folder on each
+ * repo change, and the root only changes when a repo is created or removed around the folder.
+ */
+const ROOT_REUSE_MS = 5000;
+
+/**
+ * A file's hash is trusted from its size and modified time only once that time is this old, so a
+ * second write within the file system's timestamp resolution (2 s on FAT) is never missed.
+ */
+const SETTLED_MS = 2000;
+
+/** At most this many files' hashes are remembered. */
+const MAX_HASHES = 256;
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<string, { started: number; output: Promise<string> }>();
+  /** Each flight folder's tree root, reused for ROOT_REUSE_MS after it was asked for. */
+  readonly #roots = new Map<
+    string,
+    { at: number; root: Promise<{ root: string; repo: boolean }> }
+  >();
+  /** The hash of each file read lately, by real path, with the size and time it had then. */
+  readonly #hashes = new Map<string, { size: number; mtimeMs: number; hash: string }>();
 
   constructor(git: GitService, run: RunGit = runGit, now: () => number = Date.now) {
     this.#git = git;
@@ -105,9 +127,23 @@ export class FileService {
   }
 
   /** The tree's root and whether it is a git repo. */
-  async #root(cwd: string): Promise<{ root: string; repo: boolean }> {
-    const repoRoot = await this.#git.root(cwd);
-    return repoRoot ? { root: repoRoot, repo: true } : { root: path.resolve(cwd), repo: false };
+  #root(cwd: string): Promise<{ root: string; repo: boolean }> {
+    const now = this.#now();
+    const cached = this.#roots.get(cwd);
+    if (cached && now - cached.at < ROOT_REUSE_MS) return cached.root;
+    const entry = {
+      at: now,
+      root: this.#git
+        .root(cwd)
+        .then((repoRoot) =>
+          repoRoot ? { root: repoRoot, repo: true } : { root: path.resolve(cwd), repo: false },
+        ),
+    };
+    this.#roots.set(cwd, entry);
+    entry.root.catch(() => {
+      if (this.#roots.get(cwd) === entry) this.#roots.delete(cwd);
+    });
+    return entry.root;
   }
 
   /** The real path of `rel` under the root, or a GitError if it is outside or missing. */
@@ -168,17 +204,38 @@ export class FileService {
     return { root, path: rel, entries };
   }
 
-  /** Read one file under the root as text, or say it is binary or too large to show. */
-  async read(cwd: string, rel: string): Promise<FileText> {
+  /**
+   * Read one file under the root as text, or say it is binary or too large to show. With `known`,
+   * the hash the caller already holds, answers { unchanged: true } without reading the file when
+   * its size and modified time show it has not changed since it was read with that hash.
+   */
+  async read(cwd: string, rel: string, known?: string): Promise<FileRead> {
     checkRelative(rel);
     const { root } = await this.#root(cwd);
     const real = await this.#resolve(root, rel);
     const info = await stat(real);
     if (!info.isFile()) throw new GitError(`not a file: ${rel}`);
     if (info.size > MAX_DIFF_BYTES) return { tooLarge: true };
+    const seen = this.#hashes.get(real);
+    if (
+      known !== undefined &&
+      seen?.hash === known &&
+      seen.size === info.size &&
+      seen.mtimeMs === info.mtimeMs
+    ) {
+      return { unchanged: true };
+    }
     const bytes = await readFile(real);
     const text = toText(bytes);
-    return 'text' in text ? { ...text, hash: sha256(bytes) } : text;
+    if (!('text' in text)) return text;
+    const hash = sha256(bytes);
+    this.#hashes.delete(real);
+    if (this.#now() - info.mtimeMs >= SETTLED_MS) {
+      this.#hashes.set(real, { size: info.size, mtimeMs: info.mtimeMs, hash });
+      const oldest = this.#hashes.keys().next().value;
+      if (this.#hashes.size > MAX_HASHES && oldest !== undefined) this.#hashes.delete(oldest);
+    }
+    return { ...text, hash };
   }
 
   /**

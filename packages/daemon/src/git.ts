@@ -39,6 +39,8 @@ export const runGit: RunGit = (cwd, args) =>
 
 const MAX_COMMITS = 50;
 const RECENT_COMMITS = 20;
+/** The most files the panel lists in each change list; the summary's totals count the rest. */
+export const MAX_LISTED_CHANGES = 500;
 /** Files above this are not sent to the diff view. */
 export const MAX_DIFF_BYTES = 2 * 1024 * 1024;
 
@@ -128,7 +130,24 @@ export class GitService {
         branchFiles = [];
       }
     }
-    return { root, status, base, commits, ahead, mergeBase, branchFiles };
+    return {
+      root,
+      status: {
+        ...status,
+        staged: status.staged.slice(0, MAX_LISTED_CHANGES),
+        unstaged: status.unstaged.slice(0, MAX_LISTED_CHANGES),
+      },
+      base,
+      commits,
+      ahead,
+      mergeBase,
+      branchFiles: branchFiles.slice(0, MAX_LISTED_CHANGES),
+      totals: {
+        staged: status.staged.length,
+        unstaged: status.unstaged.length,
+        branchFiles: branchFiles.length,
+      },
+    };
   }
 
   /** Whether `ref` (a checked branch-name-shaped string) names a commit in the repo. */

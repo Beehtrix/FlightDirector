@@ -20,22 +20,35 @@ import { Tile } from './Tile';
 const LazyDiffPanel = lazy(() => import('./DiffPanel'));
 const LazyFilePanel = lazy(() => import('./FilePanel'));
 
+/** Whether a panel's tab is shown, kept current as tabs and groups change. */
+function useVisible(api: IDockviewPanelProps['api']): boolean {
+  const [visible, setVisible] = useState(api.isVisible);
+  useEffect(() => {
+    setVisible(api.isVisible);
+    const sub = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
+    return () => sub.dispose();
+  }, [api]);
+  return visible;
+}
+
 function FileTile({ api, params }: IDockviewPanelProps<FileParams>) {
   const git = useContext(GitContext);
+  const visible = useVisible(api);
   if (!git) return null;
   return (
     <Suspense fallback={<p className="git-note">Loading the file view...</p>}>
-      <LazyFilePanel git={git} params={params} panelId={api.id} />
+      <LazyFilePanel git={git} params={params} panelId={api.id} visible={visible} />
     </Suspense>
   );
 }
 
-function DiffTile({ params }: IDockviewPanelProps<DiffParams>) {
+function DiffTile({ api, params }: IDockviewPanelProps<DiffParams>) {
   const git = useContext(GitContext);
+  const visible = useVisible(api);
   if (!git) return null;
   return (
     <Suspense fallback={<p className="git-note">Loading the diff view...</p>}>
-      <LazyDiffPanel git={git} params={params} />
+      <LazyDiffPanel git={git} params={params} visible={visible} />
     </Suspense>
   );
 }

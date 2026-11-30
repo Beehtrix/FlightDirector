@@ -6,6 +6,7 @@ import {
   rmdirSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -121,6 +122,28 @@ describe('FileService', () => {
     await expect(files.list(repo, 'escape')).rejects.toThrow(GitError);
     await expect(files.read(repo, '../outside/secret.txt')).rejects.toThrow(GitError);
     await expect(files.read(repo, 'src')).rejects.toThrow(GitError);
+  });
+
+  it('answers unchanged for a known hash until the file changes, never for a fresh write', async () => {
+    const file = path.join(repo, 'settled.txt');
+    const old = new Date(Date.now() - 60_000);
+    writeFileSync(file, 'first\n');
+    utimesSync(file, old, old);
+    const read = await files.read(repo, 'settled.txt');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    expect(await files.read(repo, 'settled.txt', read.hash)).toEqual({ unchanged: true });
+    expect(await files.read(repo, 'settled.txt', '0'.repeat(64))).toMatchObject({
+      text: 'first\n',
+    });
+
+    // Same size, new content: the new modified time gives it away.
+    writeFileSync(file, 'other\n');
+    expect(await files.read(repo, 'settled.txt', read.hash)).toMatchObject({ text: 'other\n' });
+    // Written just now, so its time may not show a second write: read in full every time.
+    const fresh = await files.read(repo, 'settled.txt');
+    if (!('text' in fresh) || !fresh.hash) throw new Error('expected text with a hash');
+    expect(await files.read(repo, 'settled.txt', fresh.hash)).toMatchObject({ text: 'other\n' });
+    rmSync(file);
   });
 
   it('runs one git status for folders listed together, and a new one later', async () => {

@@ -1,7 +1,7 @@
 // The Files view editor's decisions about the file on disk (docs/SPEC.md, Files view): when to
 // follow it, when to raise a conflict, and which hash a save is checked against. Pure, so they
 // are tested without Monaco.
-import type { FileText } from '@fd/shared';
+import type { FileRead } from '@fd/shared';
 
 /**
  * The file as last read from or saved to disk: what the editor's changes are measured against.
@@ -30,7 +30,7 @@ export function onDiskRead(
  * The hash a save is checked against. Normally the base, so a save is refused if the file changed
  * on disk since. To overwrite deliberately, the hash of the file read just before saving.
  */
-export function saveHash(base: Base, overwrite: boolean, diskNow: FileText | null): string {
+export function saveHash(base: Base, overwrite: boolean, diskNow: FileRead | null): string {
   if (overwrite && diskNow && 'text' in diskNow && diskNow.hash) return diskNow.hash;
   return base.hash;
 }

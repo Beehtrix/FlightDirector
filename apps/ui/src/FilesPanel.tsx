@@ -72,13 +72,15 @@ export function FilesPanel({
   if ('error' in root) return <p className="git-note error">{root.error}</p>;
 
   const toggle = (entry: DirEntry) => {
-    const next = new Set(expanded);
-    if (next.has(entry.path)) next.delete(entry.path);
-    else {
-      next.add(entry.path);
-      if (!dirs.has(entry.path)) void load(flightId, entry.path);
+    if (expanded.has(entry.path)) {
+      // Collapsing also closes every folder inside it, so none of them reloads on repo changes
+      // while out of sight. Expanding again shows the last listing and reads it fresh.
+      const inner = `${entry.path}/`;
+      setExpanded(new Set([...expanded].filter((p) => p !== entry.path && !p.startsWith(inner))));
+      return;
     }
-    setExpanded(next);
+    setExpanded(new Set(expanded).add(entry.path));
+    void load(flightId, entry.path);
   };
 
   const rows = (listing: Loaded | undefined, depth: number): React.ReactNode => {

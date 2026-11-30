@@ -15,27 +15,44 @@ function why(side: FileText): string | null {
   return null;
 }
 
-/** A read-only Monaco diff of one file. Working tree diffs follow the repo as it changes. */
-export default function DiffPanel({ git, params }: { git: GitApi; params: DiffParams }) {
+/**
+ * A read-only Monaco diff of one file. Working tree diffs follow the repo as it changes, while
+ * the tab is shown; a hidden tab catches up once it is shown again.
+ */
+export default function DiffPanel({
+  git,
+  params,
+  visible,
+}: {
+  git: GitApi;
+  params: DiffParams;
+  visible: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const tick = useBoard((s) => s.gitTicks[params.flightId] ?? 0);
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The repo change the diff was last fetched for, so it is not fetched again until the next. */
+  const fetchedAt = useRef<number | null>(null);
 
   // A commit never changes; staged and working tree diffs refetch when the repo changes.
   const refresh = params.spec.kind === 'commit' ? 0 : tick;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only triggers a refetch when the repo changes
   useEffect(() => {
+    if (!visible || fetchedAt.current === refresh) return;
     let cancelled = false;
     git.diff(params.flightId, params.spec).then(
-      (d) => !cancelled && setDiff(d),
+      (d) => {
+        if (cancelled) return;
+        fetchedAt.current = refresh;
+        setDiff(d);
+      },
       (err: unknown) => !cancelled && setError(String(err)),
     );
     return () => {
       cancelled = true;
     };
-  }, [git, params.flightId, params.spec, refresh]);
+  }, [git, params.flightId, params.spec, refresh, visible]);
 
   useEffect(() => {
     const el = host.current;
@@ -64,14 +81,23 @@ export default function DiffPanel({ git, params }: { git: GitApi; params: DiffPa
   useEffect(() => {
     const ed = editor.current;
     if (!ed || !diff || !('text' in diff.original) || !('text' in diff.modified)) return;
+    const current = ed.getModel();
+    if (current) {
+      // Update the models in place, and only a side that changed, so an unchanged diff is not
+      // recomputed and the view keeps its scroll position.
+      if (current.original.getValue() !== diff.original.text) {
+        current.original.setValue(diff.original.text);
+      }
+      if (current.modified.getValue() !== diff.modified.text) {
+        current.modified.setValue(diff.modified.text);
+      }
+      return;
+    }
     const lang = languageFor(params.spec.path);
-    const old = ed.getModel();
     ed.setModel({
       original: monaco.editor.createModel(diff.original.text, lang),
       modified: monaco.editor.createModel(diff.modified.text, lang),
     });
-    old?.original.dispose();
-    old?.modified.dispose();
   }, [diff, params.spec.path]);
 
   const note = error ?? (diff ? (why(diff.original) ?? why(diff.modified)) : null);

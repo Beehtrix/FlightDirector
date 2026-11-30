@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The side panel and tabs do less work while Claude edits a repo. File and diff tabs that are not shown wait until they are, an unchanged file is not sent to its tab again, diff tabs keep their scroll position when they refresh, and collapsing a folder in the Files view also closes the folders inside it. The Git view lists the first 500 files of each change list and says how many more there are.
 - **Restart to update** now refuses an update folder that other users of the PC can change, and says which users. A builds folder on a second drive usually is, through the drive's default permissions. `pnpm package` now makes `release\dist` private each time it packages and stops if it is still shared; a custom builds folder must be made private by hand (see `docs/SPEC.md`, Updates) or replaced with another folder.
 - The tray icon's menu lists the flights that need you and the ones that finished, and clicking one shows that flight. Its summary and tooltip now count finished flights too, for example "3 flights, 1 needs you, 2 finished".
 - The daemon's messages and errors are now kept in `%APPDATA%\FlightDirector\logs\daemon.log` (up to about 2 MB), and **Open logs folder** in Settings opens it. If the daemon stops unexpectedly, the dialog shows the last lines of that log.
