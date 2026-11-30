@@ -2,6 +2,7 @@ import { type LaunchWorktree, type Settings, UpdateStatus } from '@fd/shared';
 import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import type { LaunchApi } from './daemon';
+import { useDialogFocus } from './dialogFocus';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 import { confirmRemoveWorktree } from './worktreeRemoval';
@@ -20,6 +21,7 @@ export function SettingsDialog({
 }) {
   const update = useBoard((s) => s.update);
   const settings = useBoard((s) => s.settings);
+  const dialog = useDialogFocus<HTMLDivElement>();
   const setWorktreeRoot = (worktreeRoot: string | undefined) => {
     const { worktreeRoot: _old, ...rest } = settings;
     onSaveSettings(worktreeRoot ? { ...rest, worktreeRoot } : rest);
@@ -79,8 +81,11 @@ export function SettingsDialog({
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button is the keyboard path
     <div className="switcher-backdrop" onClick={onClose}>
       <div
+        ref={dialog}
+        tabIndex={-1}
         className="settings"
         role="dialog"
+        aria-modal="true"
         aria-label="Settings"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {

@@ -1107,6 +1107,8 @@ body,
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  /* Focused on open so Esc closes it; the box itself needs no ring. */
+  outline: none;
 }
 
 .hotkeys-head {
@@ -1246,6 +1248,7 @@ body,
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  outline: none;
 }
 
 /* Launch dialog */

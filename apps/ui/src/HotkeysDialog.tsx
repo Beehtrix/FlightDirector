@@ -9,6 +9,7 @@ import {
   type Settings,
 } from '@fd/shared';
 import { useEffect, useState } from 'react';
+import { useDialogFocus } from './dialogFocus';
 import { useBoard } from './store';
 
 /** Change, reset, and check hotkeys. Saved by the daemon; global ones go to Electron main. */
@@ -24,6 +25,7 @@ export function HotkeysDialog({
   const hotkeys = resolveHotkeys(settings);
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const dialog = useDialogFocus<HTMLDivElement>();
 
   const setBinding = (action: HotkeyAction, binding: string | null) => {
     const next = { ...settings.hotkeys };
@@ -68,8 +70,11 @@ export function HotkeysDialog({
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button is the keyboard path
     <div className="switcher-backdrop" onClick={onClose}>
       <div
+        ref={dialog}
+        tabIndex={-1}
         className="hotkeys"
         role="dialog"
+        aria-modal="true"
         aria-label="Hotkeys"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
