@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decorate, FileService } from './files.js';
-import { GitError, GitService } from './git.js';
+import { GitError, GitService, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
   const changes = [
@@ -113,6 +113,24 @@ describe('FileService', () => {
     await expect(files.list(repo, 'escape')).rejects.toThrow(GitError);
     await expect(files.read(repo, '../outside/secret.txt')).rejects.toThrow(GitError);
     await expect(files.read(repo, 'src')).rejects.toThrow(GitError);
+  });
+
+  it('runs one git status for folders listed together, and a new one later', async () => {
+    let statuses = 0;
+    let clock = 1000;
+    const counting: RunGit = (cwd, args) => {
+      if (args[0] === 'status') statuses++;
+      return runGit(cwd, args);
+    };
+    const counted = new FileService(new GitService(), counting, () => clock);
+    const lists = await Promise.all(
+      ['', 'src', 'drafts', 'node_modules'].map((d) => counted.list(repo, d)),
+    );
+    expect(lists[1]?.entries[0]).toMatchObject({ name: 'app.ts', status: 'modified' });
+    expect(statuses).toBe(1);
+    clock += 1000;
+    await counted.list(repo, 'src');
+    expect(statuses).toBe(2);
   });
 
   it('works in a folder outside any repo, with no git colors', async () => {

@@ -68,13 +68,47 @@ function inside(rootReal: string, candidate: string): boolean {
 
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
+/**
+ * How long one repo's `git status` serves further listings. The Files view reloads every open
+ * folder at once when the repo changes, so they share one status. It stays below GitWatch's
+ * 500 ms debounce, so the next change always gets a fresh one.
+ */
+const STATUS_REUSE_MS = 250;
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
+  readonly #now: () => number;
+  /** Each repo root's latest status run, shared while in flight and for STATUS_REUSE_MS after. */
+  readonly #statuses = new Map<string, { done: number | null; output: Promise<string> }>();
 
-  constructor(git: GitService, run: RunGit = runGit) {
+  constructor(git: GitService, run: RunGit = runGit, now: () => number = Date.now) {
     this.#git = git;
     this.#run = run;
+    this.#now = now;
+  }
+
+  /** The repo's porcelain status, shared by listings that ask for it at about the same time. */
+  #status(root: string): Promise<string> {
+    const cached = this.#statuses.get(root);
+    // A run still going is always shared, however slow; a finished one for STATUS_REUSE_MS.
+    if (cached && (cached.done === null || this.#now() - cached.done < STATUS_REUSE_MS)) {
+      return cached.output;
+    }
+    const entry: { done: number | null; output: Promise<string> } = {
+      done: null,
+      output: this.#run(root, ['status', '--porcelain=v2', '-z', '--untracked-files=normal']),
+    };
+    this.#statuses.set(root, entry);
+    entry.output.then(
+      () => {
+        entry.done = this.#now();
+      },
+      () => {
+        if (this.#statuses.get(root) === entry) this.#statuses.delete(root);
+      },
+    );
+    return entry.output;
   }
 
   /** The tree's root and whether it is a git repo. */
@@ -132,9 +166,7 @@ export class FileService {
 
     if (repo) {
       const ignored = await this.#ignored(root, rel, entries);
-      const status = parseStatus(
-        await this.#run(root, ['status', '--porcelain=v2', '-z', '--untracked-files=normal']),
-      );
+      const status = parseStatus(await this.#status(root));
       const colors = decorate(rel, [...status.staged, ...status.unstaged]);
       for (const e of entries) {
         e.ignored = ignored.has(e.path);
@@ -191,6 +223,7 @@ export class FileService {
     if (!info.isFile()) throw new GitError(`not a file: ${rel}`);
     if (sha256(await readFile(real)) !== baseHash) return { conflict: true };
     await writeFile(real, bytes);
+    this.#statuses.delete(root);
     return { hash: sha256(bytes) };
   }
 
