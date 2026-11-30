@@ -22,7 +22,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 | Feature | What you get |
 | --- | --- |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, and model. Each flight gets a name and an accent color on its tab, and can run in its own git worktree on its own branch. |
+| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, and model. Each flight gets a name and an accent color on its tab, and can run in its own git worktree on its own branch. |
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
@@ -51,7 +51,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | Keys or action | What it does |
 | --- | --- |
 | **+ Flight** | Start a flight in a folder you pick. |
-| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt, permission mode, and model, then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
+| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, and model, then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder after a confirm, and warns first if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
@@ -66,7 +66,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
-| **Settings** (bottom of the sidebar) | Version, updates, and hotkeys. **Update ready** appears there when a new build is available. |
+| **Settings** (bottom of the sidebar) | Version, updates, where launch worktrees go, and hotkeys. **Update ready** appears there when a new build is available. |
 
 Status dots: red means a flight is blocked on you (a permission prompt) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle.
 
@@ -136,7 +136,7 @@ Build the installer with `pnpm package`, then run `release\dist\FlightDirector S
 
 ### Update
 
-Run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder.
+First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder.
 
 ### Develop
 
@@ -163,7 +163,7 @@ pnpm dev
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. |
 | `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
-| `pnpm update-app` | Verify, bump the patch version, commit it, and package; the installed app then offers the update. |
+| `pnpm update-app` | Verify, bump the patch version, commit and tag it, and package; the installed app then offers the update. Push with `git push --follow-tags`. |
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
@@ -176,7 +176,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | --- | --- |
 | `layouts.json` | The last board, saved layouts, and the side panel's width and view. |
 | `flights.json` | Flights you can resume: folder, flags, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
-| `settings.json` | Your hotkey changes. |
+| `settings.json` | Your hotkey changes and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
@@ -224,7 +224,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 
 ## Contributing
 
-The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change.
+The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change.
 
 ## Stack
 

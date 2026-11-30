@@ -195,7 +195,7 @@ interface FlightTemplate {
 | `Ctrl+Shift+L` | New launch |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
-Every hotkey can be changed in the Hotkeys dialog (Settings, at the bottom of the sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use. Global hotkeys are registered by Electron main, and the dialog flags any another app already holds.
+Every hotkey can be changed in the Hotkeys dialog (Settings, at the bottom of the sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use. Global hotkeys are registered by Electron main, and the dialog flags any that another app already holds.
 
 FlightDirector replaces Electron's default menu. Keys a terminal needs, such as `Ctrl+R` (Claude's reverse history search) and `Ctrl+W` (delete the previous word), always go to the focused flight. Reload (`Ctrl+Shift+R`) and DevTools (`F12`) exist only in dev builds.
 
@@ -210,7 +210,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 
 ## Settings
 
-A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: updates (version, builds folder, Check now, Restart to update) and a way into the Hotkeys dialog.
+A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the folder for launch worktrees (beside each repo, or one chosen root); and a way into the Hotkeys dialog.
 
 ## Security
 
@@ -239,9 +239,11 @@ apps/
 packages/
   daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
   shared/         Protocol types, zod schemas, and the hotkey model shared by daemon, main, and UI
-scripts/          dev runner, pnpm package, pnpm update-app, pnpm icons, electron-builder config
+scripts/          dev runner, pnpm package, pnpm update-app, pnpm icons, pnpm brand, electron-builder config
 docs/
   SPEC.md
+  BRAND.md        the brand guide; artwork in docs/brand, README screenshots in docs/images
+CHANGELOG.md      what changed in each release
 ```
 
 ## Milestones
