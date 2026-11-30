@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 0.1.8 (2026-11-29)
+
 - A simple editor: files opened from the Files view can be edited and saved with `Ctrl+S`. Unsaved changes show a dot on the tab, and closing asks first. If Claude changed the file since you opened it, the save stops and offers to reload it or overwrite it with yours.
 - Launch: switching a flight's own **Prompt** off and on again keeps what you typed.
 - Plainer startup text ("Starting FlightDirector..."), and the list view's empty message mentions **Launch**.
