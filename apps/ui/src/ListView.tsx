@@ -1,19 +1,27 @@
 import type { FlightInfo } from '@fd/shared';
+import type { DockviewApi } from 'dockview-react';
 import type { DaemonClient } from './client';
+import { FlightRowActions, type RowHandlers } from './FlightRow';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { relativeTime, useNow } from './time';
 
-/** The board as a compact table, no live terminals: for scanning many flights at once. */
+/**
+ * The board as a compact table, no live terminals: for scanning many flights at once. Each row
+ * has Open and the same actions as the flight's sidebar row.
+ */
 export function ListView({
+  api,
   client,
   onOpen,
+  ...handlers
 }: {
+  api: DockviewApi | null;
   client: DaemonClient;
   onOpen: (flight: FlightInfo) => void;
-}) {
+} & RowHandlers) {
   const flights = useBoard((s) => s.flights);
   const rows = rankFlights(flights, '');
   // "Since" must advance while no flight changes.
@@ -71,15 +79,7 @@ export function ListView({
                 <button type="button" onClick={() => onOpen(f)}>
                   Open
                 </button>
-                {!f.exit && (
-                  <button
-                    type="button"
-                    aria-pressed={f.muted}
-                    onClick={() => client.setMuted(f.id, !f.muted)}
-                  >
-                    {f.muted ? 'Unmute' : 'Mute'}
-                  </button>
-                )}
+                <FlightRowActions flight={f} api={api} client={client} {...handlers} />
               </td>
             </tr>
           ))}

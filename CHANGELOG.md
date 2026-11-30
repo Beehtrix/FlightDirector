@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- List view rows have the same actions as the flight's sidebar row: Pop out and Stop while it runs, and Resume, Close, and Remove worktree once it has exited, not just Open and Mute.
 - The installer and update download are about 55 MB smaller: they no longer carry node-pty's builds for other platforms, its debug symbols, or its sources. `pnpm package` stops if a file node-pty loads on Windows x64 is missing from the build.
 - While the board is closed to the tray, its tiles stop drawing flight output, so long sessions in the tray use less CPU and battery. Opening the board again restores each terminal from the flight's snapshot. The Git view also runs at most one repository summary at a time per repo, and changes in `obj`, `.venv`, and `.gradle` folders no longer refresh it.
 - The side panel and tabs do less work while Claude edits a repo. File and diff tabs that are not shown wait until they are, an unchanged file is not sent to its tab again, diff tabs keep their scroll position when they refresh, and collapsing a folder in the Files view also closes the folders inside it. The Git view lists the first 500 files of each change list and says how many more there are.

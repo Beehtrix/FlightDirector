@@ -1063,6 +1063,7 @@ body,
 
 .list-view .actions button {
   margin-left: 4px;
+  opacity: 1;
   padding: 2px 8px;
   background: var(--surface-2);
   color: var(--text-2);

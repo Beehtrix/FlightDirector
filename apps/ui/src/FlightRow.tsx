@@ -7,24 +7,25 @@ import { popOut, revealFlight } from './reveal';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
-/** One flight in the sidebar list: click or drag to show it, plus Pop out and Mute. */
-export function FlightRow({
-  flight,
-  api,
-  client,
-  onRemoveWorktree,
-  onStop,
-  onResume,
-  onClose,
-}: {
-  flight: FlightInfo;
-  api: DockviewApi | null;
-  client: DaemonClient;
+/** What the board does for a flight's row actions. */
+export interface RowHandlers {
   onRemoveWorktree: (flight: FlightInfo) => void;
   onStop: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
-}) {
+}
+
+/** One flight in the sidebar list: click or drag to show it, plus its row actions. */
+export function FlightRow({
+  flight,
+  api,
+  client,
+  ...handlers
+}: {
+  flight: FlightInfo;
+  api: DockviewApi | null;
+  client: DaemonClient;
+} & RowHandlers) {
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const state = popped
@@ -70,8 +71,35 @@ export function FlightRow({
           </span>
         )}
       </button>
+      <span className="row-actions">
+        <FlightRowActions flight={flight} api={api} client={client} {...handlers} />
+      </span>
+    </li>
+  );
+}
+
+/**
+ * The buttons a flight offers for its state, shared by the sidebar row and the list view so the
+ * two cannot drift.
+ */
+export function FlightRowActions({
+  flight,
+  api,
+  client,
+  onRemoveWorktree,
+  onStop,
+  onResume,
+  onClose,
+}: {
+  flight: FlightInfo;
+  api: DockviewApi | null;
+  client: DaemonClient;
+} & RowHandlers) {
+  const popped = useBoard((s) => s.poppedOut.includes(flight.id));
+  return (
+    <>
       {flight.exit && (
-        <span className="row-actions">
+        <>
           {flight.hasConversation && flight.sessionId && (
             <button
               type="button"
@@ -100,10 +128,10 @@ export function FlightRow({
               Remove worktree
             </button>
           )}
-        </span>
+        </>
       )}
       {!flight.exit && (
-        <span className="row-actions">
+        <>
           {flight.hooksMissing && flight.promptPending && (
             <button
               type="button"
@@ -145,8 +173,8 @@ export function FlightRow({
           >
             Stop
           </button>
-        </span>
+        </>
       )}
-    </li>
+    </>
   );
 }

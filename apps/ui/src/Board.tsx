@@ -458,7 +458,12 @@ export function Board({
             <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
             {listView && (
               <ListView
+                api={api}
                 client={client}
+                onRemoveWorktree={onRemoveWorktree}
+                onStop={onStop}
+                onResume={onResumeExited}
+                onClose={onCloseFlight}
                 onOpen={(flight) => {
                   setListView(false);
                   revealFlight(api, flight);
