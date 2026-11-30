@@ -54,8 +54,18 @@ function emptyPanelOptions() {
   return { id: emptyPanelId(), component: EMPTY, title: 'Empty' };
 }
 
-/** Show `flight` where `oldId`'s panel was (a resumed flight takes its old tile). */
+/**
+ * Show `flight` where `oldId`'s panel was (a resumed flight takes its old tile). The old flight's
+ * diff and file tabs follow it to the new id in place, so a file tab keeps its unsaved edits.
+ */
 export function replaceFlightPanel(api: DockviewApi, oldId: string, flight: FlightInfo): void {
+  for (const panel of api.panels) {
+    const params = panel.params as { flightId?: unknown } | undefined;
+    const component = panel.api.component;
+    if ((component === DIFF || component === FILE) && params?.flightId === oldId) {
+      panel.api.updateParameters({ ...params, flightId: flight.id });
+    }
+  }
   const old = api.getPanel(oldId);
   if (!old) return;
   api.addPanel({
@@ -185,7 +195,11 @@ function openTile(
   params: object,
 ): void {
   const id = `${component}:${key}`;
-  const existing = api.getPanel(id);
+  // A tab that followed a resumed flight keeps its first id, so also match it by its params.
+  const same = JSON.stringify(params);
+  const existing =
+    api.getPanel(id) ??
+    api.panels.find((p) => p.api.component === component && JSON.stringify(p.params) === same);
   if (existing) {
     existing.api.setActive();
     return;

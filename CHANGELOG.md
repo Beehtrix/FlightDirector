@@ -20,6 +20,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - A finished flight shows the start of Claude's last message under its status in the list view, and in its flight row's tooltip, until you send the next prompt.
 - A flight shows needs-you, and Houston alerts you, when Claude asks you a question or an MCP server asks for input, not only on permission prompts.
 - Fixed: if an update failed after you confirmed it (for example, the installer could not be copied), closing the window then quit FlightDirector and stopped every flight. Closing now hides the window again.
+- Fixed: after resuming a stopped flight in place, its file and diff tabs still pointed at the old flight, so saving a file failed with "unknown flight". They now follow the resumed flight and keep unsaved edits.
 - Fixed: saving a file from the Files view removed its UTF-8 BOM. Files that mix line endings open read-only, since saving them would rewrite every line ending, and such files no longer show a false "changed on disk" conflict.
 
 ## 0.1.9 (2026-11-29)

@@ -1,14 +1,29 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { describe, expect, it } from 'vitest';
-import { DIFF, EMPTY, FILE, FLIGHT, fillEmptyTiles, removeFlightPanels, showFlight } from './dock';
+import {
+  DIFF,
+  EMPTY,
+  FILE,
+  FLIGHT,
+  fillEmptyTiles,
+  openFile,
+  removeFlightPanels,
+  replaceFlightPanel,
+  showFlight,
+} from './dock';
 
 /** The subset of dockview the dock helpers use, in memory: groups of panels, one active each. */
 interface FakePanel {
   id: string;
   params?: object;
   group: FakeGroup;
-  api: { component: string; setActive(): void; moveTo(to: { group: FakeGroup }): void };
+  api: {
+    component: string;
+    setActive(): void;
+    moveTo(to: { group: FakeGroup }): void;
+    updateParameters(params: object): void;
+  };
 }
 interface FakeGroup {
   panels: FakePanel[];
@@ -74,6 +89,9 @@ function fakeDock() {
           moveTo: ({ group }) => {
             take(panel);
             place(panel, group);
+          },
+          updateParameters: (params) => {
+            panel.params = params;
           },
         },
       };
@@ -155,6 +173,43 @@ describe('removeFlightPanels', () => {
     removeFlightPanels(api, 'a');
     expect(fake.groups[0]).toBe(tile);
     expect(components(fake)).toEqual([[`${EMPTY}:${EMPTY}`], [`${FLIGHT}:b`]]);
+  });
+});
+
+describe('replaceFlightPanel', () => {
+  it("moves the old flight's tile, diff tabs, and file tabs to the resumed flight in place", () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('old'));
+    const tile = fake.groups[0];
+    const tab = fake.addPanel({
+      id: `${FILE}:old:a.ts`,
+      component: FILE,
+      params: { flightId: 'old', path: 'a.ts' },
+      position: { direction: 'right' },
+    });
+    const diff = fake.addPanel({
+      id: `${DIFF}:old:x`,
+      component: DIFF,
+      params: { flightId: 'old', spec: { kind: 'unstaged', path: 'a.ts' } },
+      position: { referenceGroup: tab.group, direction: 'within' },
+    });
+    const other = fake.addPanel({
+      id: `${FILE}:b:a.ts`,
+      component: FILE,
+      params: { flightId: 'b', path: 'a.ts' },
+      position: { referenceGroup: tab.group, direction: 'within' },
+    });
+    replaceFlightPanel(api, 'old', flight('new'));
+    expect(tile?.panels.map((p) => p.id)).toEqual(['new']);
+    // The same panels, so an open editor and its unsaved text stay.
+    expect(fake.panels).toContain(tab);
+    expect(tab.params).toEqual({ flightId: 'new', path: 'a.ts' });
+    expect(diff.params).toEqual({ flightId: 'new', spec: { kind: 'unstaged', path: 'a.ts' } });
+    expect(other.params).toEqual({ flightId: 'b', path: 'a.ts' });
+    // Opening the same file again finds the moved tab instead of opening a second one.
+    const count = fake.panels.length;
+    openFile(api, 'new:a.ts', 'a.ts', { flightId: 'new', path: 'a.ts' });
+    expect(fake.panels).toHaveLength(count);
   });
 });
 
