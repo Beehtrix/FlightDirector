@@ -146,7 +146,9 @@ export default function FilePanel({
           return;
         }
         base.current = { text, hash: result.hash };
-        markDirty(false);
+        // Typing during the save leaves edits the save did not include.
+        const after = editor.current ? textOf(editor.current) : undefined;
+        markDirty(after !== undefined && after !== text);
         setConflict(null);
         setStatus('Saved');
         setTimeout(() => setStatus((s) => (s === 'Saved' ? null : s)), 1500);

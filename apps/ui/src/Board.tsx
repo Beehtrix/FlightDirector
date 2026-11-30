@@ -30,6 +30,7 @@ import {
   FLIGHT_MIME,
   type FlightParams,
   fillEmptyTiles,
+  flightPanels,
   openDiff,
   openFile,
   removeFlightPanels,
@@ -51,7 +52,7 @@ import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
 import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
-import { confirmDiscardUnsaved, useBoard } from './store';
+import { confirmCloseUnsaved, confirmDiscardUnsaved, useBoard } from './store';
 import { confirmRemoveWorktree } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
@@ -264,8 +265,13 @@ export function Board({
     if (api) removeFlightPanels(api, flight.id);
   };
 
+  // Closing takes the flight's file tabs with it, so ask first if any has unsaved edits.
+  const confirmCloseTabs = (closing: FlightInfo[]) =>
+    !api || confirmCloseUnsaved(closing.flatMap((f) => flightPanels(api, f.id).map((p) => p.id)));
+
   // Closing forgets the flight. A worktree stays on disk, so say so first.
   const onCloseFlight = (flight: FlightInfo) => {
+    if (!confirmCloseTabs([flight])) return;
     if (
       flight.worktree &&
       !window.confirm(
@@ -279,6 +285,7 @@ export function Board({
 
   const exited = flights.filter((f) => f.exit !== null);
   const clearExited = async () => {
+    if (!confirmCloseTabs(exited)) return;
     const trees = exited.filter((f) => f.worktree).length;
     if (
       trees > 0 &&

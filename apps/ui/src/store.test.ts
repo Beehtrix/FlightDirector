@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { confirmDiscardUnsaved, useBoard } from './store';
+import { confirmCloseUnsaved, confirmDiscardUnsaved, useBoard } from './store';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,5 +24,28 @@ describe('confirmDiscardUnsaved', () => {
     );
     confirm.mockReturnValue(true);
     expect(confirmDiscardUnsaved()).toBe(true);
+  });
+});
+
+describe('confirmCloseUnsaved', () => {
+  it('goes ahead without asking when none of the closing tabs has unsaved edits', () => {
+    useBoard.setState({ unsavedFiles: ['file:f2:src/a.ts'] });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('window', { confirm });
+    expect(confirmCloseUnsaved(['f1', 'file:f1:src/a.ts'])).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('asks when a closing tab has unsaved edits, and follows the answer', () => {
+    useBoard.setState({ unsavedFiles: ['file:f1:src/a.ts', 'file:f2:src/b.ts'] });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('window', { confirm });
+    expect(confirmCloseUnsaved(['f1', 'file:f1:src/a.ts'])).toBe(false);
+    expect(confirm).toHaveBeenCalledWith('A file has unsaved changes. Close and discard them?');
+    confirm.mockReturnValue(true);
+    expect(confirmCloseUnsaved(['file:f1:src/a.ts', 'file:f2:src/b.ts'])).toBe(true);
+    expect(confirm).toHaveBeenLastCalledWith(
+      '2 files have unsaved changes. Close and discard them?',
+    );
   });
 });

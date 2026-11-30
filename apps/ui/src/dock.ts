@@ -75,14 +75,20 @@ export function replaceFlightPanel(api: DockviewApi, oldId: string, flight: Flig
   api.removePanel(old);
 }
 
+/** A flight's panel and its diff and file tabs, which leave the board when it closes. */
+export function flightPanels(api: DockviewApi, flightId: string): IDockviewPanel[] {
+  return api.panels.filter((panel) => {
+    const params = panel.params as { flightId?: unknown } | undefined;
+    return panel.id === flightId || params?.flightId === flightId;
+  });
+}
+
 /**
  * A closed flight leaves the board: its panel and its diff and file tabs go, and a tile left
  * with nothing in it gets an empty panel, so the layout keeps its shape.
  */
 export function removeFlightPanels(api: DockviewApi, flightId: string): void {
-  for (const panel of [...api.panels]) {
-    const params = panel.params as { flightId?: unknown } | undefined;
-    if (panel.id !== flightId && params?.flightId !== flightId) continue;
+  for (const panel of flightPanels(api, flightId)) {
     const group = panel.group;
     if (group.panels.length === 1) {
       api.addPanel({

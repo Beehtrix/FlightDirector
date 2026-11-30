@@ -7,6 +7,7 @@ import {
   FILE,
   FLIGHT,
   fillEmptyTiles,
+  flightPanels,
   openFile,
   removeFlightPanels,
   replaceFlightPanel,
@@ -173,6 +174,7 @@ describe('removeFlightPanels', () => {
       params: { flightId: 'a' },
       position: { referenceGroup: other, direction: 'within' },
     });
+    expect(flightPanels(api, 'a').map((p) => p.id)).toEqual(['a', `${DIFF}:a:x`, `${FILE}:a:y`]);
     removeFlightPanels(api, 'a');
     expect(fake.groups[0]).toBe(tile);
     expect(components(fake)).toEqual([[`${EMPTY}:${EMPTY}`], [`${FLIGHT}:b`]]);

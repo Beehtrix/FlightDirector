@@ -27,6 +27,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: on keyboard layouts with AltGr (German, Polish, and others), AltGr characters such as `[` or the euro sign triggered app hotkeys instead of being typed in the terminal or editor.
 - Fixed: Esc did not close Settings or Hotkeys right after opening them, because neither took focus. Both now take focus when they open and give it back when they close.
 - Fixed: a layout preset, a saved layout, a launch, or **Resume all** closed file tabs with unsaved edits without asking. They now ask first, and you can cancel.
+- Fixed: closing a flight or clearing exited flights closed their file tabs with unsaved edits without asking, and edits typed while a file was saving were marked saved. Both now keep the unsaved mark and ask before closing.
 - Launch: **Extra folders** lets every flight in a launch use more folders (`--add-dir`), and saving a launch keeps them.
 - A finished flight shows the start of Claude's last message under its status in the list view, and in its flight row's tooltip, until you send the next prompt.
 - A flight shows needs-you, and Houston alerts you, when Claude asks you a question or an MCP server asks for input, not only on permission prompts.

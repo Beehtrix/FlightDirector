@@ -54,3 +54,15 @@ export function confirmDiscardUnsaved(): boolean {
   const files = n === 1 ? 'A file has' : `${n} files have`;
   return window.confirm(`${files} unsaved changes. Change the layout and discard them?`);
 }
+
+/**
+ * Before flights close and take their tabs with them: true if none of the given panels has
+ * unsaved edits, or the user agrees to lose them.
+ */
+export function confirmCloseUnsaved(panelIds: string[]): boolean {
+  const unsaved = useBoard.getState().unsavedFiles;
+  const n = panelIds.filter((id) => unsaved.includes(id)).length;
+  if (n === 0) return true;
+  const files = n === 1 ? 'A file has' : `${n} files have`;
+  return window.confirm(`${files} unsaved changes. Close and discard them?`);
+}
