@@ -116,7 +116,8 @@ export function SidePanel({
         {view === 'files' ? (
           <FilesPanel flightId={flightId} git={git} onOpenFile={onOpenFile} />
         ) : (
-          <GitPanel flightId={flightId} git={git} onOpenDiff={onOpenDiff} />
+          // Keyed by flight, so another flight's repo never shows while this one's loads.
+          <GitPanel key={flightId} flightId={flightId} git={git} onOpenDiff={onOpenDiff} />
         )}
       </div>
     </aside>
