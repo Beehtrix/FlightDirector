@@ -10,7 +10,7 @@ import {
   UpdateStatus,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { nextFlight } from './attention';
 import { FLIGHT } from './dock';
 import { flightLabel } from './layout';
@@ -31,6 +31,13 @@ export function usePopoutSync(): void {
     void window.fd.getPopouts().then(set);
     return window.fd.onPopouts(set);
   }, []);
+}
+
+/** Whether Electron main has hidden the board window (closed to the tray). */
+export function useBoardHidden(): boolean {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => window.fd.onBoardHidden((value) => setHidden(value === true)), []);
+  return hidden;
 }
 
 /** Version and updates from Electron main: asked once, then pushed on every check. */

@@ -38,4 +38,9 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:next-flight', handler);
     return () => ipcRenderer.off('fd:next-flight', handler);
   },
+  onBoardHidden: (listener: (hidden: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, hidden: unknown) => listener(hidden);
+    ipcRenderer.on('fd:board-hidden', handler);
+    return () => ipcRenderer.off('fd:board-hidden', handler);
+  },
 });

@@ -39,5 +39,7 @@ interface Window {
     onFocusFlight(listener: (flightId: unknown) => void): () => void;
     /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
     onNextFlight(listener: () => void): () => void;
+    /** The board window was hidden (closed to the tray) or shown again. Returns a function that stops listening. */
+    onBoardHidden(listener: (hidden: unknown) => void): () => void;
   };
 }

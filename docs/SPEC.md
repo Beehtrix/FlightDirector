@@ -80,7 +80,7 @@ The installed app has no console, so Electron main writes the daemon's stderr to
 
 - Each flight's PTY output is mirrored into an `@xterm/headless` instance in the daemon.
 - When a tile attaches, the daemon sends a snapshot via `@xterm/addon-serialize`, then streams live output.
-- Tiles that are not visible detach and stop rendering. Their flights keep running. Reattaching is instant from the snapshot.
+- Tiles that are not visible detach and stop rendering, and so does every tile while the board is closed to the tray. Their flights keep running. Reattaching is instant from the snapshot.
 
 ## Status model
 

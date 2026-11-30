@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  Coalescer,
   checkRelative,
   GitError,
   GitService,
@@ -13,6 +14,52 @@ import {
   MAX_LISTED_CHANGES,
   type RunGit,
 } from './git.js';
+
+describe('Coalescer', () => {
+  it('runs once at a time per key; calls during a run share one next run', async () => {
+    const c = new Coalescer<number>();
+    let runs = 0;
+    const gates: Array<() => void> = [];
+    const work = () =>
+      new Promise<number>((resolve) => {
+        const n = ++runs;
+        gates.push(() => resolve(n));
+      });
+    const first = c.run('repo', work);
+    const second = c.run('repo', work);
+    const third = c.run('repo', work);
+    const other = c.run('other', work);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(runs).toBe(2); // repo's first run, and other's
+    gates[0]?.();
+    expect(await first).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(runs).toBe(3); // the one next run for repo
+    gates[2]?.();
+    expect(await second).toBe(3);
+    expect(await third).toBe(3);
+    gates[1]?.();
+    expect(await other).toBe(2);
+  });
+
+  it('starts the next run after a failed one, and starts fresh once idle', async () => {
+    const c = new Coalescer<string>();
+    let fail = true;
+    const work = async () => {
+      if (fail) {
+        fail = false;
+        throw new Error('git failed');
+      }
+      return 'ok';
+    };
+    const first = c.run('repo', work);
+    const second = c.run('repo', work);
+    await expect(first).rejects.toThrow('git failed');
+    expect(await second).toBe('ok');
+    expect(await c.run('repo', async () => 'later')).toBe('later');
+  });
+});
 
 let repo: string;
 const git = (...args: string[]) =>

@@ -46,9 +46,43 @@ export const MAX_DIFF_BYTES = 2 * 1024 * 1024;
 
 export class GitError extends Error {}
 
+/**
+ * Runs work for a key at most once at a time. A call while a run is going joins a single next
+ * run, started when that one ends, so every caller gets a result begun after it asked and calls
+ * that pile up while git is slow cost one more run, not one each.
+ */
+export class Coalescer<T> {
+  readonly #runs = new Map<string, { current: Promise<T>; next: Promise<T> | null }>();
+
+  run(key: string, work: () => Promise<T>): Promise<T> {
+    const entry = this.#runs.get(key);
+    if (!entry) return this.#start(key, work);
+    entry.next ??= entry.current.then(
+      () => this.#start(key, work),
+      () => this.#start(key, work),
+    );
+    return entry.next;
+  }
+
+  #start(key: string, work: () => Promise<T>): Promise<T> {
+    const entry: { current: Promise<T>; next: Promise<T> | null } = {
+      current: Promise.resolve().then(work),
+      next: null,
+    };
+    this.#runs.set(key, entry);
+    const done = () => {
+      if (this.#runs.get(key) === entry && entry.next === null) this.#runs.delete(key);
+    };
+    entry.current.then(done, done);
+    return entry.current;
+  }
+}
+
 export class GitService {
   readonly #run: RunGit;
   readonly #prs: PrCache;
+  /** One summary at a time per repo root and base, however often the panel asks. */
+  readonly #summaries = new Coalescer<GitSummary>();
 
   constructor(run: RunGit = runGit, prs: PrCache = new PrCache()) {
     this.#run = run;
@@ -76,6 +110,12 @@ export class GitService {
   async summary(cwd: string, preferredBase?: string): Promise<GitSummary | null> {
     const root = await this.root(cwd);
     if (!root) return null;
+    return this.#summaries.run(`${root}\0${preferredBase ?? ''}`, () =>
+      this.#summarize(root, preferredBase),
+    );
+  }
+
+  async #summarize(root: string, preferredBase?: string): Promise<GitSummary> {
     const status = parseStatus(
       await this.#run(
         root, // normal, not all: a new folder is one entry. "all" can take minutes in a big tree.

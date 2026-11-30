@@ -12,6 +12,9 @@ describe('isIgnored', () => {
       'apps/ui/dist/index.js',
       'build/out.o',
       'target/debug/app',
+      'src\\App\\obj\\Debug\\App.dll',
+      '.venv/Lib/site-packages/x.py',
+      '.gradle/8.5/fileHashes/fileHashes.lock',
     ]) {
       expect(isIgnored(p)).toBe(true);
     }

@@ -69,6 +69,10 @@ app
     // Close hides the window; flights keep running. Only Quit stops them (docs/SPEC.md, Lifecycle).
     // Never quit just because no window is open; app.quit() still quits.
     app.on('window-all-closed', () => {});
+    // While the board is hidden its tiles detach, so the renderer stops parsing every flight's
+    // output; shown again, they reattach from the daemon's snapshot.
+    win.on('hide', () => win.webContents.send('fd:board-hidden', true));
+    win.on('show', () => win.webContents.send('fd:board-hidden', false));
     let quitting = false;
     let toldAboutTray = false;
     win.on('close', (event) => {

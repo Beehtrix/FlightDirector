@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
 import {
+  useBoardHidden,
   useFlightJumps,
   useHoustonSync,
   useInAppHotkeys,
@@ -94,6 +95,7 @@ export function Board({
   const [launchOpen, setLaunchOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [listView, setListView] = useState(false);
+  const boardHidden = useBoardHidden();
   const [addError, setAddError] = useState<string | null>(null);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
@@ -472,7 +474,7 @@ export function Board({
                 }}
               />
             )}
-            <TilesHiddenContext.Provider value={listView}>
+            <TilesHiddenContext.Provider value={listView || boardHidden}>
               {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
               <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
                 <DockviewReact

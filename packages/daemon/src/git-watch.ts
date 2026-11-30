@@ -28,9 +28,12 @@ const IGNORED_DIRS = new Set([
   'out',
   'build',
   'target',
+  'obj',
   'coverage',
   '.next',
   '.turbo',
+  '.gradle',
+  '.venv',
   '__pycache__',
 ]);
 const IGNORED_GIT = new Set(['objects', 'logs', 'lfs']);
