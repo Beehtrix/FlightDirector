@@ -35,6 +35,23 @@ describe('ResumeLog', () => {
     expect((await ResumeLog.open(file)).pending()).toEqual([]);
   });
 
+  it('does not save over a flights.json it could not read, and reads it on a later save', async () => {
+    await writeFile(file, JSON.stringify([rec('a')]));
+    let locked = true;
+    const read = (f: string) =>
+      locked
+        ? Promise.reject(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }))
+        : readFile(f, 'utf8');
+    const log = await ResumeLog.open(file, read);
+    expect(log.pending()).toEqual([]);
+    await log.saveLive([rec('new')]);
+    expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
+    locked = false;
+    await log.saveLive([rec('new')]);
+    expect(log.pending().map((r) => r.id)).toEqual(['a']);
+    expect((await onDisk()).map((r) => r.id)).toEqual(['a', 'new']);
+  });
+
   it('drops only the invalid records, not the whole file', async () => {
     const evil = { ...rec('d'), args: ['--mcp-config', 'C:\\temp\\evil.json'] };
     const original = JSON.stringify([rec('a'), rec('b', 'not-a-uuid'), rec('c'), evil]);

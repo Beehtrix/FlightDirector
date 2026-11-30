@@ -1,21 +1,46 @@
-import { rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Codes Windows returns while another process (antivirus, indexer, backup) holds the target. */
 const BUSY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
-const RENAME_TRIES = 5;
-const RENAME_DELAY_MS = 50;
+const TRIES = 5;
+const DELAY_MS = 50;
 
-async function renameWithRetry(from: string, to: string): Promise<void> {
+/** Runs `fn`, trying again a few times while the file it touches is busy. */
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      await rename(from, to);
-      return;
+      return await fn();
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code ?? '';
-      if (attempt >= RENAME_TRIES || !BUSY_CODES.has(code)) throw err;
-      await new Promise((resolve) => setTimeout(resolve, RENAME_DELAY_MS * attempt));
+      if (attempt >= TRIES || !BUSY_CODES.has(code)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, DELAY_MS * attempt));
     }
+  }
+}
+
+function renameWithRetry(from: string, to: string): Promise<void> {
+  return withRetry(() => rename(from, to));
+}
+
+export type ReadText = (file: string) => Promise<string>;
+
+const readUtf8: ReadText = (file) => readFile(file, 'utf8');
+
+/**
+ * A file's text, or null if it does not exist. Only ENOENT means missing: a busy file is read
+ * again, and any other error throws, so a file that exists is never taken for an empty one and
+ * overwritten.
+ */
+export async function readIfExists(
+  file: string,
+  read: ReadText = readUtf8,
+): Promise<string | null> {
+  try {
+    return await withRetry(() => read(file));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
   }
 }
 
@@ -52,15 +77,18 @@ export class JsonFileWriter {
 
 /**
  * Renames a file that failed to load to `<name>.corrupt-<time><ext>` next to it, so the next save
- * cannot destroy what the user had, and logs it.
+ * cannot destroy what the user had, and logs it. False if it could not be renamed: then the caller
+ * must not save over the file either.
  */
-export async function keepAside(file: string, reason: string): Promise<void> {
+export async function keepAside(file: string, reason: string): Promise<boolean> {
   const { dir, name, ext, base } = path.parse(file);
   const aside = path.join(dir, `${name}.corrupt-${Date.now()}${ext}`);
   try {
-    await rename(file, aside);
+    await renameWithRetry(file, aside);
     console.error(`daemon: ${base} could not be loaded (${reason}); kept it as ${aside}`);
+    return true;
   } catch (err) {
     console.error(`daemon: ${base} could not be loaded (${reason}) or kept aside:`, err);
+    return false;
   }
 }

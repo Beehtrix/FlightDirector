@@ -1,8 +1,10 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { LayoutsState } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LaunchStore, LayoutStore } from './layouts.js';
+import type { ReadText } from './json-file.js';
+import { JsonStore, LaunchStore, LayoutStore } from './layouts.js';
 
 const layout = { grid: { root: {} }, panels: {} };
 let dir: string;
@@ -72,5 +74,38 @@ describe('LaunchStore', () => {
     const aside = (await readdir(dir)).filter((f) => f.startsWith('launches.corrupt-'));
     expect(aside).toHaveLength(1);
     expect(await readFile(path.join(dir, aside[0] as string), 'utf8')).toBe(original);
+  });
+});
+
+describe('JsonStore', () => {
+  const busy = () => Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+
+  it('refuses a file another process holds, instead of reading it as empty', async () => {
+    const file = path.join(dir, 'layouts.json');
+    const original = JSON.stringify({ last: layout, saved: [{ name: 'Four up', layout }] });
+    await writeFile(file, original);
+    const held: ReadText = () => Promise.reject(busy());
+    const empty = { last: null, saved: [] };
+    await expect(new JsonStore(file, LayoutsState, empty, undefined, held).get()).rejects.toThrow(
+      /layouts\.json could not be read/,
+    );
+    expect(await readFile(file, 'utf8')).toBe(original);
+  });
+
+  it('reads a file again once it is released', async () => {
+    const file = path.join(dir, 'layouts.json');
+    const state = { last: layout, saved: [] };
+    await writeFile(file, JSON.stringify(state));
+    let tries = 0;
+    const releasedLater: ReadText = (f) =>
+      ++tries < 3 ? Promise.reject(busy()) : readFile(f, 'utf8');
+    const store = new JsonStore(
+      file,
+      LayoutsState,
+      { last: null, saved: [] },
+      undefined,
+      releasedLater,
+    );
+    expect(await store.get()).toEqual(state);
   });
 });

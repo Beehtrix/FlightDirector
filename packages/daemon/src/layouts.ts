@@ -1,14 +1,16 @@
-import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { GitPanelState, LaunchesState, LayoutsState, SavedLaunch, Settings } from '@fd/shared';
 import type { z } from 'zod';
-import { JsonFileWriter, keepAside } from './json-file.js';
+import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
 
 /**
  * One JSON document in the app's userData folder, validated with a schema. A missing file reads
  * as `empty`. A corrupt or invalid one is kept aside under a new name (see keepAside), since
  * losing it must never stop the daemon and the next save must not overwrite it; whatever
- * `salvage` recovers from it (its valid entries) is used and saved in its place. With no file
- * (tests, a daemon started without FD_DATA_DIR) the document lives in memory only.
+ * `salvage` recovers from it (its valid entries) is used and saved in its place. A file that
+ * exists but cannot be read (still held by another process after a few tries) or kept aside makes
+ * `get` throw instead, so the UI never gets an empty value to save over it. With no file (tests,
+ * a daemon started without FD_DATA_DIR) the document lives in memory only.
  */
 export class JsonStore<T> {
   readonly #file: string | null;
@@ -16,6 +18,7 @@ export class JsonStore<T> {
   readonly #empty: T;
   readonly #salvage: (json: unknown) => T;
   readonly #writer: JsonFileWriter | null;
+  readonly #read: ReadText | undefined;
   #memory: T;
 
   constructor(
@@ -23,6 +26,7 @@ export class JsonStore<T> {
     schema: z.ZodType<T>,
     empty: T,
     salvage: (json: unknown) => T = () => empty,
+    read?: ReadText,
   ) {
     this.#file = file;
     this.#schema = schema;
@@ -30,27 +34,34 @@ export class JsonStore<T> {
     this.#salvage = salvage;
     this.#memory = empty;
     this.#writer = file ? new JsonFileWriter(file) : null;
+    this.#read = read;
   }
 
   async get(): Promise<T> {
     if (!this.#file || !this.#writer) return this.#memory;
     await this.#writer.settled();
-    let raw: string;
+    const base = path.basename(this.#file);
+    let raw: string | null;
     try {
-      raw = await readFile(this.#file, 'utf8');
-    } catch {
-      return this.#empty;
+      raw = await readIfExists(this.#file, this.#read);
+    } catch (err) {
+      throw new Error(`${base} could not be read: ${err instanceof Error ? err.message : err}`);
     }
+    if (raw === null) return this.#empty;
     let json: unknown;
     try {
       json = JSON.parse(raw);
     } catch {
-      await keepAside(this.#file, 'not valid JSON');
+      if (!(await keepAside(this.#file, 'not valid JSON'))) {
+        throw new Error(`${base} is not valid JSON and could not be kept aside`);
+      }
       return this.#empty;
     }
     const parsed = this.#schema.safeParse(json);
     if (parsed.success) return parsed.data;
-    await keepAside(this.#file, 'it does not match its schema');
+    if (!(await keepAside(this.#file, 'it does not match its schema'))) {
+      throw new Error(`${base} does not match its schema and could not be kept aside`);
+    }
     const salvaged = this.#schema.safeParse(this.#salvage(json));
     if (!salvaged.success) return this.#empty;
     await this.#writer

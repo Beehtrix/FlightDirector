@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises';
 import { type FlightInfo, FlightRecord } from '@fd/shared';
-import { JsonFileWriter, keepAside } from './json-file.js';
+import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
 export const MAX_PENDING = 20;
@@ -34,46 +33,72 @@ export function validRecords(json: unknown): FlightRecord[] {
  * flights.json in userData: what can be resumed after a Quit, crash, or reboot (docs/SPEC.md,
  * Lifecycle). It holds the previous run's flights still pending (not yet resumed or dismissed)
  * followed by this run's live flights, and is rewritten on every change. A missing file means
- * nothing to resume; a corrupt one is kept aside and only its valid records are offered. Without
- * a file (tests), nothing is kept.
+ * nothing to resume; a corrupt one is kept aside and only its valid records are offered. One that
+ * exists but cannot be read (held by another process) or kept aside is not written over: saves
+ * wait until a later one can read it. Without a file (tests), nothing is kept.
  */
 export class ResumeLog {
+  readonly #file: string | null;
+  readonly #read: ReadText | undefined;
   readonly #writer: JsonFileWriter | null;
-  #pending: FlightRecord[];
+  #pending: FlightRecord[] = [];
   #live: FlightRecord[] = [];
   #frozen = false;
+  /** True while flights.json exists but has not been read, so it must not be written. */
+  #unread = false;
+  #loading: Promise<boolean> | null = null;
 
-  private constructor(writer: JsonFileWriter | null, pending: FlightRecord[]) {
-    this.#writer = writer;
-    this.#pending = pending;
+  private constructor(file: string | null, read: ReadText | undefined) {
+    this.#file = file;
+    this.#read = read;
+    this.#writer = file ? new JsonFileWriter(file) : null;
   }
 
-  static async open(file: string | null): Promise<ResumeLog> {
-    if (!file) return new ResumeLog(null, []);
-    let raw: string | null = null;
-    try {
-      raw = await readFile(file, 'utf8');
-    } catch {
-      // Missing or unreadable: nothing to resume.
+  static async open(file: string | null, read?: ReadText): Promise<ResumeLog> {
+    const log = new ResumeLog(file, read);
+    if (file) {
+      log.#unread = true;
+      await log.#load();
     }
-    let pending: FlightRecord[] = [];
-    if (raw !== null) {
-      let json: unknown;
+    return log;
+  }
+
+  /** Reads the pending records from flights.json; false if it could not, logged. */
+  #load(): Promise<boolean> {
+    const file = this.#file;
+    if (!file) return Promise.resolve(true);
+    this.#loading ??= (async () => {
       try {
-        json = JSON.parse(raw);
-      } catch {
-        await keepAside(file, 'not valid JSON');
-      }
-      if (json !== undefined) {
-        const records = validRecords(json);
-        // The next save rewrites the file, so keep the original if anything in it was dropped.
-        if (!Array.isArray(json) || records.length !== json.length) {
-          await keepAside(file, 'some records do not match their schema');
+        const raw = await readIfExists(file, this.#read);
+        let pending: FlightRecord[] = [];
+        if (raw !== null) {
+          let json: unknown;
+          try {
+            json = JSON.parse(raw);
+          } catch {
+            if (!(await keepAside(file, 'not valid JSON'))) return false;
+          }
+          if (json !== undefined) {
+            const records = validRecords(json);
+            // The next save rewrites the file, so keep the original if anything in it was dropped.
+            const dropped = !Array.isArray(json) || records.length !== json.length;
+            if (dropped && !(await keepAside(file, 'some records do not match their schema'))) {
+              return false;
+            }
+            pending = carryOver(records);
+          }
         }
-        pending = carryOver(records);
+        this.#pending = pending;
+        this.#unread = false;
+        return true;
+      } catch (err) {
+        console.error('daemon: flights.json could not be read; not saving over it yet:', err);
+        return false;
+      } finally {
+        this.#loading = null;
       }
-    }
-    return new ResumeLog(new JsonFileWriter(file), pending);
+    })();
+    return this.#loading;
   }
 
   /** Previous flights waiting for the user to resume or dismiss them. */
@@ -113,8 +138,10 @@ export class ResumeLog {
     return this.#writer?.settled() ?? Promise.resolve();
   }
 
-  #save(): Promise<void> {
-    if (this.#frozen || !this.#writer) return Promise.resolve();
+  async #save(): Promise<void> {
+    if (this.#frozen || !this.#writer) return;
+    // Until flights.json has been read, a save would replace the previous run's resume offers.
+    if (this.#unread && (!(await this.#load()) || this.#frozen)) return;
     // A resumed flight's session is live again; don't also keep it as pending.
     const liveSessions = new Set(this.#live.map((r) => r.sessionId));
     this.#pending = this.#pending.filter((r) => !liveSessions.has(r.sessionId));
