@@ -2,7 +2,8 @@
 //
 // 1. Refuse to run with uncommitted changes, so the release commit holds only the version bump.
 // 2. pnpm verify.
-// 3. Bump apps/desktop's patch version and commit it ("chore(release): x.y.z"). Not pushed.
+// 3. Bump apps/desktop's patch version, commit it ("chore(release): x.y.z"), and tag the commit
+//    vx.y.z. Neither is pushed; push with git push --follow-tags.
 // 4. pnpm package. The installed app watches release/dist and offers the update in Settings.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -43,7 +44,8 @@ pkg.version = `${major}.${minor}.${patch + 1}`;
 writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
 git('add', pkgFile);
 git('commit', '-q', '-m', `chore(release): ${pkg.version}`);
-console.log(`Committed chore(release): ${pkg.version} (not pushed)`);
+git('tag', '-a', `v${pkg.version}`, '-m', `FlightDirector ${pkg.version}`);
+console.log(`Committed chore(release): ${pkg.version} and tagged v${pkg.version} (not pushed)`);
 
 pnpm('package');
 console.log(

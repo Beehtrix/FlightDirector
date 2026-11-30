@@ -204,7 +204,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 - `pnpm package` writes the installer and `update.json` (version, installer file name, SHA-512, size, build time) to `release\dist`, the manifest last and atomically. It also records that folder in the app as `build-info.json`.
 - The installed app takes updates from that folder, or from one the user picks in Settings (a folder picker in Electron main, saved as `update-source.json` in `userData`; the page can never set it, since the app runs an installer from it). It checks on start and watches the folder, so a new build shows within seconds as **Update ready** in the sidebar.
 - **Restart to update** checks the installer is inside that folder and matches the manifest's size and SHA-512, confirms if any flight is `working`, starts the installer silently with `--force-run` (which reopens the app), and quits. Running flights are offered for resume.
-- `pnpm update-app` releases the next patch version: it refuses a dirty working tree, runs `pnpm verify`, bumps `apps/desktop`'s version, commits `chore(release): x.y.z` (not pushed), and runs `pnpm package`.
+- `pnpm update-app` releases the next patch version: it refuses a dirty working tree, runs `pnpm verify`, bumps `apps/desktop`'s version, commits `chore(release): x.y.z` and tags it `vx.y.z` (neither pushed), and runs `pnpm package`.
 - A copy run from the repo (`pnpm dev`, `FlightDirector.cmd`) shows its version but does not install updates.
 - Later, once the repo is public, the same Settings area can take updates from GitHub Releases.
 

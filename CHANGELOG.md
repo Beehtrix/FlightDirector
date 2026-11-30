@@ -1,0 +1,58 @@
+# Changelog
+
+What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
+
+## Unreleased
+
+- `pnpm update-app` tags each release commit (`vX.Y.Z`).
+
+## 0.1.6 (2026-11-29)
+
+The FlightDirector brand.
+
+- New mark and icons: a wall of six screens, one flagged red for the flight that needs you, in the Ops Black palette. The tray lights the red screen only while a flight needs you.
+- The empty board and Settings show the mark and wordmark; primary buttons are light on dark.
+- `pnpm brand` draws the mark, lockup, README banner, and GitHub social card. See [`docs/BRAND.md`](docs/BRAND.md).
+- Fixed: the brand mark would not have shown in the installed app, because small images were inlined in a form its security policy blocks.
+
+## 0.1.5 (2026-11-29)
+
+Ending flights.
+
+- **Stop** a running flight from the flight list. It stays resumable, including after a restart.
+- **Resume** an exited flight with its conversation, in the same tile, with the same name, color, and worktree.
+- **Close** an exited flight, or **Clear exited** for all of them.
+- Fixed: one flight failing to start no longer stops the rest of a launch; the dialog names each failure and keeps only those ticked.
+- Fixed: **Remove worktree** refuses while another flight is running in the same worktree.
+
+## 0.1.4 (2026-11-29)
+
+Launches, worktrees, and the Files view.
+
+- **Launch** (`Ctrl+Shift+L`): start flights in several folders at once, or a saved launch, with a first prompt, permission mode, and model. Each flight gets a name and an accent color.
+- Optional git worktree per launched flight, reused when you launch again; **Remove worktree** once it has exited, with a warning for uncommitted changes. The branch is always kept.
+- **Files** view in the side panel (`Ctrl+Alt+E`): the flight's folder as a tree with git colors; files open read-only.
+- The side panel can be resized from the keyboard.
+- Fixed: diff and file tabs came back as empty tiles after a restart.
+- Fixed: the list view showed a blank board.
+- Fixed: diff markers and the Find buttons drew as empty boxes.
+
+## 0.1.3 (2026-11-29)
+
+- The first FlightDirector app icon on the window, taskbar, installer, and tray.
+
+## 0.1.2 (2026-11-29)
+
+- No user-facing changes; the first version delivered through in-app updates.
+
+## 0.1.1 (2026-11-29)
+
+The first installable release, covering milestones M0 to M3 and M5.
+
+- Many Claude Code sessions ("flights") in tiles: 1, 2, 4, or 8 tile presets, saved layouts, and pop-out windows for another monitor.
+- Live status from Claude Code hooks: starting, working, needs you, done, idle, exited.
+- Houston: a toast, taskbar badge, and tray dot when a flight needs you, `Ctrl+Alt+N` to jump to it, and per-flight mute.
+- The git panel: branch, changes, commits, Monaco diffs, and the pull request's checks.
+- Close hides to the tray and keeps flights running; Quit stops them and offers to resume each one next time.
+- The flight switcher (`Ctrl+Alt+K`), list view (`Ctrl+Alt+L`), rebindable hotkeys, and `Ctrl+Alt+Space` to show or hide the app.
+- A Windows installer, and updates offered in **Settings** when a new build is ready.

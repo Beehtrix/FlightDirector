@@ -39,7 +39,7 @@ pnpm typecheck       # tsc --noEmit in every workspace
 pnpm verify          # lint + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
 pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS); slow, not part of verify
-pnpm update-app      # clean tree only: verify, bump patch version, commit chore(release), package
+pnpm update-app      # clean tree only: verify, bump patch version, commit chore(release), tag vX.Y.Z, package
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
 ```
