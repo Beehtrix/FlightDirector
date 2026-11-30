@@ -2,7 +2,7 @@
 // update.json (version, file, sha512, size) to release/dist; the installed app reads that folder.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { UpdateManifest } from '@fd/shared';
 
@@ -69,4 +69,25 @@ export async function verifyInstaller(
     return { error: `Could not read the installer: ${String(err)}` };
   }
   return { exe };
+}
+
+/**
+ * Copy the installer into a new folder under `tempRoot` and verify the copy, so the file that
+ * runs is the file that was checked: the builds folder (possibly shared) can change afterwards
+ * without effect.
+ */
+export async function copyVerifiedInstaller(
+  dir: string,
+  update: UpdateManifest,
+  tempRoot: string,
+): Promise<{ exe: string } | { error: string }> {
+  const source = installerPath(dir, update.file);
+  if (!source) return { error: 'The update names an installer outside its folder.' };
+  const copyDir = await mkdtemp(path.join(tempRoot, 'FlightDirector update '));
+  try {
+    await copyFile(source, path.join(copyDir, update.file));
+  } catch (err) {
+    return { error: `Could not read the installer: ${String(err)}` };
+  }
+  return verifyInstaller(copyDir, update);
 }

@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
-import { parseManifest, updateFrom, verifyInstaller } from './update.js';
+import { copyVerifiedInstaller, parseManifest, updateFrom, verifyInstaller } from './update.js';
 import { here } from './windows.js';
 
 /**
@@ -109,10 +109,14 @@ export function startUpdates(board: BrowserWindow, prepareQuit: () => Promise<bo
       return 'Updates install into the installed app, not a copy run from the repo.';
     const update = current.available;
     if (!update || !source) return 'No update is available.';
-    const verified = await verifyInstaller(source, update);
+    // Check before asking, so a bad installer is reported without stopping anything.
+    const checked = await verifyInstaller(source, update);
+    if ('error' in checked) return checked.error;
+    if (!(await prepareQuit())) return 'cancelled';
+    // Then run a verified private copy, with no wait between its check and its start.
+    const verified = await copyVerifiedInstaller(source, update, app.getPath('temp'));
     if ('error' in verified) return verified.error;
     const { exe } = verified;
-    if (!(await prepareQuit())) return 'cancelled';
     // Silent install, then the installer reopens the app (--force-run). Detached, so it outlives us.
     spawn(exe, ['/S', '--force-run'], {
       detached: true,

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   compareVersions,
+  copyVerifiedInstaller,
   installerPath,
   parseManifest,
   updateFrom,
@@ -92,6 +93,19 @@ describe('verifyInstaller', () => {
     await writeFile(path.join(dir, 'FlightDirector Setup 0.1.2.exe'), changed);
     expect(await verifyInstaller(dir, good())).toEqual({
       error: 'The installer does not match its checksum.',
+    });
+  });
+
+  it('runs a verified copy, so later changes to the builds folder have no effect', async () => {
+    const temp = path.join(dir, 'temp');
+    await mkdir(temp);
+    const copied = await copyVerifiedInstaller(dir, good(), temp);
+    if (!('exe' in copied)) throw new Error(copied.error);
+    expect(path.dirname(path.dirname(copied.exe))).toBe(temp);
+    await writeFile(path.join(dir, 'FlightDirector Setup 0.1.2.exe'), 'swapped');
+    expect(await readFile(copied.exe)).toEqual(bytes);
+    expect(await copyVerifiedInstaller(dir, good(), temp)).toEqual({
+      error: 'The installer is not the size its update.json says.',
     });
   });
 
