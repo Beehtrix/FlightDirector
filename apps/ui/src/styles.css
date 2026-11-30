@@ -535,6 +535,48 @@ body,
   font-size: 11px;
 }
 
+/* The simple editor (file tabs) */
+
+.unsaved-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 0 8px;
+  border-radius: 50%;
+  background: var(--fd-select);
+}
+
+.editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid #333;
+  color: #bbb;
+  font-size: 12px;
+}
+
+.editor-bar.conflict {
+  background: rgba(210, 153, 34, 0.14);
+  color: #e3b341;
+}
+
+.editor-bar span {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-bar button {
+  padding: 1px 8px;
+  border: 1px solid #555;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Files view */
 
 .tree,

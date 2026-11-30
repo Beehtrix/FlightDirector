@@ -23,7 +23,7 @@ FlightDirector is a Windows-first desktop app for running many Claude Code sessi
 
 ## Non-goals (v1)
 
-- Editing code in the app. Diffs and git are read-only.
+- An IDE. Files can be edited in a simple editor (see Files view), but there are no extensions, language services, or project-wide refactors; Claude does the heavy editing. Diffs and git are read-only.
 - Git actions (stage, commit, merge, PR create). Claude does those.
 - Multi-agent coordination on one repo (Constellation, v2).
 - Remote or phone access (v2, via Tailscale).
@@ -132,10 +132,12 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 
 - The flight's repo root (or its folder outside a repo) as a tree, folders first. Folders load when expanded, one at a time, so large trees stay fast.
 - Git colors like the Changes list: a file shows its status letter, a folder a dot when anything inside it changed. Gitignored entries (such as `node_modules`) are listed dimmed. `.git` is hidden.
-- Click a file to open it read-only in a Monaco tab next to the active tile (syntax coloring and Find). It follows the file as it changes. Binary files and files over 2 MB show a note instead.
+- Click a file to open it in a simple editor: a Monaco tab next to the active tile, with syntax coloring and Find. `Ctrl+S` saves (bound inside the editor only, so terminals keep the key). While there are no unsaved changes it follows the file as it changes on disk. Binary files and files over 2 MB show a note instead.
+- Unsaved changes show a dot on the tab and a bar above the editor, and closing the tab asks first.
+- Claude may change the same file. Every read carries the file's SHA-256, and a save sends the hash it started from; the daemon refuses the save (409) if the file changed since. The bar then offers **Reload from disk** or **Overwrite with mine**, so nothing is overwritten silently. A change on disk while there are unsaved edits is flagged the same way.
 - Confined to the root: the daemon resolves every path, links included, and refuses anything outside it. A link or junction that leads out is listed but cannot be opened.
 - Refreshes from the same repo watcher as the git panel, so files Claude creates appear on their own.
-- Read-only: no create, rename, delete, or edit.
+- Saving is the only write: an existing text file inside the root, never inside `.git` (checked on the path and on its resolved real path), never binary or over 2 MB. No create, rename, or delete.
 
 ## Git panel
 - Sections (each collapsible):
@@ -216,7 +218,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 
 - Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, main to the renderer through the preload, and to flights through `FD_TOKEN`. It is never written to disk, since the daemon never outlives Electron main.
 - No telemetry.
-- The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, fixed read-only `git`/`gh` queries, and, for launches, fixed `git worktree add`/`remove` commands. No arbitrary shell endpoint.
+- The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, fixed read-only `git`/`gh` queries, and, for launches, fixed `git worktree add`/`remove` commands. It writes files only to save the Files view's editor, under the rules there. No arbitrary shell endpoint.
 - The renderer has no Node access. Folder pickers, toasts, links out, pop-outs, hotkey registration, quitting, and updates go through the preload's small IPC surface; Electron main checks each message and its sender (pop-out windows cannot quit, raise Houston, or install updates). Only `https://github.com` links are opened, and an update installs only from the user's builds folder after its size and SHA-512 match `update.json`.
 - `claudeArgs` from the API are checked against an allowlist of flags and rejected otherwise. Flags that load config (`--settings`, `--mcp-config`, `--plugin-dir`, and the like) can run arbitrary commands through hooks or MCP servers, so they are never accepted. Initial allowlist: `--permission-mode <mode>`, `--model <name>`, `--add-dir <path>`. `--settings` and `--resume` are set by the daemon itself.
 

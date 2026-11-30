@@ -12,6 +12,13 @@ export interface GitApi {
   /** Files view: one folder of the flight's root, and one file's text. */
   listDir(flightId: string, path: string): Promise<import('@fd/shared').DirListing>;
   readFile(flightId: string, path: string): Promise<import('@fd/shared').FileText>;
+  /** Save an edited file; refused with { conflict: true } if it changed since `baseHash`. */
+  saveFile(
+    flightId: string,
+    path: string,
+    text: string,
+    baseHash: string,
+  ): Promise<import('@fd/shared').SaveFileResponse>;
 }
 
 const KIND_LETTER: Record<ChangeKind, string> = {

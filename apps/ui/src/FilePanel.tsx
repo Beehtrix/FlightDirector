@@ -1,5 +1,5 @@
 import type { FileText } from '@fd/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitApi } from './GitPanel';
 import { languageFor, monaco } from './monaco';
 import { useBoard } from './store';
@@ -9,42 +9,160 @@ export interface FileParams {
   path: string;
 }
 
+/** The file as last read from or saved to disk: what the editor's changes are measured against. */
+interface Base {
+  text: string;
+  hash: string;
+}
+
+/** Why the file cannot be edited, or null. */
 function why(file: FileText): string | null {
   if ('binary' in file) return 'Binary file; not shown.';
   if ('tooLarge' in file) return 'File too large to show (over 2 MB).';
   return null;
 }
 
-/** One file, read-only, in Monaco (syntax coloring and Find). Follows the file as it changes. */
-export default function FilePanel({ git, params }: { git: GitApi; params: FileParams }) {
+/** Record whether a file tab has unsaved changes, for its tab's dot and close confirm. */
+function setUnsaved(panelId: string, unsaved: boolean): void {
+  useBoard.setState((s) => {
+    const has = s.unsavedFiles.includes(panelId);
+    if (has === unsaved) return s;
+    return {
+      unsavedFiles: unsaved
+        ? [...s.unsavedFiles, panelId]
+        : s.unsavedFiles.filter((id) => id !== panelId),
+    };
+  });
+}
+
+/**
+ * One file in a simple editor (docs/SPEC.md, Files view): Monaco with syntax coloring and Find,
+ * saved with Ctrl+S. With no unsaved changes it follows the file as it changes on disk. A save
+ * is refused if the file changed since it was opened (usually because Claude edited it), and the
+ * user chooses: reload the file from disk, or overwrite it with their version.
+ */
+export default function FilePanel({
+  git,
+  params,
+  panelId,
+}: {
+  git: GitApi;
+  params: FileParams;
+  panelId: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const base = useRef<Base | null>(null);
   const tick = useBoard((s) => s.gitTicks[params.flightId] ?? 0);
-  const [file, setFile] = useState<FileText | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  /** The file changed on disk while there were unsaved changes, or a save was refused for it. */
+  const [conflict, setConflict] = useState<'changed' | 'refused' | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a reload when the repo changes
+  const markDirty = useCallback(
+    (value: boolean) => {
+      setDirty(value);
+      setUnsaved(panelId, value);
+    },
+    [panelId],
+  );
+
+  /** Put the disk's version in the editor and make it the new base. Keeps the scroll position. */
+  const showFromDisk = useCallback(
+    (text: string, hash: string) => {
+      base.current = { text, hash };
+      const ed = editor.current;
+      if (!ed) return;
+      const model = ed.getModel();
+      if (model && model.getValue() !== text) {
+        const view = ed.saveViewState();
+        model.setValue(text);
+        if (view) ed.restoreViewState(view);
+      }
+      markDirty(false);
+      setConflict(null);
+    },
+    [markDirty],
+  );
+
+  // Read the file on open and whenever the daemon says the repo changed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a reread when the repo changes
   useEffect(() => {
     let cancelled = false;
     git.readFile(params.flightId, params.path).then(
-      (f) => {
+      (file) => {
         if (cancelled) return;
-        setFile(f);
-        setError(null);
+        const reason = why(file);
+        setNote(reason);
+        if (reason || !('text' in file)) return;
+        const hash = file.hash ?? '';
+        const ed = editor.current;
+        if (!ed) return;
+        // The first read sets the document; later ones compare against it.
+        if (!base.current) {
+          base.current = { text: file.text, hash };
+          ed.setModel(monaco.editor.createModel(file.text, languageFor(params.path)));
+          return;
+        }
+        if (hash === base.current?.hash) return;
+        // Changed on disk: follow it, unless the user has changes of their own to keep.
+        if (ed.getModel()?.getValue() === base.current?.text) showFromDisk(file.text, hash);
+        else setConflict('changed');
       },
-      (err: unknown) => !cancelled && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
     );
     return () => {
       cancelled = true;
     };
-  }, [git, params.flightId, params.path, tick]);
+  }, [git, params.flightId, params.path, tick, showFromDisk]);
+
+  const save = useCallback(
+    async (overwrite = false) => {
+      const ed = editor.current;
+      const text = ed?.getModel()?.getValue();
+      if (text === undefined || !base.current) return;
+      setStatus('Saving...');
+      try {
+        let baseHash = base.current.hash;
+        if (overwrite) {
+          // Overwrite deliberately: save against the file as it is on disk now.
+          const now = await git.readFile(params.flightId, params.path);
+          if ('text' in now && now.hash) baseHash = now.hash;
+        }
+        const result = await git.saveFile(params.flightId, params.path, text, baseHash);
+        if ('conflict' in result) {
+          setConflict('refused');
+          setStatus(null);
+          return;
+        }
+        base.current = { text, hash: result.hash };
+        markDirty(false);
+        setConflict(null);
+        setStatus('Saved');
+        setTimeout(() => setStatus((s) => (s === 'Saved' ? null : s)), 1500);
+      } catch (err) {
+        setStatus(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [git, params.flightId, params.path, markDirty],
+  );
+
+  const reload = useCallback(async () => {
+    const file = await git.readFile(params.flightId, params.path);
+    if ('text' in file) showFromDisk(file.text, file.hash ?? '');
+  }, [git, params.flightId, params.path, showFromDisk]);
+
+  // The latest save, for the editor's Ctrl+S command, which is registered once.
+  const saveRef = useRef(save);
+  saveRef.current = save;
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     const ed = monaco.editor.create(el, {
-      readOnly: true,
-      domReadOnly: true,
+      // No placeholder document: the file's own model is set once it has been read.
+      model: null,
       automaticLayout: true,
       theme: 'vs-dark',
       minimap: { enabled: false },
@@ -53,30 +171,52 @@ export default function FilePanel({ git, params }: { git: GitApi; params: FilePa
       fontSize: 13,
     });
     editor.current = ed;
+    // Ctrl+S saves. It is bound inside the editor only, so terminals never see it taken.
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void saveRef.current());
+    const changes = ed.onDidChangeModelContent(() => {
+      const value = ed.getModel()?.getValue();
+      markDirty(value !== undefined && value !== base.current?.text);
+    });
     return () => {
+      changes.dispose();
       ed.getModel()?.dispose();
       ed.dispose();
       editor.current = null;
+      setUnsaved(panelId, false);
     };
-  }, []);
+  }, [panelId, markDirty]);
 
-  useEffect(() => {
-    const ed = editor.current;
-    if (!ed || !file || !('text' in file)) return;
-    const model = ed.getModel();
-    if (model && model.getValue() === file.text) return;
-    // Keep the scroll position when the file changes on disk.
-    const view = ed.saveViewState();
-    const next = monaco.editor.createModel(file.text, languageFor(params.path));
-    ed.setModel(next);
-    if (view) ed.restoreViewState(view);
-    model?.dispose();
-  }, [file, params.path]);
-
-  const note = error ?? (file ? why(file) : null);
   return (
-    <div className="diff">
+    <div className="diff editor">
       {note && <p className="git-note">{note}</p>}
+      {!note && (conflict || dirty || status) && (
+        <div className={`editor-bar ${conflict ? 'conflict' : ''}`} role="status">
+          {conflict ? (
+            <>
+              <span>
+                {conflict === 'refused'
+                  ? 'Not saved: this file changed on disk since you opened it.'
+                  : 'This file changed on disk, and you have unsaved changes.'}
+              </span>
+              <button type="button" onClick={() => void reload()}>
+                Reload from disk
+              </button>
+              <button type="button" onClick={() => void save(true)}>
+                Overwrite with mine
+              </button>
+            </>
+          ) : (
+            <>
+              <span>{status ?? 'Unsaved changes'}</span>
+              {dirty && (
+                <button type="button" onClick={() => void save()}>
+                  Save (Ctrl+S)
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div ref={host} className="diff-editor" hidden={note !== null} />
     </div>
   );

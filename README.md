@@ -30,14 +30,14 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
 | **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings. |
 
-FlightDirector does not edit code, stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing.
+FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing, with a simple editor for quick fixes of your own.
 
 ### Screenshots
 
 | | |
 | --- | --- |
 | ![Files view: the flight's folder as a tree with git colors, and a file open read-only](docs/images/files.png) | ![Git panel: branch, changes, and commits, with a Monaco diff open next to the terminals](docs/images/git.png) |
-| **Files**: the focused flight's folder with git colors. Click a file to read it in a tab. | **Git**: branch, changes, and commits. Click a change for a read-only diff. |
+| **Files**: the focused flight's folder with git colors. Click a file to open it in a simple editor; `Ctrl+S` saves. | **Git**: branch, changes, and commits. Click a change for a read-only diff. |
 
 ![List view: every flight with its status, time in that status, the permission message when blocked, and its folder](docs/images/list.png)
 
@@ -61,7 +61,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |
 | `Ctrl+Alt+N` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
-| `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Click a file to read it in a tab. |
+| `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Click a file to open it in a simple editor; `Ctrl+S` saves. If Claude changed the file since you opened it, the save stops and asks: reload it, or overwrite with yours. |
 | `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. |
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
@@ -216,7 +216,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
 | | In-app updates | Done | `pnpm update-app` builds the next version; the installed app offers it in Settings. |
-| | Files view | Done | The focused flight's folder as a tree with git colors; files open read-only. |
+| | Files view | Done | The focused flight's folder as a tree with git colors; files open in a simple editor. |
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
 

@@ -27,6 +27,8 @@ interface BoardState {
   poppedOut: string[];
   /** The installed app's version and any newer build, from Electron main. */
   update: UpdateStatus | null;
+  /** Panel ids of file tabs with unsaved edits, for the tab's dot and close confirm. */
+  unsavedFiles: string[];
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -39,4 +41,5 @@ export const useBoard = create<BoardState>()(() => ({
   recordingHotkey: false,
   poppedOut: [],
   update: null,
+  unsavedFiles: [],
 }));

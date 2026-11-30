@@ -19,12 +19,12 @@ import { Tile } from './Tile';
 const LazyDiffPanel = lazy(() => import('./DiffPanel'));
 const LazyFilePanel = lazy(() => import('./FilePanel'));
 
-function FileTile({ params }: IDockviewPanelProps<FileParams>) {
+function FileTile({ api, params }: IDockviewPanelProps<FileParams>) {
   const git = useContext(GitContext);
   if (!git) return null;
   return (
     <Suspense fallback={<p className="git-note">Loading the file view...</p>}>
-      <LazyFilePanel git={git} params={params} />
+      <LazyFilePanel git={git} params={params} panelId={api.id} />
     </Suspense>
   );
 }
@@ -80,13 +80,19 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
+  // A file tab with unsaved edits shows a dot and asks before it closes.
+  const unsaved = useBoard((s) => s.unsavedFiles.includes(props.api.id));
+  const close = () => {
+    if (window.confirm(`Close ${props.api.title} without saving your changes?`)) props.api.close();
+  };
   return (
     <div
       className={`fd-tab ${color ? 'accented' : ''}`}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
       {status && <StatusDot status={status} />}
-      <DockviewDefaultTab {...props} />
+      {unsaved && <span className="unsaved-dot" title="Unsaved changes" />}
+      <DockviewDefaultTab {...props} {...(unsaved ? { closeActionOverride: close } : {})} />
     </div>
   );
 }

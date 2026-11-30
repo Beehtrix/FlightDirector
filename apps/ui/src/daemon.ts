@@ -16,6 +16,8 @@ import {
   LaunchesState,
   LayoutsState,
   PrResponse,
+  type SaveFileRequest,
+  SaveFileResponse,
   Settings,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
@@ -201,6 +203,20 @@ export function gitApi(conn: DaemonConnection): GitApi {
           `/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}`,
         ),
       ),
+    saveFile: async (flightId, path, text, baseHash) => {
+      const res = await fetch(
+        `http://127.0.0.1:${conn.port}/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}`,
+        {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, baseHash } satisfies SaveFileRequest),
+        },
+      );
+      const body: unknown = await res.json().catch(() => ({}));
+      // 409 is an answer (the file changed on disk), not a failure.
+      if (res.ok || res.status === 409) return SaveFileResponse.parse(body);
+      throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+    },
   };
 }
 
