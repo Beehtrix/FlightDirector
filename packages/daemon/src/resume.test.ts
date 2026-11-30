@@ -35,6 +35,11 @@ describe('ResumeLog', () => {
     expect((await ResumeLog.open(file)).pending()).toEqual([]);
   });
 
+  it('drops only the invalid records, not the whole file', async () => {
+    await writeFile(file, JSON.stringify([rec('a'), rec('b', 'not-a-uuid'), rec('c')]));
+    expect((await ResumeLog.open(file)).pending().map((r) => r.id)).toEqual(['a', 'c']);
+  });
+
   it('offers the previous run as pending and keeps it on disk next to live flights', async () => {
     await writeFile(file, JSON.stringify([rec('a'), rec('b')]));
     const log = await ResumeLog.open(file);

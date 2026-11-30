@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { type FlightInfo, type FlightRecord, FlightRecordList } from '@fd/shared';
+import { type FlightInfo, FlightRecord } from '@fd/shared';
 import { JsonFileWriter } from './json-file.js';
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
@@ -19,6 +19,15 @@ export function carryOver(records: readonly FlightRecord[]): FlightRecord[] {
     [...newest.values()].sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_PENDING),
   );
   return records.filter((r) => keep.has(r));
+}
+
+/** The records in a parsed flights.json that pass the schema; one bad record drops only itself. */
+export function validRecords(json: unknown): FlightRecord[] {
+  if (!Array.isArray(json)) return [];
+  return json.flatMap((r) => {
+    const parsed = FlightRecord.safeParse(r);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 /**
@@ -42,7 +51,7 @@ export class ResumeLog {
     if (!file) return new ResumeLog(null, []);
     let pending: FlightRecord[] = [];
     try {
-      pending = carryOver(FlightRecordList.parse(JSON.parse(await readFile(file, 'utf8'))));
+      pending = carryOver(validRecords(JSON.parse(await readFile(file, 'utf8'))));
     } catch {
       // Missing or unreadable: nothing to resume.
     }

@@ -176,13 +176,15 @@ describe('FlightRegistry', () => {
   });
 
   it('drives status from hooks and records the session id and permission message', () => {
+    const SID = 'deadbeef-0000-4000-8000-000000000009';
     const { registry, clock } = setup();
     const { id, status, statusSince } = registry.create(CWD);
     expect({ status, statusSince }).toEqual({ status: 'starting', statusSince: 1000 });
 
     clock.now = 2000;
-    registry.hook(id, { hook_event_name: 'SessionStart', session_id: 's-1' });
-    registry.hook(id, { hook_event_name: 'UserPromptSubmit', session_id: 's-1' });
+    registry.hook(id, { hook_event_name: 'SessionStart', session_id: SID });
+    // An id in another format is ignored: it could not be saved or resumed.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', session_id: 'not-a-uuid' });
     registry.hook(id, {
       hook_event_name: 'Notification',
       notification_type: 'permission_prompt',
@@ -191,7 +193,7 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]).toMatchObject({
       status: 'needs-you',
       statusSince: 2000,
-      sessionId: 's-1',
+      sessionId: SID,
       notice: 'Claude needs your permission to use Bash',
     });
 

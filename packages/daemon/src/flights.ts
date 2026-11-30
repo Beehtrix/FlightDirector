@@ -8,6 +8,7 @@ import {
   type FlightWorktree,
   type HookPayload,
   type ServerMessage,
+  SessionId,
 } from '@fd/shared';
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
@@ -190,7 +191,12 @@ export class FlightRegistry {
       flight.info.hasConversation = true;
       changed = true;
     }
-    if (payload.session_id && payload.session_id !== flight.info.sessionId) {
+    // Only a well-formed id is kept: it is saved to flights.json and passed to --resume.
+    if (
+      payload.session_id &&
+      payload.session_id !== flight.info.sessionId &&
+      SessionId.safeParse(payload.session_id).success
+    ) {
       flight.info.sessionId = payload.session_id;
       changed = true;
     }

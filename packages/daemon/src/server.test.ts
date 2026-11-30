@@ -151,12 +151,12 @@ describe('hooks API', () => {
     const { id } = registry.create(path.join(os.tmpdir(), 'Jane Doe', 'repo'));
     const res = await call('POST', `/hooks/${id}`, {
       hook_event_name: 'UserPromptSubmit',
-      session_id: 'abc',
+      session_id: SESSION,
       prompt: 'hi',
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({});
-    expect(registry.list()[0]).toMatchObject({ status: 'working', sessionId: 'abc' });
+    expect(registry.list()[0]).toMatchObject({ status: 'working', sessionId: SESSION });
   });
 
   it('answers 200 for an unknown flight, 400 for a bad payload, 401 without the token', async () => {
