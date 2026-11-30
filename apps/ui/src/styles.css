@@ -54,35 +54,16 @@ body,
 }
 
 .flight-list {
-  flex: 0 0 200px;
+  flex: 0 0 232px;
   display: flex;
   flex-direction: column;
+  background: var(--surface-1);
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
 
-.toolbar {
-  display: flex;
-  gap: 4px;
-  padding: 8px;
-  border-bottom: 1px solid var(--line);
-}
-
-.toolbar button {
-  flex: 1;
-  padding: 4px 0;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.toolbar button:hover {
-  background: var(--surface-3);
-}
-
 .flight-list ul {
+  flex: 1;
   list-style: none;
   margin: 0;
   padding: 4px 0;
@@ -92,7 +73,7 @@ body,
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 6px 10px;
+  padding: 7px 14px;
   background: none;
   border: none;
   border-left: 2px solid transparent;
@@ -100,14 +81,6 @@ body,
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.flight-row:hover {
-  background: var(--line);
-}
-
-.flight-row.shown {
-  border-left-color: var(--fd-select);
 }
 
 .flight-row .name {
@@ -238,13 +211,8 @@ body,
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px;
+  padding: 0 12px 12px;
   border-bottom: 1px solid var(--line);
-}
-
-.clear-exited {
-  margin: 4px 10px;
-  align-self: flex-start;
 }
 
 .add-flight .error {
@@ -253,11 +221,11 @@ body,
 
 .add-flight button {
   flex: 1;
-  padding: 4px 0;
+  padding: 6px 0;
   background: var(--fd-primary);
   color: var(--fd-on-primary);
   border: 1px solid var(--fd-primary);
-  border-radius: 3px;
+  border-radius: var(--radius);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -445,7 +413,7 @@ body,
   flex-direction: column;
   min-width: 0;
   border-left: 1px solid var(--line);
-  background: var(--surface-0);
+  background: var(--surface-1);
 }
 
 .git-resize {
@@ -772,12 +740,6 @@ body,
   display: none;
 }
 
-.toolbar button.on {
-  color: var(--fd-select);
-  background: var(--surface-3);
-  border-color: var(--blue);
-}
-
 .git-pr {
   padding: 0 10px 8px;
 }
@@ -878,26 +840,27 @@ body,
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.55);
 }
 
 .switcher {
   width: min(560px, 90vw);
   background: var(--surface-1);
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
   overflow: hidden;
 }
 
 .switcher input {
   box-sizing: border-box;
   width: 100%;
-  padding: 10px 12px;
-  background: var(--surface-0);
+  padding: 12px 16px;
+  background: var(--surface-1);
   color: var(--text);
   border: none;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   font: inherit;
   font-size: 14px;
   outline: none;
@@ -906,19 +869,21 @@ body,
 .switcher ul {
   list-style: none;
   margin: 0;
-  padding: 4px 0;
+  padding: 6px;
   max-height: 50vh;
   overflow-y: auto;
 }
 
+/* Compact rows, a neutral selection with a light edge. */
 .switcher li button {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 12px;
+  padding: 7px 10px;
   background: none;
   border: none;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -927,6 +892,7 @@ body,
 
 .switcher li button.selected {
   background: var(--surface-3);
+  box-shadow: inset 2px 0 0 var(--fd-select);
 }
 
 .switcher .name {
@@ -939,6 +905,7 @@ body,
   min-width: 0;
   overflow: hidden;
   color: var(--text-3);
+  font-family: var(--font-mono);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -953,10 +920,6 @@ body,
 .switcher .none {
   padding: 8px 12px;
   color: var(--text-3);
-}
-
-.toolbar {
-  flex-wrap: wrap;
 }
 
 .dock-hidden {
@@ -1096,18 +1059,19 @@ body,
   overflow-y: auto;
   background: var(--surface-1);
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
 }
 
 .hotkeys-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line);
   color: var(--text);
   font-size: 14px;
+  font-weight: 600;
 }
 
 .hotkeys table {
@@ -1208,15 +1172,11 @@ body,
   min-height: 0;
 }
 
-.flight-list ul {
-  flex: 1;
-}
-
 .sidebar-footer {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 8px 14px 10px;
   border-top: 1px solid var(--line);
 }
 
@@ -1238,8 +1198,8 @@ body,
   width: min(520px, 92vw);
   background: var(--surface-1);
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
 }
 
 /* Launch dialog */
@@ -1383,7 +1343,7 @@ body,
 }
 
 .settings section {
-  padding: 8px 12px 12px;
+  padding: 12px 16px 14px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1491,15 +1451,6 @@ body,
   outline-offset: 1px;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Quiet scrollbars that match the surfaces. */
 * {
   scrollbar-color: var(--line-strong) transparent;
@@ -1507,12 +1458,6 @@ body,
 }
 
 /* ---- Sidebar ---- */
-
-.flight-list {
-  flex: 0 0 232px;
-  background: var(--surface-1);
-  border-right: 1px solid var(--line);
-}
 
 .brand-bar {
   display: flex;
@@ -1522,23 +1467,13 @@ body,
 }
 
 .brand-bar img {
-  width: 30px;
+  width: 34px;
   height: auto;
 }
 
 .brand-bar .wordmark {
   font-size: 13px;
   letter-spacing: 0.18em;
-}
-
-.add-flight {
-  padding: 0 12px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.add-flight button {
-  padding: 6px 0;
-  border-radius: var(--radius);
 }
 
 .add-flight button + button {
@@ -1572,16 +1507,25 @@ body,
   padding: 2px 0 8px;
 }
 
-.flight-row {
-  padding: 7px 14px;
+/* After the base button styles, which they override. The shown marker is a quiet edge; the
+   status dot and accent carry the color. */
+.flight-row.shown {
+  border-left-color: var(--line-strong);
 }
 
 .flight-row:hover {
   background: var(--surface-2);
+  border-left-color: var(--text-3);
 }
 
+.flight-item:has(.flight-row.shown) .flight-row:hover {
+  border-left-color: var(--text-3);
+}
+
+/* After .sidebar-link, which it also is. */
 .clear-exited {
   margin: 0 14px 8px;
+  align-self: flex-start;
 }
 
 .sidebar-controls {
@@ -1656,41 +1600,7 @@ body,
   font-size: 12px;
 }
 
-.sidebar-footer {
-  padding: 8px 14px 10px;
-  border-top: 1px solid var(--line);
-}
-
-/* ---- Dialogs: one look for Launch, Settings, Hotkeys, and the switcher ---- */
-
-.switcher-backdrop {
-  background: rgba(0, 0, 0, 0.55);
-}
-
-.switcher,
-.settings,
-.hotkeys {
-  background: var(--surface-1);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
-}
-
-.hotkeys-head {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.settings section {
-  padding: 12px 16px 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.settings section:last-child {
-  border-bottom: none;
-}
+/* ---- Dialogs ---- */
 
 .settings h3 {
   margin: 0 0 8px;
@@ -1699,38 +1609,6 @@ body,
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-}
-
-/* The switcher: compact rows, a neutral selection with a light edge. */
-.switcher input {
-  padding: 12px 16px;
-  background: var(--surface-1);
-  border: none;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  font-size: 14px;
-}
-
-.switcher ul {
-  padding: 6px;
-}
-
-.switcher li button {
-  align-items: center;
-  padding: 7px 10px;
-  border: none;
-  border-radius: var(--radius);
-  background: none;
-}
-
-.switcher li button.selected {
-  background: var(--surface-3);
-  box-shadow: inset 2px 0 0 var(--fd-select);
-}
-
-.switcher .path {
-  font-family: var(--font-mono);
-  font-size: 11px;
 }
 
 /* ---- Tiles: dockview in the app's surfaces ---- */
@@ -1751,25 +1629,4 @@ body,
   --dv-paneview-header-border-color: var(--line);
   --dv-drag-over-background-color: rgba(233, 236, 239, 0.08);
   --dv-drag-over-border-color: var(--fd-select-quiet);
-}
-
-/* ---- Side panel ---- */
-
-.git-panel {
-  background: var(--surface-1);
-  border-left: 1px solid var(--line);
-}
-
-/* The shown marker is a quiet edge; the status dot and accent carry the color. */
-.flight-row.shown {
-  border-left-color: var(--line-strong);
-}
-
-.flight-item:has(.flight-row.shown) .flight-row:hover,
-.flight-row:hover {
-  border-left-color: var(--text-3);
-}
-
-.brand-bar img {
-  width: 34px;
 }
