@@ -298,8 +298,14 @@ export function Board({
   // one by one would fill tiles in arrival order.
   const resumeAll = async () => {
     const records = useBoard.getState().resumable;
-    const created = await Promise.all(records.map((r) => resume.one(r.id)));
-    if (!api) return;
+    // One flight failing to start must not stop the others from being laid out.
+    const results = await Promise.allSettled(records.map((r) => resume.one(r.id)));
+    const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const failure = results.find((r) => r.status === 'rejected');
+    if (!api) {
+      if (failure) throw failure.reason;
+      return;
+    }
     const known = new Set(useBoard.getState().flights.map((f) => f.id));
     const all = onBoardOnly([
       ...useBoard.getState().flights,
@@ -311,6 +317,7 @@ export function Board({
       else fillEmptyTiles(api, all);
     }
     built.current = true;
+    if (failure) throw failure.reason;
   };
 
   const resumeOne = async (id: string) => {

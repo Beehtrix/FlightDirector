@@ -88,7 +88,16 @@ function App() {
       };
       const resume: Resume = {
         one: async (id) => {
-          const flight = await resumeFlight(conn, id);
+          let flight: FlightInfo;
+          try {
+            flight = await resumeFlight(conn, id);
+          } catch (err) {
+            // The daemon keeps a record whose start failed, and drops one already gone (404).
+            // Show what it has now, so the banner never offers a record that cannot resume.
+            const resumable = await getResumable(conn).catch(() => null);
+            if (resumable) useBoard.setState({ resumable });
+            throw err;
+          }
           useBoard.setState((s) => ({ resumable: s.resumable.filter((r) => r.id !== id) }));
           return flight;
         },

@@ -18,6 +18,8 @@ let close: () => Promise<void>;
 let registry: FlightRegistry;
 let spawnedArgs: string[][];
 let dataDir: string;
+let isDir: boolean;
+let spawnError: Error | null;
 
 const SESSION = 'deadbeef-0000-4000-8000-000000000001';
 // A resumable flight from the previous run. Its folder only needs to be absolute; the test
@@ -74,12 +76,15 @@ function killablePty(): PtyLike {
 
 beforeEach(async () => {
   spawnedArgs = [];
+  isDir = true;
+  spawnError = null;
   registry = new FlightRegistry(
     ({ args }) => {
+      if (spawnError) throw spawnError;
       spawnedArgs.push(args);
       return killablePty();
     },
-    () => true,
+    () => isDir,
   );
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'fd server '));
   const flightsFile = path.join(dataDir, 'flights.json');
@@ -180,6 +185,19 @@ describe('resume API', () => {
     expect(spawnedArgs).toEqual([['--resume', SESSION, '--model', 'opus']]);
     expect(await (await call('GET', '/resumable')).json()).toEqual([]);
     expect((await call('POST', '/resumable/old-1/resume')).status).toBe(404);
+  });
+
+  it('keeps the record when the flight fails to start, so resume can be retried', async () => {
+    isDir = false;
+    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(400);
+    expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
+    isDir = true;
+    spawnError = new Error('claude was not found on PATH');
+    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(500);
+    expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
+    spawnError = null;
+    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(201);
+    expect(await (await call('GET', '/resumable')).json()).toEqual([]);
   });
 
   it('dismisses one or all', async () => {

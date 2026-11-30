@@ -254,24 +254,23 @@ async function handleHttp(
   if (resumeMatch) {
     const id = decodeURIComponent(resumeMatch[1] as string);
     if (resumeMatch[2] && req.method === 'POST') {
-      const record = resume.take(id);
+      const record = resume.pending().find((r) => r.id === id);
       if (!record) {
         sendJson(res, 404, { error: `nothing to resume with id ${id}` });
         return;
       }
+      // Take the record only once the flight has started, so a failed start can be retried.
       try {
-        sendJson(
-          res,
-          201,
-          registry.create(record.cwd, {
-            args: record.args,
-            resumeSessionId: record.sessionId,
-            muted: record.muted ?? false,
-            name: record.name,
-            color: record.color,
-            worktree: record.worktree,
-          }),
-        );
+        const flight = registry.create(record.cwd, {
+          args: record.args,
+          resumeSessionId: record.sessionId,
+          muted: record.muted ?? false,
+          name: record.name,
+          color: record.color,
+          worktree: record.worktree,
+        });
+        resume.take(id);
+        sendJson(res, 201, flight);
       } catch (err) {
         if (!(err instanceof FlightError)) throw err;
         sendJson(res, 400, { error: err.message });

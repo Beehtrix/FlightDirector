@@ -5,6 +5,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ## Unreleased
 
 - Fixed: if `flights.json` could not be saved (for example, while antivirus or a backup tool held it open), the daemon stopped and took every flight with it. The save now retries briefly, and a failure is logged instead.
+- Fixed: a previous flight that failed to resume (its folder missing, or `claude` briefly not on PATH) lost its resume offer for good. It now stays offered so you can try again, and **Resume all** still lays out the flights that did start.
 
 ## 0.1.9 (2026-11-29)
 
