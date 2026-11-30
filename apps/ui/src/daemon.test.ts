@@ -70,7 +70,7 @@ describe('launchApi.removeWorktree', () => {
   it('returns 0 when removed and the change count on a 409', async () => {
     stubFetch(() => json(200, {}));
     expect(await launchApi(conn).removeWorktree('f1', false)).toBe(0);
-    stubFetch(() => json(409, { changes: 3 }));
+    stubFetch(() => json(409, { error: 'uncommitted changes', changes: 3 }));
     expect(await launchApi(conn).removeWorktree('f1', false)).toBe(3);
   });
 

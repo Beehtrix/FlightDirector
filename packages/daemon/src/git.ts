@@ -19,8 +19,11 @@ import { PrCache } from './pr.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
 
-/** A request the daemon refuses (400): a git failure, or a bad path or name from the panel. */
-export class GitError extends Error {}
+/** A request the daemon refuses with 400 and this message, such as a path outside the folder. */
+export class RequestError extends Error {}
+
+/** A git command failed (or a commit id was malformed): also a refused request. */
+export class GitError extends RequestError {}
 
 /**
  * A git runner: resolves with stdout, rejects on a non-zero exit or a timeout with a GitError
@@ -310,7 +313,7 @@ export function checkRelative(p: string): void {
     /^[A-Za-z]:/.test(p) ||
     p.split(/[\\/]/).includes('..')
   ) {
-    throw new GitError(`not a path inside the repo: ${p}`);
+    throw new RequestError(`not a path inside the repo: ${p}`);
   }
 }
 
@@ -327,7 +330,7 @@ export function inside(rootReal: string, candidate: string): boolean {
 
 /**
  * The real path of `rel` under `root`, with every link resolved, or null if it does not exist.
- * A GitError if it leads outside the root, so a symlink or junction can never lead elsewhere.
+ * A RequestError if it leads outside the root, so a symlink or junction can never lead elsewhere.
  * The Files view and the Git panel's diffs both read files through this.
  */
 export async function resolveInside(root: string, rel: string): Promise<string | null> {
@@ -338,7 +341,7 @@ export async function resolveInside(root: string, rel: string): Promise<string |
   } catch {
     return null;
   }
-  if (!inside(rootReal, real)) throw new GitError(`outside the folder: ${rel}`);
+  if (!inside(rootReal, real)) throw new RequestError(`outside the folder: ${rel}`);
   return real;
 }
 

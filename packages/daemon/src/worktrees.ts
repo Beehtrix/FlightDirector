@@ -5,7 +5,7 @@
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
-import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
+import { GitError, type GitService, makeGitRunner, RequestError, type RunGit } from './git.js';
 
 /**
  * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
@@ -126,7 +126,7 @@ export class WorktreeService {
         );
       }
     } else {
-      if (await exists(target)) throw new GitError(`folder already exists: ${target}`);
+      if (await exists(target)) throw new RequestError(`folder already exists: ${target}`);
       await mkdir(path.dirname(target), { recursive: true });
       const hasBranch = await this.#run(repo, [
         'rev-parse',

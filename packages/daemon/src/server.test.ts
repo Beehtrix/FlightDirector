@@ -36,6 +36,15 @@ const previous = {
   args: ['--model', 'opus'],
   sessionId: SESSION,
   savedAt: 1,
+  // Every setting a resumed flight keeps, so a resume path that drops one fails.
+  muted: true,
+  name: 'old api',
+  color: '#abcdef',
+  worktree: {
+    repo: path.join(os.tmpdir(), 'Jane Doe', 'main'),
+    path: path.join(os.tmpdir(), 'Jane Doe', 'repo'),
+    branch: 'flight/old-api',
+  },
 };
 
 // The git routes only need to reach GitService; its git output is faked here (git.test.ts runs
@@ -242,6 +251,10 @@ describe('resume API', () => {
       cwd: previous.cwd,
       args: ['--model', 'opus'],
       sessionId: SESSION,
+      muted: true,
+      name: 'old api',
+      color: '#abcdef',
+      worktree: previous.worktree,
     });
     expect(spawnedArgs).toEqual([['--resume', SESSION, '--model', 'opus']]);
     expect(await (await call('GET', '/resumable')).json()).toEqual([]);
@@ -532,8 +545,10 @@ describe('stop, resume, and close', () => {
   it('stops a flight, resumes it in place with the same session, then closes it', async () => {
     const first = registry.create(previous.cwd, {
       args: ['--model', 'opus'],
+      muted: true,
       name: 'api',
       color: '#123456',
+      worktree: previous.worktree,
     });
     registry.hook(first.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
     expect((await call('DELETE', `/flights/${first.id}`)).status).toBe(409);
@@ -546,7 +561,13 @@ describe('stop, resume, and close', () => {
     const res = await call('POST', `/flights/${first.id}/resume`);
     expect(res.status).toBe(201);
     const next = await res.json();
-    expect(next).toMatchObject({ cwd: previous.cwd, name: 'api', color: '#123456' });
+    expect(next).toMatchObject({
+      cwd: previous.cwd,
+      muted: true,
+      name: 'api',
+      color: '#123456',
+      worktree: previous.worktree,
+    });
     expect(spawnedArgs.at(-1)).toEqual(['--resume', SESSION, '--model', 'opus']);
     expect(registry.list().map((f) => f.id)).toEqual([next.id]);
 

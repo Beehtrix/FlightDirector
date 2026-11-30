@@ -9,10 +9,10 @@ import path from 'node:path';
 import type { ChangeKind, DirEntry, DirListing, FileChange, FileRead } from '@fd/shared';
 import {
   checkRelative,
-  GitError,
   type GitService,
   inside,
   MAX_DIFF_BYTES,
+  RequestError,
   type RunGit,
   resolveInside,
   runGit,
@@ -57,6 +57,18 @@ export function decorate(dir: string, changes: readonly FileChange[]): Map<strin
     put(slash < 0 ? rest : rest.slice(0, slash), change.kind);
   }
   return out;
+}
+
+/**
+ * A file system step of a request, failing as a refused request with Node's message (a file
+ * removed meanwhile, or locked by another program), not as a server error.
+ */
+async function refused<T>(step: Promise<T>): Promise<T> {
+  try {
+    return await step;
+  } catch (err) {
+    throw new RequestError(err instanceof Error ? err.message : String(err));
+  }
 }
 
 function sha256(bytes: Buffer): string {
@@ -146,11 +158,11 @@ export class FileService {
     return entry.root;
   }
 
-  /** The real path of `rel` under the root, or a GitError if it is outside or missing. */
+  /** The real path of `rel` under the root, or a RequestError if it is outside or missing. */
   async #resolve(root: string, rel: string): Promise<string> {
     if (rel !== '') checkRelative(rel);
     const real = await resolveInside(root, rel);
-    if (!real) throw new GitError(`not found: ${rel}`);
+    if (!real) throw new RequestError(`not found: ${rel}`);
     return real;
   }
 
@@ -163,7 +175,7 @@ export class FileService {
     try {
       dirents = await readdir(dir, { withFileTypes: true });
     } catch {
-      throw new GitError(`not a folder: ${rel}`);
+      throw new RequestError(`not a folder: ${rel}`);
     }
 
     const entries: DirEntry[] = [];
@@ -213,8 +225,8 @@ export class FileService {
     checkRelative(rel);
     const { root } = await this.#root(cwd);
     const real = await this.#resolve(root, rel);
-    const info = await stat(real);
-    if (!info.isFile()) throw new GitError(`not a file: ${rel}`);
+    const info = await refused(stat(real));
+    if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
     if (info.size > MAX_DIFF_BYTES) return { tooLarge: true };
     const seen = this.#hashes.get(real);
     if (
@@ -225,7 +237,7 @@ export class FileService {
     ) {
       return { unchanged: true };
     }
-    const bytes = await readFile(real);
+    const bytes = await refused(readFile(real));
     const text = toText(bytes);
     if (!('text' in text)) return text;
     const hash = sha256(bytes);
@@ -251,22 +263,22 @@ export class FileService {
   ): Promise<{ hash: string } | { conflict: true }> {
     checkRelative(rel);
     if (rel.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
-      throw new GitError(`cannot write inside .git: ${rel}`);
+      throw new RequestError(`cannot write inside .git: ${rel}`);
     }
-    if (text.includes('\0')) throw new GitError('cannot save binary content');
+    if (text.includes('\0')) throw new RequestError('cannot save binary content');
     const bytes = Buffer.from(text, 'utf8');
-    if (bytes.length > MAX_DIFF_BYTES) throw new GitError('file too large to save (over 2 MB)');
+    if (bytes.length > MAX_DIFF_BYTES) throw new RequestError('file too large to save (over 2 MB)');
     const { root } = await this.#root(cwd);
     const real = await this.#resolve(root, rel);
     // The same check on the real path, so a link cannot lead a save into .git either.
     const inRepo = path.relative(await realpath(root), real);
     if (inRepo.split(path.sep).some((part) => part.toLowerCase() === '.git')) {
-      throw new GitError(`cannot write inside .git: ${rel}`);
+      throw new RequestError(`cannot write inside .git: ${rel}`);
     }
-    const info = await stat(real);
-    if (!info.isFile()) throw new GitError(`not a file: ${rel}`);
-    if (sha256(await readFile(real)) !== baseHash) return { conflict: true };
-    await writeFile(real, bytes);
+    const info = await refused(stat(real));
+    if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
+    if (sha256(await refused(readFile(real))) !== baseHash) return { conflict: true };
+    await refused(writeFile(real, bytes));
     this.#statuses.delete(root);
     return { hash: sha256(bytes) };
   }

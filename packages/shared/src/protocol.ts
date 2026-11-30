@@ -142,6 +142,16 @@ export const RemoveWorktreeRequest = z.object({
 });
 export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
 
+/**
+ * A worktree removal refused (status 409) because files have uncommitted changes: how many. The
+ * answer of DELETE /flights/<id>/worktree and POST /worktrees/remove without force.
+ */
+export const WorktreeChanges = z.object({
+  error: z.string(),
+  changes: z.number().int().positive(),
+});
+export type WorktreeChanges = z.infer<typeof WorktreeChanges>;
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),

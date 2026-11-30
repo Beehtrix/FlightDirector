@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decorate, FileService } from './files.js';
-import { GitError, GitService, type RunGit, runGit } from './git.js';
+import { GitService, RequestError, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
   const changes = [
@@ -118,10 +118,10 @@ describe('FileService', () => {
       hash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(await files.read(repo, 'logo.bin')).toEqual({ binary: true });
-    await expect(files.read(repo, 'escape/secret.txt')).rejects.toThrow(GitError);
-    await expect(files.list(repo, 'escape')).rejects.toThrow(GitError);
-    await expect(files.read(repo, '../outside/secret.txt')).rejects.toThrow(GitError);
-    await expect(files.read(repo, 'src')).rejects.toThrow(GitError);
+    await expect(files.read(repo, 'escape/secret.txt')).rejects.toThrow(RequestError);
+    await expect(files.list(repo, 'escape')).rejects.toThrow(RequestError);
+    await expect(files.read(repo, '../outside/secret.txt')).rejects.toThrow(RequestError);
+    await expect(files.read(repo, 'src')).rejects.toThrow(RequestError);
   });
 
   it('answers unchanged for a known hash until the file changes, never for a fresh write', async () => {
@@ -231,9 +231,11 @@ describe('FileService.write', () => {
   it('never writes into .git, outside the root, a missing file, or binary content', async () => {
     const hash = '0'.repeat(64);
     await expect(files.write(repo, '.git/config', 'x', hash)).rejects.toThrow(/inside .git/);
-    await expect(files.write(repo, 'escape/secret.txt', 'x', hash)).rejects.toThrow(GitError);
-    await expect(files.write(repo, '../outside/secret.txt', 'x', hash)).rejects.toThrow(GitError);
-    await expect(files.write(repo, 'nope.txt', 'x', hash)).rejects.toThrow(GitError);
+    await expect(files.write(repo, 'escape/secret.txt', 'x', hash)).rejects.toThrow(RequestError);
+    await expect(files.write(repo, '../outside/secret.txt', 'x', hash)).rejects.toThrow(
+      RequestError,
+    );
+    await expect(files.write(repo, 'nope.txt', 'x', hash)).rejects.toThrow(RequestError);
     await expect(files.write(repo, 'README.md', 'a\0b', hash)).rejects.toThrow(/binary/);
   });
 

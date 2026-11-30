@@ -20,6 +20,7 @@ import {
   type SaveFileRequest,
   SaveFileResponse,
   Settings,
+  WorktreeChanges,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
 
@@ -27,19 +28,27 @@ export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
 }
 
+/**
+ * One daemon request: the response body, for the caller to validate. A failure status throws its
+ * error message, except the statuses in `answers`, whose bodies are answers too (a save refused
+ * because the file changed, a worktree kept for its uncommitted changes).
+ */
 async function request(
   conn: DaemonConnection,
   method: string,
   path: string,
   body?: unknown,
+  answers: readonly number[] = [],
 ): Promise<unknown> {
   const res = await fetch(`http://127.0.0.1:${conn.port}${path}`, {
     method,
     headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const json: unknown = await res.json();
-  if (!res.ok) throw new Error(ErrorResponse.safeParse(json).data?.error ?? `HTTP ${res.status}`);
+  const json: unknown = await res.json().catch(() => ({}));
+  if (!res.ok && !answers.includes(res.status)) {
+    throw new Error(ErrorResponse.safeParse(json).data?.error ?? `HTTP ${res.status}`);
+  }
   return json;
 }
 
@@ -142,30 +151,30 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     },
     removeWorktree: async (flightId, force) =>
       removal(
-        await fetch(
-          `http://127.0.0.1:${conn.port}/flights/${encodeURIComponent(flightId)}/worktree${force ? '?force=1' : ''}`,
-          { method: 'DELETE', headers: { Authorization: `Bearer ${conn.token}` } },
+        await request(
+          conn,
+          'DELETE',
+          `/flights/${encodeURIComponent(flightId)}/worktree${force ? '?force=1' : ''}`,
+          undefined,
+          [409],
         ),
       ),
     worktrees: async () => LaunchWorktree.array().parse(await request(conn, 'GET', '/worktrees')),
     removeLaunchWorktree: async ({ repo, path }, force) =>
-      removal(
-        await fetch(`http://127.0.0.1:${conn.port}/worktrees/remove`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ repo, path, force }),
-        }),
-      ),
+      removal(await request(conn, 'POST', '/worktrees/remove', { repo, path, force }, [409])),
   };
 }
 
-/** 0 when a worktree was removed, or the count of uncommitted files that kept it. */
-async function removal(res: Response): Promise<number> {
-  if (res.ok) return 0;
-  const body: unknown = await res.json().catch(() => ({}));
-  const changes = (body as { changes?: unknown }).changes;
-  if (res.status === 409 && typeof changes === 'number') return changes;
-  throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+/**
+ * 0 when a worktree was removed, or the count of uncommitted files that kept it. Any other 409
+ * (the flight is still running, for example) throws its message.
+ */
+function removal(body: unknown): number {
+  const kept = WorktreeChanges.safeParse(body);
+  if (kept.success) return kept.data.changes;
+  const refused = ErrorResponse.safeParse(body);
+  if (refused.success) throw new Error(refused.data.error);
+  return 0;
 }
 
 /** Ask the user for a folder and start a flight there. Resolves to null if they cancel. */
@@ -224,20 +233,17 @@ export function gitApi(conn: DaemonConnection): GitApi {
           }`,
         ),
       ),
-    saveFile: async (flightId, path, text, baseHash) => {
-      const res = await fetch(
-        `http://127.0.0.1:${conn.port}/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}`,
-        {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, baseHash } satisfies SaveFileRequest),
-        },
-      );
-      const body: unknown = await res.json().catch(() => ({}));
-      // 409 is an answer (the file changed on disk), not a failure.
-      if (res.ok || res.status === 409) return SaveFileResponse.parse(body);
-      throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
-    },
+    saveFile: async (flightId, path, text, baseHash) =>
+      SaveFileResponse.parse(
+        await request(
+          conn,
+          'PUT',
+          `/flights/${encodeURIComponent(flightId)}/file?path=${encodeURIComponent(path)}`,
+          { text, baseHash } satisfies SaveFileRequest,
+          // 409 is an answer (the file changed on disk), not a failure.
+          [409],
+        ),
+      ),
   };
 }
 

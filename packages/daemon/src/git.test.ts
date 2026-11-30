@@ -12,6 +12,7 @@ import {
   GitService,
   inside,
   MAX_LISTED_CHANGES,
+  RequestError,
   type RunGit,
 } from './git.js';
 
@@ -168,7 +169,9 @@ describe('GitService', () => {
 
   it('refuses paths outside the repo and bad commit ids', async () => {
     const root = (await svc.root(repo)) as string;
-    await expect(svc.diff(root, { kind: 'unstaged', path: '../secret' })).rejects.toThrow(GitError);
+    await expect(svc.diff(root, { kind: 'unstaged', path: '../secret' })).rejects.toThrow(
+      RequestError,
+    );
     await expect(svc.commitFiles(root, 'HEAD; rm')).rejects.toThrow(GitError);
     // A well-formed id git does not know fails in git itself, with git's message (a 400).
     const unknown = svc.commitFiles(root, 'deadbeef');
@@ -176,7 +179,7 @@ describe('GitService', () => {
     await expect(unknown).rejects.toThrow(/deadbeef/);
     await expect(unknown).rejects.not.toThrow(/Command failed/);
     for (const bad of ['C:\\Windows\\win.ini', '/etc/passwd', 'a/../../b', '']) {
-      expect(() => checkRelative(bad)).toThrow(GitError);
+      expect(() => checkRelative(bad)).toThrow(RequestError);
     }
     expect(() => checkRelative('src/dir with space/file.ts')).not.toThrow();
   });

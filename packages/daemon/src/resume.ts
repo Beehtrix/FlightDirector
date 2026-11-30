@@ -1,4 +1,5 @@
-import { type FlightInfo, FlightRecord } from '@fd/shared';
+import { type FlightInfo, FlightRecord, type FlightWorktree } from '@fd/shared';
+import type { CreateOptions } from './flights.js';
 import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
@@ -147,6 +148,30 @@ export class ResumeLog {
     this.#pending = this.#pending.filter((r) => !liveSessions.has(r.sessionId));
     return this.#writer.write([...this.#pending, ...this.#live]);
   }
+}
+
+/**
+ * How to start a flight that resumes `sessionId`, from a saved record or an exited flight: it
+ * keeps the flags, Houston mute, name, color, and worktree, but never the first prompt.
+ */
+export function resumeOptions(
+  src: {
+    args: string[];
+    muted?: boolean;
+    name?: string | null;
+    color?: string;
+    worktree?: FlightWorktree | null;
+  },
+  sessionId: string,
+): CreateOptions {
+  return {
+    args: src.args,
+    resumeSessionId: sessionId,
+    muted: src.muted ?? false,
+    ...(src.name ? { name: src.name } : {}),
+    color: src.color,
+    ...(src.worktree ? { worktree: src.worktree } : {}),
+  };
 }
 
 /** This run's resumable flights: still running, with a Claude session and a conversation. */

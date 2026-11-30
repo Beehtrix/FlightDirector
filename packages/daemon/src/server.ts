@@ -13,6 +13,7 @@ import {
   type ServerMessage,
   SessionId,
   Settings,
+  type WorktreeChanges,
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
@@ -23,9 +24,9 @@ import {
   type Subscriber,
   UnknownFlightError,
 } from './flights.js';
-import { GitError, type GitService } from './git.js';
+import { type GitService, RequestError } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
-import type { ResumeLog } from './resume.js';
+import { type ResumeLog, resumeOptions } from './resume.js';
 import { insidePath, type WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
@@ -197,14 +198,14 @@ async function handleHttp(
       const force = searchParams.get('force') === '1';
       const changes = force ? 0 : await worktrees.changes(info.worktree);
       if (changes > 0) {
-        sendJson(res, 409, { error: 'uncommitted changes', changes });
+        sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
         return;
       }
       await worktrees.remove(info.worktree, force);
       registry.clearWorktree(id);
       sendJson(res, 200, {});
     } catch (err) {
-      if (!(err instanceof GitError)) throw err;
+      if (!(err instanceof RequestError)) throw err;
       sendJson(res, 400, { error: err.message });
     }
     return;
@@ -244,7 +245,7 @@ async function handleHttp(
           : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
       );
     } catch (err) {
-      if (!(err instanceof GitError)) throw err;
+      if (!(err instanceof RequestError)) throw err;
       sendJson(res, 400, { error: err.message });
     }
     return;
@@ -262,14 +263,7 @@ async function handleHttp(
       }
       // Take the record only once the flight has started, so a failed start can be retried.
       try {
-        const flight = registry.create(record.cwd, {
-          args: record.args,
-          resumeSessionId: record.sessionId,
-          muted: record.muted ?? false,
-          name: record.name,
-          color: record.color,
-          worktree: record.worktree,
-        });
+        const flight = registry.create(record.cwd, resumeOptions(record, record.sessionId));
         resume.take(id);
         sendJson(res, 201, flight);
       } catch (err) {
@@ -308,14 +302,7 @@ async function handleHttp(
           sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
           return;
         }
-        const next = registry.create(old.cwd, {
-          args: old.args,
-          resumeSessionId: session.data,
-          muted: old.muted,
-          ...(old.name ? { name: old.name } : {}),
-          color: old.color,
-          ...(old.worktree ? { worktree: old.worktree } : {}),
-        });
+        const next = registry.create(old.cwd, resumeOptions(old, session.data));
         registry.remove(id);
         sendJson(res, 201, next);
       }
@@ -355,7 +342,7 @@ async function handleHttp(
           throw err;
         }
       } catch (err) {
-        if (!(err instanceof FlightError || err instanceof GitError)) throw err;
+        if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
         sendJson(res, 400, { error: err.message });
       }
       return;
@@ -466,12 +453,12 @@ async function removeLaunchWorktree(
   try {
     const changes = body.force ? 0 : await worktrees.changes(target);
     if (changes > 0) {
-      sendJson(res, 409, { error: 'uncommitted changes', changes });
+      sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
       return;
     }
     await worktrees.remove(target, body.force ?? false);
   } catch (err) {
-    if (!(err instanceof GitError)) throw err;
+    if (!(err instanceof RequestError)) throw err;
     sendJson(res, 400, { error: err.message });
     return;
   }
@@ -518,7 +505,7 @@ async function handleGit(
     }
     sendJson(res, 405, { error: 'method not allowed' });
   } catch (err) {
-    if (!(err instanceof GitError)) throw err;
+    if (!(err instanceof RequestError)) throw err;
     sendJson(res, 400, { error: err.message });
   }
 }
