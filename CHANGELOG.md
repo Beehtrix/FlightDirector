@@ -5,6 +5,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ## Unreleased
 
 - Launch: switching a flight's own **Prompt** off and on again keeps what you typed.
+- Plainer startup text ("Starting FlightDirector..."), and the list view's empty message mentions **Launch**.
 
 ## 0.1.7 (2026-11-29)
 
