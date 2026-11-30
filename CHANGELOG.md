@@ -4,7 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
-- **Restart to update** now refuses an update folder that other users of the PC can change, and says which users. A builds folder on a second drive (such as `D:\FlightDirector\release\dist`) usually is, through the drive's default permissions; make it private (see `docs/SPEC.md`, Updates) or choose another folder.
+- **Restart to update** now refuses an update folder that other users of the PC can change, and says which users. A builds folder on a second drive usually is, through the drive's default permissions. `pnpm package` now makes `release\dist` private each time it packages and stops if it is still shared; a custom builds folder must be made private by hand (see `docs/SPEC.md`, Updates) or replaced with another folder.
 - The tray icon's menu lists the flights that need you and the ones that finished, and clicking one shows that flight. Its summary and tooltip now count finished flights too, for example "3 flights, 1 needs you, 2 finished".
 - The daemon's messages and errors are now kept in `%APPDATA%\FlightDirector\logs\daemon.log` (up to about 2 MB), and **Open logs folder** in Settings opens it. If the daemon stops unexpectedly, the dialog shows the last lines of that log.
 - The Git panel has a **Branch changes** section: every file the branch changed since it left its base, each opening a diff of the whole change, so reviewing a worktree flight no longer means opening each commit. A worktree flight now compares against the branch it was launched from (its launch's base, or the branch the repo had checked out) instead of always `main`.

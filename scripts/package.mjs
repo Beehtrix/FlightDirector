@@ -5,7 +5,9 @@
 //    dependencies (pnpm deploy copies the workspace packages in as real files), the built UI, and
 //    build-info.json naming release/dist as the folder the installed app takes updates from.
 // 3. Run electron-builder on that folder (config: scripts/electron-builder.json).
-// 4. Write release/dist/update.json (version, installer, SHA-512, size), last and atomically, so
+// 4. Make release/dist private (only this user, SYSTEM, and Administrators can change it or the
+//    files in it), as the installed app requires before it installs from it, and check it is.
+// 5. Write release/dist/update.json (version, installer, SHA-512, size), last and atomically, so
 //    an installed app watching the folder only ever sees a finished build.
 //
 // The app is not packed into an asar archive: the daemon runs as its own Node process and
@@ -22,7 +24,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = path.join(root, 'release', 'app');
@@ -92,6 +94,21 @@ run(
 
 const file = `FlightDirector Setup ${pkg.version}.exe`;
 const installer = path.join(out, file);
+
+// The same ACL code the app checks with (built by pnpm build above). Done after the installer is
+// written, so it and everything else already inside are reset to the private ACL, and before
+// update.json, which then inherits it.
+const { makePrivate, sharedFolderReason } = await import(
+  pathToFileURL(path.join(root, 'apps', 'desktop', 'dist', 'acl.js')).href
+);
+console.log(`> make ${out} private`);
+await makePrivate(out);
+const shared = await sharedFolderReason(out, [file]);
+if (shared) {
+  console.error(`${out} is still not private, so the installed app would refuse it:\n${shared}`);
+  process.exit(1);
+}
+
 const manifest = {
   version: pkg.version,
   file,

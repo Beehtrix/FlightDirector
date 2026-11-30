@@ -1,9 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   grantsWrite,
+  makePrivate,
   otherWriters,
   savedSddl,
   sharedFolderReason,
@@ -79,6 +81,33 @@ describe.skipIf(process.platform !== 'win32')('sharedFolderReason', () => {
       writeFileSync(path.join(dir, 'update.json'), '{}');
       expect(await sharedFolderReason(dir, ['update.json'])).toBeNull();
       expect(await sharedFolderReason(dir, ['missing.exe'])).toMatch(/^Could not check/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(process.platform !== 'win32')('makePrivate', () => {
+  it('leaves a shared folder and the files in it writable only by this user, SYSTEM, and Administrators', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'fd private '));
+    const icacls = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe');
+    try {
+      // Shared the way a second drive's root shares it, plus an explicit grant on one file.
+      execFileSync(icacls, [dir, '/grant', '*S-1-1-0:(OI)(CI)M'], { windowsHide: true });
+      mkdirSync(path.join(dir, 'win-unpacked'));
+      writeFileSync(path.join(dir, 'win-unpacked', 'app.exe'), 'x');
+      writeFileSync(path.join(dir, 'Setup.exe'), 'x');
+      execFileSync(icacls, [path.join(dir, 'Setup.exe'), '/grant', '*S-1-5-32-545:M'], {
+        windowsHide: true,
+      });
+      const files = ['Setup.exe', path.join('win-unpacked', 'app.exe')];
+      expect(await sharedFolderReason(dir, files)).toMatch(/Everyone/);
+
+      await makePrivate(dir);
+      expect(await sharedFolderReason(dir, files)).toBeNull();
+      // A file written afterwards, such as update.json, inherits the private ACL.
+      writeFileSync(path.join(dir, 'update.json'), '{}');
+      expect(await sharedFolderReason(dir, ['update.json'])).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

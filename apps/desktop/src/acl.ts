@@ -3,7 +3,7 @@
 // ACLs are read with `icacls <path> /save`, which writes SDDL: SIDs and well-known abbreviations,
 // the same on every Windows display language. It does not include the owner.
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -101,6 +101,37 @@ export function writerName(sid: string): string {
 const system32 = (exe: string) =>
   path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', exe);
 
+/** The current user's SID, from `whoami /user`, or null if it cannot be read. */
+async function currentUserSid(): Promise<string | null> {
+  const { stdout } = await run(system32('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], {
+    windowsHide: true,
+  });
+  return whoamiSid(stdout);
+}
+
+/**
+ * Makes `dir` private: drops its own grants and the ones it inherits (without copying them),
+ * grants full control to the current user, SYSTEM, and Administrators by SID (so it works in every
+ * display language) for the folder and everything in it, and resets what is already inside to
+ * inherit only that. `pnpm package` runs it on the builds folder; the app never does. Throws if
+ * icacls fails.
+ */
+export async function makePrivate(dir: string): Promise<void> {
+  const userSid = await currentUserSid();
+  if (!userSid) throw new Error('Could not read the current user SID.');
+  const icacls = system32('icacls.exe');
+  const grants = [userSid, 'S-1-5-18', 'S-1-5-32-544'].map((sid) => `*${sid}:(OI)(CI)F`);
+  // /reset leaves only inherited grants, which /inheritance:r then drops.
+  await run(icacls, [dir, '/reset'], { windowsHide: true });
+  await run(icacls, [dir, '/inheritance:r', '/grant:r', ...grants], { windowsHide: true });
+  if ((await readdir(dir)).length > 0) {
+    await run(icacls, [path.join(dir, '*'), '/reset', '/T', '/Q'], {
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  }
+}
+
 /**
  * Why the update in `dir` must not run because other users can change it (the folder, or any of
  * `files` in it), or null if only this user, SYSTEM, and Administrators can. If the check itself
@@ -109,10 +140,7 @@ const system32 = (exe: string) =>
 export async function sharedFolderReason(dir: string, files: string[]): Promise<string | null> {
   let tmp: string | null = null;
   try {
-    const { stdout } = await run(system32('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], {
-      windowsHide: true,
-    });
-    const userSid = whoamiSid(stdout);
+    const userSid = await currentUserSid();
     if (!userSid) return 'Could not check who can change the update folder.';
     tmp = await mkdtemp(path.join(os.tmpdir(), 'FlightDirector acl '));
     const writers = new Set<string>();
