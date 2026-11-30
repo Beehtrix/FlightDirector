@@ -92,6 +92,23 @@ run(
   `pnpm exec electron-builder --win nsis --projectDir release/app --config ${JSON.stringify(path.join(root, 'scripts', 'electron-builder.json'))}`,
 );
 
+// electron-builder.json leaves out node-pty's other platforms, symbols, and sources. What node-pty
+// loads on win32-x64 must still be in the build.
+const unpacked = path.join(out, 'win-unpacked', 'resources', 'app', 'node_modules', 'node-pty');
+for (const required of [
+  'lib/index.js',
+  'prebuilds/win32-x64/pty.node',
+  'prebuilds/win32-x64/conpty.node',
+  'prebuilds/win32-x64/conpty_console_list.node',
+  'prebuilds/win32-x64/conpty/conpty.dll',
+  'prebuilds/win32-x64/conpty/OpenConsole.exe',
+]) {
+  if (!existsSync(path.join(unpacked, required))) {
+    console.error(`the build is missing node-pty's ${required}`);
+    process.exit(1);
+  }
+}
+
 const file = `FlightDirector Setup ${pkg.version}.exe`;
 const installer = path.join(out, file);
 

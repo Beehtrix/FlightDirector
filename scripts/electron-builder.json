@@ -7,7 +7,14 @@
   "directories": {
     "output": "../dist"
   },
-  "files": ["**/*"],
+  "files": [
+    "**/*",
+    "!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}/**",
+    "!node_modules/node-pty/**/*.pdb",
+    "!node_modules/node-pty/{deps,src,third_party,scripts}/**",
+    "!node_modules/node-pty/binding.gyp",
+    "!node_modules/node-addon-api/**"
+  ],
   "win": {
     "target": "nsis",
     "icon": "assets/icon.ico"

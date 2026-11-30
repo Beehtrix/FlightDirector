@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The installer and update download are about 55 MB smaller: they no longer carry node-pty's builds for other platforms, its debug symbols, or its sources. `pnpm package` stops if a file node-pty loads on Windows x64 is missing from the build.
 - While the board is closed to the tray, its tiles stop drawing flight output, so long sessions in the tray use less CPU and battery. Opening the board again restores each terminal from the flight's snapshot. The Git view also runs at most one repository summary at a time per repo, and changes in `obj`, `.venv`, and `.gradle` folders no longer refresh it.
 - The side panel and tabs do less work while Claude edits a repo. File and diff tabs that are not shown wait until they are, an unchanged file is not sent to its tab again, diff tabs keep their scroll position when they refresh, and collapsing a folder in the Files view also closes the folders inside it. The Git view lists the first 500 files of each change list and says how many more there are.
 - **Restart to update** now refuses an update folder that other users of the PC can change, and says which users. A builds folder on a second drive usually is, through the drive's default permissions. `pnpm package` now makes `release\dist` private each time it packages and stops if it is still shared; a custom builds folder must be made private by hand (see `docs/SPEC.md`, Updates) or replaced with another folder.
