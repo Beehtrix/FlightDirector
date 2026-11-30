@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -38,6 +40,7 @@ const previous = {
 
 // The git routes only need to reach GitService; its git output is faked here (git.test.ts runs
 // the real thing). Every flight's folder is "a repo" at that folder, on main, with no changes.
+// Worktrees run real git, against a temporary repo, since removing one can delete work.
 const fakeGit: RunGit = async (cwd, args) => {
   if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return `${cwd}\n`;
   if (args[0] === 'status') return ['# branch.oid abc', '# branch.head main', ''].join('\0');
@@ -125,7 +128,7 @@ beforeEach(async () => {
     settings: new SettingsStore(null),
     files: new FileService(new GitService(fakeGit), fakeGit),
     launches: new LaunchStore(null),
-    worktrees: new WorktreeService(new GitService(fakeGit), fakeGit),
+    worktrees: new WorktreeService(new GitService()),
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -381,6 +384,75 @@ describe('worktree removal API', () => {
       worktree: { branch: '--force' },
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('worktree launch and removal', () => {
+  let repo: string;
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd,
+      encoding: 'utf8',
+    });
+
+  beforeEach(() => {
+    repo = path.join(dataDir, 'My Repo');
+    mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(path.join(repo, 'README.md'), 'hi\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'first');
+  });
+
+  async function launch(name: string) {
+    const res = await call('POST', '/flights', {
+      cwd: repo,
+      name,
+      worktree: { branch: `flight/${name}` },
+    });
+    expect(res.status).toBe(201);
+    return res.json();
+  }
+  async function stop(id: string) {
+    expect((await call('POST', `/flights/${id}/stop`)).status).toBe(200);
+    await vi.waitFor(() => expect(registry.info(id).exit).not.toBeNull());
+  }
+
+  it('launches a flight in a new worktree beside the repo, or under the chosen root', async () => {
+    const api = await launch('api');
+    expect(api.worktree).toMatchObject({ repo, branch: 'flight/api' });
+    expect(api.cwd).toBe(path.join(dataDir, '.flights', 'My Repo', 'api'));
+    expect(git(api.cwd, 'branch', '--show-current').trim()).toBe('flight/api');
+
+    const root = path.join(dataDir, 'trees');
+    expect((await call('PUT', '/settings', { worktreeRoot: root })).status).toBe(200);
+    const web = await launch('web');
+    expect(web.cwd).toBe(path.join(root, 'My Repo', 'web'));
+    expect(existsSync(path.join(web.cwd, 'README.md'))).toBe(true);
+  });
+
+  it('keeps a worktree with uncommitted changes unless forced, and keeps the branch', async () => {
+    const flight = await launch('api');
+    await stop(flight.id);
+    writeFileSync(path.join(flight.cwd, 'notes.md'), 'draft\n');
+
+    const kept = await call('DELETE', `/flights/${flight.id}/worktree`);
+    expect(kept.status).toBe(409);
+    expect(await kept.json()).toEqual({ error: 'uncommitted changes', changes: 1 });
+    expect(existsSync(flight.cwd)).toBe(true);
+
+    expect((await call('DELETE', `/flights/${flight.id}/worktree?force=1`)).status).toBe(200);
+    expect(existsSync(flight.cwd)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
+    const listed = await (await call('GET', '/flights')).json();
+    expect(listed.find((f: { id: string }) => f.id === flight.id).worktree).toBeNull();
+  });
+
+  it('removes a clean worktree without force', async () => {
+    const flight = await launch('api');
+    await stop(flight.id);
+    expect((await call('DELETE', `/flights/${flight.id}/worktree`)).status).toBe(200);
+    expect(existsSync(flight.cwd)).toBe(false);
   });
 });
 

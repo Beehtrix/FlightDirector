@@ -94,6 +94,18 @@ describe('WorktreeService', () => {
     expect(git(worktree.path, 'branch', '--show-current').trim()).toBe('existing');
   });
 
+  it('starts a new branch at the given base', async () => {
+    git(repo, 'branch', 'start');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'later');
+    const { worktree } = await trees.ensure(repo, 'based', {
+      branch: 'flight/based',
+      base: 'start',
+    });
+    const head = git(worktree.path, 'rev-parse', 'HEAD').trim();
+    expect(head).toBe(git(repo, 'rev-parse', 'start').trim());
+    expect(head).not.toBe(git(repo, 'rev-parse', 'main').trim());
+  });
+
   it('counts changes, refuses a dirty remove without force, and keeps the branch', async () => {
     const { worktree } = await trees.ensure(repo, 'docs', { branch: 'flight/docs' });
     expect(await trees.changes(worktree)).toBe(0);
