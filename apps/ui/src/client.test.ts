@@ -1,5 +1,5 @@
 import type { ClientMessage, FlightInfo, ServerMessage } from '@fd/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DaemonClient, type SocketLike, type TileMessage } from './client';
 
 class FakeSocket implements SocketLike {
@@ -28,6 +28,10 @@ function setup() {
   const client = new DaemonClient(socket, (flights) => lists.push(flights));
   return { socket, client, lists };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('DaemonClient', () => {
   it('subscribes and replays attachments made before the socket opened', () => {
@@ -99,9 +103,29 @@ describe('DaemonClient', () => {
   });
 
   it('drops input and resize while the socket is not open', () => {
+    vi.useFakeTimers();
     const { socket, client } = setup();
     client.input('a', 'x');
     client.resize('a', 80, 24);
+    vi.runAllTimers();
     expect(socket.sent).toEqual([]);
+  });
+
+  it('sends only the final size of a burst of resizes, per flight', () => {
+    vi.useFakeTimers();
+    const { socket, client } = setup();
+    socket.open();
+    socket.sent = [];
+    for (let cols = 200; cols >= 100; cols -= 10) {
+      client.resize('a', cols, 40);
+      client.resize('b', cols, 30);
+      vi.advanceTimersByTime(16);
+    }
+    expect(socket.sent).toEqual([]);
+    vi.advanceTimersByTime(200);
+    expect(socket.sent).toEqual([
+      { type: 'resize', flightId: 'a', cols: 100, rows: 40 },
+      { type: 'resize', flightId: 'b', cols: 100, rows: 30 },
+    ]);
   });
 });

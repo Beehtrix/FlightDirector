@@ -22,6 +22,8 @@ export type TileMessage = Exclude<
 type TileHandler = (msg: TileMessage) => void;
 
 const OPEN = 1;
+/** How long a tile's size must hold still before it is sent to the daemon. */
+const RESIZE_QUIET_MS = 120;
 
 /**
  * One WebSocket per window, shared by every tile. Messages carry a flightId, so each is routed to
@@ -31,6 +33,7 @@ const OPEN = 1;
 export class DaemonClient {
   readonly #socket: SocketLike;
   readonly #tiles = new Map<FlightId, { handler: TileHandler; cols: number; rows: number }>();
+  readonly #resizes = new Map<FlightId, ReturnType<typeof setTimeout>>();
 
   constructor(
     socket: SocketLike,
@@ -70,10 +73,22 @@ export class DaemonClient {
     this.#send({ type: 'input', flightId, data });
   }
 
+  /**
+   * The tile's new size. A drag resizes a tile many times a second, and each resize makes the
+   * daemon reflow the flight's scrollback, so only the size after RESIZE_QUIET_MS without changes
+   * is sent.
+   */
   resize(flightId: FlightId, cols: number, rows: number): void {
     const tile = this.#tiles.get(flightId);
     if (tile) Object.assign(tile, { cols, rows });
-    this.#send({ type: 'resize', flightId, cols, rows });
+    clearTimeout(this.#resizes.get(flightId));
+    this.#resizes.set(
+      flightId,
+      setTimeout(() => {
+        this.#resizes.delete(flightId);
+        this.#send({ type: 'resize', flightId, cols, rows });
+      }, RESIZE_QUIET_MS),
+    );
   }
 
   setMuted(flightId: FlightId, muted: boolean): void {
@@ -86,6 +101,8 @@ export class DaemonClient {
   }
 
   close(): void {
+    for (const timer of this.#resizes.values()) clearTimeout(timer);
+    this.#resizes.clear();
     this.#socket.close();
   }
 
