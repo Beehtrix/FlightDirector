@@ -7,7 +7,7 @@ import type { ServerMessage } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { FileService } from './files.js';
-import { FlightRegistry, type PtyLike } from './flights.js';
+import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
 import { GitService, type RunGit } from './git.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { listenLocal } from './port.js';
@@ -773,6 +773,29 @@ describe('websocket seen, set-muted, and detach', () => {
     await handled();
     expect(socket.queued()).toEqual([]);
     socket.ws.close();
+  });
+});
+
+describe('prompt API', () => {
+  it('types one prompt into idle flights, skips the rest, and validates the body', async () => {
+    const idle = registry.create(previous.cwd).id;
+    const busy = registry.create(previous.cwd).id;
+    await call('POST', `/hooks/${idle}`, { hook_event_name: 'SessionStart' });
+    await call('POST', `/hooks/${busy}`, { hook_event_name: 'UserPromptSubmit' });
+    const res = await call('POST', '/prompt', { flightIds: [idle, busy, 'nope'], prompt: 'go on' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      sent: [idle],
+      skipped: [
+        { id: busy, status: 'working' },
+        { id: 'nope', status: null },
+      ],
+    });
+    expect(ptys[0]?.writes).toEqual([promptPaste('go on')]);
+    expect(ptys[1]?.writes).toEqual([]);
+    expect((await call('POST', '/prompt', { flightIds: [], prompt: 'x' })).status).toBe(400);
+    expect((await call('POST', '/prompt', { flightIds: [idle], prompt: '  ' })).status).toBe(400);
+    expect((await call('GET', '/prompt')).status).toBe(405);
   });
 });
 

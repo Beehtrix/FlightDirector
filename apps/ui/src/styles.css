@@ -1044,6 +1044,50 @@ body,
   vertical-align: top;
 }
 
+.list-view .tick {
+  width: 1px;
+  padding-right: 0;
+}
+
+/* One follow-up prompt for the ticked flights. */
+.prompt-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.prompt-box textarea {
+  flex: 1;
+  min-width: 200px;
+  resize: vertical;
+  font: inherit;
+}
+
+.prompt-box button {
+  padding: 4px 12px;
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border: 1px solid var(--fd-primary);
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.prompt-box button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.prompt-report {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
 .list-view tr.row-needs-you {
   background: rgba(255, 59, 48, 0.1);
 }

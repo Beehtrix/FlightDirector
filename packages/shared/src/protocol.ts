@@ -529,6 +529,23 @@ export const LayoutsState = z.object({
 });
 export type LayoutsState = z.infer<typeof LayoutsState>;
 
+/** POST /prompt: type one follow-up prompt into several flights (docs/SPEC.md, Layouts). */
+export const PromptFlightsRequest = z.object({
+  flightIds: z.array(FlightId).min(1).max(256),
+  prompt: FirstPrompt,
+});
+export type PromptFlightsRequest = z.infer<typeof PromptFlightsRequest>;
+
+/**
+ * Which flights got the prompt. Only idle and done flights do; the rest are skipped with their
+ * status, or null for a flight the daemon no longer has.
+ */
+export const PromptFlightsResponse = z.object({
+  sent: z.array(FlightId),
+  skipped: z.array(z.object({ id: FlightId, status: FlightStatus.nullable() })),
+});
+export type PromptFlightsResponse = z.infer<typeof PromptFlightsResponse>;
+
 export const ErrorResponse = z.object({ error: z.string() });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
 

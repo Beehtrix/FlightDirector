@@ -16,6 +16,8 @@ import {
   LaunchesState,
   LaunchWorktree,
   LayoutsState,
+  type PromptFlightsRequest,
+  PromptFlightsResponse,
   PrResponse,
   type SaveFileRequest,
   SaveFileResponse,
@@ -68,7 +70,7 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
 
 /**
  * Ending flights: stop a running one, resume or restart an exited one in place, close (forget)
- * one.
+ * one. And typing one follow-up prompt into several.
  */
 export interface FlightActions {
   stop(flightId: string): Promise<void>;
@@ -77,6 +79,8 @@ export interface FlightActions {
   /** Like resume, with a new conversation. */
   restart(flightId: string): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
+  /** Type one prompt into each of these flights that is idle or done; the rest are skipped. */
+  prompt(flightIds: string[], prompt: string): Promise<PromptFlightsResponse>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -90,6 +94,13 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     close: async (id) => {
       await request(conn, 'DELETE', path(id));
     },
+    prompt: async (flightIds, prompt) =>
+      PromptFlightsResponse.parse(
+        await request(conn, 'POST', '/prompt', {
+          flightIds,
+          prompt,
+        } satisfies PromptFlightsRequest),
+      ),
   };
 }
 

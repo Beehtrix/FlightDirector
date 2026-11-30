@@ -6,6 +6,7 @@ import {
   FLIGHT_COLORS,
   type FlightExit,
   type FlightInfo,
+  type FlightStatus,
   type FlightWorktree,
   type HookPayload,
   type ServerMessage,
@@ -96,6 +97,12 @@ export function promptPaste(prompt: string): string {
 
 /** How long after the paste the daemon presses Enter, so Claude has taken the paste in. */
 export const PROMPT_ENTER_DELAY_MS = 300;
+
+/**
+ * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
+ * needs-you (it could answer a permission prompt or question), working, or starting.
+ */
+export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done'];
 
 /** How long a flight may run without any hook event before it is flagged hooksMissing. */
 export const HOOKS_MISSING_MS = 20_000;
@@ -315,6 +322,28 @@ export class FlightRegistry {
     if (!flight.info.exit && this.#typePrompt(flight)) this.#pushList();
   }
 
+  /**
+   * Type one follow-up prompt into each listed flight that is idle or done (PROMPTABLE), the
+   * same way as a first prompt. The others are skipped with their status, or null if unknown.
+   */
+  promptFlights(
+    flightIds: readonly string[],
+    prompt: string,
+  ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[] } {
+    const sent: string[] = [];
+    const skipped: { id: string; status: FlightStatus | null }[] = [];
+    for (const id of new Set(flightIds)) {
+      const flight = this.#flights.get(id);
+      if (flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status)) {
+        this.#paste(id, prompt);
+        sent.push(id);
+      } else {
+        skipped.push({ id, status: flight?.info.status ?? null });
+      }
+    }
+    return { sent, skipped };
+  }
+
   /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */
   setMuted(flightId: string, muted: boolean): void {
     const flight = this.#get(flightId);
@@ -415,15 +444,19 @@ export class FlightRegistry {
    */
   #typePrompt(flight: Flight): boolean {
     if (flight.prompt === null) return false;
-    const { id } = flight.info;
     const prompt = flight.prompt;
     flight.prompt = null;
     flight.info.promptPending = false;
+    this.#paste(flight.info.id, prompt);
+    return true;
+  }
+
+  /** Type a prompt as one paste, then Enter a moment later so Claude has taken the paste in. */
+  #paste(id: string, prompt: string): void {
     this.input(id, promptPaste(prompt));
     this.#later(() => {
       if (this.#flights.has(id)) this.input(id, '\r');
     }, PROMPT_ENTER_DELAY_MS);
-    return true;
   }
 
   /** Apply the status reducer; returns whether the status changed. */

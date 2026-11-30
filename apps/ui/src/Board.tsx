@@ -473,6 +473,7 @@ export function Board({
                 onResume={onResumeExited}
                 onRestart={onRestartExited}
                 onClose={onCloseFlight}
+                onPrompt={actions.prompt}
                 onOpen={(flight) => {
                   setListView(false);
                   revealFlight(api, flight);

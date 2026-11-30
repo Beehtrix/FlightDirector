@@ -1,5 +1,6 @@
-import type { FlightInfo } from '@fd/shared';
+import type { FlightInfo, PromptFlightsResponse } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
+import { useState } from 'react';
 import type { DaemonClient } from './client';
 import { FlightRowActions, type RowHandlers } from './FlightRow';
 import { rankFlights } from './fuzzy';
@@ -8,24 +9,52 @@ import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from 
 import { useBoard } from './store';
 import { relativeTime, useNow } from './time';
 
+/** Flights a follow-up prompt reaches: Claude is waiting for the next prompt. */
+const promptable = (f: FlightInfo) => !f.exit && (f.status === 'idle' || f.status === 'done');
+
+/** What the prompt box says after a send: who got it, and who was skipped and why. */
+export function promptReport(
+  result: PromptFlightsResponse,
+  flights: readonly FlightInfo[],
+): string {
+  const name = (id: string) => {
+    const f = flights.find((x) => x.id === id);
+    return f ? flightLabel(f) : 'a closed flight';
+  };
+  const n = result.sent.length;
+  const sent = `Sent to ${n} flight${n === 1 ? '' : 's'}.`;
+  if (result.skipped.length === 0) return sent;
+  const skipped = result.skipped
+    .map((s) => `${name(s.id)} (${s.status ? STATUS_LABEL[s.status] : 'closed'})`)
+    .join(', ');
+  return `${sent} Skipped, not idle or done: ${skipped}.`;
+}
+
 /**
  * The board as a compact table, no live terminals: for scanning many flights at once. Each row
- * has Open and the same actions as the flight's sidebar row.
+ * has Open and the same actions as the flight's sidebar row, and a box above the table types one
+ * follow-up prompt into the ticked flights.
  */
 export function ListView({
   api,
   client,
   onOpen,
+  onPrompt,
   ...handlers
 }: {
   api: DockviewApi | null;
   client: DaemonClient;
   onOpen: (flight: FlightInfo) => void;
+  onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
 } & RowHandlers) {
   const flights = useBoard((s) => s.flights);
   const rows = rankFlights(flights, '');
   // "Since" must advance while no flight changes.
   const now = useNow(30_000);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [prompt, setPrompt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
 
   if (rows.length === 0) {
     return (
@@ -34,11 +63,76 @@ export function ListView({
       </p>
     );
   }
+  // Ticks on flights that have since exited or closed are dropped.
+  const selected = rows.filter((f) => !f.exit && ticked.has(f.id)).map((f) => f.id);
+  const ready = rows.filter(promptable);
+  const allReady = ready.length > 0 && ready.every((f) => ticked.has(f.id));
+  const toggle = (id: string) =>
+    setTicked((t) => {
+      const next = new Set(t);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const send = async () => {
+    setBusy(true);
+    setReport(null);
+    try {
+      const result = await onPrompt(selected, prompt);
+      setReport(promptReport(result, flights));
+      if (result.sent.length > 0) setPrompt('');
+    } catch (err) {
+      setReport(`Could not send the prompt: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="list-view">
+      <form
+        className="prompt-box"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <textarea
+          aria-label="Prompt for the ticked flights"
+          placeholder="One prompt for every ticked flight that is idle or done"
+          rows={2}
+          maxLength={20_000}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.ctrlKey) {
+              e.preventDefault();
+              if (prompt.trim() && selected.length > 0 && !busy) void send();
+            }
+          }}
+        />
+        <button
+          type="submit"
+          className="primary"
+          title="Type this prompt into each ticked flight that is idle or done (Ctrl+Enter)"
+          disabled={busy || prompt.trim() === '' || selected.length === 0}
+        >
+          Send to {selected.length}
+        </button>
+        {report && <p className="prompt-report">{report}</p>}
+      </form>
       <table>
         <thead>
           <tr>
+            <th className="tick">
+              <input
+                type="checkbox"
+                aria-label="Tick every idle or done flight"
+                title="Tick every idle or done flight"
+                checked={allReady}
+                disabled={ready.length === 0}
+                onChange={() => setTicked(allReady ? new Set() : new Set(ready.map((f) => f.id)))}
+              />
+            </th>
             <th>Flight</th>
             <th>Status</th>
             <th>Since</th>
@@ -51,6 +145,15 @@ export function ListView({
         <tbody>
           {rows.map((f) => (
             <tr key={f.id} className={`row-${f.status}`}>
+              <td className="tick">
+                <input
+                  type="checkbox"
+                  aria-label={`Send the prompt to ${flightLabel(f)}`}
+                  checked={!f.exit && ticked.has(f.id)}
+                  disabled={f.exit !== null}
+                  onChange={() => toggle(f.id)}
+                />
+              </td>
               <td>
                 <button type="button" className="list-name" onClick={() => onOpen(f)}>
                   <StatusDot status={f.status} />

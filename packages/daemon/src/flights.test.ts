@@ -452,6 +452,59 @@ describe('launch options', () => {
     expect(registry.create(CWD).promptPending).toBe(false);
   });
 
+  it('types one follow-up prompt into idle and done flights only, and names the rest', async () => {
+    const ptys: FakePty[] = [];
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(
+      () => {
+        const p = new FakePty();
+        ptys.push(p);
+        return p;
+      },
+      () => true,
+      Date.now,
+      (fn) => timers.push(fn),
+    );
+    const idle = registry.create(CWD).id;
+    const done = registry.create(CWD).id;
+    const blocked = registry.create(CWD).id;
+    const working = registry.create(CWD).id;
+    const starting = registry.create(CWD).id;
+    const exited = registry.create(CWD).id;
+    for (const id of [idle, done, blocked, working, exited]) {
+      registry.hook(id, { hook_event_name: 'SessionStart' });
+    }
+    registry.hook(done, { hook_event_name: 'Stop' });
+    registry.hook(blocked, {
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+    });
+    registry.hook(working, { hook_event_name: 'UserPromptSubmit' });
+    ptys[5]?.emitExit(0);
+    await vi.waitFor(() => expect(registry.info(exited).status).toBe('exited'));
+    timers.splice(0);
+
+    const result = registry.promptFlights(
+      [idle, done, blocked, working, starting, exited, 'gone', idle],
+      'run the tests\nand commit',
+    );
+    expect(result.sent).toEqual([idle, done]);
+    expect(result.skipped).toEqual([
+      { id: blocked, status: 'needs-you' },
+      { id: working, status: 'working' },
+      { id: starting, status: 'starting' },
+      { id: exited, status: 'exited' },
+      { id: 'gone', status: null },
+    ]);
+    const paste = '\u001b[200~run the tests\nand commit\u001b[201~';
+    expect(ptys[0]?.writes).toEqual([paste]);
+    expect(ptys[1]?.writes).toEqual([paste]);
+    for (const p of ptys.slice(2)) expect(p.writes).toEqual([]);
+    for (const fn of timers.splice(0)) fn();
+    expect(ptys[0]?.writes.at(-1)).toBe('\r');
+    expect(ptys[1]?.writes.at(-1)).toBe('\r');
+  });
+
   it('promptPaste keeps newlines and tabs and drops other control characters', () => {
     expect(promptPaste('a\tb\u0007c\u0003')).toBe('\u001b[200~a\tbc\u001b[201~');
   });

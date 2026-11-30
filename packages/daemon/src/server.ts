@@ -7,6 +7,8 @@ import {
   LaunchesState,
   type LaunchWorktree,
   LayoutsState,
+  PromptFlightsRequest,
+  type PromptFlightsResponse,
   parseMessage,
   RemoveWorktreeRequest,
   SaveFileRequest,
@@ -357,6 +359,17 @@ async function handleHttp(
       }
       return;
     }
+    case 'POST /prompt': {
+      // One follow-up prompt for several flights; only idle and done ones get it.
+      const body = await readJson(req, res, PromptFlightsRequest);
+      if (!body) return;
+      sendJson(
+        res,
+        200,
+        registry.promptFlights(body.flightIds, body.prompt) satisfies PromptFlightsResponse,
+      );
+      return;
+    }
     case 'GET /resumable':
       sendJson(res, 200, resume.pending());
       return;
@@ -406,9 +419,15 @@ async function handleHttp(
     }
   }
   if (
-    ['/flights', '/launches', '/layouts', '/resumable', '/settings', '/worktrees'].includes(
-      pathname,
-    )
+    [
+      '/flights',
+      '/launches',
+      '/layouts',
+      '/prompt',
+      '/resumable',
+      '/settings',
+      '/worktrees',
+    ].includes(pathname)
   ) {
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
