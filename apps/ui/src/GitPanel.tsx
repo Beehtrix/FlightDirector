@@ -14,6 +14,8 @@ export interface GitApi {
    * editor holds, an unchanged file answers { unchanged: true } instead of its text.
    */
   listDir(flightId: string, path: string): Promise<import('@fd/shared').DirListing>;
+  /** Every file under the flight's root, for "Go to file". */
+  fileNames(flightId: string): Promise<import('@fd/shared').FileNames>;
   readFile(flightId: string, path: string, known?: string): Promise<import('@fd/shared').FileRead>;
   /** Save an edited file; refused with { conflict: true } if it changed since `baseHash`. */
   saveFile(

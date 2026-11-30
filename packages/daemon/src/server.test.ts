@@ -806,11 +806,22 @@ describe('prompt API', () => {
   });
 });
 
+describe('filenames API', () => {
+  it("lists the names of the files under a flight's root", async () => {
+    const { id } = registry.create(previous.cwd);
+    const res = await call('GET', `/flights/${id}/filenames`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ root: previous.cwd, paths: [], truncated: false });
+    expect((await call('POST', `/flights/${id}/filenames`)).status).toBe(404);
+  });
+});
+
 describe('unknown flights', () => {
   it('answers 404 on every flight route', async () => {
     const routes: [string, string, unknown?][] = [
       ['PUT', '/flights/nope/file?path=a.ts', { text: 'x', baseHash: 'h' }],
       ['GET', '/flights/nope/files'],
+      ['GET', '/flights/nope/filenames'],
       ['GET', '/flights/nope/git'],
       ['DELETE', '/flights/nope/worktree'],
       ['POST', '/flights/nope/stop'],

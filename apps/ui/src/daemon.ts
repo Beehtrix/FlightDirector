@@ -6,6 +6,7 @@ import {
   DirListing,
   ErrorResponse,
   FileChangeList,
+  FileNames,
   FileRead,
   FlightInfo,
   FlightList,
@@ -249,6 +250,10 @@ export function gitApi(conn: DaemonConnection): GitApi {
           'GET',
           `/flights/${encodeURIComponent(flightId)}/files?path=${encodeURIComponent(path)}`,
         ),
+      ),
+    fileNames: async (flightId) =>
+      FileNames.parse(
+        await request(conn, 'GET', `/flights/${encodeURIComponent(flightId)}/filenames`),
       ),
     readFile: async (flightId, path, known) =>
       FileRead.parse(

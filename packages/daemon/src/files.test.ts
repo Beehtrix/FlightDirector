@@ -12,7 +12,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decorate, FileService } from './files.js';
+import { decorate, FileService, walkFiles } from './files.js';
 import { GitService, RequestError, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
@@ -197,6 +197,51 @@ describe('FileService', () => {
       expect(listing.entries).toEqual([
         { name: 'secret.txt', path: 'secret.txt', kind: 'file', ignored: false, status: null },
       ]);
+    } finally {
+      if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+      else process.env.GIT_CEILING_DIRECTORIES = before;
+    }
+  });
+});
+
+describe('FileService.names', () => {
+  const files = new FileService(new GitService());
+
+  it('lists tracked and untracked files in a repo, never ignored ones', async () => {
+    const { root, paths, truncated } = await files.names(path.join(repo, 'src'));
+    expect(root).toBe(path.normalize(repo));
+    expect(truncated).toBe(false);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        '.gitignore',
+        'README.md',
+        'src/app.ts',
+        'drafts/idea.md',
+        'logo.bin',
+      ]),
+    );
+    expect(paths.some((p) => p.startsWith('node_modules/'))).toBe(false);
+  });
+
+  it('walks a folder outside any repo, skipping node_modules and .git', async () => {
+    const plain = path.join(base, 'plain folder');
+    mkdirSync(path.join(plain, 'src', 'deep'), { recursive: true });
+    mkdirSync(path.join(plain, 'node_modules', 'x'), { recursive: true });
+    mkdirSync(path.join(plain, '.git'));
+    writeFileSync(path.join(plain, 'src', 'deep', 'a.ts'), '');
+    writeFileSync(path.join(plain, 'b.md'), '');
+    writeFileSync(path.join(plain, 'node_modules', 'x', 'index.js'), '');
+    writeFileSync(path.join(plain, '.git', 'HEAD'), '');
+    expect(await walkFiles(plain, 100)).toEqual(['b.md', 'src/deep/a.ts']);
+    expect(await walkFiles(plain, 1)).toEqual(['b.md']);
+    const before = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = base;
+    try {
+      expect(await files.names(plain)).toEqual({
+        root: path.resolve(plain),
+        paths: ['b.md', 'src/deep/a.ts'],
+        truncated: false,
+      });
     } finally {
       if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
       else process.env.GIT_CEILING_DIRECTORIES = before;

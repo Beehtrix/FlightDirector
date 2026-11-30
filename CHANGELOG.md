@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The Files view has a **Go to file** box: type part of a file's path to list matching files, then Enter or click to open one in the editor, without expanding folders. In a repo it searches the files git tracks plus new ones that are not ignored.
 - Flights can be renamed: **Rename** on a flight's row in the flight list or list view. The tab, switcher, pop-out, and toasts use the new name, and a resumed flight keeps it, so two flights in one folder can be told apart. Clear the name to go back to the folder name.
 - The resume banner can dismiss one previous flight: each row has **Dismiss** beside **Resume**, and the banner's own button is now **Dismiss all**.
 - One follow-up prompt for several flights: in the list view, tick the flights, write the prompt above the table, and **Send**. Only flights that are idle or done get it; ones that are working, starting, or need you are skipped and named, so a prompt never answers a permission prompt or question.

@@ -49,3 +49,31 @@ export function rankFlights(flights: readonly FlightInfo[], query: string): Flig
   }
   return scored.sort((a, b) => b.score - a.score).map((s) => s.flight);
 }
+
+/** How many matches "Go to file" lists. */
+export const MAX_FILE_MATCHES = 50;
+
+/**
+ * Root-relative paths (forward slashes) that match `query`, best first: a match in the file name
+ * beats one only in the folders, then shorter paths win. Backslashes in the query count as
+ * slashes, so a Windows path pasted from Claude's output still matches.
+ */
+export function rankPaths(
+  paths: readonly string[],
+  query: string,
+  limit = MAX_FILE_MATCHES,
+): string[] {
+  const q = query.trim().replace(/\\/g, '/');
+  if (q === '') return [];
+  const scored: { path: string; score: number }[] = [];
+  for (const p of paths) {
+    const byPath = fuzzyScore(q, p);
+    if (byPath === null) continue;
+    const byName = fuzzyScore(q, p.slice(p.lastIndexOf('/') + 1));
+    scored.push({ path: p, score: Math.max((byName ?? -Infinity) + 10, byPath) });
+  }
+  return scored
+    .sort((a, b) => b.score - a.score || a.path.length - b.path.length)
+    .slice(0, limit)
+    .map((s) => s.path);
+}

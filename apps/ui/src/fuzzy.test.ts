@@ -1,6 +1,6 @@
 import type { FlightInfo, FlightStatus } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { fuzzyScore, rankFlights } from './fuzzy';
+import { fuzzyScore, rankFlights, rankPaths } from './fuzzy';
 
 const flight = (id: string, cwd: string, status: FlightStatus = 'idle'): FlightInfo => ({
   id,
@@ -56,5 +56,29 @@ describe('rankFlights', () => {
     expect(rankFlights(flights, 'api').map((f) => f.id)).toEqual(['b', 'd']);
     expect(rankFlights(flights, 'jane').map((f) => f.id)).toEqual(['c']);
     expect(rankFlights(flights, 'zzz')).toEqual([]);
+  });
+});
+
+describe('rankPaths', () => {
+  const paths = [
+    'src/app.ts',
+    'docs/apple/notes.md',
+    'packages/daemon/src/app.test.ts',
+    'README.md',
+  ];
+
+  it('ranks a file name match first, then shorter paths, and drops non-matches', () => {
+    expect(rankPaths(paths, 'app')).toEqual([
+      'src/app.ts',
+      'packages/daemon/src/app.test.ts',
+      'docs/apple/notes.md',
+    ]);
+    expect(rankPaths(paths, 'zzz')).toEqual([]);
+    expect(rankPaths(paths, '  ')).toEqual([]);
+  });
+
+  it('matches folders, takes backslashes as slashes, and caps the list', () => {
+    expect(rankPaths(paths, 'daemon\\src\\app')).toEqual(['packages/daemon/src/app.test.ts']);
+    expect(rankPaths(paths, 'a', 2)).toHaveLength(2);
   });
 });

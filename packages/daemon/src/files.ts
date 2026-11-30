@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ChangeKind, DirEntry, DirListing, FileChange, FileRead } from '@fd/shared';
+import type { ChangeKind, DirEntry, DirListing, FileChange, FileNames, FileRead } from '@fd/shared';
 import {
   checkRelative,
   type GitService,
@@ -99,6 +99,45 @@ const SETTLED_MS = 2000;
 
 /** At most this many files' hashes are remembered. */
 const MAX_HASHES = 256;
+
+/** The most paths "Go to file" is sent. */
+export const MAX_FILE_NAMES = 20_000;
+
+/** The most folders a walk outside a repo reads, so a huge tree cannot keep it busy. */
+const MAX_WALK_DIRS = 5_000;
+
+/** Folders a walk outside a repo never enters. */
+const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+
+/**
+ * Files under `root` (root-relative, forward slashes), folder by folder, for a folder outside any
+ * repo. Never enters .git or node_modules, never follows links, and stops after `limit` files or
+ * MAX_WALK_DIRS folders. A folder that cannot be read is skipped.
+ */
+export async function walkFiles(root: string, limit: number): Promise<string[]> {
+  const out: string[] = [];
+  const queue = [''];
+  for (let read = 0; queue.length > 0 && read < MAX_WALK_DIRS; read++) {
+    const rel = queue.shift() as string;
+    let dirents: Dirent[];
+    try {
+      dirents = await readdir(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    dirents.sort((a, b) => byName.compare(a.name, b.name));
+    for (const d of dirents) {
+      const p = rel === '' ? d.name : `${rel}/${d.name}`;
+      if (d.isDirectory()) {
+        if (!SKIPPED_DIRS.has(d.name.toLowerCase())) queue.push(p);
+      } else if (d.isFile()) {
+        out.push(p);
+        if (out.length >= limit) return out;
+      }
+    }
+  }
+  return out;
+}
 
 export class FileService {
   readonly #git: GitService;
@@ -214,6 +253,30 @@ export class FileService {
         Number(a.kind === 'file') - Number(b.kind === 'file') || byName.compare(a.name, b.name),
     );
     return { root, path: rel, entries };
+  }
+
+  /**
+   * Every file under the root, for "Go to file": in a repo, `git ls-files` of tracked files and
+   * untracked ones not ignored; outside one, walkFiles. Opening one still goes through read.
+   */
+  async names(cwd: string): Promise<FileNames> {
+    const { root, repo } = await this.#root(cwd);
+    let paths: string[];
+    if (repo) {
+      const out = await this.#run(root, [
+        'ls-files',
+        '-z',
+        '--cached',
+        '--others',
+        '--exclude-standard',
+      ]);
+      // A conflicted file is listed once per stage.
+      paths = [...new Set(out.split('\0').filter(Boolean))];
+    } else {
+      paths = await walkFiles(root, MAX_FILE_NAMES + 1);
+    }
+    const truncated = paths.length > MAX_FILE_NAMES;
+    return { root, paths: truncated ? paths.slice(0, MAX_FILE_NAMES) : paths, truncated };
   }
 
   /**

@@ -225,8 +225,9 @@ async function handleHttp(
     return;
   }
 
-  // Files view: one folder, or one file's text, under a flight's root (docs/SPEC.md, Files view).
-  const filesMatch = /^\/flights\/([^/]+)\/(files|file)$/.exec(pathname);
+  // Files view: one folder, one file's text, or every file's name, under a flight's root
+  // (docs/SPEC.md, Files view).
+  const filesMatch = /^\/flights\/([^/]+)\/(files|file|filenames)$/.exec(pathname);
   const saving = filesMatch?.[2] === 'file' && req.method === 'PUT';
   if (filesMatch && (req.method === 'GET' || saving)) {
     const flight = flightOr404(res, registry, decodeURIComponent(filesMatch[1] as string));
@@ -245,9 +246,11 @@ async function handleHttp(
       sendJson(
         res,
         200,
-        filesMatch[2] === 'files'
-          ? await files.list(cwd, rel)
-          : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
+        filesMatch[2] === 'filenames'
+          ? await files.names(cwd)
+          : filesMatch[2] === 'files'
+            ? await files.list(cwd, rel)
+            : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
       );
     } catch (err) {
       if (!(err instanceof RequestError)) throw err;

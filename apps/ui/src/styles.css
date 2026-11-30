@@ -685,8 +685,32 @@ body,
   cursor: pointer;
 }
 
-.tree-row:hover:not(:disabled) {
+.tree-row:hover:not(:disabled),
+.tree-row.active {
   background: var(--surface-2);
+}
+
+/* Go to file: a box above the tree, and its matches in place of the tree. */
+.go-to-file {
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 6px 8px 2px;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.file-matches .tree-name {
+  flex: none;
+  max-width: 60%;
+}
+
+.file-matches .match-dir {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tree-row:focus-visible {

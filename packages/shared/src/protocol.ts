@@ -412,6 +412,19 @@ export const DirListing = z.object({
 });
 export type DirListing = z.infer<typeof DirListing>;
 
+/**
+ * GET /flights/<id>/filenames: every file under the flight's root, for "Go to file". In a repo,
+ * the files git knows plus untracked ones not ignored; outside one, a bounded walk.
+ */
+export const FileNames = z.object({
+  root: z.string(),
+  /** Root-relative paths with forward slashes. */
+  paths: z.array(z.string()),
+  /** More files exist than were listed. */
+  truncated: z.boolean(),
+});
+export type FileNames = z.infer<typeof FileNames>;
+
 export const CheckState = z.enum(['pass', 'fail', 'pending', 'skipped']);
 export type CheckState = z.infer<typeof CheckState>;
 

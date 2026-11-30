@@ -1,5 +1,6 @@
-import type { ChangeKind, DirEntry, DirListing } from '@fd/shared';
+import type { ChangeKind, DirEntry, DirListing, FileNames } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { rankPaths } from './fuzzy';
 import type { GitApi } from './GitPanel';
 import { useBoard } from './store';
 
@@ -34,6 +35,11 @@ export function FilesPanel({
   const tick = useBoard((s) => (flightId ? (s.gitTicks[flightId] ?? 0) : 0));
   const [dirs, setDirs] = useState<Map<string, Loaded>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // "Go to file": the query, every file's name (read once a query is typed), and the picked match.
+  const [query, setQuery] = useState('');
+  const [names, setNames] = useState<FileNames | { error: string } | null>(null);
+  const [active, setActive] = useState(0);
+  const searching = query.trim() !== '';
   // The flight shown now; a listing that arrives for an earlier one is dropped.
   const shown = useRef(flightId);
   shown.current = flightId;
@@ -52,12 +58,27 @@ export function FilesPanel({
     [git],
   );
 
-  // A different flight starts from its root, collapsed.
+  // A different flight starts from its root, collapsed, with no query.
   useEffect(() => {
     setDirs(new Map());
     setExpanded(new Set());
+    setQuery('');
     if (flightId) void load(flightId, '');
   }, [flightId, load]);
+
+  // File names are read when a query is typed, and again after the repo changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick only marks the names stale
+  useEffect(() => setNames(null), [flightId, tick]);
+  useEffect(() => {
+    if (!flightId || !searching || names !== null) return;
+    const id = flightId;
+    git.fileNames(id).then(
+      (loaded) => shown.current === id && setNames(loaded),
+      (err: unknown) =>
+        shown.current === id &&
+        setNames({ error: err instanceof Error ? err.message : String(err) }),
+    );
+  }, [flightId, searching, names, git]);
 
   // The repo changed: reload the root and every open folder.
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a reload; expanded is read at that moment
@@ -145,12 +166,72 @@ export function FilesPanel({
     });
   };
 
+  const matches = names && 'paths' in names ? rankPaths(names.paths, query) : [];
+  const pick = (path: string) => {
+    onOpenFile(flightId, path, path.slice(path.lastIndexOf('/') + 1));
+    setQuery('');
+  };
+
   return (
     <div className="files">
-      <div className="git-subhead" title={root.root}>
-        {root.root.split(/[\\/]/).filter(Boolean).at(-1) ?? root.root}
-      </div>
-      <ul className="tree">{rows(root, 0)}</ul>
+      <input
+        className="go-to-file"
+        type="search"
+        aria-label="Go to file"
+        placeholder="Go to file"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setActive((i) => Math.min(Math.max(i + step, 0), Math.max(matches.length - 1, 0)));
+          } else if (e.key === 'Enter') {
+            const path = matches[active];
+            if (path) pick(path);
+          } else if (e.key === 'Escape') {
+            setQuery('');
+          }
+        }}
+      />
+      {searching ? (
+        <ul className="tree file-matches">
+          {names === null && <li className="tree-note">Reading file names...</li>}
+          {names && 'error' in names && <li className="tree-note error">{names.error}</li>}
+          {names && 'paths' in names && matches.length === 0 && (
+            <li className="tree-note">No file matches</li>
+          )}
+          {matches.map((path, i) => {
+            const slash = path.lastIndexOf('/');
+            return (
+              <li key={path}>
+                <button
+                  type="button"
+                  className={`tree-row ${i === active ? 'active' : ''}`}
+                  title={path}
+                  onClick={() => pick(path)}
+                >
+                  <span className="tree-name">{path.slice(slash + 1)}</span>
+                  {slash > 0 && <span className="match-dir">{path.slice(0, slash)}</span>}
+                </button>
+              </li>
+            );
+          })}
+          {names && 'paths' in names && names.truncated && (
+            <li className="tree-note">Only the first {names.paths.length} files are searched.</li>
+          )}
+        </ul>
+      ) : (
+        <>
+          <div className="git-subhead" title={root.root}>
+            {root.root.split(/[\\/]/).filter(Boolean).at(-1) ?? root.root}
+          </div>
+          <ul className="tree">{rows(root, 0)}</ul>
+        </>
+      )}
     </div>
   );
 }
