@@ -1,6 +1,6 @@
 import type { DaemonConnection, FlightInfo } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getSettings, gitApi, launchApi } from './daemon';
+import { dismissOneResumable, getSettings, gitApi, launchApi } from './daemon';
 
 const conn: DaemonConnection = { port: 51234, token: 't'.repeat(64), devCwds: [] };
 
@@ -106,6 +106,22 @@ describe('launchApi.removeLaunchWorktree', () => {
     });
     stubFetch(() => json(200, {}));
     expect(await launchApi(conn).removeLaunchWorktree(tree, true)).toBe(0);
+  });
+});
+
+describe('dismissOneResumable', () => {
+  it('deletes one record and returns the ones still offered', async () => {
+    const left = {
+      id: 'b',
+      cwd: 'D:\\My Repo',
+      args: [],
+      sessionId: 'deadbeef-0000-4000-8000-000000000001',
+      savedAt: 1,
+    };
+    const calls = stubFetch(() => json(200, [left]));
+    expect(await dismissOneResumable(conn, 'a 1')).toEqual([left]);
+    expect(calls[0]?.url).toBe('http://127.0.0.1:51234/resumable/a%201');
+    expect(calls[0]?.init.method).toBe('DELETE');
   });
 });
 

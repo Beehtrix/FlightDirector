@@ -64,7 +64,7 @@ Three processes:
 | **Close** | Window X button | Window hides. Daemon and flights keep running. Tray shows active count and a red dot if any flight needs the user. |
 | **Open** | Tray click, app launch | Window shows and reattaches to the running daemon. |
 | **Quit** | Tray menu "Quit FlightDirector", `Ctrl+Shift+Q` | Confirms if any flight is `working`. Stops every PTY, stops the daemon, exits. Each flight's folder, flags, and Claude session ID are already saved (see Resume). |
-| **Resume** | Next app start after Quit, a crash, or a reboot | A banner lists the previous flights with "Resume all", a resume button per flight, and "Dismiss". Nothing restarts without asking. Resuming runs `claude --resume <sessionId>` in the same folder with the same flags. |
+| **Resume** | Next app start after Quit, a crash, or a reboot | A banner lists the previous flights with "Resume all", "Dismiss all", and a Resume and a Dismiss button per flight. Nothing restarts without asking. Resuming runs `claude --resume <sessionId>` in the same folder with the same flags. |
 
 No autostart at login. No Windows service. No idle auto-shutdown. The daemon exists only between app start and Quit.
 

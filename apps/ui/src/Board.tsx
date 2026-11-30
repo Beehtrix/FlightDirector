@@ -62,6 +62,7 @@ const SAVE_LAST_DELAY_MS = 500;
 export interface Resume {
   one(id: string): Promise<FlightInfo>;
   dismiss(): Promise<void>;
+  dismissOne(id: string): Promise<void>;
 }
 
 export function Board({
@@ -463,7 +464,12 @@ export function Board({
             </div>
           </aside>
           <div className="main">
-            <ResumeBanner onResumeAll={resumeAll} onResume={resumeOne} onDismiss={resume.dismiss} />
+            <ResumeBanner
+              onResumeAll={resumeAll}
+              onResume={resumeOne}
+              onDismiss={resume.dismiss}
+              onDismissOne={resume.dismissOne}
+            />
             {listView && (
               <ListView
                 api={api}

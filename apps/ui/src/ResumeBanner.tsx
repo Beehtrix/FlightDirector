@@ -7,10 +7,12 @@ export function ResumeBanner({
   onResumeAll,
   onResume,
   onDismiss,
+  onDismissOne,
 }: {
   onResumeAll: () => Promise<void>;
   onResume: (id: string) => Promise<void>;
   onDismiss: () => Promise<void>;
+  onDismissOne: (id: string) => Promise<void>;
 }) {
   const records = useBoard((s) => s.resumable);
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export function ResumeBanner({
           Resume all
         </button>
         <button type="button" disabled={busy} onClick={() => run(onDismiss)}>
-          Dismiss
+          Dismiss all
         </button>
       </div>
       <ul>
@@ -50,6 +52,14 @@ export function ResumeBanner({
             <span className="path">{r.cwd}</span>
             <button type="button" disabled={busy} onClick={() => run(() => onResume(r.id))}>
               Resume
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              title="Do not offer this flight again"
+              onClick={() => run(() => onDismissOne(r.id))}
+            >
+              Dismiss
             </button>
           </li>
         ))}

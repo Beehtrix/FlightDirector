@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The resume banner can dismiss one previous flight: each row has **Dismiss** beside **Resume**, and the banner's own button is now **Dismiss all**.
 - One follow-up prompt for several flights: in the list view, tick the flights, write the prompt above the table, and **Send**. Only flights that are idle or done get it; ones that are working, starting, or need you are skipped and named, so a prompt never answers a permission prompt or question.
 - An exited flight with no conversation to resume (for example one that exited at sign-in or the trust prompt) offers **Start again**, which starts it in the same tile with the same folder, flags, name, color, and worktree, instead of only Close.
 - The terminal font size can be changed under **Settings**, Terminal (9 to 24 px, 13 by default). It applies to every tile and pop-out right away.

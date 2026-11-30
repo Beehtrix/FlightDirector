@@ -219,6 +219,16 @@ export async function dismissResumable(conn: DaemonConnection): Promise<void> {
   await request(conn, 'DELETE', '/resumable');
 }
 
+/** Forget one previous flight; resolves to the ones still offered. */
+export async function dismissOneResumable(
+  conn: DaemonConnection,
+  id: string,
+): Promise<FlightRecord[]> {
+  return FlightRecordList.parse(
+    await request(conn, 'DELETE', `/resumable/${encodeURIComponent(id)}`),
+  );
+}
+
 /** Read-only git queries for one flight's repo. */
 export function gitApi(conn: DaemonConnection): GitApi {
   const base = (flightId: string) => `/flights/${encodeURIComponent(flightId)}/git`;

@@ -15,6 +15,7 @@ import { Board, type Resume } from './Board';
 import { DaemonClient } from './client';
 import {
   addFlight,
+  dismissOneResumable,
   dismissResumable,
   ensureDevFlights,
   type FlightActions,
@@ -104,6 +105,9 @@ function App() {
         dismiss: async () => {
           await dismissResumable(conn);
           useBoard.setState({ resumable: [] });
+        },
+        dismissOne: async (id) => {
+          useBoard.setState({ resumable: await dismissOneResumable(conn, id) });
         },
       };
       const saveLayouts = (next: LayoutsState) => {
