@@ -19,8 +19,10 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-function renameWithRetry(from: string, to: string): Promise<void> {
-  return withRetry(() => rename(from, to));
+export type Rename = (from: string, to: string) => Promise<void>;
+
+function renameWithRetry(from: string, to: string, move: Rename = rename): Promise<void> {
+  return withRetry(() => move(from, to));
 }
 
 export type ReadText = (file: string) => Promise<string>;
@@ -51,18 +53,22 @@ export async function readIfExists(
  */
 export class JsonFileWriter {
   readonly #file: string;
+  readonly #rename: Rename;
   #queue: Promise<void> = Promise.resolve();
 
-  constructor(file: string) {
+  /** `move` replaces fs.rename in tests. */
+  constructor(file: string, move: Rename = rename) {
     this.#file = file;
+    this.#rename = move;
   }
 
   write(data: unknown): Promise<void> {
     const file = this.#file;
+    const move = this.#rename;
     const run = async () => {
       const tmp = `${file}.tmp`;
       await writeFile(tmp, JSON.stringify(data, null, 2), 'utf8');
-      await renameWithRetry(tmp, file);
+      await renameWithRetry(tmp, file, move);
     };
     const result = this.#queue.then(run);
     this.#queue = result.catch(() => {});

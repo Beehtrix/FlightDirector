@@ -1,4 +1,5 @@
-import type { FlightId, FlightInfo } from '@fd/shared';
+import type { FlightId, FlightInfo, HoustonState } from '@fd/shared';
+import { flightLabel } from './layout';
 
 /**
  * Whether the flight has news the user has not looked at: a finished run, or a crash. Focusing it
@@ -31,4 +32,23 @@ export function nextFlight(
     if (waiting[0]) return waiting[0];
   }
   return null;
+}
+
+/**
+ * What Houston tells Electron main: the flights that need the user, the crashes not yet seen, and
+ * the finished runs, each without muted flights, plus how many flights are still running.
+ */
+export function houstonState(flights: readonly FlightInfo[]): HoustonState {
+  return {
+    blocked: flights
+      .filter((f) => f.status === 'needs-you' && !f.muted)
+      .map((f) => ({ id: f.id, name: flightLabel(f), notice: f.notice })),
+    crashed: flights
+      .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)
+      .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),
+    done: flights
+      .filter((f) => f.status === 'done' && !f.muted)
+      .map((f) => ({ id: f.id, name: flightLabel(f) })),
+    active: flights.filter((f) => f.exit === null).length,
+  };
 }

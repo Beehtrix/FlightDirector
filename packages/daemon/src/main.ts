@@ -5,7 +5,7 @@ import { generateToken } from './auth.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
-import { GitWatch } from './git-watch.js';
+import { GitWatch, wireGitWatch } from './git-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { listenLocal } from './port.js';
 import { createClaudeSpawner } from './pty.js';
@@ -39,15 +39,7 @@ const gitWatch = new GitWatch(
   (cwd) => git.root(cwd),
   (flightId) => registry.announce({ type: 'git-changed', flightId }),
 );
-registry.onChange(() => {
-  for (const f of registry.list()) {
-    if (f.exit) gitWatch.untrack(f.id);
-    else void gitWatch.track(f.id, f.cwd);
-  }
-});
-registry.onHook((flightId, payload) => {
-  if (payload.hook_event_name === 'Stop') gitWatch.poke(flightId);
-});
+wireGitWatch(registry, gitWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
 const server = createDaemonServer(token, {
   registry,

@@ -708,6 +708,36 @@ describe('websocket', () => {
   });
 });
 
+describe('websocket seen, set-muted, and detach', () => {
+  it('marks a finished flight seen, mutes it, and stops output after detach', async () => {
+    const { id } = registry.create(previous.cwd);
+    const pty = ptys[0];
+    if (!pty) throw new Error('expected a PTY');
+    expect((await call('POST', `/hooks/${id}`, { hook_event_name: 'Stop' })).status).toBe(200);
+    expect(registry.info(id).status).toBe('done');
+    const socket = await openSocket();
+    // Messages are handled in order, so once the invalid one is answered the ones before it were.
+    const handled = async () => {
+      socket.send({ type: 'nope' });
+      expect(await socket.next()).toEqual({ type: 'error', message: 'invalid message' });
+    };
+
+    socket.send({ type: 'seen', flightId: id });
+    socket.send({ type: 'set-muted', flightId: id, muted: true });
+    await handled();
+    expect(registry.info(id)).toMatchObject({ status: 'idle', muted: true });
+
+    socket.send({ type: 'attach', flightId: id });
+    expect(await socket.next()).toMatchObject({ type: 'snapshot', flightId: id });
+    socket.send({ type: 'detach', flightId: id });
+    await handled();
+    pty.print('after detach');
+    await handled();
+    expect(socket.queued()).toEqual([]);
+    socket.ws.close();
+  });
+});
+
 describe('unknown flights', () => {
   it('answers 404 on every flight route', async () => {
     const routes: [string, string, unknown?][] = [
@@ -732,6 +762,26 @@ describe('HTTP limits', () => {
     const big = { last: { blob: 'x'.repeat(1024 * 1024) }, saved: [] };
     expect((await call('PUT', '/layouts', big)).status).toBe(413);
     expect(await (await call('GET', '/layouts')).json()).toEqual({ last: null, saved: [] });
+  });
+
+  it('takes a file save over the 1 MB limit of other requests', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd save limit '));
+    await writeFile(path.join(dir, 'big.txt'), 'old');
+    try {
+      const { id } = registry.create(dir);
+      const read = await (await call('GET', `/flights/${id}/file?path=big.txt`)).json();
+      const text = 'x'.repeat(1.5 * 1024 * 1024);
+      const saved = await call('PUT', `/flights/${id}/file?path=big.txt`, {
+        text,
+        baseHash: read.hash,
+      });
+      expect(saved.status).toBe(200);
+      expect((await (await call('GET', `/flights/${id}/file?path=big.txt`)).json()).text).toBe(
+        text,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('answers a CORS preflight with 204 and the allowed headers', async () => {

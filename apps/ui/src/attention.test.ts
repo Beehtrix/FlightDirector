@@ -1,6 +1,6 @@
 import type { FlightInfo, FlightStatus } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { nextFlight, unseen } from './attention';
+import { houstonState, nextFlight, unseen } from './attention';
 
 const flight = (id: string, status: FlightStatus, statusSince: number): FlightInfo => ({
   id,
@@ -68,5 +68,26 @@ describe('unseen', () => {
     expect(unseen({ ...flight('c', 'error', 1), crashSeen: true })).toBe(false);
     expect(unseen(flight('d', 'idle', 1))).toBe(false);
     expect(unseen(flight('e', 'exited', 1))).toBe(false);
+  });
+});
+
+describe('houstonState', () => {
+  it('leaves muted flights out and counts only flights still running as active', () => {
+    const blocked = { ...flight('blocked', 'needs-you', 1), notice: 'Allow Bash?' };
+    const mutedBlocked = { ...flight('muted', 'needs-you', 2), muted: true };
+    const crashed = { ...flight('crashed', 'error', 3), exit: { exitCode: 3 } };
+    const seenCrash = { ...flight('seen', 'error', 4), exit: { exitCode: 1 }, crashSeen: true };
+    const done = flight('done', 'done', 5);
+    const mutedDone = { ...flight('quiet', 'done', 6), muted: true };
+    const exited = { ...flight('exited', 'exited', 7), exit: { exitCode: 0 } };
+    expect(
+      houstonState([blocked, mutedBlocked, crashed, seenCrash, done, mutedDone, exited]),
+    ).toEqual({
+      blocked: [{ id: 'blocked', name: 'blocked', notice: 'Allow Bash?' }],
+      crashed: [{ id: 'crashed', name: 'crashed', exitCode: 3 }],
+      done: [{ id: 'done', name: 'done' }],
+      // Muted flights still run; the two crashes and the exited flight do not.
+      active: 4,
+    });
   });
 });

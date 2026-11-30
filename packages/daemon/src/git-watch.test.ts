@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
+import type { FlightInfo, HookPayload } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitWatch, isIgnored, type WatchFn } from './git-watch.js';
+import { GitWatch, isIgnored, type WatchFn, wireGitWatch } from './git-watch.js';
 
 describe('isIgnored', () => {
   it('ignores object storage, logs, dependencies, and build output', () => {
@@ -117,5 +118,40 @@ describe('GitWatch root lookups', () => {
     await Promise.all([gw.track('f1', 'C:\\plain'), gw.track('f1', 'C:\\plain')]);
     await gw.track('f1', 'C:\\plain');
     expect(lookups).toBe(1);
+  });
+});
+
+describe('wireGitWatch', () => {
+  it('tracks running flights, untracks exited ones, and refreshes on a Stop hook', () => {
+    let flights: Pick<FlightInfo, 'id' | 'cwd' | 'exit'>[] = [];
+    let changed = () => {};
+    let hooked = (_id: string, _payload: HookPayload) => {};
+    const registry = {
+      list: () => flights as FlightInfo[],
+      onChange: (fn: () => void) => {
+        changed = fn;
+      },
+      onHook: (fn: (id: string, payload: HookPayload) => void) => {
+        hooked = fn;
+      },
+    };
+    const calls: string[] = [];
+    wireGitWatch(registry, {
+      track: async (id, cwd) => {
+        calls.push(`track ${id} ${cwd}`);
+      },
+      untrack: (id) => calls.push(`untrack ${id}`),
+      poke: (id) => calls.push(`poke ${id}`),
+    });
+
+    const cwd = 'C:\\Users\\Jane Doe\\repo';
+    flights = [{ id: 'a', cwd, exit: null }];
+    changed();
+    hooked('a', { hook_event_name: 'SessionStart' } as HookPayload);
+    expect(calls).toEqual([`track a ${cwd}`]);
+    hooked('a', { hook_event_name: 'Stop' } as HookPayload);
+    flights = [{ id: 'a', cwd, exit: { exitCode: 0 } }];
+    changed();
+    expect(calls).toEqual([`track a ${cwd}`, 'poke a', 'untrack a']);
   });
 });

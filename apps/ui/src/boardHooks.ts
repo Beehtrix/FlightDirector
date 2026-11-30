@@ -5,15 +5,13 @@ import {
   type FlightInfo,
   GLOBAL_ACTIONS,
   HotkeyAction,
-  type HoustonState,
   resolveHotkeys,
   UpdateStatus,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useEffect, useRef, useState } from 'react';
-import { nextFlight } from './attention';
+import { houstonState, nextFlight } from './attention';
 import { FLIGHT } from './dock';
-import { flightLabel } from './layout';
 import { revealFlight } from './reveal';
 import { useBoard } from './store';
 
@@ -59,18 +57,7 @@ export function useUpdateStatusSync(): void {
 export function useHoustonSync(flights: FlightInfo[]): void {
   const sent = useRef('');
   useEffect(() => {
-    const state: HoustonState = {
-      blocked: flights
-        .filter((f) => f.status === 'needs-you' && !f.muted)
-        .map((f) => ({ id: f.id, name: flightLabel(f), notice: f.notice })),
-      crashed: flights
-        .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)
-        .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),
-      done: flights
-        .filter((f) => f.status === 'done' && !f.muted)
-        .map((f) => ({ id: f.id, name: flightLabel(f) })),
-      active: flights.filter((f) => f.exit === null).length,
-    };
+    const state = houstonState(flights);
     const key = JSON.stringify(state);
     if (key === sent.current) return;
     sent.current = key;

@@ -152,6 +152,49 @@ describe('resumableRecords', () => {
   });
 });
 
+describe('resumableRecords settings', () => {
+  it("keeps a flight's mute, name, color, and worktree", () => {
+    const worktree = {
+      repo: 'C:\\Users\\Jane Doe\\api',
+      path: 'C:\\Users\\Jane Doe\\api-wt',
+      branch: 'flight/api',
+    };
+    const flight: FlightInfo = {
+      id: 'a',
+      cwd: worktree.path,
+      args: ['--model', 'opus'],
+      pid: 1,
+      exit: null,
+      status: 'idle',
+      statusSince: 0,
+      sessionId: sid('a'),
+      hasConversation: true,
+      muted: true,
+      notice: null,
+      name: 'api',
+      color: '#abcdef',
+      worktree,
+      stopped: false,
+      crashSeen: false,
+      hooksMissing: false,
+      promptPending: false,
+    };
+    expect(resumableRecords([flight], 3)).toEqual([
+      {
+        id: 'a',
+        cwd: worktree.path,
+        args: ['--model', 'opus'],
+        sessionId: sid('a'),
+        muted: true,
+        name: 'api',
+        color: '#abcdef',
+        worktree,
+        savedAt: 3,
+      },
+    ]);
+  });
+});
+
 describe('carryOver', () => {
   it('keeps the newest record per session and at most MAX_PENDING, in saved order', () => {
     const at = (id: string, savedAt: number, session = sid(id)): FlightRecord => ({

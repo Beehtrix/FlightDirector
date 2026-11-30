@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JsonFileWriter } from './json-file.js';
+import { JsonFileWriter, type Rename } from './json-file.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -31,5 +31,36 @@ describe('JsonFileWriter', () => {
     await mkdir(sub);
     await writer.write({ n: 2 });
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ n: 2 });
+  });
+});
+
+describe('JsonFileWriter on a busy file', () => {
+  /** A rename that fails with `codes` in turn, then renames for real. Counts its calls. */
+  function failing(...codes: string[]) {
+    const calls = { n: 0 };
+    const move: Rename = async (from, to) => {
+      const code = codes[calls.n++];
+      if (code) throw Object.assign(new Error(code), { code });
+      await rename(from, to);
+    };
+    return { move, calls };
+  }
+
+  it('tries the rename again while Windows reports the target busy', async () => {
+    const file = path.join(dir, 'data.json');
+    const { move, calls } = failing('EBUSY', 'EBUSY');
+    await new JsonFileWriter(file, move).write({ n: 1 });
+    expect(calls.n).toBe(3);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ n: 1 });
+  });
+
+  it('gives up after five busy tries, and at once on any other error', async () => {
+    const file = path.join(dir, 'data.json');
+    const busy = failing(...Array(10).fill('EPERM'));
+    await expect(new JsonFileWriter(file, busy.move).write({ n: 1 })).rejects.toThrow('EPERM');
+    expect(busy.calls.n).toBe(5);
+    const missing = failing('ENOENT');
+    await expect(new JsonFileWriter(file, missing.move).write({ n: 1 })).rejects.toThrow('ENOENT');
+    expect(missing.calls.n).toBe(1);
   });
 });

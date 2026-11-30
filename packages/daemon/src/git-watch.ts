@@ -2,6 +2,7 @@
 // panel). Uses Node's recursive fs.watch: on Windows it is the OS change feed, with no scan of
 // the tree up front, which matters for big repos.
 import { watch as fsWatch } from 'node:fs';
+import type { FlightRegistry } from './flights.js';
 
 export interface WatcherLike {
   close(): void;
@@ -140,4 +141,23 @@ export class GitWatch {
     repo.watcher = null;
     if (repo.flights.size === 0) this.#repos.delete(root);
   }
+}
+
+/**
+ * Keeps a GitWatch in step with the flights: it watches each running flight's repo, stops when the
+ * flight exits, and refreshes a flight's panel whenever Claude finishes a turn (a Stop hook).
+ */
+export function wireGitWatch(
+  registry: Pick<FlightRegistry, 'list' | 'onChange' | 'onHook'>,
+  gitWatch: Pick<GitWatch, 'track' | 'untrack' | 'poke'>,
+): void {
+  registry.onChange(() => {
+    for (const f of registry.list()) {
+      if (f.exit) gitWatch.untrack(f.id);
+      else void gitWatch.track(f.id, f.cwd);
+    }
+  });
+  registry.onHook((flightId, payload) => {
+    if (payload.hook_event_name === 'Stop') gitWatch.poke(flightId);
+  });
 }
