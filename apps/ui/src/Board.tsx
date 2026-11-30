@@ -50,7 +50,7 @@ import { onBoardOnly, revealFlight } from './reveal';
 import { SettingsDialog } from './SettingsDialog';
 import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
-import { useBoard } from './store';
+import { confirmDiscardUnsaved, useBoard } from './store';
 
 const SAVE_LAST_DELAY_MS = 500;
 
@@ -152,7 +152,8 @@ export function Board({
   }, [api, flights, poppedOut]);
 
   const preset = (p: Preset) => {
-    if (api) applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
+    if (api && confirmDiscardUnsaved())
+      applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
   };
 
   const setGitPanel = (next: GitPanelState) =>
@@ -213,6 +214,11 @@ export function Board({
   const onLaunched = (started: FlightInfo[]) => {
     setListView(false);
     if (!api || started.length === 0) return;
+    // Declining keeps the board as it is; the new flights still fill any empty tiles.
+    if (!confirmDiscardUnsaved()) {
+      fillEmptyTiles(api, onBoardOnly(useBoard.getState().flights));
+      return;
+    }
     api.clear();
     applyPreset(api, initialPreset(started.length), started);
     built.current = true;
@@ -312,7 +318,9 @@ export function Board({
       ...created.filter((f) => !known.has(f.id)),
     ]);
     const last = useBoard.getState().layouts.last;
-    if (!last || !loadLayout(api, last, all)) {
+    if (built.current && !confirmDiscardUnsaved()) {
+      fillEmptyTiles(api, all);
+    } else if (!last || !loadLayout(api, last, all)) {
       if (!built.current) applyPreset(api, initialPreset(all.length), all);
       else fillEmptyTiles(api, all);
     }

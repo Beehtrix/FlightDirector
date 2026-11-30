@@ -43,3 +43,14 @@ export const useBoard = create<BoardState>()(() => ({
   update: null,
   unsavedFiles: [],
 }));
+
+/**
+ * Before the board is replaced (a preset, a saved layout, a launch): true if no file tab has
+ * unsaved edits, or the user agrees to lose them. Closing one such tab asks the same way.
+ */
+export function confirmDiscardUnsaved(): boolean {
+  const n = useBoard.getState().unsavedFiles.length;
+  if (n === 0) return true;
+  const files = n === 1 ? 'A file has' : `${n} files have`;
+  return window.confirm(`${files} unsaved changes. Change the layout and discard them?`);
+}
