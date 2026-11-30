@@ -178,6 +178,8 @@ export const HookPayload = z.looseObject({
   session_id: z.string().max(256).optional(),
   notification_type: z.string().max(64).optional(),
   message: z.string().max(4096).optional(),
+  /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
+  tool_name: z.string().max(128).optional(),
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 

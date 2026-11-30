@@ -204,6 +204,19 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]?.status).toBe('idle');
   });
 
+  it('shows a notice while Claude asks a question, and clears it once answered', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion' });
+    expect(registry.list()[0]).toMatchObject({
+      status: 'needs-you',
+      notice: 'Claude is asking you a question',
+    });
+    registry.hook(id, { hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion' });
+    expect(registry.list()[0]).toMatchObject({ status: 'working', notice: null });
+  });
+
   it('pushes the list only when a hook changes something, and ignores unknown flights', () => {
     const { registry } = setup();
     const { id } = registry.create(CWD);

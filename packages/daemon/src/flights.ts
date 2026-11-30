@@ -13,7 +13,7 @@ import {
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
-import { nextStatus, type StatusEvent } from './status.js';
+import { ASK_TOOL, BLOCKING_NOTIFICATIONS, nextStatus, type StatusEvent } from './status.js';
 
 const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
@@ -30,6 +30,17 @@ export type SpawnPty = (options: SpawnOptions) => PtyLike;
 
 export interface Subscriber {
   send(msg: ServerMessage): void;
+}
+
+/** What a needs-you flight shows: the prompt's message, or that Claude is asking a question. */
+export function needsYouNotice(payload: HookPayload, current: string | null): string | null {
+  if (payload.hook_event_name === 'PreToolUse' && payload.tool_name === ASK_TOOL) {
+    return 'Claude is asking you a question';
+  }
+  if (BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')) {
+    return payload.message ?? null;
+  }
+  return current;
 }
 
 export class FlightError extends Error {}
@@ -203,8 +214,8 @@ export class FlightRegistry {
       flight.info.sessionId = payload.session_id;
       changed = true;
     }
-    if (flight.info.status === 'needs-you' && payload.notification_type === 'permission_prompt') {
-      const notice = payload.message ?? null;
+    if (flight.info.status === 'needs-you') {
+      const notice = needsYouNotice(payload, flight.info.notice);
       if (notice !== flight.info.notice) {
         flight.info.notice = notice;
         changed = true;

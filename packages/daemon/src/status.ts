@@ -24,6 +24,15 @@ export function nextStatus(current: FlightStatus, event: StatusEvent): FlightSta
   }
 }
 
+/** Notifications that mean Claude is waiting on the user: a permission prompt or an MCP form. */
+export const BLOCKING_NOTIFICATIONS: readonly string[] = [
+  'permission_prompt',
+  'elicitation_dialog',
+];
+
+/** The tool Claude uses to ask the user a question; it waits for the answer. */
+export const ASK_TOOL = 'AskUserQuestion';
+
 function fromHook(current: FlightStatus, payload: HookPayload): FlightStatus {
   switch (payload.hook_event_name) {
     case 'SessionStart':
@@ -32,10 +41,15 @@ function fromHook(current: FlightStatus, payload: HookPayload): FlightStatus {
     case 'UserPromptSubmit':
       return 'working';
     case 'Notification':
-      return payload.notification_type === 'permission_prompt' ? 'needs-you' : current;
+      return BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')
+        ? 'needs-you'
+        : current;
     case 'PreToolUse':
+      // Asking a question blocks until the user answers it.
+      if (payload.tool_name === ASK_TOOL) return 'needs-you';
+      return current === 'needs-you' ? 'working' : current;
     case 'PostToolUse':
-      // A tool event after a permission prompt means the prompt was answered.
+      // A tool event after a prompt or question means it was answered.
       return current === 'needs-you' ? 'working' : current;
     case 'Stop':
       return 'done';

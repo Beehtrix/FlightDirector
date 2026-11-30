@@ -89,8 +89,9 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 | PTY spawned | -> `starting` |
 | `SessionStart` hook | -> `idle` |
 | `UserPromptSubmit` hook | -> `working` |
-| `Notification` hook with `notification_type` `permission_prompt` | -> `needs-you` (raises Houston) |
-| `PreToolUse` or `PostToolUse` hook while `needs-you` | -> `working` (the prompt was answered) |
+| `Notification` hook with `notification_type` `permission_prompt` or `elicitation_dialog` | -> `needs-you` (raises Houston) |
+| `PreToolUse` hook for the `AskUserQuestion` tool | -> `needs-you` (Claude is asking a question) |
+| Any other `PreToolUse`, or a `PostToolUse` hook, while `needs-you` | -> `working` (the prompt or question was answered) |
 | `Stop` hook | -> `done` |
 | The user focuses a `done` flight | -> `idle` |
 | PTY exit code 0 / non-zero | -> `exited` / `error` |

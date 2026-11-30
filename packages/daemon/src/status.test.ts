@@ -28,6 +28,18 @@ describe('nextStatus', () => {
     expect(nextStatus('needs-you', hook('Stop'))).toBe('done');
   });
 
+  it('goes to needs-you when Claude asks a question or an MCP server asks for input', () => {
+    const ask = hook('PreToolUse', { tool_name: 'AskUserQuestion' });
+    expect(nextStatus('working', ask)).toBe('needs-you');
+    expect(nextStatus('needs-you', ask)).toBe('needs-you');
+    // The answer arrives as the tool's result.
+    expect(nextStatus('needs-you', hook('PostToolUse', { tool_name: 'AskUserQuestion' }))).toBe(
+      'working',
+    );
+    const form = hook('Notification', { notification_type: 'elicitation_dialog' });
+    expect(nextStatus('working', form)).toBe('needs-you');
+  });
+
   it('ignores tool events outside needs-you', () => {
     expect(nextStatus('working', hook('PreToolUse'))).toBe('working');
     expect(nextStatus('done', hook('PostToolUse'))).toBe('done');
