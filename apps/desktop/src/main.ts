@@ -2,7 +2,7 @@
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
 import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { allowedExternalUrl } from './checks.js';
+import { allowedExternalUrl, fromWindow, mayGetConnection } from './checks.js';
 import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { registerHotkeys } from './global-hotkeys.js';
@@ -31,7 +31,7 @@ app
     // The token unlocks every flight, so only the app's own windows (the board and pop-outs, which
     // never navigate away from the UI) get it, and never a frame inside them.
     ipcMain.handle('fd:connection', (event) =>
-      BrowserWindow.fromWebContents(event.sender) && event.senderFrame === event.sender.mainFrame
+      mayGetConnection(event, BrowserWindow.fromWebContents(event.sender) !== null)
         ? connection
         : null,
     );
@@ -45,14 +45,14 @@ app
     // The folder for a new flight, asked for by the board only. Only the path the user picked
     // goes back to the renderer.
     ipcMain.handle('fd:pick-folder', async (event) => {
-      if (event.sender !== win.webContents) return null;
+      if (!fromWindow(event, win.webContents)) return null;
       const options = { title: 'Start a flight in...', properties: ['openDirectory' as const] };
       const result = await dialog.showOpenDialog(win, options);
       return result.canceled ? null : (result.filePaths[0] ?? null);
     });
     // Folders for a launch: several at once. Only the picked paths go back to the renderer.
     ipcMain.handle('fd:pick-folders', async (event) => {
-      if (event.sender !== win.webContents) return [];
+      if (!fromWindow(event, win.webContents)) return [];
       const options = {
         title: 'Add folders to the launch',
         properties: ['openDirectory' as const, 'multiSelections' as const],
@@ -117,12 +117,12 @@ app
     // Links out from the git panel. Only GitHub https URLs, so a page can never make the app open
     // an arbitrary program or file.
     ipcMain.on('fd:open-external', (event, raw: unknown) => {
-      if (event.sender !== win.webContents) return;
+      if (!fromWindow(event, win.webContents)) return;
       const url = allowedExternalUrl(raw);
       if (url) void shell.openExternal(url);
     });
     ipcMain.on('fd:quit', (event) => {
-      if (event.sender === win.webContents) void requestQuit();
+      if (fromWindow(event, win.webContents)) void requestQuit();
     });
 
     const tray = createTray(win, () => void requestQuit());

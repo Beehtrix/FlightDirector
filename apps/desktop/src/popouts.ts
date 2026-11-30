@@ -1,5 +1,5 @@
 import { type BrowserWindow, ipcMain } from 'electron';
-import { isPopoutId } from './checks.js';
+import { fromWindow, isPopoutId } from './checks.js';
 import { createWindow, showWindow } from './windows.js';
 
 /**
@@ -13,7 +13,7 @@ export function startPopouts(board: BrowserWindow): { closeAll(): void } {
   };
 
   ipcMain.handle('fd:popout', (event, flightId: unknown, title: unknown) => {
-    if (event.sender !== board.webContents || !isPopoutId(flightId)) return;
+    if (!fromWindow(event, board.webContents) || !isPopoutId(flightId)) return;
     const open = popouts.get(flightId);
     if (open) {
       showWindow(open);
@@ -30,14 +30,14 @@ export function startPopouts(board: BrowserWindow): { closeAll(): void } {
   });
 
   ipcMain.on('fd:focus-popout', (event, flightId: unknown) => {
-    if (event.sender !== board.webContents || typeof flightId !== 'string') return;
+    if (!fromWindow(event, board.webContents) || typeof flightId !== 'string') return;
     const win = popouts.get(flightId);
     if (win) showWindow(win);
   });
 
   // The board asks on load (for example after a reload), so it never misses an open pop-out.
   ipcMain.handle('fd:get-popouts', (event) =>
-    event.sender === board.webContents ? [...popouts.keys()] : [],
+    fromWindow(event, board.webContents) ? [...popouts.keys()] : [],
   );
 
   return {

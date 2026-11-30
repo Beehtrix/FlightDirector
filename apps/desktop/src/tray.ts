@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { HoustonState } from '@fd/shared';
 import { type BrowserWindow, ipcMain, Menu, Notification, nativeImage, Tray } from 'electron';
+import { fromWindow } from './checks.js';
 import { circleBitmap, newlyBlocked, traySummary } from './houston.js';
 import { assets, showWindow } from './windows.js';
 
@@ -54,7 +55,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
   const toasts = new Map<string, Notification>();
 
   ipcMain.on('fd:houston', (event, raw: unknown) => {
-    if (event.sender !== win.webContents) return;
+    if (!fromWindow(event, win.webContents)) return;
     const parsed = HoustonState.safeParse(raw);
     if (!parsed.success) return;
     const now = parsed.data.blocked;

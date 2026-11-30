@@ -16,6 +16,28 @@ export function allowedExternalUrl(raw: unknown): string | null {
   return url.protocol === 'https:' && url.hostname === 'github.com' ? url.href : null;
 }
 
+/** The parts of an Electron IPC event that say who sent it. */
+export interface IpcSender {
+  sender: { mainFrame: unknown };
+  senderFrame: unknown;
+}
+
+/**
+ * Whether a message comes from the page of the window whose webContents is `expected`, and from
+ * its main frame, never another window or a frame inside it.
+ */
+export function fromWindow(event: IpcSender, expected: unknown): boolean {
+  return event.sender === expected && event.senderFrame === event.sender.mainFrame;
+}
+
+/**
+ * Whether a sender may have the daemon connection. The token unlocks every flight, so only the
+ * main frame of one of the app's own windows (the board and pop-outs) gets it.
+ */
+export function mayGetConnection(event: IpcSender, isAppWindow: boolean): boolean {
+  return isAppWindow && event.senderFrame === event.sender.mainFrame;
+}
+
 /** Whether a flight id from the page is safe to key a pop-out window and its URL by. */
 export function isPopoutId(raw: unknown): raw is string {
   return typeof raw === 'string' && /^[\w-]{1,64}$/.test(raw);

@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
+import { fromWindow } from './checks.js';
 import {
   copyVerifiedInstaller,
   installUpdate,
@@ -94,7 +95,7 @@ export function startUpdates(
     void check();
   });
 
-  const fromBoard = (event: Electron.IpcMainInvokeEvent) => event.sender === board.webContents;
+  const fromBoard = (event: Electron.IpcMainInvokeEvent) => fromWindow(event, board.webContents);
 
   ipcMain.handle('fd:get-update-status', (event) => (fromBoard(event) ? check() : null));
 

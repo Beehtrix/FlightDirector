@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { allowedExternalUrl, devUiUrl, isPopoutId } from './checks.js';
+import {
+  allowedExternalUrl,
+  devUiUrl,
+  fromWindow,
+  isPopoutId,
+  mayGetConnection,
+} from './checks.js';
 
 describe('allowedExternalUrl', () => {
   it('allows https GitHub links', () => {
@@ -23,6 +29,29 @@ describe('allowedExternalUrl', () => {
     ]) {
       expect(allowedExternalUrl(raw)).toBeNull();
     }
+  });
+});
+
+describe('IPC sender checks', () => {
+  const mainFrame = { name: 'main' };
+  const board = { mainFrame };
+  const popout = { mainFrame: { name: 'popout' } };
+  const fromBoard = { sender: board, senderFrame: mainFrame };
+  const fromSubframe = { sender: board, senderFrame: { name: 'iframe' } };
+  const fromPopout = { sender: popout, senderFrame: popout.mainFrame };
+
+  it('takes board-only messages from the board main frame alone', () => {
+    expect(fromWindow(fromBoard, board)).toBe(true);
+    expect(fromWindow(fromPopout, board)).toBe(false);
+    expect(fromWindow(fromSubframe, board)).toBe(false);
+    expect(fromWindow({ sender: board, senderFrame: null }, board)).toBe(false);
+  });
+
+  it('gives the connection only to the main frame of an app window', () => {
+    expect(mayGetConnection(fromBoard, true)).toBe(true);
+    expect(mayGetConnection(fromPopout, true)).toBe(true);
+    expect(mayGetConnection(fromSubframe, true)).toBe(false);
+    expect(mayGetConnection(fromBoard, false)).toBe(false);
   });
 });
 

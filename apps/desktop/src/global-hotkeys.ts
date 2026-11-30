@@ -1,5 +1,6 @@
 import { bindingProblem, DEFAULT_HOTKEYS } from '@fd/shared';
 import { app, type BrowserWindow, globalShortcut, ipcMain } from 'electron';
+import { fromWindow } from './checks.js';
 import { showWindow } from './windows.js';
 
 type GlobalAction = 'nextFlight' | 'showHide';
@@ -40,7 +41,7 @@ export function registerHotkeys(win: BrowserWindow): void {
 
   apply({ nextFlight: DEFAULT_HOTKEYS.nextFlight, showHide: DEFAULT_HOTKEYS.showHide });
   ipcMain.handle('fd:set-global-hotkeys', (event, raw: unknown) => {
-    if (event.sender !== win.webContents || typeof raw !== 'object' || raw === null) return [];
+    if (!fromWindow(event, win.webContents) || typeof raw !== 'object' || raw === null) return [];
     const given = raw as Record<string, unknown>;
     const pick = (a: GlobalAction) =>
       typeof given[a] === 'string' ? (given[a] as string) : DEFAULT_HOTKEYS[a];
