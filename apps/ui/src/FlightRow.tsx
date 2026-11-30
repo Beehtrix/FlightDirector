@@ -12,6 +12,7 @@ export interface RowHandlers {
   onRemoveWorktree: (flight: FlightInfo) => void;
   onStop: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
+  onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
 }
 
@@ -89,6 +90,7 @@ export function FlightRowActions({
   onRemoveWorktree,
   onStop,
   onResume,
+  onRestart,
   onClose,
 }: {
   flight: FlightInfo;
@@ -100,7 +102,7 @@ export function FlightRowActions({
     <>
       {flight.exit && (
         <>
-          {flight.hasConversation && flight.sessionId && (
+          {flight.hasConversation && flight.sessionId ? (
             <button
               type="button"
               className="row-action"
@@ -108,6 +110,15 @@ export function FlightRowActions({
               onClick={() => onResume(flight)}
             >
               Resume
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="row-action"
+              title="Start this flight again with the same settings and folder; it has no conversation to resume"
+              onClick={() => onRestart(flight)}
+            >
+              Start again
             </button>
           )}
           <button

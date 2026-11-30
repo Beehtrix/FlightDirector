@@ -26,7 +26,7 @@ import {
 } from './flights.js';
 import { type GitService, RequestError } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
-import { type ResumeLog, resumeOptions } from './resume.js';
+import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import { insidePath, type WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
@@ -281,8 +281,8 @@ async function handleHttp(
     return;
   }
 
-  // One flight: stop it, resume it in place once it has exited, or close (forget) it.
-  const flightMatch = /^\/flights\/([^/]+)(?:\/(stop|resume))?$/.exec(pathname);
+  // One flight: stop it, resume or restart it in place once it has exited, or close (forget) it.
+  const flightMatch = /^\/flights\/([^/]+)(?:\/(stop|resume|restart))?$/.exec(pathname);
   if (
     flightMatch &&
     (req.method === 'POST' ? flightMatch[2] : req.method === 'DELETE' && !flightMatch[2])
@@ -295,6 +295,16 @@ async function handleHttp(
       } else if (flightMatch[2] === 'stop') {
         registry.stop(id);
         sendJson(res, 200, registry.info(id));
+      } else if (flightMatch[2] === 'restart') {
+        // A new conversation with the same settings, for a flight that has none to resume.
+        const old = registry.info(id);
+        if (!old.exit) {
+          sendJson(res, 409, { error: 'only an exited flight can start again' });
+          return;
+        }
+        const next = registry.create(old.cwd, restartOptions(old));
+        registry.remove(id);
+        sendJson(res, 201, next);
       } else {
         const old = registry.info(id);
         const session = SessionId.safeParse(old.sessionId);

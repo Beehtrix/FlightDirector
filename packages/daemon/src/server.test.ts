@@ -584,6 +584,34 @@ describe('stop, resume, and close', () => {
     await exited(quiet.id);
     expect((await call('POST', `/flights/${quiet.id}/resume`)).status).toBe(409);
   });
+
+  it('starts an exited flight again with its settings and a new conversation', async () => {
+    const first = registry.create(previous.cwd, {
+      args: ['--model', 'opus'],
+      muted: true,
+      name: 'api',
+      color: '#123456',
+      worktree: previous.worktree,
+      prompt: 'fix the tests',
+    });
+    expect((await call('POST', `/flights/${first.id}/restart`)).status).toBe(409);
+    await call('POST', `/flights/${first.id}/stop`);
+    await exited(first.id);
+
+    const res = await call('POST', `/flights/${first.id}/restart`);
+    expect(res.status).toBe(201);
+    const next = await res.json();
+    expect(next).toMatchObject({
+      cwd: previous.cwd,
+      muted: true,
+      name: 'api',
+      color: '#123456',
+      worktree: previous.worktree,
+      promptPending: false,
+    });
+    expect(spawnedArgs.at(-1)).toEqual(['--model', 'opus']);
+    expect(registry.list().map((f) => f.id)).toEqual([next.id]);
+  });
 });
 
 describe('worktree removal with a shared worktree', () => {
@@ -757,6 +785,7 @@ describe('unknown flights', () => {
       ['DELETE', '/flights/nope/worktree'],
       ['POST', '/flights/nope/stop'],
       ['POST', '/flights/nope/resume'],
+      ['POST', '/flights/nope/restart'],
       ['DELETE', '/flights/nope'],
     ];
     for (const [method, route, body] of routes) {

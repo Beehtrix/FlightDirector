@@ -150,28 +150,34 @@ export class ResumeLog {
   }
 }
 
+interface StartAgainSource {
+  args: string[];
+  muted?: boolean;
+  name?: string | null;
+  color?: string;
+  worktree?: FlightWorktree | null;
+}
+
 /**
- * How to start a flight that resumes `sessionId`, from a saved record or an exited flight: it
- * keeps the flags, Houston mute, name, color, and worktree, but never the first prompt.
+ * How to start an exited flight again with a new conversation: it keeps the flags, Houston mute,
+ * name, color, and worktree, but never the first prompt.
  */
-export function resumeOptions(
-  src: {
-    args: string[];
-    muted?: boolean;
-    name?: string | null;
-    color?: string;
-    worktree?: FlightWorktree | null;
-  },
-  sessionId: string,
-): CreateOptions {
+export function restartOptions(src: StartAgainSource): CreateOptions {
   return {
     args: src.args,
-    resumeSessionId: sessionId,
     muted: src.muted ?? false,
     ...(src.name ? { name: src.name } : {}),
     color: src.color,
     ...(src.worktree ? { worktree: src.worktree } : {}),
   };
+}
+
+/**
+ * How to start a flight that resumes `sessionId`, from a saved record or an exited flight: the
+ * same as restartOptions, plus the session.
+ */
+export function resumeOptions(src: StartAgainSource, sessionId: string): CreateOptions {
+  return { ...restartOptions(src), resumeSessionId: sessionId };
 }
 
 /** This run's resumable flights: still running, with a Claude session and a conversation. */

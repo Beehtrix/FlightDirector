@@ -258,6 +258,13 @@ export function Board({
     }, failed('resume the flight'));
   };
 
+  // Start an exited flight with no conversation again in place, as resume does.
+  const onRestartExited = (flight: FlightInfo) => {
+    actions.restart(flight.id).then((next) => {
+      if (api) replaceFlightPanel(api, flight.id, next);
+    }, failed('start the flight again'));
+  };
+
   const closeFlight = async (flight: FlightInfo) => {
     await actions.close(flight.id);
     if (api) removeFlightPanels(api, flight.id);
@@ -373,6 +380,7 @@ export function Board({
                   onRemoveWorktree={onRemoveWorktree}
                   onStop={onStop}
                   onResume={onResumeExited}
+                  onRestart={onRestartExited}
                   onClose={onCloseFlight}
                 />
               ))}
@@ -463,6 +471,7 @@ export function Board({
                 onRemoveWorktree={onRemoveWorktree}
                 onStop={onStop}
                 onResume={onResumeExited}
+                onRestart={onRestartExited}
                 onClose={onCloseFlight}
                 onOpen={(flight) => {
                   setListView(false);

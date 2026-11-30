@@ -66,11 +66,16 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
   );
 }
 
-/** Ending flights: stop a running one, resume an exited one in place, close (forget) one. */
+/**
+ * Ending flights: stop a running one, resume or restart an exited one in place, close (forget)
+ * one.
+ */
 export interface FlightActions {
   stop(flightId: string): Promise<void>;
   /** Resolves to the new flight that replaces the exited one. */
   resume(flightId: string): Promise<FlightInfo>;
+  /** Like resume, with a new conversation. */
+  restart(flightId: string): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
 }
 
@@ -81,6 +86,7 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       await request(conn, 'POST', `${path(id)}/stop`);
     },
     resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
+    restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
     close: async (id) => {
       await request(conn, 'DELETE', path(id));
     },
