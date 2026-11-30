@@ -4,7 +4,7 @@ import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
-import { relativeTime } from './time';
+import { relativeTime, useNow } from './time';
 
 /** The board as a compact table, no live terminals: for scanning many flights at once. */
 export function ListView({
@@ -16,6 +16,8 @@ export function ListView({
 }) {
   const flights = useBoard((s) => s.flights);
   const rows = rankFlights(flights, '');
+  // "Since" must advance while no flight changes.
+  const now = useNow(30_000);
 
   if (rows.length === 0) {
     return (
@@ -61,7 +63,7 @@ export function ListView({
                   <div className="summary">{f.summary}</div>
                 )}
               </td>
-              <td className="since">{relativeTime(f.statusSince)}</td>
+              <td className="since">{relativeTime(f.statusSince, now)}</td>
               <td className="folder" title={f.cwd}>
                 {f.cwd}
               </td>

@@ -38,6 +38,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: after resuming a stopped flight in place, its file and diff tabs still pointed at the old flight, so saving a file failed with "unknown flight". They now follow the resumed flight and keep unsaved edits.
 - Fixed: saving a file from the Files view removed its UTF-8 BOM. Files that mix line endings open read-only, since saving them would rewrite every line ending, and such files no longer show a false "changed on disk" conflict.
 - Fixed: in a large repo where `git status` is slow, the Files view could miss a change made while a status was running and keep showing old colors until the next change.
+- Fixed: the list view's **Since** column did not advance while no flight changed, so a flight waiting on you for minutes could still say "just now". It now updates every 30 seconds.
 
 ## 0.1.9 (2026-11-29)
 

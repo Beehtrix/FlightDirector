@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A short "how long ago" for commit lists; a date after a week. */
@@ -12,4 +14,14 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   const d = new Date(ms);
   // Local time, as git log shows it in the flight's terminal.
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** The current time, updated every `intervalMs` while the component is mounted. */
+export function useNow(intervalMs: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
 }
