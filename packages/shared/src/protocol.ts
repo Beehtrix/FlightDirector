@@ -164,6 +164,8 @@ export const FlightInfo = z.object({
   worktree: FlightWorktree.nullable(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
+  /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
+  summary: z.string().optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
@@ -180,6 +182,8 @@ export const HookPayload = z.looseObject({
   message: z.string().max(4096).optional(),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
   tool_name: z.string().max(128).optional(),
+  /** Stop: Claude's last message. Not capped here, so a long one never fails the hook. */
+  last_assistant_message: z.string().optional(),
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 

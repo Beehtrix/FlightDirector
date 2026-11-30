@@ -52,6 +52,9 @@ export function ListView({
                 {STATUS_LABEL[f.status]}
                 {f.muted && <span className="muted-tag">muted</span>}
                 {f.status === 'needs-you' && f.notice && <div className="notice">{f.notice}</div>}
+                {(f.status === 'done' || f.status === 'idle') && f.summary && (
+                  <div className="summary">{f.summary}</div>
+                )}
               </td>
               <td className="since">{relativeTime(f.statusSince)}</td>
               <td className="folder" title={f.cwd}>

@@ -1030,6 +1030,17 @@ body,
   font-size: 11px;
 }
 
+/* What a finished flight's last message began with. Not red: red is only for needs-you. */
+.list-view .summary {
+  max-width: 48ch;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .list-view .muted-tag {
   margin-left: 6px;
   color: var(--text-3);

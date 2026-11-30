@@ -7,7 +7,9 @@ import {
   FlightRegistry,
   type PtyLike,
   promptPaste,
+  SUMMARY_LENGTH,
   type Subscriber,
+  summarize,
 } from './flights.js';
 
 class FakePty implements PtyLike {
@@ -215,6 +217,24 @@ describe('FlightRegistry', () => {
     });
     registry.hook(id, { hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion' });
     expect(registry.list()[0]).toMatchObject({ status: 'working', notice: null });
+  });
+
+  it("keeps the start of Claude's last message when a run finishes, until the next prompt", () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, {
+      hook_event_name: 'Stop',
+      last_assistant_message: '\n  All   tests pass.\nDetails follow.',
+    });
+    expect(registry.list()[0]).toMatchObject({ status: 'done', summary: 'All tests pass.' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.list()[0]?.summary).toBeUndefined();
+  });
+
+  it('summarize cuts a long first line and ignores empty messages', () => {
+    expect(summarize('x'.repeat(500))).toBe(`${'x'.repeat(SUMMARY_LENGTH - 3)}...`);
+    expect(summarize(' \r\n ')).toBeUndefined();
   });
 
   it('pushes the list only when a hook changes something, and ignores unknown flights', () => {

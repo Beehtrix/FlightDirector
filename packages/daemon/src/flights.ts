@@ -32,6 +32,19 @@ export interface Subscriber {
   send(msg: ServerMessage): void;
 }
 
+/** How much of Claude's last message a finished flight shows. */
+export const SUMMARY_LENGTH = 200;
+
+/** One line from Claude's last message: its first non-empty line, cut to SUMMARY_LENGTH. */
+export function summarize(message: string): string | undefined {
+  const line = message
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .find((l) => l !== '');
+  if (!line) return undefined;
+  return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 3)}...` : line;
+}
+
 /** What a needs-you flight shows: the prompt's message, or that Claude is asking a question. */
 export function needsYouNotice(payload: HookPayload, current: string | null): string | null {
   if (payload.hook_event_name === 'PreToolUse' && payload.tool_name === ASK_TOOL) {
@@ -212,6 +225,18 @@ export class FlightRegistry {
       SessionId.safeParse(payload.session_id).success
     ) {
       flight.info.sessionId = payload.session_id;
+      changed = true;
+    }
+    // A finished run shows the start of Claude's last message until the next prompt.
+    const summary =
+      payload.hook_event_name === 'Stop'
+        ? summarize(payload.last_assistant_message ?? '')
+        : payload.hook_event_name === 'UserPromptSubmit'
+          ? undefined
+          : flight.info.summary;
+    if (summary !== flight.info.summary) {
+      if (summary === undefined) delete flight.info.summary;
+      else flight.info.summary = summary;
       changed = true;
     }
     if (flight.info.status === 'needs-you') {

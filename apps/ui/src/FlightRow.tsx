@@ -40,9 +40,12 @@ export function FlightRow({
         type="button"
         className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
         draggable
-        title={
-          flight.worktree ? `${flight.cwd} (worktree on ${flight.worktree.branch})` : flight.cwd
-        }
+        title={[
+          flight.worktree ? `${flight.cwd} (worktree on ${flight.worktree.branch})` : flight.cwd,
+          flight.summary,
+        ]
+          .filter(Boolean)
+          .join('\n')}
         onDragStart={(e) => {
           e.dataTransfer.setData(FLIGHT_MIME, flight.id);
           e.dataTransfer.effectAllowed = 'move';
