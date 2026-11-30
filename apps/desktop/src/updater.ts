@@ -4,7 +4,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
-import { copyVerifiedInstaller, parseManifest, updateFrom, verifyInstaller } from './update.js';
+import {
+  copyVerifiedInstaller,
+  installUpdate,
+  parseManifest,
+  updateFrom,
+  verifyInstaller,
+} from './update.js';
 import { here } from './windows.js';
 
 /**
@@ -12,9 +18,14 @@ import { here } from './windows.js';
  * installer and update.json there. The folder is the user's choice (saved in userData, set only
  * through a folder picker, never by the page) or else the one recorded at build time in
  * build-info.json. Installing verifies the installer's size and SHA-512, runs it silently with
- * --force-run (it reopens the app), and quits.
+ * --force-run (it reopens the app), and quits. `confirmUpdate` only asks; `quit` commits to
+ * quitting, and is called only once the installer is running.
  */
-export function startUpdates(board: BrowserWindow, prepareQuit: () => Promise<boolean>): void {
+export function startUpdates(
+  board: BrowserWindow,
+  confirmUpdate: () => Promise<boolean>,
+  quit: () => void,
+): void {
   const sourceFile = path.join(app.getPath('userData'), 'update-source.json');
   const buildInfo = path.join(here, '..', 'build-info.json');
   let source: string | null = null;
@@ -109,21 +120,21 @@ export function startUpdates(board: BrowserWindow, prepareQuit: () => Promise<bo
       return 'Updates install into the installed app, not a copy run from the repo.';
     const update = current.available;
     if (!update || !source) return 'No update is available.';
-    // Check before asking, so a bad installer is reported without stopping anything.
-    const checked = await verifyInstaller(source, update);
-    if ('error' in checked) return checked.error;
-    if (!(await prepareQuit())) return 'cancelled';
-    // Then run a verified private copy, with no wait between its check and its start.
-    const verified = await copyVerifiedInstaller(source, update, app.getPath('temp'));
-    if ('error' in verified) return verified.error;
-    const { exe } = verified;
-    // Silent install, then the installer reopens the app (--force-run). Detached, so it outlives us.
-    spawn(exe, ['/S', '--force-run'], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    }).unref();
-    app.quit();
-    return null;
+    const src = source;
+    return installUpdate({
+      verify: () => verifyInstaller(src, update),
+      confirm: confirmUpdate,
+      copy: () => copyVerifiedInstaller(src, update, app.getPath('temp')),
+      runAndQuit: (exe) => {
+        // Silent install, then the installer reopens the app (--force-run). Detached, so it
+        // outlives us.
+        spawn(exe, ['/S', '--force-run'], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        }).unref();
+        quit();
+      },
+    });
   });
 }

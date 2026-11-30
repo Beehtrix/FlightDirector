@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   compareVersions,
   copyVerifiedInstaller,
   installerPath,
+  installUpdate,
   parseManifest,
   updateFrom,
   verifyInstaller,
@@ -119,5 +120,50 @@ describe('verifyInstaller', () => {
     expect(await verifyInstaller(builds, { ...good(), file: '..\\x.exe' })).toEqual({
       error: 'The update names an installer outside its folder.',
     });
+  });
+});
+
+describe('installUpdate', () => {
+  const steps = (over: Partial<Parameters<typeof installUpdate>[0]> = {}) => {
+    const order: string[] = [];
+    const all = {
+      verify: async () => {
+        order.push('verify');
+        return { exe: 'a.exe' };
+      },
+      confirm: async () => {
+        order.push('confirm');
+        return true;
+      },
+      copy: async () => {
+        order.push('copy');
+        return { exe: 'copy.exe' };
+      },
+      runAndQuit: vi.fn((exe: string) => void order.push(`run ${exe}`)),
+      ...over,
+    };
+    return { all, order };
+  };
+
+  it('checks, asks, copies, then runs the copy and quits', async () => {
+    const { all, order } = steps();
+    expect(await installUpdate(all)).toBeNull();
+    expect(order).toEqual(['verify', 'confirm', 'copy', 'run copy.exe']);
+  });
+
+  it('never quits when the check fails, the user cancels, or the copy fails or throws', async () => {
+    const bad = steps({ verify: async () => ({ error: 'bad' }) });
+    expect(await installUpdate(bad.all)).toBe('bad');
+    const cancel = steps({ confirm: async () => false });
+    expect(await installUpdate(cancel.all)).toBe('cancelled');
+    const failed = steps({ copy: async () => ({ error: 'copy failed' }) });
+    expect(await installUpdate(failed.all)).toBe('copy failed');
+    const threw = steps({
+      copy: async () => {
+        throw new Error('disk full');
+      },
+    });
+    expect(await installUpdate(threw.all)).toMatch(/^Could not copy the installer: .*disk full/);
+    for (const s of [bad, cancel, failed, threw]) expect(s.all.runAndQuit).not.toHaveBeenCalled();
   });
 });

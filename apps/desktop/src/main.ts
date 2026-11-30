@@ -62,6 +62,8 @@ app
     });
 
     // Close hides the window; flights keep running. Only Quit stops them (docs/SPEC.md, Lifecycle).
+    // Never quit just because no window is open; app.quit() still quits.
+    app.on('window-all-closed', () => {});
     let quitting = false;
     let toldAboutTray = false;
     win.on('close', (event) => {
@@ -127,20 +129,26 @@ app
     registerHotkeys(win);
     startHouston(win, tray);
     const popouts = startPopouts(win);
-    startUpdates(win, async () => {
-      if (asking) return false;
-      asking = true;
-      try {
-        const ok = await confirmStop(
-          'Update',
-          'Updating restarts FlightDirector and stops every flight. They are offered for resume when it reopens.',
-        );
-        if (ok) quitting = true;
-        return ok;
-      } finally {
-        asking = false;
-      }
-    });
+    startUpdates(
+      win,
+      async () => {
+        if (asking) return false;
+        asking = true;
+        try {
+          return await confirmStop(
+            'Update',
+            'Updating restarts FlightDirector and stops every flight. They are offered for resume when it reopens.',
+          );
+        } finally {
+          asking = false;
+        }
+      },
+      // Only once the installer is running, so a failed install leaves Close hiding the window.
+      () => {
+        quitting = true;
+        app.quit();
+      },
+    );
 
     // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
     // stopped with it; say so and offer a fresh daemon, which offers to resume them.

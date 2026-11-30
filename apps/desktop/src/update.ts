@@ -91,3 +91,30 @@ export async function copyVerifiedInstaller(
   }
   return verifyInstaller(copyDir, update);
 }
+
+/**
+ * The order of an install: check the installer, ask, copy and check the copy, then run it and
+ * quit. Only `runAndQuit` commits to quitting, so a cancel or a failed (or throwing) copy leaves
+ * the app running as before. Returns the error to show, 'cancelled', or null once it quits.
+ */
+export async function installUpdate(steps: {
+  verify: () => Promise<{ exe: string } | { error: string }>;
+  confirm: () => Promise<boolean>;
+  copy: () => Promise<{ exe: string } | { error: string }>;
+  runAndQuit: (exe: string) => void;
+}): Promise<string | null> {
+  // Check before asking, so a bad installer is reported without stopping anything.
+  const checked = await steps.verify();
+  if ('error' in checked) return checked.error;
+  if (!(await steps.confirm())) return 'cancelled';
+  // Then run a verified private copy, with no wait between its check and its start.
+  let verified: { exe: string } | { error: string };
+  try {
+    verified = await steps.copy();
+  } catch (err) {
+    return `Could not copy the installer: ${String(err)}`;
+  }
+  if ('error' in verified) return verified.error;
+  steps.runAndQuit(verified.exe);
+  return null;
+}
