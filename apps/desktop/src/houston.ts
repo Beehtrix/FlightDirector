@@ -1,5 +1,5 @@
 // Pure helpers for Houston (docs/SPEC.md, Notifications): which flights newly need the user, and
-// the small images for the tray and taskbar, drawn in code since the app has no icon assets yet.
+// the small taskbar overlay badge, drawn in code. The tray icons are files in assets/.
 
 export interface BlockedFlight {
   id: string;

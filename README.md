@@ -26,7 +26,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
-| **Side panel** | **Files**: the focused flight's folder as a tree with git colors; click a file to read it. **Git**: read-only branch, changes, Monaco diffs, commits, and PR checks. |
+| **Side panel** | **Files**: the focused flight's folder as a tree with git colors; click a file to open it in a simple editor. **Git**: read-only branch, changes, Monaco diffs, commits, and PR checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
 | **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings. |
 
@@ -36,7 +36,7 @@ FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude
 
 | | |
 | --- | --- |
-| ![Files view: the flight's folder as a tree with git colors, and a file open read-only](docs/images/files.png) | ![Git panel: branch, changes, and commits, with a Monaco diff open next to the terminals](docs/images/git.png) |
+| ![Files view: the flight's folder as a tree with git colors, and a file open in the editor](docs/images/files.png) | ![Git panel: branch, changes, and commits, with a Monaco diff open next to the terminals](docs/images/git.png) |
 | **Files**: the focused flight's folder with git colors. Click a file to open it in a simple editor; `Ctrl+S` saves. | **Git**: branch, changes, and commits. Click a change for a read-only diff. |
 
 ![List view: every flight with its status, time in that status, the permission message when blocked, and its folder](docs/images/list.png)
@@ -107,8 +107,9 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 
 ## Security model
 
-- The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP, WebSocket, and hook request.
+- The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP and WebSocket request. Each flight gets its own random hook token instead, which opens only that flight's hook endpoint.
 - The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, with branch names checked so they can never be read as options.
+- Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
 - The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512.

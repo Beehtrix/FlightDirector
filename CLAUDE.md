@@ -1,6 +1,6 @@
 # FlightDirector
 
-Windows-first desktop app for running many Claude Code sessions ("flights") at once, with a status board, flexible tiled terminals, launches (with optional git worktrees), and a read-only Files and Git side panel. Full spec: `docs/SPEC.md`. Read it before any non-trivial change.
+Windows-first desktop app for running many Claude Code sessions ("flights") at once, with a status board, flexible tiled terminals, launches (with optional git worktrees), and a side panel with a Files view (with a simple editor) and a read-only Git view. Full spec: `docs/SPEC.md`. Read it before any non-trivial change.
 
 ## Architecture rules
 

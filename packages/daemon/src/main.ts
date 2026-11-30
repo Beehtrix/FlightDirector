@@ -14,8 +14,8 @@ import { createDaemonServer } from './server.js';
 import { shutdownDaemon } from './shutdown.js';
 import { WorktreeService } from './worktrees.js';
 
-// Electron main passes its userData folder. Without it, layouts are kept in memory only and
-// hook settings files go to the temp folder.
+// Electron main passes its userData folder. Without it, layouts, flights, settings, and launches
+// are kept in memory only, and hook settings files go to the temp folder.
 const dataDir = process.env.FD_DATA_DIR;
 
 const token = generateToken();

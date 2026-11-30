@@ -18,7 +18,7 @@ FlightDirector is a Windows-first desktop app for running many Claude Code sessi
 2. Run the real `claude` CLI in each flight, with full fidelity (slash commands, skills, auth, auto mode).
 3. Show live status for every flight and get the user to the next flight that needs them in one keystroke.
 4. Flexible layouts: 1, 2, 4, 8 tiles or custom, each switch one or two clicks.
-5. Read-only git visibility (status, diffs, commits, PR) and a read-only file tree, without opening an editor.
+5. Read-only git visibility (status, diffs, commits, PR) and a file tree with a simple editor for quick fixes, without opening an IDE.
 6. Flights survive closing the UI. Quitting stops everything cleanly.
 
 ## Non-goals (v1)
