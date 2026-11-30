@@ -7,6 +7,7 @@ import {
   LaunchesState,
   LayoutsState,
   parseMessage,
+  SaveFileRequest,
   type ServerMessage,
   SessionId,
   Settings,
@@ -22,6 +23,8 @@ import type { WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
+// An edited file from the Files view: up to 2 MB of text, which JSON escaping can grow.
+const MAX_SAVE_BODY = 8 * 1024 * 1024;
 
 // The renderer is a different origin (Vite dev server or file://). The token is the gate, not CORS.
 const CORS = {
@@ -214,7 +217,8 @@ async function handleHttp(
 
   // Files view: one folder, or one file's text, under a flight's root (docs/SPEC.md, Files view).
   const filesMatch = /^\/flights\/([^/]+)\/(files|file)$/.exec(pathname);
-  if (filesMatch && req.method === 'GET') {
+  const saving = filesMatch?.[2] === 'file' && req.method === 'PUT';
+  if (filesMatch && (req.method === 'GET' || saving)) {
     let cwd: string;
     try {
       cwd = registry.info(decodeURIComponent(filesMatch[1] as string)).cwd;
@@ -225,6 +229,14 @@ async function handleHttp(
     }
     const rel = searchParams.get('path') ?? '';
     try {
+      if (saving) {
+        // A saved file can be up to 2 MB of text, more than other requests carry.
+        const body = await readJson(req, res, SaveFileRequest, MAX_SAVE_BODY);
+        if (!body) return;
+        const saved = await files.write(cwd, rel, body.text, body.baseHash);
+        sendJson(res, 'conflict' in saved ? 409 : 200, saved);
+        return;
+      }
       sendJson(
         res,
         200,
@@ -436,10 +448,11 @@ async function readJson<T>(
   schema: {
     safeParse(data: unknown): { success: true; data: T } | { success: false; error: Error };
   },
+  limit = MAX_BODY,
 ): Promise<T | null> {
   let json: unknown;
   try {
-    json = JSON.parse(await readBody(req));
+    json = JSON.parse(await readBody(req, limit));
   } catch (err) {
     if (err instanceof Error && err.message === 'request body too large') throw err;
     sendJson(res, 400, { error: 'invalid JSON' });
@@ -453,13 +466,13 @@ async function readJson<T>(
   return parsed.data;
 }
 
-function readBody(req: http.IncomingMessage): Promise<string> {
+function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY) {
+      if (size > limit) {
         reject(new Error('request body too large'));
         req.destroy();
         return;

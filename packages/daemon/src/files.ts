@@ -1,8 +1,10 @@
 // The Files view (docs/SPEC.md, Files view): the flight's folder as a read-only tree. The root is
 // the flight's repo, or its folder outside a repo. Every path is checked to stay inside that root
 // after links are resolved, so a symlink or junction can never lead the panel elsewhere.
+
+import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ChangeKind, DirEntry, DirListing, FileChange, FileText } from '@fd/shared';
 import {
@@ -53,6 +55,10 @@ export function decorate(dir: string, changes: readonly FileChange[]): Map<strin
     put(slash < 0 ? rest : rest.slice(0, slash), change.kind);
   }
   return out;
+}
+
+function sha256(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 function inside(rootReal: string, candidate: string): boolean {
@@ -151,7 +157,41 @@ export class FileService {
     const info = await stat(real);
     if (!info.isFile()) throw new GitError(`not a file: ${rel}`);
     if (info.size > MAX_DIFF_BYTES) return { tooLarge: true };
-    return toText(await readFile(real));
+    const bytes = await readFile(real);
+    const text = toText(bytes);
+    return 'text' in text ? { ...text, hash: sha256(bytes) } : text;
+  }
+
+  /**
+   * Save an edited text file under the root. Only an existing file, never inside .git, never
+   * binary or over the size the Files view shows. Refused with { conflict: true } if the file's
+   * bytes no longer match `baseHash` (someone, usually Claude, changed it since it was opened).
+   */
+  async write(
+    cwd: string,
+    rel: string,
+    text: string,
+    baseHash: string,
+  ): Promise<{ hash: string } | { conflict: true }> {
+    checkRelative(rel);
+    if (rel.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
+      throw new GitError(`cannot write inside .git: ${rel}`);
+    }
+    if (text.includes('\0')) throw new GitError('cannot save binary content');
+    const bytes = Buffer.from(text, 'utf8');
+    if (bytes.length > MAX_DIFF_BYTES) throw new GitError('file too large to save (over 2 MB)');
+    const { root } = await this.#root(cwd);
+    const real = await this.#resolve(root, rel);
+    // The same check on the real path, so a link cannot lead a save into .git either.
+    const inRepo = path.relative(await realpath(root), real);
+    if (inRepo.split(path.sep).some((part) => part.toLowerCase() === '.git')) {
+      throw new GitError(`cannot write inside .git: ${rel}`);
+    }
+    const info = await stat(real);
+    if (!info.isFile()) throw new GitError(`not a file: ${rel}`);
+    if (sha256(await readFile(real)) !== baseHash) return { conflict: true };
+    await writeFile(real, bytes);
+    return { hash: sha256(bytes) };
   }
 
   /**

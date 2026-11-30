@@ -239,8 +239,22 @@ describe('files API', () => {
       const { id } = registry.create(dir);
       const listing = await (await call('GET', `/flights/${id}/files?path=`)).json();
       expect(listing.entries.map((e: { name: string }) => e.name)).toEqual(['hello.txt']);
-      expect(await (await call('GET', `/flights/${id}/file?path=hello.txt`)).json()).toEqual({
-        text: 'hi',
+      const read = await (await call('GET', `/flights/${id}/file?path=hello.txt`)).json();
+      expect(read).toEqual({ text: 'hi', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      // Save: refused while the base hash is stale, accepted with the current one.
+      const stale = await call('PUT', `/flights/${id}/file?path=hello.txt`, {
+        text: 'edited',
+        baseHash: 'f'.repeat(64),
+      });
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toEqual({ conflict: true });
+      const saved = await call('PUT', `/flights/${id}/file?path=hello.txt`, {
+        text: 'edited',
+        baseHash: read.hash,
+      });
+      expect(saved.status).toBe(200);
+      expect(await (await call('GET', `/flights/${id}/file?path=hello.txt`)).json()).toMatchObject({
+        text: 'edited',
       });
       expect((await call('GET', `/flights/${id}/file?path=../x`)).status).toBe(400);
       expect((await call('GET', '/flights/nope/files')).status).toBe(404);

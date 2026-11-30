@@ -264,11 +264,28 @@ export const GitSummaryResponse = GitSummary.nullable();
 
 /** One side of a diff: the file text, or why it is not shown. */
 export const FileText = z.union([
-  z.object({ text: z.string() }),
+  // hash: SHA-256 of the file's bytes, set by the Files view's reads so a save can tell whether
+  // the file changed on disk since it was opened. Diff sides leave it out.
+  z.object({ text: z.string(), hash: z.string().optional() }),
   z.object({ binary: z.literal(true) }),
   z.object({ tooLarge: z.literal(true) }),
 ]);
 export type FileText = z.infer<typeof FileText>;
+
+/** PUT /flights/<id>/file?path=: save an edited file (docs/SPEC.md, Files view). */
+export const SaveFileRequest = z.object({
+  text: z.string(),
+  /** The hash the file had when it was opened; the save is refused if the file has changed. */
+  baseHash: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type SaveFileRequest = z.infer<typeof SaveFileRequest>;
+
+/** A save's answer: the file's new hash, or that it changed on disk (status 409). */
+export const SaveFileResponse = z.union([
+  z.object({ hash: z.string() }),
+  z.object({ conflict: z.literal(true) }),
+]);
+export type SaveFileResponse = z.infer<typeof SaveFileResponse>;
 
 const RepoPath = z.string().min(1).max(4096);
 const Sha = z.string().regex(/^[0-9a-fA-F]{7,40}$/);

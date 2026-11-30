@@ -104,7 +104,10 @@ describe('FileService', () => {
   });
 
   it('reads files as text, flags binaries, and refuses anything outside the root', async () => {
-    expect(await files.read(repo, 'src/app.ts')).toEqual({ text: 'export const a = 2;\n' });
+    expect(await files.read(repo, 'src/app.ts')).toEqual({
+      text: 'export const a = 2;\n',
+      hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
     expect(await files.read(repo, 'logo.bin')).toEqual({ binary: true });
     await expect(files.read(repo, 'escape/secret.txt')).rejects.toThrow(GitError);
     await expect(files.list(repo, 'escape')).rejects.toThrow(GitError);
@@ -124,5 +127,39 @@ describe('FileService', () => {
       if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
       else process.env.GIT_CEILING_DIRECTORIES = before;
     }
+  });
+});
+
+describe('FileService.write', () => {
+  const files = new FileService(new GitService());
+
+  it('saves when the file is unchanged since it was read, and returns the new hash', async () => {
+    const read = await files.read(repo, 'README.md');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    const saved = await files.write(repo, 'README.md', '# Repo, edited\n', read.hash);
+    expect(saved).toEqual({ hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(await files.read(repo, 'README.md')).toEqual({
+      text: '# Repo, edited\n',
+      hash: (saved as { hash: string }).hash,
+    });
+  });
+
+  it('refuses with a conflict when the file changed on disk since it was read', async () => {
+    const read = await files.read(repo, 'src/app.ts');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    writeFileSync(path.join(repo, 'src', 'app.ts'), 'export const a = 3; // Claude\n');
+    expect(await files.write(repo, 'src/app.ts', 'mine\n', read.hash)).toEqual({ conflict: true });
+    expect(await files.read(repo, 'src/app.ts')).toMatchObject({
+      text: 'export const a = 3; // Claude\n',
+    });
+  });
+
+  it('never writes into .git, outside the root, a missing file, or binary content', async () => {
+    const hash = '0'.repeat(64);
+    await expect(files.write(repo, '.git/config', 'x', hash)).rejects.toThrow(/inside .git/);
+    await expect(files.write(repo, 'escape/secret.txt', 'x', hash)).rejects.toThrow(GitError);
+    await expect(files.write(repo, '../outside/secret.txt', 'x', hash)).rejects.toThrow(GitError);
+    await expect(files.write(repo, 'nope.txt', 'x', hash)).rejects.toThrow(GitError);
+    await expect(files.write(repo, 'README.md', 'a\0b', hash)).rejects.toThrow(/binary/);
   });
 });
