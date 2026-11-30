@@ -388,7 +388,8 @@ export type DiffResponse = z.infer<typeof DiffResponse>;
 
 export const FileChangeList = z.array(FileChange);
 
-// Files view: the flight's folder as a read-only tree (docs/SPEC.md, Files view).
+// Files view: the flight's folder as a tree, and the editor's reads and saves (docs/SPEC.md,
+// Files view).
 
 export const DirEntry = z.object({
   name: z.string(),

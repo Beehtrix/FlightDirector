@@ -14,7 +14,7 @@ import { assignSlots, flightLabel, type Preset, presetPlacements, presetShape } 
 export const FLIGHT = 'flight';
 export const EMPTY = 'empty';
 export const DIFF = 'diff';
-/** A read-only file tile from the Files view. */
+/** A file editor tile opened from the Files view. */
 export const FILE = 'file';
 export const FLIGHT_MIME = 'application/x-fd-flight';
 
@@ -188,7 +188,7 @@ export function openDiff(api: DockviewApi, key: string, title: string, params: o
   openTile(api, DIFF, key, title, params);
 }
 
-/** Open a read-only file tile next to the active tile, or focus it if it is already open. */
+/** Open a file editor tile next to the active tile, or focus it if it is already open. */
 export function openFile(api: DockviewApi, key: string, title: string, params: object): void {
   openTile(api, FILE, key, title, params);
 }

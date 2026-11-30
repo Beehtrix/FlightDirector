@@ -20,8 +20,8 @@ export type OpenFile = (flightId: string, path: string, name: string) => void;
 type Loaded = DirListing | { error: string };
 
 /**
- * The Files view: the flight's folder as a read-only tree (docs/SPEC.md, Files view). Folders load
- * when expanded; open folders reload whenever the daemon says the repo changed.
+ * The Files view: the flight's folder as a tree whose files open in the editor (docs/SPEC.md, Files
+ * view). Folders load when expanded; open folders reload whenever the daemon says the repo changed.
  */
 export function FilesPanel({
   flightId,

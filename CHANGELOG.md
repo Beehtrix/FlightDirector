@@ -26,6 +26,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - The global next-flight hotkey is now `Ctrl+Alt+F12` instead of `Ctrl+Alt+N`, which took AltGr+N (for example `ń` on a Polish keyboard) in every app while FlightDirector ran. If you changed it under **Hotkeys**, your choice is kept.
 - The daemon keeps 1000 lines of scrollback per flight instead of 5000, the same as a tile shows, so long-running flights use less memory and resizing tiles is faster.
 - Resumed flights get the same `claude` flag checks as new ones; a saved flight with other flags is no longer offered.
+- Security hardening: each flight gets its own hook token, accepted only for that flight's hook events, instead of the daemon's API token, which every program Claude ran could read. An update now runs a private copy of the installer that is checked again just before it runs. The installed app ignores `FD_UI_URL` (the dev server address), and the app's IPC handlers answer only its own windows.
 - Fixed: the Git panel's unstaged diff could follow a link out of the repo, and showed no unstaged diffs for a repo at the root of a drive. It now resolves links the same way the Files view does.
 - Fixed: in the Git panel, commit dates older than a week were shown in UTC, so an evening commit could show the next day.
 - Fixed: the Files view could not open a file whose name starts with two dots (such as `..notes.md`), and switching flights quickly could show the previous flight's files.

@@ -1,6 +1,7 @@
-// The Files view (docs/SPEC.md, Files view): the flight's folder as a read-only tree. The root is
-// the flight's repo, or its folder outside a repo. Every path is checked to stay inside that root
-// after links are resolved, so a symlink or junction can never lead the panel elsewhere.
+// The Files view (docs/SPEC.md, Files view): the flight's folder as a tree, plus the editor's reads
+// and saves, the daemon's only file writes. The root is the flight's repo, or its folder outside a
+// repo. Every path is checked to stay inside that root after links are resolved, so a symlink or
+// junction can never lead the panel elsewhere.
 
 import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';

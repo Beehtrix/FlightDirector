@@ -1,8 +1,8 @@
-// Monaco for the read-only diff tiles. Loaded lazily with DiffPanel, so the board does not pay for
-// it. Only the core editor, syntax coloring for each language (loaded on demand), and Find: a
-// read-only diff needs no language services, whose workers would add megabytes. The editor worker
-// is inlined (a blob URL) because packaged builds load from file://, where Chromium refuses
-// worker scripts.
+// Monaco for the diff tiles and the file editor tiles. Loaded lazily with the first DiffPanel or
+// FilePanel, so the board does not pay for it. Only the core editor, syntax coloring for each
+// language (loaded on demand), and Find: diffs and simple edits need no language services, whose
+// workers would add megabytes. The editor worker is inlined (a blob URL) because packaged builds
+// load from file://, where Chromium refuses worker scripts.
 import * as monaco from 'monaco-editor/editor/editor.api';
 import 'monaco-editor/basic-languages/monaco.contribution';
 import 'monaco-editor/editor/contrib/find/browser/findController';
