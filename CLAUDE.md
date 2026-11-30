@@ -55,6 +55,7 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 - Work directly on `main`. No feature branches, no pull requests.
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
+- Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
 
 ## CI
 
