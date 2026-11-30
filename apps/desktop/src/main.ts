@@ -126,7 +126,7 @@ app
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
     startHouston(win, tray);
-    startPopouts(win);
+    const popouts = startPopouts(win);
     startUpdates(win, async () => {
       if (asking) return false;
       asking = true;
@@ -177,6 +177,7 @@ app
         connection.port = daemon.ready.port;
         connection.token = daemon.ready.token;
         supervise();
+        popouts.closeAll();
         win.reload();
       });
     };

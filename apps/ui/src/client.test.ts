@@ -7,6 +7,7 @@ class FakeSocket implements SocketLike {
   sent: ClientMessage[] = [];
   onopen: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
   send(data: string) {
     this.sent.push(JSON.parse(data));
   }
@@ -100,6 +101,20 @@ describe('DaemonClient', () => {
     const detach = client.attach('a', 80, 24, () => {});
     detach();
     expect(socket.sent.at(-1)).toEqual({ type: 'detach', flightId: 'a' });
+  });
+
+  it('reports when the connection to the daemon ends', () => {
+    const socket = new FakeSocket();
+    let closed = 0;
+    new DaemonClient(
+      socket,
+      () => {},
+      () => {},
+      () => closed++,
+    );
+    socket.open();
+    socket.onclose?.({} as CloseEvent);
+    expect(closed).toBe(1);
   });
 
   it('drops input and resize while the socket is not open', () => {

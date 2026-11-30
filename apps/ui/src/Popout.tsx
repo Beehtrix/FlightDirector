@@ -11,6 +11,7 @@ import { Tile } from './Tile';
 export function Popout({ flightId }: { flightId: string }) {
   const [client, setClient] = useState<DaemonClient | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [disconnected, setDisconnected] = useState(false);
   const [focused, setFocused] = useState(document.hasFocus());
   const flight = useBoard((s) => s.flights.find((f) => f.id === flightId));
 
@@ -18,7 +19,12 @@ export function Popout({ flightId }: { flightId: string }) {
     let c: DaemonClient | undefined;
     getConnection()
       .then((conn: DaemonConnection) => {
-        c = new DaemonClient(openSocket(conn), (flights) => useBoard.setState({ flights }));
+        c = new DaemonClient(
+          openSocket(conn),
+          (flights) => useBoard.setState({ flights }),
+          undefined,
+          () => setDisconnected(true),
+        );
         setClient(c);
       })
       .catch((err: unknown) => setError(String(err)));
@@ -48,6 +54,9 @@ export function Popout({ flightId }: { flightId: string }) {
 
   if (error) return <p className="app-status">Could not reach FlightDirector: {error}</p>;
   if (!client) return <p className="app-status">Connecting...</p>;
+  if (disconnected) {
+    return <p className="app-status">Disconnected from FlightDirector. Close this window.</p>;
+  }
   if (!flight) return <p className="app-status">This flight is no longer running.</p>;
   return (
     <div className="popout">

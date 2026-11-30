@@ -6,7 +6,7 @@ import { createWindow, showWindow } from './windows.js';
  * Pop-out windows: one flight each, for another monitor. The board learns which flights are
  * popped out, so it never shows one twice. Closing a pop-out returns its flight to the list.
  */
-export function startPopouts(board: BrowserWindow): void {
+export function startPopouts(board: BrowserWindow): { closeAll(): void } {
   const popouts = new Map<string, BrowserWindow>();
   const announce = () => {
     if (!board.isDestroyed()) board.webContents.send('fd:popouts', [...popouts.keys()]);
@@ -39,4 +39,11 @@ export function startPopouts(board: BrowserWindow): void {
   ipcMain.handle('fd:get-popouts', (event) =>
     event.sender === board.webContents ? [...popouts.keys()] : [],
   );
+
+  return {
+    // After a daemon restart their flights are gone (resumed flights get new ids).
+    closeAll: () => {
+      for (const win of popouts.values()) win.close();
+    },
+  };
 }

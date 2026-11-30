@@ -13,6 +13,7 @@ export interface SocketLike {
   close(): void;
   onopen: ((event: Event) => void) | null;
   onmessage: ((event: MessageEvent) => void) | null;
+  onclose: ((event: CloseEvent) => void) | null;
 }
 
 export type TileMessage = Exclude<
@@ -39,8 +40,11 @@ export class DaemonClient {
     socket: SocketLike,
     onFlights: (flights: FlightInfo[]) => void,
     onGitChanged: (flightId: FlightId) => void = () => {},
+    /** The connection to the daemon ended; nothing sent from here on reaches it. */
+    onClosed: () => void = () => {},
   ) {
     this.#socket = socket;
+    socket.onclose = () => onClosed();
     socket.onopen = () => {
       this.#send({ type: 'subscribe-flights' });
       for (const [flightId, { cols, rows }] of this.#tiles) this.#sendAttach(flightId, cols, rows);
