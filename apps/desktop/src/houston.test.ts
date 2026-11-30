@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circleBitmap, newlyBlocked, traySummary } from './houston.js';
+import { circleBitmap, newlyBlocked, trayFlightItems, traySummary } from './houston.js';
 
 describe('newlyBlocked', () => {
   const a = { id: 'a', name: 'repo-a', notice: 'Allow Bash?' };
@@ -18,6 +18,27 @@ describe('traySummary', () => {
     expect(traySummary(1, 0)).toBe('1 flight');
     expect(traySummary(3, 1)).toBe('3 flights, 1 needs you');
     expect(traySummary(8, 2)).toBe('8 flights, 2 need you');
+  });
+
+  it('counts finished flights too', () => {
+    expect(traySummary(2, 0, 2)).toBe('2 flights, 2 finished');
+    expect(traySummary(3, 1, 1)).toBe('3 flights, 1 needs you, 1 finished');
+  });
+});
+
+describe('trayFlightItems', () => {
+  it('lists flights that need you, then finished ones', () => {
+    expect(trayFlightItems([{ id: 'a', name: 'api' }], [{ id: 'b', name: 'web' }])).toEqual([
+      { id: 'a', label: 'api needs you' },
+      { id: 'b', label: 'web finished' },
+    ]);
+    expect(trayFlightItems([], [])).toEqual([]);
+  });
+
+  it('doubles & so Windows does not read it as a shortcut marker', () => {
+    expect(trayFlightItems([], [{ id: 'a', name: 'R&D & co' }])[0]?.label).toBe(
+      'R&&D && co finished',
+    );
   });
 });
 

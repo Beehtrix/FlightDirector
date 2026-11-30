@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The tray icon's menu lists the flights that need you and the ones that finished, and clicking one shows that flight. Its summary and tooltip now count finished flights too, for example "3 flights, 1 needs you, 2 finished".
 - The daemon's messages and errors are now kept in `%APPDATA%\FlightDirector\logs\daemon.log` (up to about 2 MB), and **Open logs folder** in Settings opens it. If the daemon stops unexpectedly, the dialog shows the last lines of that log.
 - The Git panel has a **Branch changes** section: every file the branch changed since it left its base, each opening a diff of the whole change, so reviewing a worktree flight no longer means opening each commit. A worktree flight now compares against the branch it was launched from (its launch's base, or the branch the repo had checked out) instead of always `main`.
 - Saved launches are listed under **Launch** in the sidebar. Click one to start all of its flights, without opening the Launch dialog.

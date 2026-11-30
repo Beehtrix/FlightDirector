@@ -2,7 +2,13 @@ import path from 'node:path';
 import { HoustonState } from '@fd/shared';
 import { type BrowserWindow, ipcMain, Menu, Notification, nativeImage, Tray } from 'electron';
 import { fromWindow } from './checks.js';
-import { circleBitmap, newlyBlocked, traySummary } from './houston.js';
+import {
+  circleBitmap,
+  newlyBlocked,
+  type TrayFlightItem,
+  trayFlightItems,
+  traySummary,
+} from './houston.js';
 import { assets, showWindow } from './windows.js';
 
 const RED = [241, 76, 76] as const;
@@ -18,29 +24,40 @@ function trayImage(alert: boolean) {
 }
 
 export interface AppTray {
-  /** Show a one-line summary in the tooltip and menu, and the red dot while anything is blocked. */
-  update(summary: string, blocked: boolean): void;
+  /**
+   * Show a one-line summary in the tooltip and menu, a menu item per flight that needs the user
+   * or finished, and the red dot while anything is blocked.
+   */
+  update(summary: string, blocked: boolean, flights: TrayFlightItem[]): void;
   /** Show a one-time note from the tray icon. */
   note(title: string, content: string): void;
 }
 
-/** The tray icon: click to show the window; its menu shows the counts, the window, and Quit. */
+/**
+ * The tray icon: click to show the window; its menu shows the counts, the flights that need the
+ * user or finished (click one to focus it), the window, and Quit.
+ */
 export function createTray(win: BrowserWindow, requestQuit: () => void): AppTray {
   const tray = new Tray(trayImage(false));
   tray.on('click', () => showWindow(win));
-  const update = (summary: string, blocked: boolean) => {
+  const focusFlight = (id: string) => {
+    showWindow(win);
+    win.webContents.send('fd:focus-flight', id);
+  };
+  const update = (summary: string, blocked: boolean, flights: TrayFlightItem[]) => {
     tray.setImage(trayImage(blocked));
     tray.setToolTip(`FlightDirector: ${summary}`);
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: summary, enabled: false },
+        ...flights.map((f) => ({ label: f.label, click: () => focusFlight(f.id) })),
         { type: 'separator' },
         { label: 'Show FlightDirector', click: () => showWindow(win) },
         { label: 'Quit FlightDirector', click: requestQuit },
       ]),
     );
   };
-  update(traySummary(0, 0), false);
+  update(traySummary(0, 0), false, []);
   return { update, note: (title, content) => tray.displayBalloon({ title, content }) };
 }
 
@@ -95,8 +112,9 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     crashed = new Set(nowCrashed.map((f) => f.id));
 
     const count = now.length;
-    const summary = traySummary(parsed.data.active, count);
+    const { done } = parsed.data;
+    const summary = traySummary(parsed.data.active, count, done.length);
     win.setOverlayIcon(count > 0 ? redDot() : null, count > 0 ? summary : '');
-    tray.update(summary, count > 0);
+    tray.update(summary, count > 0, trayFlightItems(now, done));
   });
 }

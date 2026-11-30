@@ -46,8 +46,8 @@ export function useUpdateStatusSync(): void {
 }
 
 /**
- * Houston: tell Electron main which flights need the user, and which crashed and are not yet
- * seen, whenever those sets change. Muted flights are left out of both.
+ * Houston: tell Electron main which flights need the user, which crashed and which finished and
+ * are not yet seen, whenever those sets change. Muted flights are left out of all three.
  */
 export function useHoustonSync(flights: FlightInfo[]): void {
   const sent = useRef('');
@@ -59,6 +59,9 @@ export function useHoustonSync(flights: FlightInfo[]): void {
       crashed: flights
         .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)
         .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),
+      done: flights
+        .filter((f) => f.status === 'done' && !f.muted)
+        .map((f) => ({ id: f.id, name: flightLabel(f) })),
       active: flights.filter((f) => f.exit === null).length,
     };
     const key = JSON.stringify(state);

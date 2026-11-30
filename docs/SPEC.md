@@ -190,8 +190,9 @@ interface FlightTemplate {
 
 - Windows toast on `needs-you`, showing flight name and the hook message. Click focuses the app on that flight.
 - Taskbar badge and tray red dot while any flight needs the user.
+- The tray's summary and tooltip count the flights that need the user and the finished (`done`) ones, and its menu lists each of them by name; click one to show the window on that flight. Finished flights raise no toast and no red.
 - A flight that crashes (`error`) raises one plain toast, "<name> stopped unexpectedly" with its exit code, and no badge or dot. Click focuses it. Like `needs-you` toasts, none is shown while the window has focus.
-- Per-flight mute, from the flight list: a muted flight raises no toast, taskbar badge, or tray dot, but still shows `needs-you` on the board and is still visited by "next flight". The daemon keeps the flag, and resumed flights keep it.
+- Per-flight mute, from the flight list: a muted flight raises no toast, taskbar badge, tray dot, or tray menu item, but still shows `needs-you` on the board and is still visited by "next flight". The daemon keeps the flag, and resumed flights keep it.
 
 ## Hotkeys (defaults, all rebindable)
 

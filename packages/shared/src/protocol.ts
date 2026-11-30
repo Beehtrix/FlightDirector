@@ -450,6 +450,15 @@ export const HoustonState = z.object({
       }),
     )
     .max(256),
+  /** Finished flights not yet seen, listed in the tray menu only (no toast, no red). */
+  done: z
+    .array(
+      z.object({
+        id: FlightId,
+        name: z.string().max(256),
+      }),
+    )
+    .max(256),
   /** Flights still running, for the tray. */
   active: z.number().int().min(0),
 });

@@ -18,10 +18,33 @@ export function newlyBlocked<T extends { id: string }>(
   return now.filter((f) => !before.has(f.id));
 }
 
-/** The tray's one-line summary, for example "3 flights, 1 needs you". */
-export function traySummary(active: number, blocked: number): string {
-  const flights = active === 0 ? 'No flights' : `${active} flight${active === 1 ? '' : 's'}`;
-  return blocked === 0 ? flights : `${flights}, ${blocked} need${blocked === 1 ? 's' : ''} you`;
+/** The tray's one-line summary, for example "3 flights, 1 needs you, 2 finished". */
+export function traySummary(active: number, blocked: number, done = 0): string {
+  const parts = [active === 0 ? 'No flights' : `${active} flight${active === 1 ? '' : 's'}`];
+  if (blocked > 0) parts.push(`${blocked} need${blocked === 1 ? 's' : ''} you`);
+  if (done > 0) parts.push(`${done} finished`);
+  return parts.join(', ');
+}
+
+/** A tray menu item that focuses one flight. */
+export interface TrayFlightItem {
+  id: string;
+  label: string;
+}
+
+/**
+ * The tray menu's flight items: the flights that need the user, then the finished ones. An `&`
+ * in a name is doubled, since Windows menus read a single one as a shortcut key marker.
+ */
+export function trayFlightItems(
+  blocked: readonly { id: string; name: string }[],
+  done: readonly { id: string; name: string }[],
+): TrayFlightItem[] {
+  const label = (name: string, what: string) => `${name.replaceAll('&', '&&')} ${what}`;
+  return [
+    ...blocked.map((f) => ({ id: f.id, label: label(f.name, 'needs you') })),
+    ...done.map((f) => ({ id: f.id, label: label(f.name, 'finished') })),
+  ];
 }
 
 /**
