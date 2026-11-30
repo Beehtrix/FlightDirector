@@ -35,6 +35,12 @@ describe('bindingFromEvent', () => {
     expect(bindingFromEvent(key('ControlLeft', { ctrlKey: true }))).toBeNull();
     expect(bindingFromEvent(key('KeyN', { metaKey: true }))).toBeNull();
     expect(bindingFromEvent(key('Enter', { ctrlKey: true, altKey: true }))).toBeNull();
+    // AltGr arrives as Ctrl+Alt on Windows; AltGr+8 types '[' on a German layout.
+    const altGr = key('Digit8', { ctrlKey: true, altKey: true });
+    expect(
+      bindingFromEvent({ ...altGr, getModifierState: (k: string) => k === 'AltGraph' }),
+    ).toBeNull();
+    expect(bindingFromEvent({ ...altGr, getModifierState: () => false })).toBe('Ctrl+Alt+8');
   });
 
   it('matches exactly, so an extra modifier is a different binding', () => {

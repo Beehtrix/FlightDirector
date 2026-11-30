@@ -85,6 +85,8 @@ export interface KeyLike {
   shiftKey: boolean;
   metaKey: boolean;
   code: string;
+  /** KeyboardEvent's; true for 'AltGraph' while AltGr is held. */
+  getModifierState?(key: string): boolean;
 }
 
 /** The key part of a binding for a KeyboardEvent.code, or null for keys that cannot be bound. */
@@ -96,9 +98,13 @@ function keyOf(code: string): string | null {
   return null;
 }
 
-/** The binding a key press makes, or null (a lone modifier, the Windows key, an unbindable key). */
+/**
+ * The binding a key press makes, or null (a lone modifier, the Windows key, an unbindable key, or
+ * AltGr: Windows reports it as Ctrl+Alt, and on many layouts it types characters such as the
+ * euro sign or brackets, which must reach the terminal or editor).
+ */
 export function bindingFromEvent(e: KeyLike): string | null {
-  if (e.metaKey) return null;
+  if (e.metaKey || e.getModifierState?.('AltGraph')) return null;
   const key = keyOf(e.code);
   if (!key) return null;
   return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', key]

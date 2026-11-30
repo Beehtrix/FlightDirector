@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: a previous flight that failed to resume (its folder missing, or `claude` briefly not on PATH) lost its resume offer for good. It now stays offered so you can try again, and **Resume all** still lays out the flights that did start.
 - Fixed: one flight with a malformed Claude session id in `flights.json` made every resume offer disappear. Only that record is skipped now, and such ids are no longer saved.
 - Fixed: a saved file that failed to load (`launches.json`, `layouts.json`, `settings.json`, or `flights.json`, after a hand edit or a stricter release) read as empty and was overwritten by the next save. The original is now kept next to it as `<name>.corrupt-<time>.json`, and the valid launches, layouts, and resume offers in it are kept. The Launch dialog no longer saves if the saved launches failed to load.
+- Fixed: on keyboard layouts with AltGr (German, Polish, and others), AltGr characters such as `[` or the euro sign triggered app hotkeys instead of being typed in the terminal or editor.
 
 ## 0.1.9 (2026-11-29)
 
