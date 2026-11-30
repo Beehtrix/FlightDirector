@@ -10,5 +10,6 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   if (days === 1) return 'yesterday';
   if (days < 7) return `${days} days ago`;
   const d = new Date(ms);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+  // Local time, as git log shows it in the flight's terminal.
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
