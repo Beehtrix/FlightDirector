@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -179,5 +187,35 @@ describe('FileService.write', () => {
     await expect(files.write(repo, '../outside/secret.txt', 'x', hash)).rejects.toThrow(GitError);
     await expect(files.write(repo, 'nope.txt', 'x', hash)).rejects.toThrow(GitError);
     await expect(files.write(repo, 'README.md', 'a\0b', hash)).rejects.toThrow(/binary/);
+  });
+
+  it('checks .git case-insensitively, and again after links are resolved', async () => {
+    const hash = '0'.repeat(64);
+    const config = path.join(repo, '.git', 'config');
+    const before = readFileSync(config, 'utf8');
+    await expect(files.write(repo, '.GIT/config', 'x', hash)).rejects.toThrow(/inside .git/);
+    await expect(files.write(repo, 'sub/.Git/hooks/pre-commit', 'x', hash)).rejects.toThrow(
+      /inside .git/,
+    );
+    // A junction inside the repo that leads into .git: the requested path has no .git in it.
+    symlinkSync(path.join(repo, '.git'), path.join(repo, 'gitdir'), 'junction');
+    try {
+      const read = await files.read(repo, 'gitdir/config');
+      if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+      await expect(files.write(repo, 'gitdir/config', 'x', read.hash)).rejects.toThrow(
+        /inside .git/,
+      );
+      expect(readFileSync(config, 'utf8')).toBe(before);
+    } finally {
+      rmdirSync(path.join(repo, 'gitdir'));
+    }
+  });
+
+  it('refuses a body over 2 MB and a folder', async () => {
+    const read = await files.read(repo, 'README.md');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    const tooBig = 'a'.repeat(2 * 1024 * 1024 + 1);
+    await expect(files.write(repo, 'README.md', tooBig, read.hash)).rejects.toThrow(/too large/);
+    await expect(files.write(repo, 'src', 'x', read.hash)).rejects.toThrow(/not a file/);
   });
 });
