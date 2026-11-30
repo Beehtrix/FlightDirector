@@ -66,9 +66,10 @@ function sha256(bytes: Buffer): string {
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /**
- * How long one repo's `git status` serves further listings. The Files view reloads every open
- * folder at once when the repo changes, so they share one status. It stays below GitWatch's
- * 500 ms debounce, so the next change always gets a fresh one.
+ * How long after it starts one repo's `git status` serves further listings. The Files view reloads
+ * every open folder at once when the repo changes, so they share one status. It stays below
+ * GitWatch's 500 ms debounce, so the refresh for the next change never joins a run that started
+ * before that change, however long the run takes.
  */
 const STATUS_REUSE_MS = 250;
 
@@ -76,8 +77,8 @@ export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
-  /** Each repo root's latest status run, shared while in flight and for STATUS_REUSE_MS after. */
-  readonly #statuses = new Map<string, { done: number | null; output: Promise<string> }>();
+  /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
+  readonly #statuses = new Map<string, { started: number; output: Promise<string> }>();
 
   constructor(git: GitService, run: RunGit = runGit, now: () => number = Date.now) {
     this.#git = git;
@@ -87,24 +88,19 @@ export class FileService {
 
   /** The repo's porcelain status, shared by listings that ask for it at about the same time. */
   #status(root: string): Promise<string> {
+    const now = this.#now();
     const cached = this.#statuses.get(root);
-    // A run still going is always shared, however slow; a finished one for STATUS_REUSE_MS.
-    if (cached && (cached.done === null || this.#now() - cached.done < STATUS_REUSE_MS)) {
-      return cached.output;
-    }
-    const entry: { done: number | null; output: Promise<string> } = {
-      done: null,
+    // Shared by its start time, not its end: a slow run that started before a change must not
+    // answer the refresh for that change.
+    if (cached && now - cached.started < STATUS_REUSE_MS) return cached.output;
+    const entry = {
+      started: now,
       output: this.#run(root, ['status', '--porcelain=v2', '-z', '--untracked-files=normal']),
     };
     this.#statuses.set(root, entry);
-    entry.output.then(
-      () => {
-        entry.done = this.#now();
-      },
-      () => {
-        if (this.#statuses.get(root) === entry) this.#statuses.delete(root);
-      },
-    );
+    entry.output.catch(() => {
+      if (this.#statuses.get(root) === entry) this.#statuses.delete(root);
+    });
     return entry.output;
   }
 

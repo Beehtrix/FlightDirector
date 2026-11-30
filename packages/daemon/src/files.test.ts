@@ -141,6 +141,31 @@ describe('FileService', () => {
     expect(statuses).toBe(2);
   });
 
+  it('never shares a slow status run that started before a later change', async () => {
+    let statuses = 0;
+    let clock = 1000;
+    let started!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const slow: RunGit = async (cwd, args) => {
+      if (args[0] !== 'status') return runGit(cwd, args);
+      statuses++;
+      started();
+      const out = await runGit(cwd, args);
+      // The run takes 2 s of clock time, longer than GitWatch's debounce.
+      clock += 2000;
+      return out;
+    };
+    const counted = new FileService(new GitService(), slow, () => clock);
+    const first = counted.list(repo, 'src');
+    await firstStarted;
+    // The watcher's refresh for a change made just after the first run started.
+    clock += 500;
+    await Promise.all([first, counted.list(repo, 'src')]);
+    expect(statuses).toBe(2);
+  });
+
   it('works in a folder outside any repo, with no git colors', async () => {
     const before = process.env.GIT_CEILING_DIRECTORIES;
     process.env.GIT_CEILING_DIRECTORIES = base;
