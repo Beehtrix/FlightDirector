@@ -1,4 +1,5 @@
 import { type BrowserWindow, ipcMain } from 'electron';
+import { isPopoutId } from './checks.js';
 import { createWindow, showWindow } from './windows.js';
 
 /**
@@ -12,8 +13,7 @@ export function startPopouts(board: BrowserWindow): void {
   };
 
   ipcMain.handle('fd:popout', (event, flightId: unknown, title: unknown) => {
-    if (event.sender !== board.webContents || typeof flightId !== 'string') return;
-    if (!/^[\w-]{1,64}$/.test(flightId)) return;
+    if (event.sender !== board.webContents || !isPopoutId(flightId)) return;
     const open = popouts.get(flightId);
     if (open) {
       showWindow(open);

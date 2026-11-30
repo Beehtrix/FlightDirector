@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, type FSWatcher, watch as fsWatch } from 'node:fs';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { existsSync, type FSWatcher, watch as fsWatch } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
-import { installerPath, parseManifest, updateFrom } from './update.js';
+import { parseManifest, updateFrom, verifyInstaller } from './update.js';
 import { here } from './windows.js';
 
 /**
@@ -110,22 +109,9 @@ export function startUpdates(board: BrowserWindow, prepareQuit: () => Promise<bo
       return 'Updates install into the installed app, not a copy run from the repo.';
     const update = current.available;
     if (!update || !source) return 'No update is available.';
-    const exe = installerPath(source, update.file);
-    if (!exe) return 'The update names an installer outside its folder.';
-    try {
-      if ((await stat(exe)).size !== update.size)
-        return 'The installer is not the size its update.json says.';
-      const hash = createHash('sha512');
-      await new Promise<void>((resolve, reject) => {
-        createReadStream(exe)
-          .on('data', (d) => hash.update(d))
-          .on('end', resolve)
-          .on('error', reject);
-      });
-      if (hash.digest('hex') !== update.sha512) return 'The installer does not match its checksum.';
-    } catch (err) {
-      return `Could not read the installer: ${String(err)}`;
-    }
+    const verified = await verifyInstaller(source, update);
+    if ('error' in verified) return verified.error;
+    const { exe } = verified;
     if (!(await prepareQuit())) return 'cancelled';
     // Silent install, then the installer reopens the app (--force-run). Detached, so it outlives us.
     spawn(exe, ['/S', '--force-run'], {

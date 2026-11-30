@@ -1,6 +1,15 @@
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { compareVersions, installerPath, parseManifest, updateFrom } from './update.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  compareVersions,
+  installerPath,
+  parseManifest,
+  updateFrom,
+  verifyInstaller,
+} from './update.js';
 
 const manifest = {
   version: '0.1.2',
@@ -47,5 +56,54 @@ describe('installerPath', () => {
     expect(installerPath(dir, '..\\evil.exe')).toBeNull();
     expect(installerPath(dir, 'C:\\Windows\\evil.exe')).toBeNull();
     expect(installerPath(dir, 'notes.txt')).toBeNull();
+  });
+});
+
+describe('verifyInstaller', () => {
+  let dir: string;
+  const bytes = Buffer.from('MZ installer bytes');
+  const good = () => ({
+    ...manifest,
+    file: 'FlightDirector Setup 0.1.2.exe',
+    size: bytes.length,
+    sha512: createHash('sha512').update(bytes).digest('hex'),
+  });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'fd update '));
+    await writeFile(path.join(dir, 'FlightDirector Setup 0.1.2.exe'), bytes);
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('returns the installer when its size and SHA-512 match', async () => {
+    expect(await verifyInstaller(dir, good())).toEqual({
+      exe: path.join(dir, 'FlightDirector Setup 0.1.2.exe'),
+    });
+  });
+
+  it('refuses a size one byte off, then a changed byte of the same size', async () => {
+    expect(await verifyInstaller(dir, { ...good(), size: bytes.length + 1 })).toEqual({
+      error: 'The installer is not the size its update.json says.',
+    });
+    const changed = Buffer.from(bytes);
+    changed[0] = 0x4e;
+    await writeFile(path.join(dir, 'FlightDirector Setup 0.1.2.exe'), changed);
+    expect(await verifyInstaller(dir, good())).toEqual({
+      error: 'The installer does not match its checksum.',
+    });
+  });
+
+  it('refuses a missing installer, and one outside the folder before reading it', async () => {
+    const missing = await verifyInstaller(dir, { ...good(), file: 'Other.exe' });
+    expect('error' in missing && missing.error).toMatch(/^Could not read the installer/);
+    // A matching installer one folder up is still refused by its name, before it is read.
+    const builds = path.join(dir, 'builds');
+    await mkdir(builds);
+    await writeFile(path.join(dir, 'x.exe'), bytes);
+    expect(await verifyInstaller(builds, { ...good(), file: '..\\x.exe' })).toEqual({
+      error: 'The update names an installer outside its folder.',
+    });
   });
 });

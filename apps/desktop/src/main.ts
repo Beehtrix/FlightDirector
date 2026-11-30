@@ -2,6 +2,7 @@
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
 import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { allowedExternalUrl } from './checks.js';
 import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { registerHotkeys } from './global-hotkeys.js';
@@ -111,15 +112,9 @@ app
     // Links out from the git panel. Only GitHub https URLs, so a page can never make the app open
     // an arbitrary program or file.
     ipcMain.on('fd:open-external', (event, raw: unknown) => {
-      if (event.sender !== win.webContents || typeof raw !== 'string') return;
-      let url: URL;
-      try {
-        url = new URL(raw);
-      } catch {
-        return;
-      }
-      if (url.protocol === 'https:' && url.hostname === 'github.com')
-        void shell.openExternal(url.href);
+      if (event.sender !== win.webContents) return;
+      const url = allowedExternalUrl(raw);
+      if (url) void shell.openExternal(url);
     });
     ipcMain.on('fd:quit', (event) => {
       if (event.sender === win.webContents) void requestQuit();

@@ -1,5 +1,8 @@
 // Updates from a folder of builds (docs/SPEC.md, Updates). `pnpm package` writes the installer and
 // update.json (version, file, sha512, size) to release/dist; the installed app reads that folder.
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { UpdateManifest } from '@fd/shared';
 
@@ -37,4 +40,33 @@ export function installerPath(dir: string, file: string): string | null {
   if (path.isAbsolute(file) || /[\\/]/.test(file)) return null;
   const full = path.resolve(dir, file);
   return path.dirname(full) === path.resolve(dir) ? full : null;
+}
+
+/**
+ * The installer to run for `update` from folder `dir`, once it is checked: directly inside the
+ * folder (checked before anything is read), then its size, then its SHA-512, all as update.json
+ * says. Otherwise the reason it must not run.
+ */
+export async function verifyInstaller(
+  dir: string,
+  update: UpdateManifest,
+): Promise<{ exe: string } | { error: string }> {
+  const exe = installerPath(dir, update.file);
+  if (!exe) return { error: 'The update names an installer outside its folder.' };
+  try {
+    if ((await stat(exe)).size !== update.size)
+      return { error: 'The installer is not the size its update.json says.' };
+    const hash = createHash('sha512');
+    await new Promise<void>((resolve, reject) => {
+      createReadStream(exe)
+        .on('data', (d) => hash.update(d))
+        .on('end', resolve)
+        .on('error', reject);
+    });
+    if (hash.digest('hex') !== update.sha512)
+      return { error: 'The installer does not match its checksum.' };
+  } catch (err) {
+    return { error: `Could not read the installer: ${String(err)}` };
+  }
+  return { exe };
 }
