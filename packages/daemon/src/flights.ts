@@ -352,6 +352,14 @@ export class FlightRegistry {
     this.#pushList();
   }
 
+  /** Rename a flight, or with null go back to its folder name. Saved for resume like any name. */
+  setName(flightId: string, name: string | null): void {
+    const flight = this.#get(flightId);
+    if (flight.info.name === name) return;
+    flight.info.name = name;
+    this.#pushList();
+  }
+
   /** The flight's worktree was removed; it no longer has one. */
   clearWorktree(flightId: string): void {
     const flight = this.#get(flightId);

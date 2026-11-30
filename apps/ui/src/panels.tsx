@@ -12,6 +12,7 @@ import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
 import type { DiffParams } from './DiffPanel';
 import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
 import type { FileParams } from './FilePanel';
+import { flightLabel } from './layout';
 import { StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
@@ -97,6 +98,14 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
+  const label = useBoard((s) => {
+    const flight = s.flights.find((f) => f.id === flightId);
+    return flight ? flightLabel(flight) : undefined;
+  });
+  // A renamed flight's tab follows its new name.
+  useEffect(() => {
+    if (label !== undefined && props.api.title !== label) props.api.setTitle(label);
+  }, [label, props.api]);
   // A file tab with unsaved edits shows a dot and asks before it closes.
   const unsaved = useBoard((s) => s.unsavedFiles.includes(props.api.id));
   const close = () => {

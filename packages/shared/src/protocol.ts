@@ -562,6 +562,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('seen'), flightId: FlightId }),
   // Mute or unmute Houston for this flight.
   z.object({ type: z.literal('set-muted'), flightId: FlightId, muted: z.boolean() }),
+  // Rename the flight; null goes back to its folder name. Kept for resume.
+  z.object({ type: z.literal('set-name'), flightId: FlightId, name: FlightName.nullable() }),
   // Type the flight's pending first prompt now, without waiting for SessionStart.
   z.object({ type: z.literal('send-prompt'), flightId: FlightId }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),

@@ -918,8 +918,21 @@ body,
 
 .flight-item:hover .row-action,
 .flight-item.muted .row-action,
-.row-action:focus-visible {
+.row-action:focus-visible,
+.rename .row-action {
   opacity: 1;
+}
+
+.rename {
+  display: flex;
+  gap: 4px;
+}
+
+.rename input {
+  width: 14ch;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 11px;
 }
 
 .switcher-backdrop {

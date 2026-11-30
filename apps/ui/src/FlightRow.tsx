@@ -1,8 +1,9 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
+import { useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
-import { flightLabel } from './layout';
+import { flightLabel, flightTitle } from './layout';
 import { popOut, revealFlight } from './reveal';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -98,8 +99,20 @@ export function FlightRowActions({
   client: DaemonClient;
 } & RowHandlers) {
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
+  const [renaming, setRenaming] = useState(false);
+  if (renaming) {
+    return <RenameForm flight={flight} client={client} onDone={() => setRenaming(false)} />;
+  }
   return (
     <>
+      <button
+        type="button"
+        className="row-action"
+        title="Give this flight its own name; it is kept when the flight resumes"
+        onClick={() => setRenaming(true)}
+      >
+        Rename
+      </button>
       {flight.exit && (
         <>
           {flight.hasConversation && flight.sessionId ? (
@@ -187,5 +200,55 @@ export function FlightRowActions({
         </>
       )}
     </>
+  );
+}
+
+/** Rename a flight in place. Saving an empty name goes back to the folder name. */
+function RenameForm({
+  flight,
+  client,
+  onDone,
+}: {
+  flight: FlightInfo;
+  client: DaemonClient;
+  onDone: () => void;
+}) {
+  const [value, setValue] = useState(flight.name ?? '');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  return (
+    <form
+      className="rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const name = value.trim();
+        client.setName(flight.id, name === '' ? null : name);
+        onDone();
+      }}
+    >
+      <input
+        ref={input}
+        aria-label="Flight name"
+        placeholder={flightTitle(flight.cwd)}
+        maxLength={80}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            onDone();
+          }
+        }}
+      />
+      <button type="submit" className="row-action">
+        Save
+      </button>
+      <button type="button" className="row-action" onClick={onDone}>
+        Cancel
+      </button>
+    </form>
   );
 }

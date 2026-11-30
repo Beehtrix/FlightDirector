@@ -369,6 +369,21 @@ describe('FlightRegistry', () => {
     expect(registry.create(CWD, { muted: true }).muted).toBe(true);
   });
 
+  it('renames a flight and back to its folder name, pushing the list only on a change', () => {
+    const { registry } = setup();
+    const { id, name } = registry.create(CWD);
+    expect(name).toBeNull();
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.setName(id, 'api tests');
+    registry.setName(id, 'api tests');
+    expect(sub.msgs).toHaveLength(2);
+    expect(registry.info(id).name).toBe('api tests');
+    registry.setName(id, null);
+    expect(registry.info(id).name).toBeNull();
+    expect(() => registry.setName('nope', 'x')).toThrow(/unknown flight/);
+  });
+
   it('throws on unknown flights and kills live ptys on shutdown', () => {
     const { registry, ptys } = setup();
     expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);

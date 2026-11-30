@@ -746,8 +746,8 @@ describe('websocket', () => {
   });
 });
 
-describe('websocket seen, set-muted, and detach', () => {
-  it('marks a finished flight seen, mutes it, and stops output after detach', async () => {
+describe('websocket seen, set-muted, set-name, and detach', () => {
+  it('marks a finished flight seen, mutes and renames it, and stops output after detach', async () => {
     const { id } = registry.create(previous.cwd);
     const pty = ptys[0];
     if (!pty) throw new Error('expected a PTY');
@@ -762,8 +762,15 @@ describe('websocket seen, set-muted, and detach', () => {
 
     socket.send({ type: 'seen', flightId: id });
     socket.send({ type: 'set-muted', flightId: id, muted: true });
+    socket.send({ type: 'set-name', flightId: id, name: 'api tests' });
     await handled();
-    expect(registry.info(id)).toMatchObject({ status: 'idle', muted: true });
+    expect(registry.info(id)).toMatchObject({ status: 'idle', muted: true, name: 'api tests' });
+    // An empty name is not a name; null goes back to the folder name.
+    socket.send({ type: 'set-name', flightId: id, name: '  ' });
+    expect(await socket.next()).toEqual({ type: 'error', message: 'invalid message' });
+    socket.send({ type: 'set-name', flightId: id, name: null });
+    await handled();
+    expect(registry.info(id).name).toBeNull();
 
     socket.send({ type: 'attach', flightId: id });
     expect(await socket.next()).toMatchObject({ type: 'snapshot', flightId: id });

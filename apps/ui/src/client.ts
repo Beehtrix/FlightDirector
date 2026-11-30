@@ -123,6 +123,11 @@ export class DaemonClient {
     this.#send({ type: 'set-muted', flightId, muted });
   }
 
+  /** Rename a flight; null goes back to its folder name. */
+  setName(flightId: FlightId, name: string | null): void {
+    this.#send({ type: 'set-name', flightId, name });
+  }
+
   /** Type the flight's pending first prompt now (its hooks are not reaching the daemon). */
   sendPrompt(flightId: FlightId): void {
     this.#send({ type: 'send-prompt', flightId });

@@ -115,6 +115,9 @@ function handleClientMessage(registry: FlightRegistry, sub: Subscriber, msg: Cli
     case 'set-muted':
       registry.setMuted(msg.flightId, msg.muted);
       break;
+    case 'set-name':
+      registry.setName(msg.flightId, msg.name);
+      break;
     case 'send-prompt':
       registry.sendPrompt(msg.flightId);
       break;
