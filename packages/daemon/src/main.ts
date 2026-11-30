@@ -28,7 +28,11 @@ const registry = new FlightRegistry(
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
-registry.onChange(() => void resume.saveLive(resumableRecords(registry.list(), Date.now())));
+registry.onChange(() => {
+  resume
+    .saveLive(resumableRecords(registry.list(), Date.now()))
+    .catch((err) => console.error('daemon: saving flights.json failed:', err));
+});
 const git = new GitService();
 // Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
 const gitWatch = new GitWatch(
@@ -81,4 +85,6 @@ if (!process.stdin.isTTY) {
   process.stdin.resume();
 }
 process.on('SIGINT', shutdown);
+// A stray rejection must never take every flight down with the daemon (only Quit stops them).
+process.on('unhandledRejection', (err) => console.error('daemon: unhandled rejection:', err));
 process.on('SIGTERM', shutdown);

@@ -59,7 +59,7 @@ export class ResumeLog {
     const record = this.#pending.find((r) => r.id === id) ?? null;
     if (record) {
       this.#pending = this.#pending.filter((r) => r !== record);
-      void this.#save();
+      this.#save().catch((err) => console.error('daemon: saving flights.json failed:', err));
     }
     return record;
   }

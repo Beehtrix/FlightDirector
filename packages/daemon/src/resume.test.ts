@@ -64,6 +64,17 @@ describe('ResumeLog', () => {
     expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
   });
 
+  it('keeps working when flights.json cannot be written', async () => {
+    await writeFile(file, JSON.stringify([rec('a'), rec('b')]));
+    const log = await ResumeLog.open(file);
+    // Writes now fail: the folder is gone. take must not leave an unhandled rejection.
+    await rm(dir, { recursive: true, force: true });
+    expect(log.take('a')?.id).toBe('a');
+    await log.settled();
+    await expect(log.saveLive([rec('c')])).rejects.toThrow();
+    expect(log.pending().map((r) => r.id)).toEqual(['b']);
+  });
+
   it('keeps everything in memory without a file', async () => {
     const log = await ResumeLog.open(null);
     await log.saveLive([rec('a')]);

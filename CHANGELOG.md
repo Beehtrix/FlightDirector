@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Fixed: if `flights.json` could not be saved (for example, while antivirus or a backup tool held it open), the daemon stopped and took every flight with it. The save now retries briefly, and a failure is logged instead.
+
 ## 0.1.9 (2026-11-29)
 
 - A polished interface in the Ops Black brand: the sidebar leads with the mark, the two actions, and your flights, with layout and panel controls grouped at the foot; every field, menu, and dialog shares one dark style (no more white inputs); terminals, editors, and tabs share one surface; the flight switcher is compact; headings are sentence case.
