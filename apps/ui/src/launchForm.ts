@@ -31,6 +31,8 @@ export interface Shared {
   prompt: string;
   mode: string;
   model: string;
+  /** Extra folders Claude may use (--add-dir), absolute paths. */
+  addDirs?: readonly string[];
 }
 
 /** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
@@ -50,11 +52,22 @@ export function uniqueName(base: string, taken: readonly string[]): string {
 }
 
 /** The shared options as claude flags (all on the daemon's allowlist). */
-export function argsFor(mode: string, model: string): string[] {
+export function argsFor(mode: string, model: string, addDirs: readonly string[] = []): string[] {
   return [
     ...(mode ? ['--permission-mode', mode] : []),
     ...(model.trim() ? ['--model', model.trim()] : []),
+    ...addDirs.flatMap((dir) => ['--add-dir', dir]),
   ];
+}
+
+/** Every value given for `flag` in `args`, in order. */
+export function flagValues(args: readonly string[] | undefined, flag: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < (args?.length ?? 0); i++) {
+    const value = args?.[i + 1];
+    if (args?.[i] === flag && value !== undefined) out.push(value);
+  }
+  return out;
 }
 
 /** The value after `flag` in `args`, or ''. */
@@ -66,8 +79,8 @@ export function flagValue(args: readonly string[] | undefined, flag: string): st
 /**
  * A saved launch as dialog rows and shared options. When every flight has the same first prompt
  * (or none), it is the shared prompt; otherwise each row keeps its own, so saving again never
- * loses one. The permission mode and model come from the first flight, since the dialog sets
- * them for all.
+ * loses one. The permission mode, model, and extra folders come from the first flight, since the
+ * dialog sets them for all.
  */
 export function rowsFromLaunch(
   launch: SavedLaunch,
@@ -92,6 +105,7 @@ export function rowsFromLaunch(
       prompt: same ? (prompts[0] ?? '') : '',
       mode: flagValue(first?.claudeArgs, '--permission-mode'),
       model: flagValue(first?.claudeArgs, '--model'),
+      addDirs: flagValues(first?.claudeArgs, '--add-dir'),
     },
   };
 }
@@ -100,7 +114,7 @@ export function rowsFromLaunch(
 export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTemplate[] | string {
   const names = rows.map((r) => r.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) return 'Each flight needs its own name.';
-  const args = argsFor(shared.mode, shared.model);
+  const args = argsFor(shared.mode, shared.model, shared.addDirs);
   const out: FlightTemplate[] = [];
   for (const r of rows) {
     const prompt = r.prompt ?? shared.prompt;

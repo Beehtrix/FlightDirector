@@ -93,7 +93,7 @@ describe('rowsFromLaunch', () => {
 
   it('makes a prompt every flight shares the shared prompt', () => {
     const { rows, shared } = rowsFromLaunch(launch(['Go', 'Go']), nextKey);
-    expect(shared).toEqual({ prompt: 'Go', mode: 'auto', model: 'sonnet' });
+    expect(shared).toEqual({ prompt: 'Go', mode: 'auto', model: 'sonnet', addDirs: [] });
     expect(rows.map((r) => r.prompt)).toEqual([null, null]);
     expect(rows[0]).toMatchObject({ worktree: true, branch: 'flight/f0', base: 'main' });
     expect(rows[1]).toMatchObject({ worktree: false, color: expect.stringMatching(/^#/) });
@@ -123,5 +123,21 @@ describe('toggleOwnPrompt', () => {
     ]);
     expect({ ...off, ...toggleOwnPrompt(off) }.prompt).toBe('Fix the lint');
     expect(toggleOwnPrompt(row({}))).toEqual({ prompt: '', draft: undefined });
+  });
+});
+
+describe('extra folders (--add-dir)', () => {
+  it('survive loading a saved launch and saving it again', () => {
+    const args = ['--model', 'opus', '--add-dir', 'D:\\libs\\shared', '--add-dir', 'E:\\docs'];
+    const saved: SavedLaunch = {
+      name: 'Morning',
+      flights: [{ name: 'api', repoPath: 'D:\\work\\api', claudeArgs: args }],
+    };
+    const { rows, shared } = rowsFromLaunch(saved, nextKey);
+    expect(shared.addDirs).toEqual(['D:\\libs\\shared', 'E:\\docs']);
+    const again = templatesFrom(rows, shared);
+    if (typeof again === 'string') throw new Error(again);
+    expect(again[0]?.claudeArgs).toEqual(args);
+    expect(argsFor('', '', ['C:\\x'])).toEqual(['--add-dir', 'C:\\x']);
   });
 });

@@ -43,6 +43,7 @@ export function LaunchDialog({
   const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState('');
   const [model, setModel] = useState('');
+  const [addDirs, setAddDirs] = useState<string[]>([]);
   const [saveName, setSaveName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -100,6 +101,7 @@ export function LaunchDialog({
       setPrompt('');
       setMode('');
       setModel('');
+      setAddDirs([]);
       setSaveName('');
       return;
     }
@@ -108,13 +110,26 @@ export function LaunchDialog({
     setPrompt(loaded.shared.prompt);
     setMode(loaded.shared.mode);
     setModel(loaded.shared.model);
+    setAddDirs([...(loaded.shared.addDirs ?? [])]);
     setSaveName(launch.name);
   };
 
   const update = (key: number, change: Partial<Row>) =>
     setRows((old) => old.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
-  const templates = (which: readonly Row[]) => templatesFrom(which, { prompt, mode, model });
+  const templates = (which: readonly Row[]) =>
+    templatesFrom(which, { prompt, mode, model, addDirs });
+
+  // Extra folders every flight may use (--add-dir), picked so the paths are absolute.
+  const addExtraFolders = async () => {
+    setError(null);
+    try {
+      const picked = await launches.pickFolders();
+      setAddDirs((dirs) => [...dirs, ...picked.filter((p) => !dirs.includes(p))]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const launch = async () => {
     setError(null);
@@ -386,6 +401,28 @@ export function LaunchDialog({
                 onChange={(e) => setModel(e.target.value)}
               />
             </label>
+          </div>
+          <div className="launch-field">
+            <span>Extra folders Claude may use (optional)</span>
+            {addDirs.map((dir) => (
+              <div className="row" key={dir}>
+                <span className="launch-path" title={dir}>
+                  {dir}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${dir}`}
+                  onClick={() => setAddDirs((dirs) => dirs.filter((d) => d !== dir))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div className="row">
+              <button type="button" onClick={() => void addExtraFolders()}>
+                Add folders...
+              </button>
+            </div>
           </div>
         </section>
 

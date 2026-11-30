@@ -15,6 +15,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: a saved file that failed to load (`launches.json`, `layouts.json`, `settings.json`, or `flights.json`, after a hand edit or a stricter release) read as empty and was overwritten by the next save. The original is now kept next to it as `<name>.corrupt-<time>.json`, and the valid launches, layouts, and resume offers in it are kept. The Launch dialog no longer saves if the saved launches failed to load.
 - Fixed: on keyboard layouts with AltGr (German, Polish, and others), AltGr characters such as `[` or the euro sign triggered app hotkeys instead of being typed in the terminal or editor.
 - Fixed: a layout preset, a saved layout, a launch, or **Resume all** closed file tabs with unsaved edits without asking. They now ask first, and you can cancel.
+- Launch: **Extra folders** lets every flight in a launch use more folders (`--add-dir`), and saving a launch keeps them.
 - A finished flight shows the start of Claude's last message under its status in the list view, and in its flight row's tooltip, until you send the next prompt.
 - A flight shows needs-you, and Houston alerts you, when Claude asks you a question or an MCP server asks for input, not only on permission prompts.
 - Fixed: saving a file from the Files view removed its UTF-8 BOM. Files that mix line endings open read-only, since saving them would rewrite every line ending, and such files no longer show a false "changed on disk" conflict.
