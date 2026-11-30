@@ -111,7 +111,6 @@ interface Flight {
 
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 30;
-const SCROLLBACK = 5000;
 
 export class FlightRegistry {
   readonly #flights = new Map<string, Flight>();
@@ -159,7 +158,9 @@ export class FlightRegistry {
     const term = new Terminal({
       cols: DEFAULT_COLS,
       rows: DEFAULT_ROWS,
-      scrollback: SCROLLBACK,
+      // An attach snapshot is the mirror's only reader, and a tile keeps no more than this. More
+      // would cost memory and reflow time on every resize.
+      scrollback: TILE_SCROLLBACK,
       allowProposedApi: true,
     });
     const serializer = new SerializeAddon();
@@ -305,9 +306,8 @@ export class FlightRegistry {
     sub.send({
       type: 'snapshot',
       flightId,
-      // A tile keeps TILE_SCROLLBACK lines; serializing the mirror's full scrollback would
-      // be wasted work on the daemon's one event loop.
-      data: flight.serializer.serialize({ scrollback: TILE_SCROLLBACK }),
+      // The whole mirror, which keeps as much scrollback as a tile (TILE_SCROLLBACK).
+      data: flight.serializer.serialize(),
       cols: flight.term.cols,
       rows: flight.term.rows,
     });

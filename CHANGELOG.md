@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The daemon keeps 1000 lines of scrollback per flight instead of 5000, the same as a tile shows, so long-running flights use less memory and resizing tiles is faster.
 - Resumed flights get the same `claude` flag checks as new ones; a saved flight with other flags is no longer offered.
 - Fixed: the Git panel's unstaged diff could follow a link out of the repo, and showed no unstaged diffs for a repo at the root of a drive. It now resolves links the same way the Files view does.
 - Fixed: in the Git panel, commit dates older than a week were shown in UTC, so an evening commit could show the next day.

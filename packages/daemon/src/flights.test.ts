@@ -124,7 +124,8 @@ describe('FlightRegistry', () => {
     expect(sub.msgs[0]?.type === 'snapshot' && sub.msgs[0].data).toContain('hello');
   });
 
-  it('sends no more scrollback in a snapshot than a tile keeps', async () => {
+  // The snapshot sends the whole mirror, so this also pins the mirror to TILE_SCROLLBACK lines.
+  it('keeps and sends no more scrollback than a tile keeps', async () => {
     const { registry, ptys } = setup();
     const { id } = registry.create(CWD);
     const probe = collector();
