@@ -1,5 +1,6 @@
 import type { FileText } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Base, onDiskRead, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
 import { mixedLineEndings } from './lineEndings';
 import { languageFor, monaco } from './monaco';
@@ -8,15 +9,6 @@ import { useBoard } from './store';
 export interface FileParams {
   flightId: string;
   path: string;
-}
-
-/**
- * The file as last read from or saved to disk: what the editor's changes are measured against.
- * `text` is as the editor holds it (see textOf), so an unedited file always matches it.
- */
-interface Base {
-  text: string;
-  hash: string;
 }
 
 /** The editor's text as it would be saved, keeping a leading UTF-8 BOM. */
@@ -118,17 +110,16 @@ export default function FilePanel({
         const hash = file.hash ?? '';
         const ed = editor.current;
         if (!ed) return;
-        // The first read sets the document; later ones compare against it.
-        if (!base.current) {
+        // The first read sets the document; later ones compare against it (base text is as the
+        // editor holds it, see textOf). Changed on disk: follow it, unless the user has changes
+        // of their own to keep.
+        const action = onDiskRead(base.current, textOf(ed), hash);
+        if (action === 'init') {
           ed.setModel(monaco.editor.createModel(file.text, languageFor(params.path)));
           base.current = { text: textOf(ed) ?? file.text, hash };
           checkEndings(file.text);
-          return;
-        }
-        if (hash === base.current?.hash) return;
-        // Changed on disk: follow it, unless the user has changes of their own to keep.
-        if (textOf(ed) === base.current?.text) showFromDisk(file.text, hash);
-        else setConflict('changed');
+        } else if (action === 'follow') showFromDisk(file.text, hash);
+        else if (action === 'conflict') setConflict('changed');
       },
       (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
     );
@@ -144,12 +135,10 @@ export default function FilePanel({
       if (text === undefined || !base.current || mixed) return;
       setStatus('Saving...');
       try {
-        let baseHash = base.current.hash;
-        if (overwrite) {
-          // Overwrite deliberately: save against the file as it is on disk now.
-          const now = await git.readFile(params.flightId, params.path);
-          if ('text' in now && now.hash) baseHash = now.hash;
-        }
+        const from = base.current;
+        // Overwrite deliberately: save against the file as it is on disk now.
+        const now = overwrite ? await git.readFile(params.flightId, params.path) : null;
+        const baseHash = saveHash(from, overwrite, now);
         const result = await git.saveFile(params.flightId, params.path, text, baseHash);
         if ('conflict' in result) {
           setConflict('refused');
