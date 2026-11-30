@@ -35,6 +35,21 @@ function run(command) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
+// What dev runs (apps/desktop's electron) must be what ships (electron-builder's electronVersion,
+// needed because deploy --prod drops devDependencies). Stop before building if they differ.
+const devElectron = JSON.parse(
+  readFileSync(path.join(root, 'apps', 'desktop', 'package.json'), 'utf8'),
+).devDependencies?.electron;
+const shippedElectron = JSON.parse(
+  readFileSync(path.join(root, 'scripts', 'electron-builder.json'), 'utf8'),
+).electronVersion;
+if (devElectron !== shippedElectron) {
+  console.error(
+    `apps/desktop uses electron ${devElectron}, but scripts/electron-builder.json ships ${shippedElectron}. Make them match.`,
+  );
+  process.exit(1);
+}
+
 run('pnpm build');
 
 // Keep release/dist: an installed app may be watching it for updates. Only the staging folder and
