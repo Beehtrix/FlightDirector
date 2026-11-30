@@ -6,6 +6,7 @@ import {
   type IDockviewPanelProps,
 } from 'dockview-react';
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import markUrl from '../../../docs/brand/mark.svg';
 import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
 import type { DiffParams } from './DiffPanel';
 import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
@@ -91,7 +92,13 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
 }
 
 export function Watermark() {
-  return <p className="empty">No flights yet. Click + Flight to start one in a folder.</p>;
+  return (
+    <div className="board-empty">
+      <img src={markUrl} alt="" />
+      <span className="wordmark">FLIGHT DIRECTOR</span>
+      <p>No flights yet. Click + Flight to start one in a folder, or Launch for several.</p>
+    </div>
+  );
 }
 
 function EmptyPanel() {

@@ -1,5 +1,6 @@
 import { type Settings, UpdateStatus } from '@fd/shared';
 import { useState } from 'react';
+import markUrl from '../../../docs/brand/mark.svg';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 
@@ -66,17 +67,19 @@ export function SettingsDialog({
           </button>
         </div>
 
+        <div className="settings-brand">
+          <img src={markUrl} alt="" />
+          <div>
+            <div className="wordmark">FLIGHT DIRECTOR</div>
+            <div className="version">Version {update?.current ?? '...'}</div>
+          </div>
+        </div>
+
         <section>
           <h3>Updates</h3>
-          <p>
-            FlightDirector <strong>{update?.current ?? '...'}</strong>
-            {update && !update.canInstall && (
-              <span className="muted">
-                {' '}
-                (running from the repo; updates apply to the installed app)
-              </span>
-            )}
-          </p>
+          {update && !update.canInstall && (
+            <p className="muted">Running from the repo; updates apply to the installed app.</p>
+          )}
           {update?.available ? (
             <div className="update-ready">
               <span>

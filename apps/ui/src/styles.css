@@ -1,3 +1,14 @@
+/* Brand (docs/BRAND.md): Ops Black. Primary actions are light on dark; selection is neutral;
+   red is kept for "needs you". Status colors (working, done) keep their own meaning. */
+:root {
+  --fd-primary: #e9ecef;
+  --fd-primary-hover: #ffffff;
+  --fd-on-primary: #0a0b0d;
+  --fd-select: #e9ecef;
+  --fd-select-quiet: #8b939e;
+  --fd-wordmark: Bahnschrift, "Segoe UI", sans-serif;
+}
+
 html,
 body,
 #root {
@@ -72,7 +83,7 @@ body,
 }
 
 .flight-row.shown {
-  border-left-color: #4e94ce;
+  border-left-color: var(--fd-select);
 }
 
 .flight-row .name {
@@ -105,6 +116,58 @@ body,
   margin: 0;
   padding: 16px;
   color: #888;
+}
+
+/* The empty board: the mark and wordmark, quiet, with what to do next. */
+.board-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 100%;
+  color: #888;
+  text-align: center;
+}
+
+.board-empty img {
+  width: 132px;
+  height: auto;
+  opacity: 0.9;
+}
+
+.wordmark {
+  font-family: var(--fd-wordmark);
+  font-stretch: semi-condensed;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #e9ecef;
+}
+
+.board-empty .wordmark {
+  font-size: 22px;
+}
+
+/* Settings: the brand line above the sections. */
+.settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 4px;
+}
+
+.settings-brand img {
+  width: 64px;
+  height: auto;
+}
+
+.settings-brand .wordmark {
+  font-size: 15px;
+}
+
+.settings-brand .version {
+  color: #888;
+  font-size: 12px;
 }
 
 .layouts {
@@ -167,16 +230,17 @@ body,
 .add-flight button {
   flex: 1;
   padding: 4px 0;
-  background: #0e639c;
-  color: #fff;
-  border: 1px solid #1177bb;
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border: 1px solid var(--fd-primary);
   border-radius: 3px;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .add-flight button:hover {
-  background: #1177bb;
+  background: var(--fd-primary-hover);
 }
 
 .error {
@@ -311,9 +375,9 @@ body,
 }
 
 .resume button.primary {
-  background: #0e639c;
-  color: #fff;
-  border-color: #1177bb;
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border-color: var(--fd-primary);
 }
 
 .resume button:disabled {
@@ -374,7 +438,7 @@ body,
 .git-resize:hover,
 .git-resize:focus-visible,
 .git-resize.dragging {
-  background: #4e94ce;
+  background: var(--fd-select-quiet);
 }
 
 .git-head {
@@ -504,7 +568,7 @@ body,
 }
 
 .tree-row:focus-visible {
-  outline: 1px solid #4e94ce;
+  outline: 1px solid var(--fd-select);
   outline-offset: -1px;
 }
 
@@ -645,6 +709,7 @@ body,
 }
 
 .toolbar button.on {
+  color: var(--fd-select);
   background: #37373d;
   border-color: #4e94ce;
 }
@@ -1268,9 +1333,9 @@ body,
 }
 
 .settings button.primary {
-  background: #0e639c;
-  color: #fff;
-  border-color: #1177bb;
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border-color: var(--fd-primary);
 }
 
 .settings button:disabled {

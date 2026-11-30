@@ -59,5 +59,7 @@ export default defineConfig({
   },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   // The budgets plugin above checks chunk sizes instead.
-  build: { chunkSizeWarningLimit: LAZY_BUDGET_KB },
+  // Assets ship as files, never inlined as data: URLs, which the CSP above does not allow for
+  // images (the brand mark would silently not show in the packaged app).
+  build: { chunkSizeWarningLimit: LAZY_BUDGET_KB, assetsInlineLimit: 0 },
 });
