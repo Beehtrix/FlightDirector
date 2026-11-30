@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { FLIGHT_COLORS, type ServerMessage } from '@fd/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FlightError,
   FlightRegistry,
@@ -68,7 +68,6 @@ function collector(): Subscriber & { msgs: ServerMessage[] } {
 }
 
 // Headless xterm parses writes asynchronously; give its queue time to drain.
-const flushed = () => new Promise((r) => setTimeout(r, 20));
 
 // Absolute on every platform (with a drive letter on Windows), and contains spaces.
 const CWD = path.join(os.tmpdir(), 'Jane Doe', 'My Repo');
@@ -107,17 +106,22 @@ describe('FlightRegistry', () => {
   it('sends a snapshot of earlier output on attach, then streams live output', async () => {
     const { registry, ptys } = setup();
     const { id } = registry.create(CWD);
+    // Output is broadcast once the mirror has parsed it, so a probe shows when that happened.
+    const probe = collector();
+    registry.attach(id, probe);
     ptys[0]?.emitData('hello ');
-    await flushed();
+    await vi.waitFor(() => expect(probe.msgs).toHaveLength(2));
+    registry.detach(id, probe);
 
     const sub = collector();
     registry.attach(id, sub);
     ptys[0]?.emitData('world');
-    await flushed();
+    await vi.waitFor(() =>
+      expect(sub.msgs.slice(1)).toEqual([{ type: 'output', flightId: id, data: 'world' }]),
+    );
 
     expect(sub.msgs[0]).toMatchObject({ type: 'snapshot', cols: 120, rows: 30 });
     expect(sub.msgs[0]?.type === 'snapshot' && sub.msgs[0].data).toContain('hello');
-    expect(sub.msgs.slice(1)).toEqual([{ type: 'output', flightId: id, data: 'world' }]);
   });
 
   it('writes input and resizes both the pty and the mirror', () => {
@@ -138,8 +142,9 @@ describe('FlightRegistry', () => {
     const sub = collector();
     registry.attach(id, sub);
     ptys[0]?.emitExit(2);
-    await flushed();
-    expect(sub.msgs.at(-1)).toEqual({ type: 'exited', flightId: id, exit: { exitCode: 2 } });
+    await vi.waitFor(() =>
+      expect(sub.msgs.at(-1)).toEqual({ type: 'exited', flightId: id, exit: { exitCode: 2 } }),
+    );
 
     registry.input(id, 'x');
     expect(ptys[0]?.writes).toEqual([]);
@@ -154,10 +159,13 @@ describe('FlightRegistry', () => {
     const { registry, ptys } = setup();
     const { id } = registry.create(CWD);
     const sub = collector();
+    const other = collector();
     registry.attach(id, sub);
+    registry.attach(id, other);
     registry.detachAll(sub);
     ptys[0]?.emitData('x');
-    await flushed();
+    // Once a subscriber still attached has the output, the detached one would have it too.
+    await vi.waitFor(() => expect(other.msgs.map((m) => m.type)).toEqual(['snapshot', 'output']));
     expect(sub.msgs.map((m) => m.type)).toEqual(['snapshot']);
   });
 
@@ -172,11 +180,12 @@ describe('FlightRegistry', () => {
     expect(sub.msgs.at(-1)).toEqual({ type: 'flights', flights: [a, b] });
 
     ptys[0]?.emitExit(0);
-    await flushed();
-    expect(sub.msgs.at(-1)).toEqual({
-      type: 'flights',
-      flights: [{ ...a, exit: { exitCode: 0 }, status: 'exited' }, b],
-    });
+    await vi.waitFor(() =>
+      expect(sub.msgs.at(-1)).toEqual({
+        type: 'flights',
+        flights: [{ ...a, exit: { exitCode: 0 }, status: 'exited' }, b],
+      }),
+    );
     expect(sub.msgs).toHaveLength(3);
   });
 
@@ -269,7 +278,9 @@ describe('FlightRegistry', () => {
     const b = registry.create(CWD);
     ptys[0]?.emitExit(0);
     ptys[1]?.emitExit(3);
-    await flushed();
+    await vi.waitFor(() =>
+      expect(registry.list().map((f) => f.status)).toEqual(['exited', 'error']),
+    );
     registry.hook(a.id, { hook_event_name: 'UserPromptSubmit' });
     expect(registry.list().map((f) => f.status)).toEqual(['exited', 'error']);
     expect(b.id).not.toBe(a.id);

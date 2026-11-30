@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { ServerMessage } from '@fd/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
@@ -385,7 +385,8 @@ describe('worktree removal API', () => {
 });
 
 describe('stop, resume, and close', () => {
-  const flushed = () => new Promise((r) => setTimeout(r, 30));
+  /** A stopped flight's exit is recorded once its mirror terminal has caught up. */
+  const exited = (id: string) => vi.waitFor(() => expect(registry.info(id).exit).not.toBeNull());
 
   it('stops a flight, resumes it in place with the same session, then closes it', async () => {
     const first = registry.create(previous.cwd, {
@@ -398,7 +399,7 @@ describe('stop, resume, and close', () => {
     expect((await call('POST', `/flights/${first.id}/resume`)).status).toBe(409);
 
     expect((await call('POST', `/flights/${first.id}/stop`)).status).toBe(200);
-    await flushed();
+    await exited(first.id);
     expect(registry.info(first.id)).toMatchObject({ status: 'exited', stopped: true });
 
     const res = await call('POST', `/flights/${first.id}/resume`);
@@ -409,7 +410,7 @@ describe('stop, resume, and close', () => {
     expect(registry.list().map((f) => f.id)).toEqual([next.id]);
 
     expect((await call('POST', `/flights/${next.id}/stop`)).status).toBe(200);
-    await flushed();
+    await exited(next.id);
     expect((await call('DELETE', `/flights/${next.id}`)).status).toBe(200);
     expect(registry.list()).toEqual([]);
     expect((await call('DELETE', `/flights/${next.id}`)).status).toBe(404);
@@ -418,7 +419,7 @@ describe('stop, resume, and close', () => {
   it('will not resume an exited flight that never had a conversation', async () => {
     const quiet = registry.create(previous.cwd);
     await call('POST', `/flights/${quiet.id}/stop`);
-    await flushed();
+    await exited(quiet.id);
     expect((await call('POST', `/flights/${quiet.id}/resume`)).status).toBe(409);
   });
 });
@@ -429,7 +430,7 @@ describe('worktree removal with a shared worktree', () => {
     const old = registry.create(previous.cwd, { worktree: tree });
     registry.create(previous.cwd, { worktree: tree, name: 'again' });
     await call('POST', `/flights/${old.id}/stop`);
-    await new Promise((r) => setTimeout(r, 30));
+    await vi.waitFor(() => expect(registry.info(old.id).exit).not.toBeNull());
     const res = await call('DELETE', `/flights/${old.id}/worktree`);
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/again is running/);

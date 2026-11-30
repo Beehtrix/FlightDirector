@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -6,5 +8,11 @@ export default defineConfig({
   ssr: { resolve: { conditions: ['@fd/source'] } },
   test: {
     include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.{ts,tsx}'],
+    // Tests that run real git ignore the machine's global and system git config (signing,
+    // hooks, templates), so they behave the same everywhere. The global file does not exist.
+    env: {
+      GIT_CONFIG_GLOBAL: path.join(os.tmpdir(), 'fd-tests-no-global-gitconfig'),
+      GIT_CONFIG_NOSYSTEM: '1',
+    },
   },
 });
