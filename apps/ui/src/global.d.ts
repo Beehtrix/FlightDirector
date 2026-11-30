@@ -1,45 +1,4 @@
 interface Window {
   /** Exposed by apps/desktop preload. Results are validated before use. */
-  fd: {
-    getConnection(): Promise<unknown>;
-    /** The update status (an UpdateStatus): version, update folder, any newer build. */
-    getUpdateStatus(): Promise<unknown>;
-    /** Pick the update folder with a folder picker; resolves to the new UpdateStatus. */
-    chooseUpdateSource(): Promise<unknown>;
-    /** Install the available update: quits on success, else resolves to why not. */
-    installUpdate(): Promise<unknown>;
-    /** Called with a new UpdateStatus whenever Electron main checks. */
-    onUpdateStatus(listener: (status: unknown) => void): () => void;
-    /** Open a flight in its own window, or focus that window if it is open. */
-    popout(flightId: string, title: string): Promise<unknown>;
-    /** Bring a flight's pop-out window to the front. */
-    focusPopout(flightId: string): void;
-    /** The flights open in pop-out windows now. */
-    getPopouts(): Promise<unknown>;
-    /** Called with the popped-out flight ids whenever a pop-out opens or closes. */
-    onPopouts(listener: (flightIds: unknown) => void): () => void;
-    /** Opens a folder picker; resolves to the chosen absolute path, or null if cancelled. */
-    pickFolder(): Promise<unknown>;
-    /** Opens a multi-folder picker; resolves to the chosen absolute paths (empty if cancelled). */
-    pickFolders(): Promise<unknown>;
-    /** Which flights need the user (a HoustonState), for toasts, the taskbar, and the tray. */
-    setHouston(state: unknown): void;
-    /** Open a GitHub https link in the default browser; anything else is ignored. */
-    openExternal(url: string): void;
-    /**
-     * Register the global hotkeys (action to binding). Resolves to the actions another app
-     * already holds, which are not active.
-     */
-    setGlobalHotkeys(bindings: Record<string, string>): Promise<unknown>;
-    /** Quit FlightDirector; Electron main confirms first if any flight is working. */
-    quit(): void;
-    /** Open the folder with the daemon's log in Explorer. Electron main picks the folder. */
-    openLogs(): void;
-    /** A Houston toast was clicked; focus that flight. Returns a function that stops listening. */
-    onFocusFlight(listener: (flightId: unknown) => void): () => void;
-    /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
-    onNextFlight(listener: () => void): () => void;
-    /** The board window was hidden (closed to the tray) or shown again. Returns a function that stops listening. */
-    onBoardHidden(listener: (hidden: unknown) => void): () => void;
-  };
+  fd: import('../../desktop/src/preload-api').FdApi;
 }

@@ -1,7 +1,16 @@
 import type { DockLayout, FlightId, FlightInfo } from '@fd/shared';
 import type { DockviewApi, GroupviewPanelState, SerializedDockview } from 'dockview-react';
-import { DIFF, EMPTY, emptyPanelId, FILE, FLIGHT, type FlightParams, fillEmptyTiles } from './dock';
-import { flightLabel } from './layout';
+import {
+  applyPreset,
+  DIFF,
+  EMPTY,
+  emptyPanelId,
+  FILE,
+  FLIGHT,
+  type FlightParams,
+  fillEmptyTiles,
+} from './dock';
+import { flightLabel, initialPreset } from './layout';
 
 interface GridNode {
   type: 'leaf' | 'branch';
@@ -127,6 +136,22 @@ export function loadLayout(
   }
   fillEmptyTiles(api, flights);
   return true;
+}
+
+/**
+ * Put the last layout back on the board, fitted to these flights. When there is none or it does
+ * not load, a board not yet built gets the smallest preset that fits the live flights (exited
+ * flights do not earn a tile), and a built board keeps its tiles and fills its empty ones.
+ */
+export function restoreBoard(
+  api: DockviewApi,
+  flights: readonly FlightInfo[],
+  last: DockLayout | null,
+  built: boolean,
+): void {
+  if (last && loadLayout(api, last, flights)) return;
+  if (built) fillEmptyTiles(api, flights);
+  else applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
 }
 
 /** The board as JSON for the daemon to store. */

@@ -1,4 +1,6 @@
 // Sandboxed preload. CommonJS because sandboxed preloads cannot be ES modules.
+import type { FdApi } from './preload-api.js';
+
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 contextBridge.exposeInMainWorld('fd', {
@@ -43,4 +45,4 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:board-hidden', handler);
     return () => ipcRenderer.off('fd:board-hidden', handler);
   },
-});
+} satisfies FdApi);

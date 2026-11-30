@@ -1,7 +1,14 @@
-import type { FlightInfo } from '@fd/shared';
+import type { DockLayout, FlightInfo } from '@fd/shared';
 import type { DockviewApi, SerializedDockview } from 'dockview-react';
-import { describe, expect, it } from 'vitest';
-import { loadLayout, remapLayout } from './restore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyPreset, fillEmptyTiles } from './dock';
+import { loadLayout, remapLayout, restoreBoard } from './restore';
+
+vi.mock('./dock', async (actual) => ({
+  ...(await actual<typeof import('./dock')>()),
+  applyPreset: vi.fn(),
+  fillEmptyTiles: vi.fn(),
+}));
 
 const flight = (id: string, cwd: string, exited = false): FlightInfo => ({
   id,
@@ -122,6 +129,50 @@ describe('loadLayout', () => {
     const emptyBoard = { grid: { root: { type: 'branch', data: [] } }, panels: {} };
     expect(loadLayout(api, emptyBoard, [flight('a', A)])).toBe(false);
     expect(loaded).toBe(false);
+  });
+});
+
+describe('restoreBoard', () => {
+  const board = [flight('a', A), flight('b', B), flight('c', A, true)];
+  const fakeApi = (loaded: string[]) =>
+    ({
+      fromJSON: () => loaded.push('fromJSON'),
+      clear: () => loaded.push('clear'),
+    }) as unknown as DockviewApi;
+
+  beforeEach(() => {
+    vi.mocked(applyPreset).mockClear();
+    vi.mocked(fillEmptyTiles).mockClear();
+  });
+
+  it('loads the last layout when there is one', () => {
+    const loaded: string[] = [];
+    restoreBoard(fakeApi(loaded), board, saved() as unknown as DockLayout, false);
+    expect(loaded).toEqual(['fromJSON']);
+    expect(applyPreset).not.toHaveBeenCalled();
+  });
+
+  it('builds the preset that fits the live flights when there is no last layout', () => {
+    const api = fakeApi([]);
+    restoreBoard(api, board, null, false);
+    // Two live flights fit the two-tile preset; the exited one does not count.
+    expect(applyPreset).toHaveBeenCalledWith(api, 2, board);
+    expect(fillEmptyTiles).not.toHaveBeenCalled();
+  });
+
+  it('keeps a built board and fills its empty tiles when the last layout does not load', () => {
+    const loaded: string[] = [];
+    const api = {
+      fromJSON: () => {
+        throw new Error('old dockview');
+      },
+      clear: () => loaded.push('clear'),
+    } as unknown as DockviewApi;
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    restoreBoard(api, board, saved() as unknown as DockLayout, true);
+    quiet.mockRestore();
+    expect(applyPreset).not.toHaveBeenCalled();
+    expect(fillEmptyTiles).toHaveBeenCalledWith(api, board);
   });
 });
 

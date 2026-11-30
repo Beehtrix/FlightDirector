@@ -47,7 +47,7 @@ import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset } from './layout';
 import { acceptsFlight, components, FlightTab, Watermark } from './panels';
 import { ResumeBanner } from './ResumeBanner';
-import { loadLayout, saveLayout } from './restore';
+import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
 import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
@@ -145,11 +145,7 @@ export function Board({
   useEffect(() => {
     if (!api || flights.length === 0) return;
     if (!built.current) {
-      const last = useBoard.getState().layouts.last;
-      const board = onBoardOnly(flights);
-      if (!last || !loadLayout(api, last, board)) {
-        applyPreset(api, initialPreset(board.filter((f) => f.exit === null).length), board);
-      }
+      restoreBoard(api, onBoardOnly(flights), useBoard.getState().layouts.last, false);
       built.current = true;
     } else {
       fillEmptyTiles(api, onBoardOnly(flights));
@@ -318,13 +314,8 @@ export function Board({
       ...useBoard.getState().flights,
       ...created.filter((f) => !known.has(f.id)),
     ]);
-    const last = useBoard.getState().layouts.last;
-    if (built.current && !confirmDiscardUnsaved()) {
-      fillEmptyTiles(api, all);
-    } else if (!last || !loadLayout(api, last, all)) {
-      if (!built.current) applyPreset(api, initialPreset(all.length), all);
-      else fillEmptyTiles(api, all);
-    }
+    if (built.current && !confirmDiscardUnsaved()) fillEmptyTiles(api, all);
+    else restoreBoard(api, all, useBoard.getState().layouts.last, built.current);
     built.current = true;
     if (failure) throw failure.reason;
   };
