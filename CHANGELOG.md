@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 0.1.9 (2026-11-29)
+
 - A polished interface in the Ops Black brand: the sidebar leads with the mark, the two actions, and your flights, with layout and panel controls grouped at the foot; every field, menu, and dialog shares one dark style (no more white inputs); terminals, editors, and tabs share one surface; the flight switcher is compact; headings are sentence case.
 
 ## 0.1.8 (2026-11-29)
