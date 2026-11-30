@@ -2,7 +2,7 @@
 // argument array run with execFile, never a shell string. Commands never take the index lock
 // (GIT_OPTIONAL_LOCKS=0), so the panel cannot get in the way of Claude running git.
 import { execFile } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   CommitInfo,
@@ -194,10 +194,33 @@ function checkSha(sha: string): void {
   if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new GitError(`not a commit id: ${sha}`);
 }
 
+/** Whether `candidate` is `rootReal` or inside it. Also right for a drive root such as D:\. */
+export function inside(rootReal: string, candidate: string): boolean {
+  const rel = path.relative(rootReal, candidate);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * The real path of `rel` under `root`, with every link resolved, or null if it does not exist.
+ * A GitError if it leads outside the root, so a symlink or junction can never lead elsewhere.
+ * The Files view and the Git panel's diffs both read files through this.
+ */
+export async function resolveInside(root: string, rel: string): Promise<string | null> {
+  const rootReal = await realpath(root);
+  let real: string;
+  try {
+    real = await realpath(path.resolve(root, rel));
+  } catch {
+    return null;
+  }
+  if (!inside(rootReal, real)) throw new GitError(`outside the folder: ${rel}`);
+  return real;
+}
+
 async function readWorktree(root: string, rel: string): Promise<FileText> {
-  const full = path.resolve(root, rel);
-  if (!full.startsWith(path.resolve(root) + path.sep))
-    throw new GitError(`outside the repo: ${rel}`);
+  // A file deleted in the worktree reads as empty.
+  const full = await resolveInside(root, rel);
+  if (!full) return { text: '' };
   try {
     if ((await stat(full)).size > MAX_DIFF_BYTES) return { tooLarge: true };
     return toText(await readFile(full));

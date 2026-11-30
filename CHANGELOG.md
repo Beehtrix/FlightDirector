@@ -5,6 +5,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ## Unreleased
 
 - Resumed flights get the same `claude` flag checks as new ones; a saved flight with other flags is no longer offered.
+- Fixed: the Git panel's unstaged diff could follow a link out of the repo, and showed no unstaged diffs for a repo at the root of a drive. It now resolves links the same way the Files view does.
 - Fixed: if `flights.json` could not be saved (for example, while antivirus or a backup tool held it open), the daemon stopped and took every flight with it. The save now retries briefly, and a failure is logged instead.
 - Fixed: a previous flight that failed to resume (its folder missing, or `claude` briefly not on PATH) lost its resume offer for good. It now stays offered so you can try again, and **Resume all** still lays out the flights that did start.
 - Fixed: one flight with a malformed Claude session id in `flights.json` made every resume offer disappear. Only that record is skipped now, and such ids are no longer saved.

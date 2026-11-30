@@ -1,11 +1,11 @@
 // Runs the git service against a real temporary repository, so the parsers are checked against
 // the output of the installed git, not only hand-written samples.
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkRelative, GitError, GitService } from './git.js';
+import { checkRelative, GitError, GitService, inside } from './git.js';
 
 let repo: string;
 const git = (...args: string[]) =>
@@ -106,5 +106,32 @@ describe('GitService', () => {
       expect(() => checkRelative(bad)).toThrow(GitError);
     }
     expect(() => checkRelative('src/dir with space/file.ts')).not.toThrow();
+  });
+
+  it('never follows a link out of the repo for an unstaged diff', async () => {
+    const root = (await svc.root(repo)) as string;
+    const outside = await mkdtemp(path.join(os.tmpdir(), 'fd git outside '));
+    await writeFile(path.join(outside, 'secret.txt'), 'top secret\n');
+    // A junction needs no admin rights on Windows.
+    await symlink(outside, path.join(repo, 'escape'), 'junction');
+    try {
+      await expect(svc.diff(root, { kind: 'unstaged', path: 'escape/secret.txt' })).rejects.toThrow(
+        /outside/,
+      );
+    } finally {
+      await rm(path.join(repo, 'escape'), { force: true, recursive: false }).catch(() => {});
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('inside', () => {
+  it('works for a drive root and does not match a sibling with the same prefix', () => {
+    const driveRoot = path.parse(os.tmpdir()).root;
+    expect(inside(driveRoot, path.join(driveRoot, 'repo', 'a.txt'))).toBe(true);
+    expect(inside(driveRoot, driveRoot)).toBe(true);
+    const repoDir = path.join(driveRoot, 'repo');
+    expect(inside(repoDir, path.join(driveRoot, 'repo two', 'a.txt'))).toBe(false);
+    expect(inside(repoDir, path.join(driveRoot, 'other'))).toBe(false);
   });
 });

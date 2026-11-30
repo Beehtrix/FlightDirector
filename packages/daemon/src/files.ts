@@ -11,8 +11,10 @@ import {
   checkRelative,
   GitError,
   type GitService,
+  inside,
   MAX_DIFF_BYTES,
   type RunGit,
+  resolveInside,
   runGit,
   toText,
 } from './git.js';
@@ -59,11 +61,6 @@ export function decorate(dir: string, changes: readonly FileChange[]): Map<strin
 
 function sha256(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
-}
-
-function inside(rootReal: string, candidate: string): boolean {
-  const rel = path.relative(rootReal, candidate);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -120,14 +117,8 @@ export class FileService {
   /** The real path of `rel` under the root, or a GitError if it is outside or missing. */
   async #resolve(root: string, rel: string): Promise<string> {
     if (rel !== '') checkRelative(rel);
-    const rootReal = await realpath(root);
-    let real: string;
-    try {
-      real = await realpath(path.resolve(root, rel));
-    } catch {
-      throw new GitError(`not found: ${rel}`);
-    }
-    if (!inside(rootReal, real)) throw new GitError(`outside the folder: ${rel}`);
+    const real = await resolveInside(root, rel);
+    if (!real) throw new GitError(`not found: ${rel}`);
     return real;
   }
 
