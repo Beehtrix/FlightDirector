@@ -55,6 +55,11 @@ export interface ListedWorktree {
   branch: string | null;
 }
 
+export interface ListedLaunchWorktree extends ListedWorktree {
+  /** The main worktree's folder. */
+  repo: string;
+}
+
 /** Parses `git worktree list --porcelain`. Pure. */
 export function parseWorktreeList(out: string): ListedWorktree[] {
   const list: ListedWorktree[] = [];
@@ -76,6 +81,22 @@ function samePath(a: string, b: string): boolean {
   return process.platform === 'win32'
     ? norm(a).toLowerCase() === norm(b).toLowerCase()
     : norm(a) === norm(b);
+}
+
+/** Whether `p` is `folder` or inside it. */
+export function insidePath(p: string, folder: string): boolean {
+  const rel = path.relative(folder, p);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+/**
+ * Whether a worktree of `repo` sits where launches put them: <root>\<repo>\<name> for the chosen
+ * root, or the default .flights folder beside the repo (worktrees made before a root was chosen).
+ * Pure.
+ */
+export function inWorktreeFolder(worktree: string, repo: string, root?: string): boolean {
+  const parent = path.dirname(worktree);
+  return [root, undefined].some((r) => samePath(parent, path.dirname(worktreePath(repo, 'x', r))));
 }
 
 export class WorktreeService {
@@ -140,8 +161,35 @@ export class WorktreeService {
     };
   }
 
+  /**
+   * The launch worktrees of the repos containing `folders` (see inWorktreeFolder), never a main
+   * worktree. A folder that is not in a repo is skipped.
+   */
+  async list(folders: readonly string[], root?: string): Promise<ListedLaunchWorktree[]> {
+    const found: ListedLaunchWorktree[] = [];
+    const repos = new Set<string>();
+    for (const folder of new Set(folders)) {
+      const top = await this.#git.root(folder);
+      if (!top) continue;
+      const listed = await this.#run(top, ['worktree', 'list', '--porcelain']).then(
+        parseWorktreeList,
+        () => [],
+      );
+      const main = listed[0];
+      const key = process.platform === 'win32' ? main?.path.toLowerCase() : main?.path;
+      if (!main || !key || repos.has(key)) continue;
+      repos.add(key);
+      for (const w of listed.slice(1)) {
+        if (inWorktreeFolder(w.path, main.path, root)) {
+          found.push({ repo: main.path, path: w.path, branch: w.branch });
+        }
+      }
+    }
+    return found;
+  }
+
   /** How many files in the worktree have uncommitted changes (untracked files included). */
-  async changes(worktree: FlightWorktree): Promise<number> {
+  async changes(worktree: Pick<FlightWorktree, 'path'>): Promise<number> {
     const out = await this.#run(worktree.path, [
       'status',
       '--porcelain',
@@ -154,7 +202,7 @@ export class WorktreeService {
    * Remove the worktree folder. The branch stays, so its commits are never lost. `force` also
    * throws away uncommitted changes.
    */
-  async remove(worktree: FlightWorktree, force: boolean): Promise<void> {
+  async remove(worktree: Pick<FlightWorktree, 'repo' | 'path'>, force: boolean): Promise<void> {
     const listed = parseWorktreeList(
       await this.#run(worktree.repo, ['worktree', 'list', '--porcelain']),
     );

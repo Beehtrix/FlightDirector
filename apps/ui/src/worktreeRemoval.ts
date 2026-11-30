@@ -1,0 +1,21 @@
+/**
+ * Removing a worktree deletes a folder, so it always asks first, and again with a warning if the
+ * worktree has uncommitted changes. The branch is kept either way. `remove` resolves to 0 once
+ * removed, or to the count of uncommitted files that kept it. Resolves to whether it was removed.
+ */
+export async function confirmRemoveWorktree(
+  worktree: { path: string; branch: string | null },
+  remove: (force: boolean) => Promise<number>,
+): Promise<boolean> {
+  const kept = worktree.branch ? `\n\nThe branch ${worktree.branch} is kept.` : '';
+  const what = `the worktree folder\n${worktree.path}${kept}`;
+  if (!window.confirm(`Delete ${what}`)) return false;
+  const changes = await remove(false);
+  if (changes === 0) return true;
+  const files = changes === 1 ? '1 file has' : `${changes} files have`;
+  if (!window.confirm(`${files} uncommitted changes that will be lost. Delete ${what}`)) {
+    return false;
+  }
+  await remove(true);
+  return true;
+}

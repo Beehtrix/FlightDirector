@@ -5,8 +5,10 @@ import {
   DiffSpec,
   HookPayload,
   LaunchesState,
+  type LaunchWorktree,
   LayoutsState,
   parseMessage,
+  RemoveWorktreeRequest,
   SaveFileRequest,
   type ServerMessage,
   SessionId,
@@ -24,7 +26,7 @@ import {
 import { GitError, type GitService } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import type { ResumeLog } from './resume.js';
-import type { WorktreeService } from './worktrees.js';
+import { insidePath, type WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
@@ -369,6 +371,15 @@ async function handleHttp(
       sendJson(res, 200, body);
       return;
     }
+    case 'GET /worktrees':
+      sendJson(res, 200, await launchWorktrees(services));
+      return;
+    case 'POST /worktrees/remove': {
+      const body = await readJson(req, res, RemoveWorktreeRequest);
+      if (!body) return;
+      await removeLaunchWorktree(res, services, body);
+      return;
+    }
     case 'GET /layouts':
       sendJson(res, 200, await layouts.get());
       return;
@@ -380,11 +391,79 @@ async function handleHttp(
       return;
     }
   }
-  if (['/flights', '/launches', '/layouts', '/resumable', '/settings'].includes(pathname)) {
+  if (
+    ['/flights', '/launches', '/layouts', '/resumable', '/settings', '/worktrees'].includes(
+      pathname,
+    )
+  ) {
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
     sendJson(res, 404, { error: 'not found' });
   }
+}
+
+/**
+ * Launch worktrees still on disk (docs/SPEC.md, Launches), including ones left by closed flights,
+ * found through the repos the daemon knows: live flights, resume offers, and saved launches.
+ */
+async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree[]> {
+  const { registry, resume, launches, settings, worktrees } = services;
+  const live = registry.list();
+  const folders = [
+    ...live.flatMap((f) => [f.cwd, ...(f.worktree ? [f.worktree.repo] : [])]),
+    ...resume.pending().flatMap((r) => [r.cwd, ...(r.worktree ? [r.worktree.repo] : [])]),
+    ...(await launches.get()).launches.flatMap((l) =>
+      l.flights.filter((t) => t.worktree).map((t) => t.repoPath),
+    ),
+  ];
+  const listed = await worktrees.list(folders, (await settings.get()).worktreeRoot);
+  return Promise.all(
+    listed.map(async (w) => ({
+      ...w,
+      changes: await worktrees.changes(w).catch(() => null),
+      inUse: live.some((f) => f.exit === null && insidePath(f.cwd, w.path)),
+    })),
+  );
+}
+
+/**
+ * Remove a worktree from launchWorktrees. Without `force`, one with uncommitted changes is kept
+ * and the answer says how many, as for a flight's worktree. The branch is always kept.
+ */
+async function removeLaunchWorktree(
+  res: http.ServerResponse,
+  services: DaemonServices,
+  body: RemoveWorktreeRequest,
+): Promise<void> {
+  const { registry, worktrees } = services;
+  const target = (await launchWorktrees(services)).find(
+    (w) => w.repo === body.repo && w.path === body.path,
+  );
+  if (!target) {
+    sendJson(res, 404, { error: `not a launch worktree: ${body.path}` });
+    return;
+  }
+  if (target.inUse) {
+    sendJson(res, 409, { error: 'a running flight is in this worktree' });
+    return;
+  }
+  try {
+    const changes = body.force ? 0 : await worktrees.changes(target);
+    if (changes > 0) {
+      sendJson(res, 409, { error: 'uncommitted changes', changes });
+      return;
+    }
+    await worktrees.remove(target, body.force ?? false);
+  } catch (err) {
+    if (!(err instanceof GitError)) throw err;
+    sendJson(res, 400, { error: err.message });
+    return;
+  }
+  // Exited flights that had it no longer do.
+  for (const f of registry.list()) {
+    if (f.worktree && insidePath(f.worktree.path, target.path)) registry.clearWorktree(f.id);
+  }
+  sendJson(res, 200, {});
 }
 
 async function handleGit(

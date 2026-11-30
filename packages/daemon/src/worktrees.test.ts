@@ -5,7 +5,14 @@ import path from 'node:path';
 import { BranchName } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GitError, GitService } from './git.js';
-import { folderName, parseWorktreeList, WorktreeService, worktreePath } from './worktrees.js';
+import {
+  folderName,
+  insidePath,
+  inWorktreeFolder,
+  parseWorktreeList,
+  WorktreeService,
+  worktreePath,
+} from './worktrees.js';
 
 describe('worktree helpers', () => {
   it('makes safe folder names', () => {
@@ -20,6 +27,31 @@ describe('worktree helpers', () => {
     expect(worktreePath(repo, 'api', path.join('E:', 'trees'))).toBe(
       path.join('E:', 'trees', 'My Repo', 'api'),
     );
+  });
+
+  it('knows launch worktree folders, under the chosen root or beside the repo', () => {
+    const repo = path.join('D:', 'work', 'My Repo');
+    const root = path.join('E:', 'trees');
+    expect(inWorktreeFolder(path.join('D:', 'work', '.flights', 'My Repo', 'api'), repo)).toBe(
+      true,
+    );
+    expect(inWorktreeFolder(path.join(root, 'My Repo', 'api'), repo, root)).toBe(true);
+    expect(
+      inWorktreeFolder(path.join('D:', 'work', '.flights', 'My Repo', 'api'), repo, root),
+    ).toBe(true);
+    expect(inWorktreeFolder(path.join(root, 'My Repo', 'api'), repo)).toBe(false);
+    expect(inWorktreeFolder(path.join('D:', 'work', 'elsewhere'), repo)).toBe(false);
+    expect(inWorktreeFolder(path.join('D:', 'work', '.flights', 'Other', 'api'), repo)).toBe(false);
+    expect(inWorktreeFolder(repo, repo)).toBe(false);
+  });
+
+  it('tells whether a path is inside a folder', () => {
+    const tree = path.join('D:', 'work', '.flights', 'My Repo', 'api');
+    expect(insidePath(tree, tree)).toBe(true);
+    expect(insidePath(path.join(tree, 'packages', 'web'), tree)).toBe(true);
+    expect(insidePath(`${tree} two`, tree)).toBe(false);
+    expect(insidePath(path.join('D:', 'work'), tree)).toBe(false);
+    expect(insidePath(path.join(tree, '..', '..api'), tree)).toBe(false);
   });
 
   it('parses git worktree list', () => {
@@ -118,12 +150,10 @@ describe('WorktreeService', () => {
   });
 
   it('never removes the main worktree or an unknown folder', async () => {
-    await expect(trees.remove({ repo, path: repo, branch: 'main' }, true)).rejects.toThrow(
+    await expect(trees.remove({ repo, path: repo }, true)).rejects.toThrow(/not a worktree/);
+    await expect(trees.remove({ repo, path: path.join(base, 'elsewhere') }, true)).rejects.toThrow(
       /not a worktree/,
     );
-    await expect(
-      trees.remove({ repo, path: path.join(base, 'elsewhere'), branch: 'x' }, true),
-    ).rejects.toThrow(/not a worktree/);
   });
 
   it('refuses a folder that is in the way, and a repo-less folder', async () => {

@@ -83,6 +83,29 @@ describe('launchApi.removeWorktree', () => {
   });
 });
 
+describe('launchApi.removeLaunchWorktree', () => {
+  it('posts the repo, path, and force, and returns the change count on a 409', async () => {
+    const tree = {
+      repo: 'D:\\My Repo',
+      path: 'D:\\.flights\\My Repo\\api',
+      branch: 'flight/api',
+      changes: 2,
+      inUse: false,
+    };
+    const calls = stubFetch(() => json(409, { error: 'uncommitted changes', changes: 2 }));
+    expect(await launchApi(conn).removeLaunchWorktree(tree, false)).toBe(2);
+    expect(calls[0]?.url).toBe('http://127.0.0.1:51234/worktrees/remove');
+    expect(calls[0]?.init.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      repo: tree.repo,
+      path: tree.path,
+      force: false,
+    });
+    stubFetch(() => json(200, {}));
+    expect(await launchApi(conn).removeLaunchWorktree(tree, true)).toBe(0);
+  });
+});
+
 describe('gitApi.saveFile', () => {
   it('reports a 409 as a conflict and throws the message of a 400', async () => {
     stubFetch(() => json(409, { conflict: true }));

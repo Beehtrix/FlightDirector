@@ -51,6 +51,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
 import { confirmDiscardUnsaved, useBoard } from './store';
+import { confirmRemoveWorktree } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
 
@@ -224,21 +225,11 @@ export function Board({
     built.current = true;
   };
 
-  // Removing a worktree deletes a folder, so it always asks first, and again with a warning if
-  // the worktree has uncommitted changes. The branch is kept either way.
   const onRemoveWorktree = async (flight: FlightInfo) => {
     const wt = flight.worktree;
     if (!wt) return;
-    const what = `the worktree folder\n${wt.path}\n\nThe branch ${wt.branch} is kept.`;
-    if (!window.confirm(`Delete ${what}`)) return;
     try {
-      const changes = await launches.removeWorktree(flight.id, false);
-      if (changes === 0) return;
-      const files = changes === 1 ? '1 file has' : `${changes} files have`;
-      if (!window.confirm(`${files} uncommitted changes that will be lost. Delete ${what}`)) {
-        return;
-      }
-      await launches.removeWorktree(flight.id, true);
+      await confirmRemoveWorktree(wt, (force) => launches.removeWorktree(flight.id, force));
     } catch (err) {
       window.alert(
         `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
@@ -277,7 +268,7 @@ export function Board({
     if (
       flight.worktree &&
       !window.confirm(
-        `Close ${flightLabel(flight)}? Its worktree stays at\n${flight.worktree.path}\nand you can no longer remove it from here.`,
+        `Close ${flightLabel(flight)}? Its worktree stays at\n${flight.worktree.path}\nSettings lists it under Worktrees while a saved launch or another flight uses its repo.`,
       )
     ) {
       return;
@@ -506,6 +497,7 @@ export function Board({
         )}
         {settingsOpen && (
           <SettingsDialog
+            launches={launches}
             onSaveSettings={saveSettings}
             onClose={() => setSettingsOpen(false)}
             onHotkeys={() => {

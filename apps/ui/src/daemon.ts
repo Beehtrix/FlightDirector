@@ -14,6 +14,7 @@ import {
   type FlightTemplate,
   GitSummaryResponse,
   LaunchesState,
+  LaunchWorktree,
   LayoutsState,
   PrResponse,
   type SaveFileRequest,
@@ -98,6 +99,10 @@ export interface LaunchApi {
    * uncommitted changes when there are any (and removes nothing); 0 means it was removed.
    */
   removeWorktree(flightId: string, force: boolean): Promise<number>;
+  /** Launch worktrees on disk, including ones left by closed flights. */
+  worktrees(): Promise<LaunchWorktree[]>;
+  /** Remove a listed launch worktree; resolves like removeWorktree. */
+  removeLaunchWorktree(worktree: LaunchWorktree, force: boolean): Promise<number>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -135,18 +140,32 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       }
       return result;
     },
-    removeWorktree: async (flightId, force) => {
-      const res = await fetch(
-        `http://127.0.0.1:${conn.port}/flights/${encodeURIComponent(flightId)}/worktree${force ? '?force=1' : ''}`,
-        { method: 'DELETE', headers: { Authorization: `Bearer ${conn.token}` } },
-      );
-      if (res.ok) return 0;
-      const body: unknown = await res.json().catch(() => ({}));
-      const changes = (body as { changes?: unknown }).changes;
-      if (res.status === 409 && typeof changes === 'number') return changes;
-      throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
-    },
+    removeWorktree: async (flightId, force) =>
+      removal(
+        await fetch(
+          `http://127.0.0.1:${conn.port}/flights/${encodeURIComponent(flightId)}/worktree${force ? '?force=1' : ''}`,
+          { method: 'DELETE', headers: { Authorization: `Bearer ${conn.token}` } },
+        ),
+      ),
+    worktrees: async () => LaunchWorktree.array().parse(await request(conn, 'GET', '/worktrees')),
+    removeLaunchWorktree: async ({ repo, path }, force) =>
+      removal(
+        await fetch(`http://127.0.0.1:${conn.port}/worktrees/remove`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo, path, force }),
+        }),
+      ),
   };
+}
+
+/** 0 when a worktree was removed, or the count of uncommitted files that kept it. */
+async function removal(res: Response): Promise<number> {
+  if (res.ok) return 0;
+  const body: unknown = await res.json().catch(() => ({}));
+  const changes = (body as { changes?: unknown }).changes;
+  if (res.status === 409 && typeof changes === 'number') return changes;
+  throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
 }
 
 /** Ask the user for a folder and start a flight there. Resolves to null if they cancel. */

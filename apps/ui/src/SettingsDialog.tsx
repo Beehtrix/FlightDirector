@@ -1,15 +1,19 @@
-import { type Settings, UpdateStatus } from '@fd/shared';
-import { useState } from 'react';
+import { type LaunchWorktree, type Settings, UpdateStatus } from '@fd/shared';
+import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
+import type { LaunchApi } from './daemon';
 import { useBoard } from './store';
 import { relativeTime } from './time';
+import { confirmRemoveWorktree } from './worktreeRemoval';
 
-/** A small settings area: version, updates, and a way into the hotkeys. */
+/** A small settings area: version, updates, worktrees, and a way into the hotkeys. */
 export function SettingsDialog({
+  launches,
   onClose,
   onHotkeys,
   onSaveSettings,
 }: {
+  launches: LaunchApi;
   onClose: () => void;
   onHotkeys: () => void;
   onSaveSettings: (settings: Settings) => void;
@@ -26,6 +30,29 @@ export function SettingsDialog({
   };
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [trees, setTrees] = useState<LaunchWorktree[] | null>(null);
+  const [treeError, setTreeError] = useState<string | null>(null);
+
+  const loadTrees = useCallback(() => {
+    launches
+      .worktrees()
+      .then(setTrees, (err: unknown) =>
+        setTreeError(err instanceof Error ? err.message : String(err)),
+      );
+  }, [launches]);
+  useEffect(loadTrees, [loadTrees]);
+
+  const removeTree = async (tree: LaunchWorktree) => {
+    setTreeError(null);
+    try {
+      await confirmRemoveWorktree(tree, (force) => launches.removeLaunchWorktree(tree, force));
+    } catch (err) {
+      setTreeError(
+        `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    loadTrees();
+  };
 
   const refresh = async (call: () => Promise<unknown>) => {
     setBusy(true);
@@ -137,6 +164,39 @@ export function SettingsDialog({
               </button>
             )}
           </div>
+          {trees && trees.length === 0 && (
+            <p className="muted">
+              No launch worktrees on disk in the repos of your flights and saved launches.
+            </p>
+          )}
+          {trees && trees.length > 0 && (
+            <ul className="worktree-list">
+              {trees.map((tree) => (
+                <li key={tree.path}>
+                  <span className="source" title={tree.path}>
+                    {tree.path}
+                  </span>
+                  <span className="muted">
+                    {tree.branch ?? 'detached'}
+                    {tree.changes ? `, ${tree.changes} uncommitted` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={tree.inUse}
+                    title={
+                      tree.inUse
+                        ? 'A running flight is in this worktree'
+                        : `Delete the worktree folder ${tree.path} (the branch stays)`
+                    }
+                    onClick={() => removeTree(tree)}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {treeError && <p className="error">{treeError}</p>}
         </section>
 
         <section>

@@ -112,6 +112,28 @@ export const FlightWorktree = z.object({
 });
 export type FlightWorktree = z.infer<typeof FlightWorktree>;
 
+/** A launch worktree on disk, listed in Settings whether or not a flight still has it. */
+export const LaunchWorktree = z.object({
+  /** The main repo's root. */
+  repo: z.string(),
+  path: z.string(),
+  /** Null when detached. */
+  branch: z.string().nullable(),
+  /** Files with uncommitted changes, or null if git could not tell. */
+  changes: z.number().int().nonnegative().nullable(),
+  /** A running flight is in it, so it cannot be removed. */
+  inUse: z.boolean(),
+});
+export type LaunchWorktree = z.infer<typeof LaunchWorktree>;
+
+/** Remove a listed launch worktree. Without `force`, one with uncommitted changes is kept. */
+export const RemoveWorktreeRequest = z.object({
+  repo: z.string().min(1).max(1024),
+  path: z.string().min(1).max(1024),
+  force: z.boolean().optional(),
+});
+export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),

@@ -177,6 +177,7 @@ interface FlightTemplate {
 - Worktrees are created under a configurable root (default `<repoParent>\.flights\<repo>\<name>`; Settings can set one root for all, giving `<root>\<repo>\<name>`). A new branch is created from `base` (default HEAD); an existing branch is checked out. Launching again reuses a worktree already at that path on the same branch, and refuses one on another branch or a folder in the way. A flight launched from a repo subfolder starts in the same subfolder of its worktree.
 - Branch and base names must match a strict pattern (letters, digits, `. _ / -`, never starting with `-`) and pass `git check-ref-format`. These are the daemon's only git writes: `git worktree add` and `git worktree remove`, as fixed argument arrays.
 - Removing a worktree is an explicit action on an exited flight (**Remove worktree** in the flight list) with a confirm, and a second confirm naming the count of uncommitted files if there are any. Only a path git lists as a non-main worktree of the flight's repo is removed, and the branch is always kept.
+- Worktrees outlive the flights that made them (Close, Clear exited, and dismissing a resume offer all leave them on disk), so Settings lists the launch worktrees still on disk: the non-main worktrees in the chosen root or the default `.flights` folder of every repo the daemon knows from live flights, resume offers, and saved launches that use a worktree. Each shows its branch and uncommitted file count, and has **Remove** with the same two confirms. The daemon removes only a worktree from that list, and refuses one a running flight is in.
 
 ## Notifications (Houston)
 
@@ -213,7 +214,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 
 ## Settings
 
-A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the folder for launch worktrees (beside each repo, or one chosen root); and a way into the Hotkeys dialog.
+A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; and a way into the Hotkeys dialog.
 
 ## Security
 

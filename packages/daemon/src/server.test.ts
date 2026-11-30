@@ -454,6 +454,44 @@ describe('worktree launch and removal', () => {
     expect((await call('DELETE', `/flights/${flight.id}/worktree`)).status).toBe(200);
     expect(existsSync(flight.cwd)).toBe(false);
   });
+
+  it('lists and removes a worktree left by a closed flight, never one in use or not a launch one', async () => {
+    const saved = {
+      name: 'daily',
+      flights: [{ name: 'api', repoPath: repo, worktree: { branch: 'flight/api' } }],
+    };
+    expect((await call('PUT', '/launches', { launches: [saved] })).status).toBe(200);
+    const flight = await launch('api');
+    const elsewhere = path.join(dataDir, 'elsewhere');
+    git(repo, 'worktree', 'add', '-q', '-b', 'mine', elsewhere);
+    const remove = (body: object) => call('POST', '/worktrees/remove', body);
+
+    const running = await (await call('GET', '/worktrees')).json();
+    expect(running).toEqual([
+      { repo, path: flight.cwd, branch: 'flight/api', changes: 0, inUse: true },
+    ]);
+    const busy = await remove({ repo, path: flight.cwd });
+    expect(busy.status).toBe(409);
+
+    await stop(flight.id);
+    expect((await call('DELETE', `/flights/${flight.id}`)).status).toBe(200);
+    writeFileSync(path.join(flight.cwd, 'notes.md'), 'draft\n');
+    const left = await (await call('GET', '/worktrees')).json();
+    expect(left).toEqual([
+      { repo, path: flight.cwd, branch: 'flight/api', changes: 1, inUse: false },
+    ]);
+
+    expect((await remove({ repo, path: repo })).status).toBe(404);
+    expect((await remove({ repo, path: elsewhere, force: true })).status).toBe(404);
+    expect(existsSync(elsewhere)).toBe(true);
+    const kept = await remove({ repo, path: flight.cwd });
+    expect(kept.status).toBe(409);
+    expect(await kept.json()).toEqual({ error: 'uncommitted changes', changes: 1 });
+    expect((await remove({ repo, path: flight.cwd, force: true })).status).toBe(200);
+    expect(existsSync(flight.cwd)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
+    expect(await (await call('GET', '/worktrees')).json()).toEqual([]);
+  });
 });
 
 describe('stop, resume, and close', () => {
