@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, Menu } from 'electron';
+import { devUiUrl } from './checks.js';
 
 /** This app's compiled code folder (dist), for the preload, the UI, and build-info.json. */
 export const here = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,9 @@ export function installMenu(): void {
     ]),
   );
 }
+
+// The Vite dev server (pnpm dev). The installed app never loads anything but its built UI.
+const devUrl = devUiUrl(process.env.FD_UI_URL, app.isPackaged);
 
 /**
  * The built UI: beside the app in an installed build (packaging copies it to ui/), or in the
@@ -68,7 +72,6 @@ export function createWindow(
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
 
-  const devUrl = process.env.FD_UI_URL;
   if (devUrl) void win.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
   else void win.loadFile(uiIndex(), { hash });
   return win;

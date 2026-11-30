@@ -28,28 +28,13 @@ app
       token: daemon.ready.token,
       devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd()),
     };
-    ipcMain.handle('fd:connection', () => connection);
-    // The folder for a new flight. Only the path the user picked goes back to the renderer.
-    ipcMain.handle('fd:pick-folder', async (event) => {
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const options = { title: 'Start a flight in...', properties: ['openDirectory' as const] };
-      const result = win
-        ? await dialog.showOpenDialog(win, options)
-        : await dialog.showOpenDialog(options);
-      return result.canceled ? null : (result.filePaths[0] ?? null);
-    });
-    // Folders for a launch: several at once. Only the picked paths go back to the renderer.
-    ipcMain.handle('fd:pick-folders', async (event) => {
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const options = {
-        title: 'Add folders to the launch',
-        properties: ['openDirectory' as const, 'multiSelections' as const],
-      };
-      const result = win
-        ? await dialog.showOpenDialog(win, options)
-        : await dialog.showOpenDialog(options);
-      return result.canceled ? [] : result.filePaths;
-    });
+    // The token unlocks every flight, so only the app's own windows (the board and pop-outs, which
+    // never navigate away from the UI) get it, and never a frame inside them.
+    ipcMain.handle('fd:connection', (event) =>
+      BrowserWindow.fromWebContents(event.sender) && event.senderFrame === event.sender.mainFrame
+        ? connection
+        : null,
+    );
 
     // Quit ends this process, and closing the daemon's stdin makes it stop every flight. That
     // also happens if this process dies.
@@ -57,6 +42,24 @@ app
 
     installMenu();
     const win = createWindow();
+    // The folder for a new flight, asked for by the board only. Only the path the user picked
+    // goes back to the renderer.
+    ipcMain.handle('fd:pick-folder', async (event) => {
+      if (event.sender !== win.webContents) return null;
+      const options = { title: 'Start a flight in...', properties: ['openDirectory' as const] };
+      const result = await dialog.showOpenDialog(win, options);
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    });
+    // Folders for a launch: several at once. Only the picked paths go back to the renderer.
+    ipcMain.handle('fd:pick-folders', async (event) => {
+      if (event.sender !== win.webContents) return [];
+      const options = {
+        title: 'Add folders to the launch',
+        properties: ['openDirectory' as const, 'multiSelections' as const],
+      };
+      const result = await dialog.showOpenDialog(win, options);
+      return result.canceled ? [] : result.filePaths;
+    });
 
     // Close hides the window; flights keep running. Only Quit stops them (docs/SPEC.md, Lifecycle).
     let quitting = false;

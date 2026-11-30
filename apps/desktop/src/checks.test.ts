@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedExternalUrl, isPopoutId } from './checks.js';
+import { allowedExternalUrl, devUiUrl, isPopoutId } from './checks.js';
 
 describe('allowedExternalUrl', () => {
   it('allows https GitHub links', () => {
@@ -34,6 +34,20 @@ describe('isPopoutId', () => {
   it('refuses paths, empty, too long, and non-strings', () => {
     for (const raw of ['../x', '', 'a'.repeat(65), 'a/b', 'a b', 7, null, undefined]) {
       expect(isPopoutId(raw)).toBe(false);
+    }
+  });
+});
+
+describe('devUiUrl', () => {
+  it('is ignored by the installed app', () => {
+    expect(devUiUrl('http://127.0.0.1:5173/', true)).toBeNull();
+  });
+
+  it('allows only an http dev server on this machine', () => {
+    expect(devUiUrl('http://localhost:5173/', false)).toBe('http://localhost:5173/');
+    expect(devUiUrl('http://127.0.0.1:5173', false)).toBe('http://127.0.0.1:5173/');
+    for (const raw of [undefined, '', 'https://localhost:5173/', 'http://evil.example/', 'nope']) {
+      expect(devUiUrl(raw, false)).toBeNull();
     }
   });
 });

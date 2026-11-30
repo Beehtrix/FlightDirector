@@ -20,3 +20,18 @@ export function allowedExternalUrl(raw: unknown): string | null {
 export function isPopoutId(raw: unknown): raw is string {
   return typeof raw === 'string' && /^[\w-]{1,64}$/.test(raw);
 }
+
+/**
+ * The dev server to load instead of the built UI (FD_UI_URL, set by pnpm dev), or null. Never in
+ * the installed app, and only an http URL on this machine.
+ */
+export function devUiUrl(raw: string | undefined, packaged: boolean): string | null {
+  if (packaged || !raw) return null;
+  try {
+    const url = new URL(raw);
+    const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+    return url.protocol === 'http:' && local ? url.href : null;
+  } catch {
+    return null;
+  }
+}
