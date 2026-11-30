@@ -219,6 +219,44 @@ body,
   flex-basis: 100%;
 }
 
+/* Saved launches under Launch, each one click to start. */
+.saved-launches {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-launch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.saved-launch-list button {
+  max-width: 100%;
+  padding: 3px 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.saved-launch-list button:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.saved-launch-list button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .add-flight button {
   flex: 1;
   padding: 6px 0;

@@ -1,0 +1,78 @@
+import type { FlightInfo, SavedLaunch } from '@fd/shared';
+import { useEffect, useState } from 'react';
+import type { LaunchApi } from './daemon';
+import { notStartedNote } from './launchForm';
+
+/**
+ * Saved launches as one-click buttons under Launch: a click starts every flight in that launch,
+ * the same as loading it in the Launch dialog and pressing Launch (docs/SPEC.md, Launches).
+ * Reloaded whenever `reload` changes, so edits in the dialog show up once it closes.
+ */
+export function SavedLaunches({
+  launches,
+  reload,
+  onLaunched,
+}: {
+  launches: LaunchApi;
+  reload: unknown;
+  onLaunched: (flights: FlightInfo[]) => void;
+}) {
+  const [saved, setSaved] = useState<SavedLaunch[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload is only a trigger to read again
+  useEffect(() => {
+    let live = true;
+    launches.get().then(
+      (state) => {
+        if (live) setSaved(state.launches);
+      },
+      // The Launch dialog reports a load failure; here the buttons just stay hidden.
+      () => {
+        if (live) setSaved([]);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [launches, reload]);
+
+  if (saved.length === 0) return null;
+
+  const start = async (launch: SavedLaunch) => {
+    setError(null);
+    setBusy(launch.name);
+    try {
+      const { started, failed } = await launches.start(launch.flights);
+      onLaunched(started);
+      if (failed.length > 0) {
+        setError(notStartedNote(started.length, failed));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="saved-launches">
+      <span className="control-label">Saved launches</span>
+      <div className="saved-launch-list">
+        {saved.map((l) => (
+          <button
+            key={l.name}
+            type="button"
+            disabled={busy !== null}
+            title={`Start the ${l.flights.length} flight${l.flights.length === 1 ? '' : 's'} in ${l.name}: ${l.flights.map((f) => f.name).join(', ')}`}
+            onClick={() => void start(l)}
+          >
+            {busy === l.name ? 'Launching...' : l.name}
+          </button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}

@@ -157,6 +157,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - **Saved launch**: a named list of flight templates. Launch all or pick a subset.
 - **Ad hoc**: pick a folder (or several), optional prompt, go.
 - One Launch dialog (the **Launch** button beside **+ Flight**, or `Ctrl+Shift+L`) does both: pick folders or load a saved launch, untick flights to launch a subset, set a name and color per flight, a first prompt for all of them (or, with a flight's **Prompt** button, its own instead), and a permission mode and model for all of them, then Launch, or Save launch under a name. The dialog offers `manual`, `acceptEdits`, `auto`, and `plan`, never the modes that skip permission prompts. The board then shows just the launched flights, in the smallest preset that fits.
+- Saved launches are also listed under **Launch** in the sidebar, one button each: a click starts every flight in that launch, as if it were loaded in the dialog with every flight ticked and launched, so the daily set of flights is one click. Flights that fail to start are named there, the rest still start.
 - The daemon keeps saved launches in `launches.json` (GET/PUT `/launches`, validated with the `LaunchesState` schema: unique launch names, unique flight names within a launch, absolute paths, allowlisted flags).
 - Flight template fields:
 

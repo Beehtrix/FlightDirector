@@ -4,6 +4,7 @@ import {
   argsFor,
   branchFor,
   flagValue,
+  notStartedNote,
   type Row,
   rowsFromLaunch,
   templatesFrom,
@@ -139,5 +140,16 @@ describe('extra folders (--add-dir)', () => {
     if (typeof again === 'string') throw new Error(again);
     expect(again[0]?.claudeArgs).toEqual(args);
     expect(argsFor('', '', ['C:\\x'])).toEqual(['--add-dir', 'C:\\x']);
+  });
+});
+
+describe('notStartedNote', () => {
+  it('counts what started and names each flight that did not, with its error', () => {
+    expect(
+      notStartedNote(2, [
+        { name: 'api', error: 'cwd is not a directory' },
+        { name: 'web', error: 'branch in use' },
+      ]),
+    ).toBe('2 started. Not started: api (cwd is not a directory); web (branch in use)');
   });
 });

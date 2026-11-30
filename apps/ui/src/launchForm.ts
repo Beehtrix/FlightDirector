@@ -140,3 +140,11 @@ export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTempl
   }
   return out;
 }
+
+/** What a launch says when some of its flights did not start, naming each with its error. */
+export function notStartedNote(
+  started: number,
+  failed: readonly { name: string; error: string }[],
+): string {
+  return `${started} started. Not started: ${failed.map((f) => `${f.name} (${f.error})`).join('; ')}`;
+}

@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Saved launches are listed under **Launch** in the sidebar. Click one to start all of its flights, without opening the Launch dialog.
 - A flight that gets no status from Claude within 20 seconds of starting (because its hooks are not reaching FlightDirector, for example with hooks turned off in your Claude settings) now says so in the flight list and list view, with what to check. If it was launched with a first prompt, **Send first prompt** types it by hand.
 - A flight that stops unexpectedly (its `claude` process exits with an error) raises one Windows toast, unless it is muted, and the next-flight hotkey visits it after unseen finished runs until you focus it. Stopping a flight yourself raises nothing.
 - Settings lists the launch worktrees still on disk, including ones left by closed, cleared, or dismissed flights, with their branch and uncommitted file count, and can remove them (the branch is kept). A worktree a running flight is in cannot be removed.

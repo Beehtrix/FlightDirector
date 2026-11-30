@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import {
   branchFor,
+  notStartedNote,
   type Row,
   rowsFromLaunch,
   templatesFrom,
@@ -159,9 +160,7 @@ export function LaunchDialog({
           startedNames.has(r.name.trim().toLowerCase()) ? { ...r, include: false } : r,
         ),
       );
-      setError(
-        `${started.length} started. Not started: ${failed.map((f) => `${f.name} (${f.error})`).join('; ')}`,
-      );
+      setError(notStartedNote(started.length, failed));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

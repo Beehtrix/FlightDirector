@@ -47,6 +47,7 @@ import { acceptsFlight, components, FlightTab, Watermark } from './panels';
 import { ResumeBanner } from './ResumeBanner';
 import { loadLayout, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
+import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
 import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
@@ -358,6 +359,7 @@ export function Board({
               </button>
               {addError && <p className="error">{addError}</p>}
             </div>
+            <SavedLaunches launches={launches} reload={launchOpen} onLaunched={onLaunched} />
             <div className="section-label">
               Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
             </div>
