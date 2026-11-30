@@ -4,6 +4,7 @@ import {
   bindingProblem,
   conflicts,
   DEFAULT_HOTKEYS,
+  GLOBAL_ACTIONS,
   HotkeyAction,
   matchesBinding,
   resolveHotkeys,
@@ -84,5 +85,12 @@ describe('settings and conflicts', () => {
       ['gitPanel', 'listView'].sort(),
     );
     expect(HotkeyAction.options).toHaveLength(Object.keys(DEFAULT_HOTKEYS).length);
+  });
+
+  it('keeps global defaults off Ctrl+Alt plus a letter or digit, which AltGr types', () => {
+    for (const action of GLOBAL_ACTIONS) {
+      expect(DEFAULT_HOTKEYS[action]).not.toMatch(/^Ctrl\+Alt\+(?:Shift\+)?[A-Z0-9]$/);
+    }
+    expect(DEFAULT_HOTKEYS.nextFlight).toBe('Ctrl+Alt+F12');
   });
 });

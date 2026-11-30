@@ -40,7 +40,7 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
 export const GLOBAL_ACTIONS: readonly HotkeyAction[] = ['nextFlight', 'showHide'];
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
-  nextFlight: 'Ctrl+Alt+N',
+  nextFlight: 'Ctrl+Alt+F12',
   showHide: 'Ctrl+Alt+Space',
   switcher: 'Ctrl+Alt+K',
   preset1: 'Ctrl+Alt+1',

@@ -24,7 +24,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | --- | --- |
 | **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, and model. Each flight gets a name and an accent color on its tab, and can run in its own git worktree on its own branch. |
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited. A compact list view for scanning many at once. |
-| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+N` jumps to the next one from anywhere. |
+| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you. `Ctrl+Alt+F12` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. |
 | **Side panel** | **Files**: the focused flight's folder as a tree with git colors; click a file to open it in a simple editor. **Git**: read-only branch, changes, Monaco diffs, commits, and PR checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
@@ -59,7 +59,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | **Mute** on a flight in the list | No toast, taskbar badge, or tray dot for it; its tile still turns red. |
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its folder name or path. |
-| `Ctrl+Alt+N` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
+| `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
 | `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Click a file to open it in a simple editor; `Ctrl+S` saves. If Claude changed the file since you opened it, the save stops and asks: reload it, or overwrite with yours. |
 | `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. |

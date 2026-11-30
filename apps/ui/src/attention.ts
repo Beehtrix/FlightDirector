@@ -4,8 +4,8 @@ import type { FlightId, FlightInfo, FlightStatus } from '@fd/shared';
 const VISIT: readonly FlightStatus[] = ['needs-you', 'done'];
 
 /**
- * The flight Ctrl+Alt+N should jump to: blocked flights first, then finished runs not yet seen,
- * oldest first within each, never the focused flight. Null when nothing wants the user.
+ * The flight the next-flight hotkey should jump to: blocked flights first, then finished runs not
+ * yet seen, oldest first within each, never the focused flight. Null when nothing wants the user.
  */
 export function nextFlight(
   flights: readonly FlightInfo[],

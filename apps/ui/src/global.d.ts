@@ -35,7 +35,7 @@ interface Window {
     quit(): void;
     /** A Houston toast was clicked; focus that flight. Returns a function that stops listening. */
     onFocusFlight(listener: (flightId: unknown) => void): () => void;
-    /** Ctrl+Alt+N was pressed (a global hotkey). Returns a function that stops listening. */
+    /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
     onNextFlight(listener: () => void): () => void;
   };
 }

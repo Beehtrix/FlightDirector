@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The global next-flight hotkey is now `Ctrl+Alt+F12` instead of `Ctrl+Alt+N`, which took AltGr+N (for example `ń` on a Polish keyboard) in every app while FlightDirector ran. If you changed it under **Hotkeys**, your choice is kept.
 - The daemon keeps 1000 lines of scrollback per flight instead of 5000, the same as a tile shows, so long-running flights use less memory and resizing tiles is faster.
 - Resumed flights get the same `claude` flag checks as new ones; a saved flight with other flags is no longer offered.
 - Fixed: the Git panel's unstaged diff could follow a link out of the repo, and showed no unstaged diffs for a repo at the root of a drive. It now resolves links the same way the Files view does.

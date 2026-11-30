@@ -188,7 +188,7 @@ interface FlightTemplate {
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+Alt+N` (global) | Focus the next flight that needs you |
+| `Ctrl+Alt+F12` (global) | Focus the next flight that needs you |
 | `Ctrl+Alt+Space` (global) | Show or hide FlightDirector |
 | `Ctrl+Alt+K` | Flight switcher (fuzzy search). Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
 | `Ctrl+Alt+1/2/4/8` | Layout presets |

@@ -1,5 +1,5 @@
 // The board's links to Electron main and the keyboard: pop-outs, update status, Houston, jumps
-// from toasts and Ctrl+Alt+N, and the in-app hotkeys.
+// from toasts and the next-flight hotkey, and the in-app hotkeys.
 import {
   bindingFromEvent,
   type FlightInfo,
@@ -63,8 +63,8 @@ export function useHoustonSync(flights: FlightInfo[]): void {
 }
 
 /**
- * Jumps that come from Electron main: a clicked Houston toast focuses its flight, and Ctrl+Alt+N
- * (a global hotkey) goes to the next flight that wants the user.
+ * Jumps that come from Electron main: a clicked Houston toast focuses its flight, and the
+ * next-flight hotkey (global) goes to the next flight that wants the user.
  */
 export function useFlightJumps(api: DockviewApi | null): void {
   useEffect(() => {
