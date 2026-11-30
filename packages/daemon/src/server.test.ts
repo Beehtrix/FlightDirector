@@ -2,7 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import type { ServerMessage } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService, type RunGit } from './git.js';
@@ -61,28 +63,49 @@ const idlePty: PtyLike = {
   resize: () => {},
   kill: () => {},
 };
-/** Like idlePty, but exits (code 1, as a killed ConPTY does) when killed. */
-function killablePty(): PtyLike {
+/**
+ * Like idlePty, but exits (code 1, as a killed ConPTY does) when killed, records what it is sent,
+ * and can print output.
+ */
+function killablePty() {
   let onExit: ((e: { exitCode: number }) => void) | undefined;
-  return {
+  let onData: ((data: string) => void) | undefined;
+  const writes: string[] = [];
+  const sizes: [number, number][] = [];
+  const pty: PtyLike = {
     ...idlePty,
+    onData: (fn) => {
+      onData = fn;
+      return { dispose: () => {} };
+    },
     onExit: (fn) => {
       onExit = fn;
       return { dispose: () => {} };
     },
+    write: (data) => {
+      writes.push(String(data));
+    },
+    resize: (cols, rows) => {
+      sizes.push([cols, rows]);
+    },
     kill: () => onExit?.({ exitCode: 1 }),
   };
+  return Object.assign(pty, { writes, sizes, print: (data: string) => onData?.(data) });
 }
+let ptys: ReturnType<typeof killablePty>[];
 
 beforeEach(async () => {
   spawnedArgs = [];
+  ptys = [];
   isDir = true;
   spawnError = null;
   registry = new FlightRegistry(
     ({ args }) => {
       if (spawnError) throw spawnError;
       spawnedArgs.push(args);
-      return killablePty();
+      const pty = killablePty();
+      ptys.push(pty);
+      return pty;
     },
     () => isDir,
   );
@@ -381,5 +404,130 @@ describe('worktree removal with a shared worktree', () => {
     const res = await call('DELETE', `/flights/${old.id}/worktree`);
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/again is running/);
+  });
+});
+
+/** An open WebSocket to the daemon, with its messages queued in order. */
+async function openSocket(query = `?token=${TOKEN}`) {
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws${query}`);
+  const queue: ServerMessage[] = [];
+  const waiting: ((msg: ServerMessage) => void)[] = [];
+  ws.on('message', (raw) => {
+    const msg = JSON.parse(raw.toString()) as ServerMessage;
+    const next = waiting.shift();
+    if (next) next(msg);
+    else queue.push(msg);
+  });
+  await new Promise<void>((resolve, reject) => {
+    ws.once('open', () => resolve());
+    ws.once('error', reject);
+  });
+  return {
+    ws,
+    send: (msg: unknown) => ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)),
+    next: () =>
+      new Promise<ServerMessage>((resolve) => {
+        const queued = queue.shift();
+        if (queued) resolve(queued);
+        else waiting.push(resolve);
+      }),
+    queued: () => [...queue],
+  };
+}
+
+/** The HTTP status an upgrade attempt is refused with, or 'open' if it opens. */
+function upgradeStatus(url: string): Promise<number | 'open'> {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(url);
+    ws.once('open', () => {
+      ws.close();
+      resolve('open');
+    });
+    ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+    ws.once('error', () => resolve(0));
+  });
+}
+
+describe('websocket', () => {
+  it('refuses an upgrade without the token, with a wrong one, or on another path', async () => {
+    const ws = base.replace('http', 'ws');
+    expect(await upgradeStatus(`${ws}/ws`)).toBe(401);
+    expect(await upgradeStatus(`${ws}/ws?token=${'x'.repeat(64)}`)).toBe(401);
+    expect(await upgradeStatus(`${ws}/other?token=${TOKEN}`)).toBe(401);
+    expect(await upgradeStatus(`${ws}/ws?token=${TOKEN}`)).toBe('open');
+  });
+
+  it('sends the flight list to a subscriber', async () => {
+    const socket = await openSocket();
+    socket.send({ type: 'subscribe-flights' });
+    expect(await socket.next()).toEqual({ type: 'flights', flights: [] });
+    socket.ws.close();
+  });
+
+  it('answers bad messages and unknown flights with an error and keeps serving', async () => {
+    const socket = await openSocket();
+    socket.send('not json');
+    expect(await socket.next()).toEqual({ type: 'error', message: 'invalid message' });
+    socket.send({ type: 'nope' });
+    expect(await socket.next()).toEqual({ type: 'error', message: 'invalid message' });
+    socket.send({ type: 'attach', flightId: 'missing' });
+    const unknown = await socket.next();
+    expect(unknown.type === 'error' && unknown.message).toMatch(/^unknown flight/);
+    socket.send({ type: 'subscribe-flights' });
+    expect(await socket.next()).toMatchObject({ type: 'flights' });
+    socket.ws.close();
+  });
+
+  it('attaches to a flight, forwards input and resize, and stops sending after close', async () => {
+    const { id } = registry.create(previous.cwd);
+    const pty = ptys[0];
+    if (!pty) throw new Error('expected a PTY');
+    const socket = await openSocket();
+    socket.send({ type: 'attach', flightId: id });
+    expect(await socket.next()).toMatchObject({ type: 'snapshot', flightId: id });
+    socket.send({ type: 'input', flightId: id, data: 'hi' });
+    socket.send({ type: 'resize', flightId: id, cols: 100, rows: 30 });
+    // Messages are handled in order, so once this one is answered the two above were handled.
+    socket.send({ type: 'nope' });
+    await socket.next();
+    expect(pty.writes).toEqual(['hi']);
+    expect(pty.sizes).toContainEqual([100, 30]);
+
+    pty.print('first');
+    expect(await socket.next()).toEqual({ type: 'output', flightId: id, data: 'first' });
+
+    // Closing detaches the socket's subscriber from every flight, so output no longer goes to it.
+    const detached = new Promise<void>((resolve) => {
+      const detachAll = registry.detachAll.bind(registry);
+      registry.detachAll = (sub) => {
+        detachAll(sub);
+        resolve();
+      };
+    });
+    socket.ws.close();
+    await detached;
+    const other = await openSocket();
+    other.send({ type: 'attach', flightId: id });
+    expect(await other.next()).toMatchObject({ type: 'snapshot' });
+    pty.print('second');
+    expect(await other.next()).toEqual({ type: 'output', flightId: id, data: 'second' });
+    expect(socket.queued()).toEqual([]);
+    other.ws.close();
+  });
+});
+
+describe('HTTP limits', () => {
+  it('refuses a layouts body over 1 MB and stores nothing', async () => {
+    const big = { last: { blob: 'x'.repeat(1024 * 1024) }, saved: [] };
+    const res = await call('PUT', '/layouts', big).catch(() => null);
+    expect(res?.ok ?? false).toBe(false);
+    expect(await (await call('GET', '/layouts')).json()).toEqual({ last: null, saved: [] });
+  });
+
+  it('answers a CORS preflight with 204 and the allowed headers', async () => {
+    const res = await fetch(`${base}/flights`, { method: 'OPTIONS' });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('access-control-allow-headers')).toContain('Authorization');
   });
 });
