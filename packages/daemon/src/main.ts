@@ -11,6 +11,7 @@ import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
+import { shutdownDaemon } from './shutdown.js';
 import { WorktreeService } from './worktrees.js';
 
 // Electron main passes its userData folder. Without it, layouts are kept in memory only and
@@ -72,10 +73,7 @@ let stopping = false;
 function shutdown(): void {
   if (stopping) return;
   stopping = true;
-  // Flights stopped by Quit must stay resumable, so stop recording exits first.
-  resume.freeze();
-  registry.shutdown();
-  server.close();
+  shutdownDaemon(resume, registry, server);
   process.exit(0);
 }
 

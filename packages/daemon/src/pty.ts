@@ -12,6 +12,9 @@ export interface ClaudeSpawnerOptions {
   daemonUrl: () => string;
   /** Where per-flight hook settings files go. Cleared when the spawner is created. */
   hooksDir: string;
+  /** For tests: node-pty's spawn, and how `claude` is found on PATH. */
+  spawn?: typeof pty.spawn;
+  resolve?: typeof resolveClaudeSpawn;
 }
 
 /**
@@ -23,6 +26,8 @@ export function createClaudeSpawner({
   token,
   daemonUrl,
   hooksDir,
+  spawn = pty.spawn,
+  resolve = resolveClaudeSpawn,
 }: ClaudeSpawnerOptions): SpawnPty {
   // Leftovers can only come from a crashed earlier run: the daemon never outlives its flights.
   rmSync(hooksDir, { recursive: true, force: true });
@@ -33,8 +38,8 @@ export function createClaudeSpawner({
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
     writeFileSync(settingsFile, JSON.stringify(hookSettings(`${base}/hooks/${flightId}`), null, 2));
 
-    const { file, args: spawnArgs } = resolveClaudeSpawn(['--settings', settingsFile, ...args]);
-    const child = pty.spawn(file, spawnArgs, {
+    const { file, args: spawnArgs } = resolve(['--settings', settingsFile, ...args]);
+    const child = spawn(file, spawnArgs, {
       name: 'xterm-256color',
       cols,
       rows,

@@ -1,0 +1,67 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FlightRegistry, type PtyLike } from './flights.js';
+import { ResumeLog, resumableRecords } from './resume.js';
+import { shutdownDaemon } from './shutdown.js';
+
+const SESSION = 'deadbeef-0000-4000-8000-000000000001';
+
+/** Exits (code 1, as a killed ConPTY does) when killed. */
+function killablePty(): PtyLike {
+  let onExit: ((e: { exitCode: number }) => void) | undefined;
+  return {
+    pid: 1,
+    onData: () => ({ dispose: () => {} }),
+    onExit: (fn) => {
+      onExit = fn;
+      return { dispose: () => {} };
+    },
+    write: () => {},
+    resize: () => {},
+    kill: () => onExit?.({ exitCode: 1 }),
+  };
+}
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'fd shutdown '));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('shutdownDaemon', () => {
+  it('leaves a flight with a conversation resumable after Quit', async () => {
+    const file = path.join(dir, 'flights.json');
+    const resume = await ResumeLog.open(file);
+    const registry = new FlightRegistry(killablePty, () => true);
+    // As main.ts wires it: every change rewrites flights.json.
+    registry.onChange(() => {
+      resume.saveLive(resumableRecords(registry.list(), Date.now())).catch(() => {});
+    });
+    const { id } = registry.create(path.join(dir, 'my repo'));
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
+    await resume.settled();
+
+    let closed = false;
+    shutdownDaemon(resume, registry, { close: () => (closed = true) } as never);
+    await resume.settled();
+
+    expect(closed).toBe(true);
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { id: string; sessionId: string }[];
+    expect(saved).toMatchObject([{ id, sessionId: SESSION }]);
+  });
+
+  it('stops recording before it stops the flights', () => {
+    // A killed PTY's exit can arrive at any time after kill; it must find flights.json frozen.
+    const calls: string[] = [];
+    shutdownDaemon(
+      { freeze: () => calls.push('freeze') },
+      { shutdown: () => calls.push('shutdown') },
+      { close: () => calls.push('close') } as never,
+    );
+    expect(calls).toEqual(['freeze', 'shutdown', 'close']);
+  });
+});
