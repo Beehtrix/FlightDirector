@@ -113,6 +113,7 @@ describe('WorktreeService', () => {
   it('reuses the worktree on the same branch and refuses a different one', async () => {
     const first = await trees.ensure(repo, 'reused', { branch: 'flight/reused' });
     const again = await trees.ensure(repo, 'reused', { branch: 'flight/reused' });
+    expect([first.created, again.created]).toEqual([true, false]);
     expect(again.worktree.path).toBe(first.worktree.path);
     expect(again.worktree.path).toBe(path.join(base, '.flights', 'My Repo', 'reused'));
     await expect(trees.ensure(repo, 'reused', { branch: 'other' })).rejects.toThrow(GitError);

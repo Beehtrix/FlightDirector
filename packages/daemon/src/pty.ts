@@ -34,9 +34,9 @@ export function createClaudeSpawner({
   return ({ flightId, cwd, args, cols, rows, hookToken }) => {
     const base = daemonUrl();
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
-    writeFileSync(settingsFile, JSON.stringify(hookSettings(`${base}/hooks/${flightId}`), null, 2));
-
+    // Find claude first, so a missing one leaves no settings file behind.
     const { file, args: spawnArgs } = resolve(['--settings', settingsFile, ...args]);
+    writeFileSync(settingsFile, JSON.stringify(hookSettings(`${base}/hooks/${flightId}`), null, 2));
     const child = spawn(file, spawnArgs, {
       name: 'xterm-256color',
       cols,

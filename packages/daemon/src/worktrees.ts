@@ -112,14 +112,15 @@ export class WorktreeService {
    * The worktree for a flight named `flight` of the repo containing `repoPath`: reused if it is
    * already there on the same branch, otherwise created (and the branch too, from base, if it
    * does not exist). Resolves to the folder to start the flight in: the worktree, or the same
-   * subfolder of it that `repoPath` is of the repo.
+   * subfolder of it that `repoPath` is of the repo. `created` says whether this call made the
+   * worktree, so a flight that then fails to start can remove it again.
    */
   async ensure(
     repoPath: string,
     flight: string,
     spec: WorktreeSpec,
     root?: string,
-  ): Promise<{ cwd: string; worktree: FlightWorktree }> {
+  ): Promise<{ cwd: string; worktree: FlightWorktree; created: boolean }> {
     const repo = await this.#git.root(repoPath);
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
     const sub = path.relative(repo, path.resolve(repoPath));
@@ -161,6 +162,7 @@ export class WorktreeService {
     return {
       cwd: path.join(target, sub),
       worktree: { repo, path: target, branch: spec.branch, ...(base ? { base } : {}) },
+      created: !existing,
     };
   }
 

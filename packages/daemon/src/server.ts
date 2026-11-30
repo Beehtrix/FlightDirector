@@ -340,7 +340,18 @@ async function handleHttp(
         }
         const { worktreeRoot } = await settings.get();
         const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
-        sendJson(res, 201, registry.create(made.cwd, { ...options, worktree: made.worktree }));
+        try {
+          sendJson(res, 201, registry.create(made.cwd, { ...options, worktree: made.worktree }));
+        } catch (err) {
+          // No flight owns a worktree made for a flight that did not start, so take it back out.
+          // The branch stays: the daemon's only git writes are worktree add and remove.
+          if (made.created) {
+            await worktrees
+              .remove(made.worktree, false)
+              .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+          }
+          throw err;
+        }
       } catch (err) {
         if (!(err instanceof FlightError || err instanceof GitError)) throw err;
         sendJson(res, 400, { error: err.message });

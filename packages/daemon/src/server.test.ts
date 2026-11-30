@@ -172,6 +172,13 @@ describe('flights API', () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/not allowed/);
   });
+
+  it('answers 400 when claude cannot be started', async () => {
+    spawnError = new Error('claude was not found on PATH');
+    const res = await call('POST', '/flights', { cwd: previous.cwd });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/not found on PATH/);
+  });
 });
 
 describe('hooks API', () => {
@@ -248,7 +255,7 @@ describe('resume API', () => {
     expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
     isDir = true;
     spawnError = new Error('claude was not found on PATH');
-    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(500);
+    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(400);
     expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
     spawnError = null;
     expect((await call('POST', '/resumable/old-1/resume')).status).toBe(201);
@@ -446,6 +453,31 @@ describe('worktree launch and removal', () => {
     expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
     const listed = await (await call('GET', '/flights')).json();
     expect(listed.find((f: { id: string }) => f.id === flight.id).worktree).toBeNull();
+  });
+
+  it('removes a new worktree when its flight fails to start, but not a reused one', async () => {
+    const tree = path.join(dataDir, '.flights', 'My Repo', 'api');
+    isDir = false;
+    const failed = await call('POST', '/flights', {
+      cwd: repo,
+      name: 'api',
+      worktree: { branch: 'flight/api' },
+    });
+    expect(failed.status).toBe(400);
+    expect(existsSync(tree)).toBe(false);
+    expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain('flight/api');
+
+    isDir = true;
+    const flight = await launch('api');
+    await stop(flight.id);
+    spawnError = new Error('claude was not found on PATH');
+    const again = await call('POST', '/flights', {
+      cwd: repo,
+      name: 'api',
+      worktree: { branch: 'flight/api' },
+    });
+    expect(again.status).toBe(400);
+    expect(existsSync(tree)).toBe(true);
   });
 
   it('removes a clean worktree without force', async () => {

@@ -27,6 +27,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: on keyboard layouts with AltGr (German, Polish, and others), AltGr characters such as `[` or the euro sign triggered app hotkeys instead of being typed in the terminal or editor.
 - Fixed: Esc did not close Settings or Hotkeys right after opening them, because neither took focus. Both now take focus when they open and give it back when they close.
 - Fixed: a layout preset, a saved layout, a launch, or **Resume all** closed file tabs with unsaved edits without asking. They now ask first, and you can cancel.
+- Fixed: a worktree launch whose flight failed to start (for example from a folder git does not check out, or with `claude` not on PATH) left the new worktree on disk with no flight to remove it. The worktree is now removed again; its branch stays. A missing `claude` is now reported as a launch error instead of a server error, and leaves no hook settings file behind.
 - Fixed: moving focus to another flight left the previous flight's branch, changes, commits, and pull request in the Git view until the new repo had been read. It now shows that it is reading the repository instead.
 - Fixed: pasting more than 64K characters into a terminal tile did nothing. A long paste is now sent in pieces and reaches Claude whole.
 - Fixed: closing a flight or clearing exited flights closed their file tabs with unsaved edits without asking, and edits typed while a file was saving were marked saved. Both now keep the unsaved mark and ask before closing.

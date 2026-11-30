@@ -152,14 +152,20 @@ export class FlightRegistry {
     const id = randomUUID();
     const hookToken = generateToken();
     const spawnArgs = resumeSessionId ? ['--resume', resumeSessionId, ...args] : args;
-    const pty = this.#spawn({
-      flightId: id,
-      cwd,
-      args: spawnArgs,
-      cols: DEFAULT_COLS,
-      rows: DEFAULT_ROWS,
-      hookToken,
-    });
+    let pty: PtyLike;
+    try {
+      pty = this.#spawn({
+        flightId: id,
+        cwd,
+        args: spawnArgs,
+        cols: DEFAULT_COLS,
+        rows: DEFAULT_ROWS,
+        hookToken,
+      });
+    } catch (err) {
+      // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
+      throw new FlightError(err instanceof Error ? err.message : String(err));
+    }
     const term = new Terminal({
       cols: DEFAULT_COLS,
       rows: DEFAULT_ROWS,
