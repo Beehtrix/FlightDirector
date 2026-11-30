@@ -25,9 +25,10 @@ export function Popout({ flightId }: { flightId: string }) {
           (flights) => useBoard.setState({ flights }),
           undefined,
           () => setDisconnected(true),
+          (settings) => useBoard.setState({ settings }),
         );
         setClient(c);
-        // For the tile's hotkeys; the defaults apply until this arrives.
+        // For the tile's hotkeys and font size; later changes arrive on the socket.
         getSettings(conn).then(
           (settings) => useBoard.setState({ settings }),
           (err: unknown) => console.error('could not load settings:', err),

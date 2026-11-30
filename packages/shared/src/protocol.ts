@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Settings } from './hotkeys.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
 
@@ -566,6 +567,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('output'), flightId: FlightId, data: z.string() }),
   z.object({ type: z.literal('exited'), flightId: FlightId, exit: FlightExit }),
   z.object({ type: z.literal('error'), message: z.string() }),
+  // Settings were saved; pop-outs apply them (the terminal font size) without a reload.
+  z.object({ type: z.literal('settings'), settings: Settings }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

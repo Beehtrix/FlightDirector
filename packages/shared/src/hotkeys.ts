@@ -62,6 +62,9 @@ const BINDING = /^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?[A-Za-z0-9]+$/;
 
 export const Binding = z.string().max(40).regex(BINDING);
 
+/** Terminal font size in pixels, for tiles and pop-outs. */
+export const TERMINAL_FONT_SIZE = { default: 13, min: 9, max: 24 } as const;
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -74,12 +77,23 @@ export const Settings = z.object({
     .max(1024)
     .regex(/^(?:[A-Za-z]:[\\/]|\\\\|\/)/, 'must be an absolute path')
     .optional(),
+  terminalFontSize: z
+    .number()
+    .int()
+    .min(TERMINAL_FONT_SIZE.min)
+    .max(TERMINAL_FONT_SIZE.max)
+    .optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 
 /** The binding for every action: the user's overrides over the defaults. */
 export function resolveHotkeys(settings: Settings): Record<HotkeyAction, string> {
   return { ...DEFAULT_HOTKEYS, ...settings.hotkeys };
+}
+
+/** The terminal font size to use: the user's choice, or the default. */
+export function terminalFontSize(settings: Settings): number {
+  return settings.terminalFontSize ?? TERMINAL_FONT_SIZE.default;
 }
 
 export interface KeyLike {

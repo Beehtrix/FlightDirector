@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The terminal font size can be changed under **Settings**, Terminal (9 to 24 px, 13 by default). It applies to every tile and pop-out right away.
 - Find in a terminal's scrollback: `Ctrl+Alt+F` in a focused tile or pop-out opens a find bar with Next, Previous, and Match case. The hotkey can be changed under **Hotkeys**.
 - List view rows have the same actions as the flight's sidebar row: Pop out and Stop while it runs, and Resume, Close, and Remove worktree once it has exited, not just Open and Mute.
 - The installer and update download are about 55 MB smaller: they no longer carry node-pty's builds for other platforms, its debug symbols, or its sources. `pnpm package` stops if a file node-pty loads on Windows x64 is missing from the build.

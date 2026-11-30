@@ -1,4 +1,4 @@
-import { matchesBinding, resolveHotkeys, TILE_SCROLLBACK } from '@fd/shared';
+import { matchesBinding, resolveHotkeys, TILE_SCROLLBACK, terminalFontSize } from '@fd/shared';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
@@ -18,6 +18,8 @@ export function Tile({
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
+  const fitter = useRef<FitAddon | null>(null);
+  const fontSize = useBoard((s) => terminalFontSize(s.settings));
   const [finding, setFinding] = useState(false);
 
   useEffect(() => {
@@ -26,12 +28,13 @@ export function Tile({
 
     const t = new Terminal({
       fontFamily: '"Cascadia Mono", Consolas, monospace',
-      fontSize: 13,
+      fontSize: terminalFontSize(useBoard.getState().settings),
       scrollback: TILE_SCROLLBACK,
       theme: { background: '#0f1114' },
     });
     const fit = new FitAddon();
     t.loadAddon(fit);
+    fitter.current = fit;
     const find = new SearchAddon();
     t.loadAddon(find);
     search.current = find;
@@ -66,9 +69,18 @@ export function Tile({
       detach();
       term.current = null;
       search.current = null;
+      fitter.current = null;
       t.dispose();
     };
   }, [client, flightId]);
+
+  // A new font size refits the tile; the new size reaches the daemon through onResize.
+  useEffect(() => {
+    const t = term.current;
+    if (!t || t.options.fontSize === fontSize) return;
+    t.options.fontSize = fontSize;
+    fitter.current?.fit();
+  }, [fontSize]);
 
   useEffect(() => {
     if (focused) term.current?.focus();

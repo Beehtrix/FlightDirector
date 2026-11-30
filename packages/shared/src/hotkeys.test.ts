@@ -9,6 +9,7 @@ import {
   matchesBinding,
   resolveHotkeys,
   Settings,
+  terminalFontSize,
 } from './hotkeys.js';
 
 const key = (
@@ -72,6 +73,14 @@ describe('settings and conflicts', () => {
     const s = Settings.parse({ hotkeys: { switcher: 'Ctrl+Shift+K' } });
     expect(resolveHotkeys(s)).toEqual({ ...DEFAULT_HOTKEYS, switcher: 'Ctrl+Shift+K' });
     expect(resolveHotkeys({})).toEqual(DEFAULT_HOTKEYS);
+  });
+
+  it('takes a terminal font size from 9 to 24, defaulting to 13', () => {
+    expect(terminalFontSize({})).toBe(13);
+    expect(terminalFontSize(Settings.parse({ terminalFontSize: 18 }))).toBe(18);
+    for (const bad of [8, 25, 12.5, '14']) {
+      expect(Settings.safeParse({ terminalFontSize: bad }).success).toBe(false);
+    }
   });
 
   it('rejects unknown actions and bad binding strings', () => {

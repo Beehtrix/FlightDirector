@@ -5,6 +5,7 @@ import {
   INPUT_MAX,
   parseMessage,
   ServerMessage,
+  type Settings,
 } from '@fd/shared';
 
 /** The part of a browser WebSocket the client uses, so tests can pass a fake. */
@@ -61,6 +62,8 @@ export class DaemonClient {
     onGitChanged: (flightId: FlightId) => void = () => {},
     /** The connection to the daemon ended; nothing sent from here on reaches it. */
     onClosed: () => void = () => {},
+    /** Settings were saved, from this window or another. */
+    onSettings: (settings: Settings) => void = () => {},
   ) {
     this.#socket = socket;
     socket.onclose = () => onClosed();
@@ -73,6 +76,7 @@ export class DaemonClient {
       if (!msg) return;
       if (msg.type === 'flights') onFlights(msg.flights);
       else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
+      else if (msg.type === 'settings') onSettings(msg.settings);
       else if (msg.type === 'error') console.error('daemon:', msg.message);
       else this.#tiles.get(msg.flightId)?.handler(msg);
     };

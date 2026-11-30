@@ -656,6 +656,16 @@ describe('websocket', () => {
     socket.ws.close();
   });
 
+  it('sends saved settings to subscribers, so pop-outs apply them', async () => {
+    const socket = await openSocket();
+    socket.send({ type: 'subscribe-flights' });
+    await socket.next();
+    const s = { terminalFontSize: 16 };
+    expect((await call('PUT', '/settings', s)).status).toBe(200);
+    expect(await socket.next()).toEqual({ type: 'settings', settings: s });
+    socket.ws.close();
+  });
+
   it('answers bad messages and unknown flights with an error and keeps serving', async () => {
     const socket = await openSocket();
     socket.send('not json');

@@ -121,6 +121,21 @@ describe('DaemonClient', () => {
     expect(closed).toBe(1);
   });
 
+  it('passes saved settings to the callback', () => {
+    const socket = new FakeSocket();
+    const seen: unknown[] = [];
+    new DaemonClient(
+      socket,
+      () => {},
+      () => {},
+      () => {},
+      (settings) => seen.push(settings),
+    );
+    socket.open();
+    socket.receive({ type: 'settings', settings: { terminalFontSize: 16 } });
+    expect(seen).toEqual([{ terminalFontSize: 16 }]);
+  });
+
   it('sends a paste over the input limit as valid messages, in order', () => {
     const { socket, client } = setup();
     socket.open();

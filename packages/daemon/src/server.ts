@@ -361,6 +361,7 @@ async function handleHttp(
       const body = await readJson(req, res, Settings);
       if (!body) return;
       await settings.put(body);
+      registry.announce({ type: 'settings', settings: body });
       sendJson(res, 200, body);
       return;
     }

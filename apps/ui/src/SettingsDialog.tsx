@@ -1,4 +1,10 @@
-import { type LaunchWorktree, type Settings, UpdateStatus } from '@fd/shared';
+import {
+  type LaunchWorktree,
+  type Settings,
+  TERMINAL_FONT_SIZE,
+  terminalFontSize,
+  UpdateStatus,
+} from '@fd/shared';
 import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import type { LaunchApi } from './daemon';
@@ -7,7 +13,7 @@ import { useBoard } from './store';
 import { relativeTime } from './time';
 import { confirmRemoveWorktree } from './worktreeRemoval';
 
-/** A small settings area: version, updates, worktrees, and a way into the hotkeys. */
+/** A small settings area: version, updates, terminal font size, worktrees, and the hotkeys. */
 export function SettingsDialog({
   launches,
   onClose,
@@ -25,6 +31,13 @@ export function SettingsDialog({
   const setWorktreeRoot = (worktreeRoot: string | undefined) => {
     const { worktreeRoot: _old, ...rest } = settings;
     onSaveSettings(worktreeRoot ? { ...rest, worktreeRoot } : rest);
+  };
+  const fontSize = terminalFontSize(settings);
+  const setFontSize = (size: number) => {
+    const { terminalFontSize: _old, ...rest } = settings;
+    onSaveSettings(
+      size === TERMINAL_FONT_SIZE.default ? rest : { ...rest, terminalFontSize: size },
+    );
   };
   const chooseWorktreeRoot = async () => {
     const picked = await window.fd.pickFolder();
@@ -150,6 +163,32 @@ export function SettingsDialog({
             </button>
           </div>
           {message && <p className="error">{message}</p>}
+        </section>
+
+        <section>
+          <h3>Terminal</h3>
+          <p className="muted">Font size in every tile and pop-out: {fontSize} px</p>
+          <div className="row">
+            <button
+              type="button"
+              disabled={fontSize <= TERMINAL_FONT_SIZE.min}
+              onClick={() => setFontSize(fontSize - 1)}
+            >
+              Smaller
+            </button>
+            <button
+              type="button"
+              disabled={fontSize >= TERMINAL_FONT_SIZE.max}
+              onClick={() => setFontSize(fontSize + 1)}
+            >
+              Larger
+            </button>
+            {fontSize !== TERMINAL_FONT_SIZE.default && (
+              <button type="button" onClick={() => setFontSize(TERMINAL_FONT_SIZE.default)}>
+                Default
+              </button>
+            )}
+          </div>
         </section>
 
         <section>
