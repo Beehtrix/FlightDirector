@@ -131,9 +131,9 @@ function App() {
     };
   }, []);
 
-  if (state.kind === 'loading') return <p className="status">Connecting to the daemon...</p>;
+  if (state.kind === 'loading') return <p className="status">Starting FlightDirector...</p>;
   if (state.kind === 'error')
-    return <p className="status">Could not start the flights: {state.message}</p>;
+    return <p className="status">FlightDirector could not start: {state.message}</p>;
   return (
     <Board
       client={state.client}

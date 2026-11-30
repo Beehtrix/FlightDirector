@@ -18,7 +18,11 @@ export function ListView({
   const rows = rankFlights(flights, '');
 
   if (rows.length === 0) {
-    return <p className="empty">No flights yet. Click + Flight to start one in a folder.</p>;
+    return (
+      <p className="empty">
+        No flights yet. Click + Flight to start one in a folder, or Launch for several.
+      </p>
+    );
   }
   return (
     <div className="list-view">
