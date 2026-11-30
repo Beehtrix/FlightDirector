@@ -131,20 +131,27 @@ async function handleHttp(
     res.writeHead(204, CORS).end();
     return;
   }
-  if (!tokensMatch(token, requestToken(req.headers, undefined))) {
-    sendJson(res, 401, { error: 'unauthorized' });
+  const presented = requestToken(req.headers, undefined);
+  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
+  // Claude Code hook events for one flight, sent with that flight's own hook token (its FD_TOKEN),
+  // which opens nothing else. Always 200 for a valid payload, so a hook never reports an error
+  // the user has to read.
+  const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
+  if (hookMatch && req.method === 'POST') {
+    const id = decodeURIComponent(hookMatch[1] as string);
+    if (!registry.hookTokenMatches(id, presented) && !tokensMatch(token, presented)) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return;
+    }
+    const body = await readJson(req, res, HookPayload);
+    if (!body) return;
+    registry.hook(id, body);
+    sendJson(res, 200, {});
     return;
   }
 
-  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
-  // Claude Code hook events for one flight. Always 200 for a valid payload, even for an unknown
-  // flight, so a hook never reports an error the user has to read.
-  const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
-  if (hookMatch && req.method === 'POST') {
-    const body = await readJson(req, res, HookPayload);
-    if (!body) return;
-    registry.hook(decodeURIComponent(hookMatch[1] as string), body);
-    sendJson(res, 200, {});
+  if (!tokensMatch(token, presented)) {
+    sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
 

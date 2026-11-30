@@ -22,6 +22,8 @@ let spawnedArgs: string[][];
 let dataDir: string;
 let isDir: boolean;
 let spawnError: Error | null;
+/** Each spawned flight's own hook token, by flight id. */
+let hookTokens: Map<string, string>;
 
 const SESSION = 'deadbeef-0000-4000-8000-000000000001';
 // A resumable flight from the previous run. Its folder only needs to be absolute; the test
@@ -96,13 +98,15 @@ let ptys: ReturnType<typeof killablePty>[];
 
 beforeEach(async () => {
   spawnedArgs = [];
+  hookTokens = new Map();
   ptys = [];
   isDir = true;
   spawnError = null;
   registry = new FlightRegistry(
-    ({ args }) => {
+    ({ args, flightId, hookToken }) => {
       if (spawnError) throw spawnError;
       spawnedArgs.push(args);
+      hookTokens.set(flightId, hookToken);
       const pty = killablePty();
       ptys.push(pty);
       return pty;
@@ -191,6 +195,21 @@ describe('hooks API', () => {
       'x'.repeat(64),
     );
     expect(unauthorized.status).toBe(401);
+  });
+
+  it("accepts a flight's own hook token only on that flight's hook route", async () => {
+    const a = registry.create(previous.cwd);
+    const b = registry.create(previous.cwd);
+    const own = hookTokens.get(a.id) as string;
+    const stop = { hook_event_name: 'Stop' };
+    expect((await call('POST', `/hooks/${a.id}`, stop, own)).status).toBe(200);
+    expect(registry.info(a.id).status).toBe('done');
+    expect((await call('POST', `/hooks/${b.id}`, stop, own)).status).toBe(401);
+    expect((await call('POST', '/hooks/nope', stop, own)).status).toBe(401);
+    expect((await call('GET', '/flights', undefined, own)).status).toBe(401);
+    expect((await call('POST', `/flights/${b.id}/stop`, undefined, own)).status).toBe(401);
+    const ws = await upgradeStatus(`${base.replace('http', 'ws')}/ws?token=${own}`);
+    expect(ws).toBe(401);
   });
 });
 

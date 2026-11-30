@@ -7,7 +7,6 @@ import { hookSettings } from './hook-settings.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 
 export interface ClaudeSpawnerOptions {
-  token: string;
   /** The daemon's base URL, e.g. http://127.0.0.1:51234. Known once the server listens. */
   daemonUrl: () => string;
   /** Where per-flight hook settings files go. Cleared when the spawner is created. */
@@ -23,7 +22,6 @@ export interface ClaudeSpawnerOptions {
  * settings file is removed when the flight exits.
  */
 export function createClaudeSpawner({
-  token,
   daemonUrl,
   hooksDir,
   spawn = pty.spawn,
@@ -33,7 +31,7 @@ export function createClaudeSpawner({
   rmSync(hooksDir, { recursive: true, force: true });
   mkdirSync(hooksDir, { recursive: true });
 
-  return ({ flightId, cwd, args, cols, rows }) => {
+  return ({ flightId, cwd, args, cols, rows, hookToken }) => {
     const base = daemonUrl();
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
     writeFileSync(settingsFile, JSON.stringify(hookSettings(`${base}/hooks/${flightId}`), null, 2));
@@ -48,7 +46,9 @@ export function createClaudeSpawner({
         ...flightEnv(process.env),
         FD_FLIGHT_ID: flightId,
         FD_DAEMON_URL: base,
-        FD_TOKEN: token,
+        // The flight's own hook token, never the daemon's API token: everything Claude runs
+        // inherits this environment.
+        FD_TOKEN: hookToken,
       },
     });
     child.onExit(() => rmSync(settingsFile, { force: true }));

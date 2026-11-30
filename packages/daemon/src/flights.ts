@@ -14,6 +14,7 @@ import {
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
+import { generateToken, tokensMatch } from './auth.js';
 import { ASK_TOOL, BLOCKING_NOTIFICATIONS, nextStatus, type StatusEvent } from './status.js';
 
 const { Terminal } = headless;
@@ -26,6 +27,8 @@ export interface SpawnOptions {
   args: string[];
   cols: number;
   rows: number;
+  /** This flight's own token for its hook endpoint, given to claude as FD_TOKEN. */
+  hookToken: string;
 }
 export type SpawnPty = (options: SpawnOptions) => PtyLike;
 
@@ -95,6 +98,8 @@ export const PROMPT_ENTER_DELAY_MS = 300;
 
 interface Flight {
   info: FlightInfo;
+  /** Accepted only on this flight's /hooks/<id>, never as the API token. */
+  hookToken: string;
   /** A first prompt still waiting for SessionStart. */
   prompt: string | null;
   pty: PtyLike;
@@ -140,6 +145,7 @@ export class FlightRegistry {
     if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
     const id = randomUUID();
+    const hookToken = generateToken();
     const spawnArgs = resumeSessionId ? ['--resume', resumeSessionId, ...args] : args;
     const pty = this.#spawn({
       flightId: id,
@@ -147,6 +153,7 @@ export class FlightRegistry {
       args: spawnArgs,
       cols: DEFAULT_COLS,
       rows: DEFAULT_ROWS,
+      hookToken,
     });
     const term = new Terminal({
       cols: DEFAULT_COLS,
@@ -176,6 +183,7 @@ export class FlightRegistry {
         worktree: options.worktree ?? null,
         stopped: false,
       },
+      hookToken,
       prompt: options.prompt ?? null,
       pty,
       term,
@@ -202,6 +210,12 @@ export class FlightRegistry {
 
     this.#pushList();
     return { ...flight.info };
+  }
+
+  /** Whether `token` is this flight's hook token. False for an unknown flight. */
+  hookTokenMatches(flightId: string, token: string | null): boolean {
+    const flight = this.#flights.get(flightId);
+    return flight !== undefined && tokensMatch(flight.hookToken, token);
   }
 
   /** A Claude Code hook event for this flight. Unknown flights are ignored. */

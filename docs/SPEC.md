@@ -105,7 +105,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 
 ### Hook wiring
 
-- The daemon spawns each flight with env vars `FD_FLIGHT_ID`, `FD_DAEMON_URL`, `FD_TOKEN`.
+- The daemon spawns each flight with env vars `FD_FLIGHT_ID`, `FD_DAEMON_URL`, `FD_TOKEN`. `FD_TOKEN` is the flight's own hook token, accepted only on its own `/hooks/<flightId>`.
 - Flight environments drop variables inherited from a parent Claude Code session (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_MESSAGING_*`, and similar) and `ELECTRON_RUN_AS_NODE`, so a flight never thinks it is a child session or runs as plain Node.
 - Hooks are injected per flight with `claude --settings <generated-file>`. The user's global `~/.claude/settings.json` is never modified. Generated files live in `userData\hooks`, one per flight, removed when it exits; the daemon clears the folder when it starts.
 - Every event except `SessionStart` uses an `http` hook: Claude Code POSTs the hook JSON to `FD_DAEMON_URL/hooks/<flightId>` with `Authorization: Bearer $FD_TOKEN`. The token is read from the environment through `allowedEnvVars`, so the generated file holds no secret. No process is spawned per event.
@@ -217,7 +217,7 @@ A **Settings** link at the bottom of the sidebar, with the version beside it, op
 
 ## Security
 
-- Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, main to the renderer through the preload, and to flights through `FD_TOKEN`. It is never written to disk, since the daemon never outlives Electron main.
+- Daemon binds to `127.0.0.1` only. A random token is generated per daemon run and required on every HTTP/WS request and hook POST. It is passed in memory: daemon to Electron main over stdout, and main to the renderer through the preload. It is never written to disk, since the daemon never outlives Electron main. Flights never get it: everything Claude runs inherits the flight's environment, so each flight's `FD_TOKEN` is its own random hook token, which opens only that flight's hook endpoint.
 - No telemetry.
 - The daemon never runs commands from WebSocket input except: spawning `claude` in a configured folder, writing keystrokes to an existing PTY, fixed read-only `git`/`gh` queries, and, for launches, fixed `git worktree add`/`remove` commands. It writes files only to save the Files view's editor, under the rules there. No arbitrary shell endpoint.
 - The renderer has no Node access. Folder pickers, toasts, links out, pop-outs, hotkey registration, quitting, and updates go through the preload's small IPC surface; Electron main checks each message and its sender (pop-out windows cannot quit, raise Houston, or install updates). Only `https://github.com` links are opened, and an update installs only from the user's builds folder after its size and SHA-512 match `update.json`.

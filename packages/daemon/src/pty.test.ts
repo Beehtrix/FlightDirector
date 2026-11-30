@@ -44,13 +44,19 @@ describe('createClaudeSpawner', () => {
   it('writes the hook settings without the token and passes them with --settings', () => {
     const fake = fakeSpawn();
     const spawnClaude = createClaudeSpawner({
-      token: TOKEN,
       daemonUrl: () => URL,
       hooksDir,
       spawn: fake.spawn,
       resolve: (args) => ({ file: 'claude.exe', args }),
     });
-    spawnClaude({ flightId: 'f-1', cwd: base, args: ['--model', 'opus'], cols: 80, rows: 24 });
+    spawnClaude({
+      flightId: 'f-1',
+      cwd: base,
+      args: ['--model', 'opus'],
+      cols: 80,
+      rows: 24,
+      hookToken: TOKEN,
+    });
 
     const file = path.join(hooksDir, 'f-1.json');
     const text = readFileSync(file, 'utf8');
@@ -73,7 +79,7 @@ describe('createClaudeSpawner', () => {
     mkdirSync(hooksDir, { recursive: true });
     const stale = path.join(hooksDir, 'old-flight.json');
     writeFileSync(stale, '{}');
-    createClaudeSpawner({ token: TOKEN, daemonUrl: () => URL, hooksDir });
+    createClaudeSpawner({ daemonUrl: () => URL, hooksDir });
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(hooksDir)).toBe(true);
   });

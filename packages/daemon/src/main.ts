@@ -22,7 +22,6 @@ const token = generateToken();
 let daemonUrl = '';
 const registry = new FlightRegistry(
   createClaudeSpawner({
-    token,
     daemonUrl: () => daemonUrl,
     hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
   }),
