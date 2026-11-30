@@ -36,7 +36,8 @@ describe('ResumeLog', () => {
   });
 
   it('drops only the invalid records, not the whole file', async () => {
-    const original = JSON.stringify([rec('a'), rec('b', 'not-a-uuid'), rec('c')]);
+    const evil = { ...rec('d'), args: ['--mcp-config', 'C:\\temp\\evil.json'] };
+    const original = JSON.stringify([rec('a'), rec('b', 'not-a-uuid'), rec('c'), evil]);
     await writeFile(file, original);
     expect((await ResumeLog.open(file)).pending().map((r) => r.id)).toEqual(['a', 'c']);
     // The original is kept aside, since the next save rewrites flights.json.

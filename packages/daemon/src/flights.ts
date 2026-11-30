@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import {
+  claudeArgsError,
   FLIGHT_COLORS,
   type FlightExit,
   type FlightInfo,
@@ -133,6 +134,9 @@ export class FlightRegistry {
   create(cwd: string, options: CreateOptions = {}): FlightInfo {
     const { args = [], resumeSessionId, muted = false } = options;
     if (!path.isAbsolute(cwd)) throw new FlightError(`cwd must be an absolute path: ${cwd}`);
+    // Every start path (new, launch, resume) comes through here, so the allowlist holds for all.
+    const argsError = claudeArgsError(args);
+    if (argsError) throw new FlightError(argsError);
     if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
     const id = randomUUID();

@@ -189,13 +189,14 @@ export type HookPayload = z.infer<typeof HookPayload>;
 
 // Resume. A Claude session id is a UUID; only that shape is passed to `claude --resume`.
 
-export const SessionId = z.string().regex(/^[0-9a-fA-F-]{8,64}$/);
+// Never starting with '-', since it follows --resume on the command line.
+export const SessionId = z.string().regex(/^[0-9a-fA-F][0-9a-fA-F-]{7,63}$/);
 
 /** A flight that can be resumed: where it ran, its flags, and its Claude session. */
 export const FlightRecord = z.object({
   id: FlightId,
   cwd: z.string().min(1).max(1024),
-  args: z.array(z.string().max(4096)).max(64),
+  args: ClaudeArgs,
   sessionId: SessionId,
   savedAt: z.number(),
   /** Whether Houston was muted for the flight; resumed flights keep it. */

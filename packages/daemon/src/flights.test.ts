@@ -82,6 +82,18 @@ describe('FlightRegistry', () => {
     expect(registry.list()).toEqual([info]);
   });
 
+  it('refuses claude flags outside the allowlist on every start, including resume', () => {
+    const { registry, spawned } = setup();
+    const sid = 'deadbeef-0000-4000-8000-000000000001';
+    expect(() => registry.create(CWD, { args: ['--mcp-config', 'C:\\evil.json'] })).toThrow(
+      /not allowed/,
+    );
+    expect(() =>
+      registry.create(CWD, { args: ['--settings', 'C:\\x.json'], resumeSessionId: sid }),
+    ).toThrow(/not allowed/);
+    expect(spawned).toEqual([]);
+  });
+
   it('rejects relative or missing directories', () => {
     const { registry } = setup();
     expect(() => registry.create('relative\\dir')).toThrow(FlightError);

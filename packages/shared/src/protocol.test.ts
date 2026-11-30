@@ -8,6 +8,7 @@ import {
   LayoutsState,
   parseMessage,
   ServerMessage,
+  SessionId,
 } from './protocol.js';
 
 describe('DaemonReady', () => {
@@ -36,6 +37,14 @@ describe('CreateFlightRequest', () => {
   it('rejects args outside the allowlist', () => {
     const args = ['--settings', 'C:\\evil.json'];
     expect(CreateFlightRequest.safeParse({ cwd: 'C:\\x', args }).success).toBe(false);
+  });
+});
+
+describe('SessionId', () => {
+  it('accepts a UUID and refuses a value that could read as a flag', () => {
+    expect(SessionId.safeParse('deadbeef-0000-4000-8000-000000000001').success).toBe(true);
+    expect(SessionId.safeParse('--------').success).toBe(false);
+    expect(SessionId.safeParse('-deadbeef').success).toBe(false);
   });
 });
 
