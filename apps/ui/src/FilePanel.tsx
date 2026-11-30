@@ -1,6 +1,7 @@
 import type { FileText } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitApi } from './GitPanel';
+import { mixedLineEndings } from './lineEndings';
 import { languageFor, monaco } from './monaco';
 import { useBoard } from './store';
 
@@ -9,10 +10,18 @@ export interface FileParams {
   path: string;
 }
 
-/** The file as last read from or saved to disk: what the editor's changes are measured against. */
+/**
+ * The file as last read from or saved to disk: what the editor's changes are measured against.
+ * `text` is as the editor holds it (see textOf), so an unedited file always matches it.
+ */
 interface Base {
   text: string;
   hash: string;
+}
+
+/** The editor's text as it would be saved, keeping a leading UTF-8 BOM. */
+function textOf(ed: monaco.editor.ICodeEditor): string | undefined {
+  return ed.getModel()?.getValue(undefined, true);
 }
 
 /** Why the file cannot be edited, or null. */
@@ -59,6 +68,15 @@ export default function FilePanel({
   /** The file changed on disk while there were unsaved changes, or a save was refused for it. */
   const [conflict, setConflict] = useState<'changed' | 'refused' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  /** The file mixes line endings, so it is read-only: a save would rewrite them all. */
+  const [mixed, setMixed] = useState(false);
+
+  /** Make the editor read-only while the file on disk mixes line endings. */
+  const checkEndings = useCallback((text: string) => {
+    const value = mixedLineEndings(text);
+    editor.current?.updateOptions({ readOnly: value });
+    setMixed(value);
+  }, []);
 
   const markDirty = useCallback(
     (value: boolean) => {
@@ -71,19 +89,20 @@ export default function FilePanel({
   /** Put the disk's version in the editor and make it the new base. Keeps the scroll position. */
   const showFromDisk = useCallback(
     (text: string, hash: string) => {
-      base.current = { text, hash };
       const ed = editor.current;
       if (!ed) return;
       const model = ed.getModel();
-      if (model && model.getValue() !== text) {
+      if (model && textOf(ed) !== text) {
         const view = ed.saveViewState();
         model.setValue(text);
         if (view) ed.restoreViewState(view);
       }
+      base.current = { text: textOf(ed) ?? text, hash };
+      checkEndings(text);
       markDirty(false);
       setConflict(null);
     },
-    [markDirty],
+    [markDirty, checkEndings],
   );
 
   // Read the file on open and whenever the daemon says the repo changed.
@@ -101,13 +120,14 @@ export default function FilePanel({
         if (!ed) return;
         // The first read sets the document; later ones compare against it.
         if (!base.current) {
-          base.current = { text: file.text, hash };
           ed.setModel(monaco.editor.createModel(file.text, languageFor(params.path)));
+          base.current = { text: textOf(ed) ?? file.text, hash };
+          checkEndings(file.text);
           return;
         }
         if (hash === base.current?.hash) return;
         // Changed on disk: follow it, unless the user has changes of their own to keep.
-        if (ed.getModel()?.getValue() === base.current?.text) showFromDisk(file.text, hash);
+        if (textOf(ed) === base.current?.text) showFromDisk(file.text, hash);
         else setConflict('changed');
       },
       (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
@@ -120,8 +140,8 @@ export default function FilePanel({
   const save = useCallback(
     async (overwrite = false) => {
       const ed = editor.current;
-      const text = ed?.getModel()?.getValue();
-      if (text === undefined || !base.current) return;
+      const text = ed ? textOf(ed) : undefined;
+      if (text === undefined || !base.current || mixed) return;
       setStatus('Saving...');
       try {
         let baseHash = base.current.hash;
@@ -145,7 +165,7 @@ export default function FilePanel({
         setStatus(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
-    [git, params.flightId, params.path, markDirty],
+    [git, params.flightId, params.path, markDirty, mixed],
   );
 
   const reload = useCallback(async () => {
@@ -174,7 +194,7 @@ export default function FilePanel({
     // Ctrl+S saves. It is bound inside the editor only, so terminals never see it taken.
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void saveRef.current());
     const changes = ed.onDidChangeModelContent(() => {
-      const value = ed.getModel()?.getValue();
+      const value = textOf(ed);
       markDirty(value !== undefined && value !== base.current?.text);
     });
     return () => {
@@ -189,6 +209,11 @@ export default function FilePanel({
   return (
     <div className="diff editor">
       {note && <p className="git-note">{note}</p>}
+      {!note && mixed && (
+        <div className="editor-bar" role="status">
+          <span>Read-only: this file mixes line endings, and saving would rewrite them all.</span>
+        </div>
+      )}
       {!note && (conflict || dirty || status) && (
         <div className={`editor-bar ${conflict ? 'conflict' : ''}`} role="status">
           {conflict ? (
