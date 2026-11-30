@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, FlightRecord } from '@fd/shared';
@@ -36,8 +36,13 @@ describe('ResumeLog', () => {
   });
 
   it('drops only the invalid records, not the whole file', async () => {
-    await writeFile(file, JSON.stringify([rec('a'), rec('b', 'not-a-uuid'), rec('c')]));
+    const original = JSON.stringify([rec('a'), rec('b', 'not-a-uuid'), rec('c')]);
+    await writeFile(file, original);
     expect((await ResumeLog.open(file)).pending().map((r) => r.id)).toEqual(['a', 'c']);
+    // The original is kept aside, since the next save rewrites flights.json.
+    const aside = (await readdir(dir)).filter((f) => f.startsWith('flights.corrupt-'));
+    expect(aside).toHaveLength(1);
+    expect(await readFile(path.join(dir, aside[0] as string), 'utf8')).toBe(original);
   });
 
   it('offers the previous run as pending and keeps it on disk next to live flights', async () => {

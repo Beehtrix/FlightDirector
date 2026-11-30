@@ -36,6 +36,8 @@ export function LaunchDialog({
   onClose: () => void;
 }) {
   const [saved, setSaved] = useState<LaunchesState>({ launches: [] });
+  // Until the saved launches load, saving would replace them with only the new one.
+  const [loaded, setLoaded] = useState(false);
   const [current, setCurrent] = useState<string>('');
   const [rows, setRows] = useState<Row[]>([]);
   const [prompt, setPrompt] = useState('');
@@ -48,7 +50,13 @@ export function LaunchDialog({
   const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    launches.get().then(setSaved, (err: unknown) => setError(String(err)));
+    launches.get().then(
+      (state) => {
+        setSaved(state);
+        setLoaded(true);
+      },
+      (err: unknown) => setError(String(err)),
+    );
     dialog.current?.focus();
   }, [launches]);
 
@@ -161,6 +169,10 @@ export function LaunchDialog({
           ? 'Add at least one folder before saving.'
           : (parsed.error.issues[0]?.message ?? 'invalid launch'),
       );
+      return;
+    }
+    if (!loaded) {
+      setError('Saved launches did not load, so saving now would replace them. Reopen Launch.');
       return;
     }
     const others = saved.launches.filter(

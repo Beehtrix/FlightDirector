@@ -1,4 +1,5 @@
 import { rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 /** Codes Windows returns while another process (antivirus, indexer, backup) holds the target. */
 const BUSY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
@@ -46,5 +47,20 @@ export class JsonFileWriter {
   /** Resolves once every write started so far has finished. */
   settled(): Promise<void> {
     return this.#queue;
+  }
+}
+
+/**
+ * Renames a file that failed to load to `<name>.corrupt-<time><ext>` next to it, so the next save
+ * cannot destroy what the user had, and logs it.
+ */
+export async function keepAside(file: string, reason: string): Promise<void> {
+  const { dir, name, ext, base } = path.parse(file);
+  const aside = path.join(dir, `${name}.corrupt-${Date.now()}${ext}`);
+  try {
+    await rename(file, aside);
+    console.error(`daemon: ${base} could not be loaded (${reason}); kept it as ${aside}`);
+  } catch (err) {
+    console.error(`daemon: ${base} could not be loaded (${reason}) or kept aside:`, err);
   }
 }

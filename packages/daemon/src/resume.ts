@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { type FlightInfo, FlightRecord } from '@fd/shared';
-import { JsonFileWriter } from './json-file.js';
+import { JsonFileWriter, keepAside } from './json-file.js';
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
 export const MAX_PENDING = 20;
@@ -33,8 +33,9 @@ export function validRecords(json: unknown): FlightRecord[] {
 /**
  * flights.json in userData: what can be resumed after a Quit, crash, or reboot (docs/SPEC.md,
  * Lifecycle). It holds the previous run's flights still pending (not yet resumed or dismissed)
- * followed by this run's live flights, and is rewritten on every change. A missing or corrupt
- * file means nothing to resume. Without a file (tests), nothing is kept.
+ * followed by this run's live flights, and is rewritten on every change. A missing file means
+ * nothing to resume; a corrupt one is kept aside and only its valid records are offered. Without
+ * a file (tests), nothing is kept.
  */
 export class ResumeLog {
   readonly #writer: JsonFileWriter | null;
@@ -49,11 +50,28 @@ export class ResumeLog {
 
   static async open(file: string | null): Promise<ResumeLog> {
     if (!file) return new ResumeLog(null, []);
-    let pending: FlightRecord[] = [];
+    let raw: string | null = null;
     try {
-      pending = carryOver(validRecords(JSON.parse(await readFile(file, 'utf8'))));
+      raw = await readFile(file, 'utf8');
     } catch {
       // Missing or unreadable: nothing to resume.
+    }
+    let pending: FlightRecord[] = [];
+    if (raw !== null) {
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        await keepAside(file, 'not valid JSON');
+      }
+      if (json !== undefined) {
+        const records = validRecords(json);
+        // The next save rewrites the file, so keep the original if anything in it was dropped.
+        if (!Array.isArray(json) || records.length !== json.length) {
+          await keepAside(file, 'some records do not match their schema');
+        }
+        pending = carryOver(records);
+      }
     }
     return new ResumeLog(new JsonFileWriter(file), pending);
   }

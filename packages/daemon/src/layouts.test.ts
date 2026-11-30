@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LayoutStore } from './layouts.js';
+import { LaunchStore, LayoutStore } from './layouts.js';
 
 const layout = { grid: { root: {} }, panels: {} };
 let dir: string;
@@ -29,12 +29,25 @@ describe('LayoutStore', () => {
     expect(await new LayoutStore(file).get()).toEqual(state);
   });
 
-  it('treats a corrupt or invalid file as empty instead of failing', async () => {
+  it('treats a corrupt or invalid file as empty, keeping the original aside', async () => {
     const file = path.join(dir, 'layouts.json');
     await writeFile(file, '{ not json');
     expect(await new LayoutStore(file).get()).toEqual({ last: null, saved: [] });
     await writeFile(file, JSON.stringify({ last: 5 }));
     expect(await new LayoutStore(file).get()).toEqual({ last: null, saved: [] });
+    const aside = (await readdir(dir)).filter((f) => f.startsWith('layouts.corrupt-'));
+    expect(aside).toHaveLength(2);
+    const kept = await Promise.all(aside.map((f) => readFile(path.join(dir, f), 'utf8')));
+    expect(kept.sort()).toEqual([JSON.stringify({ last: 5 }), '{ not json'].sort());
+  });
+
+  it('keeps the valid saved layouts when one is invalid', async () => {
+    const file = path.join(dir, 'layouts.json');
+    const good = { name: 'Four up', layout };
+    await writeFile(file, JSON.stringify({ last: layout, saved: [good, { name: 7 }] }));
+    const expected = { last: layout, saved: [good] };
+    expect(await new LayoutStore(file).get()).toEqual(expected);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(expected);
   });
 
   it('keeps state in memory when it has no file', async () => {
@@ -42,5 +55,22 @@ describe('LayoutStore', () => {
     const state = { last: layout, saved: [] };
     await store.put(state);
     expect(await store.get()).toEqual(state);
+  });
+});
+
+describe('LaunchStore', () => {
+  it('keeps the valid launches when one is invalid, and the original aside', async () => {
+    const file = path.join(dir, 'launches.json');
+    const good = { name: 'Morning', flights: [{ name: 'api', repoPath: 'C:\\Code\\My App' }] };
+    const bad = {
+      name: 'Bad',
+      flights: [{ name: 'x', repoPath: 'C:\\x', claudeArgs: ['--verbose', 'x'] }],
+    };
+    const original = JSON.stringify({ launches: [good, bad] });
+    await writeFile(file, original);
+    expect(await new LaunchStore(file).get()).toEqual({ launches: [good] });
+    const aside = (await readdir(dir)).filter((f) => f.startsWith('launches.corrupt-'));
+    expect(aside).toHaveLength(1);
+    expect(await readFile(path.join(dir, aside[0] as string), 'utf8')).toBe(original);
   });
 });
