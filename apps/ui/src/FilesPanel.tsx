@@ -1,5 +1,5 @@
 import type { ChangeKind, DirEntry, DirListing } from '@fd/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitApi } from './GitPanel';
 import { useBoard } from './store';
 
@@ -34,6 +34,9 @@ export function FilesPanel({
   const tick = useBoard((s) => (flightId ? (s.gitTicks[flightId] ?? 0) : 0));
   const [dirs, setDirs] = useState<Map<string, Loaded>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // The flight shown now; a listing that arrives for an earlier one is dropped.
+  const shown = useRef(flightId);
+  shown.current = flightId;
 
   const load = useCallback(
     async (id: string, path: string) => {
@@ -43,6 +46,7 @@ export function FilesPanel({
       } catch (err) {
         loaded = { error: err instanceof Error ? err.message : String(err) };
       }
+      if (shown.current !== id) return;
       setDirs((m) => new Map(m).set(path, loaded));
     },
     [git],

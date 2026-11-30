@@ -133,5 +133,7 @@ describe('inside', () => {
     const repoDir = path.join(driveRoot, 'repo');
     expect(inside(repoDir, path.join(driveRoot, 'repo two', 'a.txt'))).toBe(false);
     expect(inside(repoDir, path.join(driveRoot, 'other'))).toBe(false);
+    expect(inside(repoDir, path.join(repoDir, '..notes.md'))).toBe(true);
+    expect(inside(repoDir, path.join(repoDir, '..', 'x'))).toBe(false);
   });
 });

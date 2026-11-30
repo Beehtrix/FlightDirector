@@ -197,7 +197,8 @@ function checkSha(sha: string): void {
 /** Whether `candidate` is `rootReal` or inside it. Also right for a drive root such as D:\. */
 export function inside(rootReal: string, candidate: string): boolean {
   const rel = path.relative(rootReal, candidate);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  // A name like "..notes.md" is inside; only a ".." segment leads out.
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
 /**

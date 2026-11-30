@@ -211,6 +211,20 @@ describe('FileService.write', () => {
     }
   });
 
+  it('opens and saves a file whose name starts with two dots', async () => {
+    const file = path.join(repo, '..notes.md');
+    writeFileSync(file, 'draft\n');
+    try {
+      const read = await files.read(repo, '..notes.md');
+      if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+      expect(read.text).toBe('draft\n');
+      expect(await files.write(repo, '..notes.md', 'final\n', read.hash)).toHaveProperty('hash');
+      expect(readFileSync(file, 'utf8')).toBe('final\n');
+    } finally {
+      rmSync(file, { force: true });
+    }
+  });
+
   it('refuses a body over 2 MB and a folder', async () => {
     const read = await files.read(repo, 'README.md');
     if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
