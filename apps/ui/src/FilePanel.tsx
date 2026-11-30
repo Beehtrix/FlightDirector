@@ -164,7 +164,7 @@ export default function FilePanel({
       // No placeholder document: the file's own model is set once it has been read.
       model: null,
       automaticLayout: true,
-      theme: 'vs-dark',
+      theme: 'fd-dark',
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontFamily: '"Cascadia Mono", Consolas, monospace',

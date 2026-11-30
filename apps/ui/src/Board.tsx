@@ -14,6 +14,7 @@ import {
   themeDark,
 } from 'dockview-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import markUrl from '../../../docs/brand/mark.svg';
 import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
 import {
   useFlightJumps,
@@ -334,46 +335,10 @@ export function Board({
       <GitContext.Provider value={git}>
         <div className="board">
           <aside className="flight-list">
-            <div className="toolbar">
-              {PRESETS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
-                  onClick={() => preset(p)}
-                >
-                  {p}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={listView ? 'on' : ''}
-                title={`List view (${hotkeys.listView})`}
-                aria-pressed={listView}
-                onClick={() => setListView((v) => !v)}
-              >
-                List
-              </button>
-              <button
-                type="button"
-                className={gitPanel.open && panelView === 'files' ? 'on' : ''}
-                title={`Files (${hotkeys.filesPanel})`}
-                aria-pressed={gitPanel.open && panelView === 'files'}
-                onClick={() => showView('files')}
-              >
-                Files
-              </button>
-              <button
-                type="button"
-                className={gitPanel.open && panelView === 'git' ? 'on' : ''}
-                title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
-                aria-pressed={gitPanel.open && panelView === 'git'}
-                onClick={() => showView('git')}
-              >
-                Git
-              </button>
+            <div className="brand-bar">
+              <img src={markUrl} alt="" />
+              <span className="wordmark">FLIGHT DIRECTOR</span>
             </div>
-            <LayoutPicker api={api} saveLayouts={saveLayouts} />
             <div className="add-flight">
               <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
                 + Flight
@@ -387,7 +352,10 @@ export function Board({
               </button>
               {addError && <p className="error">{addError}</p>}
             </div>
-            <ul>
+            <div className="section-label">
+              Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
+            </div>
+            <ul className="flights">
               {flights.map((f) => (
                 <FlightRow
                   key={f.id}
@@ -406,6 +374,62 @@ export function Board({
                 Clear exited ({exited.length})
               </button>
             )}
+            <div className="sidebar-controls">
+              <div className="control-row">
+                <span className="control-label" aria-hidden="true">
+                  Layout
+                </span>
+                <fieldset className="seg">
+                  <legend className="sr-only">Layout</legend>
+                  {PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
+                      onClick={() => preset(p)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={listView ? 'on' : ''}
+                    title={`List view (${hotkeys.listView})`}
+                    aria-pressed={listView}
+                    onClick={() => setListView((v) => !v)}
+                  >
+                    List
+                  </button>
+                </fieldset>
+              </div>
+              <div className="control-row">
+                <span className="control-label" aria-hidden="true">
+                  Panel
+                </span>
+                <fieldset className="seg">
+                  <legend className="sr-only">Side panel</legend>
+                  <button
+                    type="button"
+                    className={gitPanel.open && panelView === 'files' ? 'on' : ''}
+                    title={`Files (${hotkeys.filesPanel})`}
+                    aria-pressed={gitPanel.open && panelView === 'files'}
+                    onClick={() => showView('files')}
+                  >
+                    Files
+                  </button>
+                  <button
+                    type="button"
+                    className={gitPanel.open && panelView === 'git' ? 'on' : ''}
+                    title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
+                    aria-pressed={gitPanel.open && panelView === 'git'}
+                    onClick={() => showView('git')}
+                  >
+                    Git
+                  </button>
+                </fieldset>
+              </div>
+              <LayoutPicker api={api} saveLayouts={saveLayouts} />
+            </div>
             <div className="sidebar-footer">
               <button type="button" className="sidebar-link" onClick={() => setSettingsOpen(true)}>
                 Settings

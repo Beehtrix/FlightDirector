@@ -22,7 +22,7 @@ export function Tile({
     const t = new Terminal({
       fontFamily: '"Cascadia Mono", Consolas, monospace',
       fontSize: 13,
-      theme: { background: '#1e1e1e' },
+      theme: { background: '#0f1114' },
     });
     const fit = new FitAddon();
     t.loadAddon(fit);

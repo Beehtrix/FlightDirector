@@ -46,9 +46,9 @@ export function Popout({ flightId }: { flightId: string }) {
     if (client && focused && flight?.status === 'done') client.seen(flightId);
   }, [client, focused, flight?.status, flightId]);
 
-  if (error) return <p className="status">Could not reach the daemon: {error}</p>;
-  if (!client) return <p className="status">Connecting...</p>;
-  if (!flight) return <p className="status">This flight is no longer running.</p>;
+  if (error) return <p className="app-status">Could not reach FlightDirector: {error}</p>;
+  if (!client) return <p className="app-status">Connecting...</p>;
+  if (!flight) return <p className="app-status">This flight is no longer running.</p>;
   return (
     <div className="popout">
       <div className={`popout-head row-${flight.status}`}>

@@ -13,6 +13,20 @@ import 'monaco-codicon.css';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
+// vs-dark on the app's ground surface, so editors and diffs sit flush with the terminals.
+monaco.editor.defineTheme('fd-dark', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [],
+  colors: {
+    'editor.background': '#0f1114',
+    'editorGutter.background': '#0f1114',
+    'minimap.background': '#0f1114',
+    'editorLineNumber.foreground': '#4b525b',
+    'editorLineNumber.activeForeground': '#aeb5bd',
+  },
+});
+
 /** Monaco's language id for a file name, or plaintext. */
 export function languageFor(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();

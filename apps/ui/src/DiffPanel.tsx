@@ -44,7 +44,7 @@ export default function DiffPanel({ git, params }: { git: GitApi; params: DiffPa
       readOnly: true,
       originalEditable: false,
       automaticLayout: true,
-      theme: 'vs-dark',
+      theme: 'fd-dark',
       renderSideBySide: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,

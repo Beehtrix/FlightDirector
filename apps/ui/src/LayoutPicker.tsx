@@ -18,6 +18,7 @@ export function LayoutPicker({
   const layouts = useBoard((s) => s.layouts);
   const [selected, setSelected] = useState('');
   const [name, setName] = useState('');
+  const [naming, setNaming] = useState(false);
 
   const choose = (value: string) => {
     setSelected(value);
@@ -38,6 +39,7 @@ export function LayoutPicker({
     saveLayouts({ ...layouts, saved: [...others, entry] });
     setSelected(trimmed);
     setName('');
+    setNaming(false);
   };
 
   const remove = () => {
@@ -60,22 +62,40 @@ export function LayoutPicker({
             </option>
           ))}
         </select>
-        <button type="button" disabled={!selected} onClick={remove} title="Delete this layout">
-          Delete
-        </button>
+        {selected ? (
+          <button type="button" onClick={remove} title="Delete this saved layout">
+            Delete
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setNaming((v) => !v)}
+            aria-expanded={naming}
+            title="Save the current board as a named layout"
+          >
+            Save current
+          </button>
+        )}
       </div>
-      <form className="layouts-row" onSubmit={save}>
-        <input
-          aria-label="Layout name"
-          placeholder="Layout name"
-          maxLength={64}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="submit" disabled={!name.trim()} title="Save the current board">
-          Save
-        </button>
-      </form>
+      {naming && (
+        <form className="layouts-row" onSubmit={save}>
+          <input
+            aria-label="Layout name"
+            placeholder="Name this layout"
+            maxLength={64}
+            value={name}
+            // biome-ignore lint/a11y/noAutofocus: the field opens on request, ready to type
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setNaming(false);
+            }}
+          />
+          <button type="submit" disabled={!name.trim()}>
+            Save
+          </button>
+        </form>
+      )}
     </div>
   );
 }

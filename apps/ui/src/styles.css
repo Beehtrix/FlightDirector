@@ -1,11 +1,35 @@
 /* Brand (docs/BRAND.md): Ops Black. Primary actions are light on dark; selection is neutral;
    red is kept for "needs you". Status colors (working, done) keep their own meaning. */
 :root {
+  color-scheme: dark;
+  /* Surfaces, darkest first: the ground (terminals, editors), panels, raised (dialogs, inputs),
+     and pressed or selected. */
+  --surface-0: #0f1114;
+  --surface-1: #14171b;
+  --surface-2: #1b1f24;
+  --surface-3: #242930;
+  --line: #22272d;
+  --line-strong: #2f353d;
+  --text: #e6e9ec;
+  --text-2: #aeb5bd;
+  --text-3: #7c848e;
+  /* Status. Red is only for "needs you" (docs/BRAND.md). */
+  --red: #ff3b30;
+  --red-text: #ff7b72;
+  --green: #3fb950;
+  --blue: #4e94ce;
+  --amber: #e3b341;
+  --purple: #a371f7;
+  /* Actions and selection. */
   --fd-primary: #e9ecef;
   --fd-primary-hover: #ffffff;
   --fd-on-primary: #0a0b0d;
   --fd-select: #e9ecef;
   --fd-select-quiet: #8b939e;
+  --focus: rgba(233, 236, 239, 0.55);
+  --radius: 5px;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
   --fd-wordmark: Bahnschrift, "Segoe UI", sans-serif;
 }
 
@@ -14,13 +38,13 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: #1e1e1e;
-  color: #ccc;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--surface-0);
+  color: var(--text-2);
+  font-family: var(--font-ui);
   font-size: 13px;
 }
 
-.status {
+.app-status {
   padding: 16px;
 }
 
@@ -33,7 +57,7 @@ body,
   flex: 0 0 200px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #333;
+  border-right: 1px solid var(--line);
   overflow-y: auto;
 }
 
@@ -41,21 +65,21 @@ body,
   display: flex;
   gap: 4px;
   padding: 8px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--line);
 }
 
 .toolbar button {
   flex: 1;
   padding: 4px 0;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   cursor: pointer;
 }
 
 .toolbar button:hover {
-  background: #3a3a3a;
+  background: var(--surface-3);
 }
 
 .flight-list ul {
@@ -79,7 +103,7 @@ body,
 }
 
 .flight-row:hover {
-  background: #2a2a2a;
+  background: var(--line);
 }
 
 .flight-row.shown {
@@ -87,14 +111,14 @@ body,
 }
 
 .flight-row .name {
-  color: #e0e0e0;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .flight-row .meta {
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
 }
 
@@ -109,13 +133,13 @@ body,
   height: 100%;
   overflow: hidden;
   padding: 4px;
-  background: #1e1e1e;
+  background: var(--surface-0);
 }
 
 .empty {
   margin: 0;
   padding: 16px;
-  color: #888;
+  color: var(--text-3);
 }
 
 /* The empty board: the mark and wordmark, quiet, with what to do next. */
@@ -126,7 +150,7 @@ body,
   justify-content: center;
   gap: 14px;
   height: 100%;
-  color: #888;
+  color: var(--text-3);
   text-align: center;
 }
 
@@ -166,7 +190,7 @@ body,
 }
 
 .settings-brand .version {
-  color: #888;
+  color: var(--text-3);
   font-size: 12px;
 }
 
@@ -175,7 +199,7 @@ body,
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--line);
 }
 
 .layouts-row {
@@ -188,18 +212,18 @@ body,
   flex: 1;
   min-width: 0;
   padding: 3px 4px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
 }
 
 .layouts button {
   padding: 3px 8px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
   cursor: pointer;
@@ -215,7 +239,7 @@ body,
   flex-wrap: wrap;
   gap: 6px;
   padding: 8px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--line);
 }
 
 .clear-exited {
@@ -245,7 +269,7 @@ body,
 
 .error {
   margin: 6px 0 0;
-  color: #f48771;
+  color: var(--red-text);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -260,38 +284,38 @@ body,
   margin-right: 6px;
   border-radius: 50%;
   vertical-align: middle;
-  background: #6b6b6b;
+  background: var(--text-3);
 }
 
 .status-starting {
-  background: #6b6b6b;
+  background: var(--text-3);
 }
 
 .status-working {
-  background: #4e94ce;
+  background: var(--blue);
   animation: status-pulse 1.6s ease-in-out infinite;
 }
 
 .status-needs-you {
-  background: #f14c4c;
-  box-shadow: 0 0 0 2px rgba(241, 76, 76, 0.35);
+  background: var(--red);
+  box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.35);
 }
 
 .status-done {
-  background: #3fb950;
+  background: var(--green);
 }
 
 .status-idle {
   background: transparent;
-  box-shadow: inset 0 0 0 1px #6b6b6b;
+  box-shadow: inset 0 0 0 1px var(--text-3);
 }
 
 .status-exited {
-  background: #444;
+  background: var(--line-strong);
 }
 
 .status-error {
-  background: #c27c0e;
+  background: var(--amber);
 }
 
 @keyframes status-pulse {
@@ -307,15 +331,15 @@ body,
 }
 
 .flight-row.row-needs-you {
-  background: rgba(241, 76, 76, 0.12);
+  background: rgba(255, 59, 48, 0.12);
 }
 
 .flight-row.row-needs-you .meta {
-  color: #f48771;
+  color: var(--red-text);
 }
 
 .flight-row.row-done .meta {
-  color: #3fb950;
+  color: var(--green);
 }
 
 /* A flight's accent color: a bar on its tab, and a short bar before its name in lists. */
@@ -349,8 +373,8 @@ body,
 
 .resume {
   padding: 10px 12px;
-  background: #252526;
-  border-bottom: 1px solid #333;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
 }
 
 .resume-head {
@@ -361,14 +385,14 @@ body,
 
 .resume-head span {
   flex: 1;
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .resume button {
   padding: 3px 10px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
   cursor: pointer;
@@ -399,14 +423,14 @@ body,
 }
 
 .resume li .name {
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .resume li .path {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -420,8 +444,8 @@ body,
   flex: none;
   flex-direction: column;
   min-width: 0;
-  border-left: 1px solid #333;
-  background: #1e1e1e;
+  border-left: 1px solid var(--line);
+  background: var(--surface-0);
 }
 
 .git-resize {
@@ -446,8 +470,8 @@ body,
   align-items: center;
   justify-content: space-between;
   padding: 8px 10px;
-  border-bottom: 1px solid #333;
-  color: #e0e0e0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
 }
 
 .panel-tabs {
@@ -460,23 +484,23 @@ body,
   border: 0;
   border-radius: 3px;
   background: none;
-  color: #999;
+  color: var(--text-3);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .panel-tabs button:hover {
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .panel-tabs button.on {
-  background: #333;
-  color: #e0e0e0;
+  background: var(--line);
+  color: var(--text);
 }
 
 .git-head .flight {
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -489,22 +513,20 @@ body,
 }
 
 .git-sections details {
-  border-bottom: 1px solid #2a2a2a;
+  border-bottom: 1px solid var(--line);
 }
 
 .git-sections summary {
-  padding: 6px 10px;
-  color: #bbb;
-  font-size: 11px;
+  padding: 8px 12px;
+  color: var(--text-2);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   cursor: pointer;
   user-select: none;
 }
 
 .git-sections .count {
-  color: #888;
+  color: var(--text-3);
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
@@ -513,7 +535,7 @@ body,
 .git-note {
   margin: 0;
   padding: 8px 10px;
-  color: #888;
+  color: var(--text-3);
 }
 
 .git-branch {
@@ -521,17 +543,17 @@ body,
 }
 
 .git-branch-name {
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .git-meta {
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
 }
 
 .git-subhead {
   padding: 4px 10px 2px;
-  color: #999;
+  color: var(--text-3);
   font-size: 11px;
 }
 
@@ -552,14 +574,14 @@ body,
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border-bottom: 1px solid #333;
-  color: #bbb;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
   font-size: 12px;
 }
 
 .editor-bar.conflict {
   background: rgba(210, 153, 34, 0.14);
-  color: #e3b341;
+  color: var(--amber);
 }
 
 .editor-bar span {
@@ -569,7 +591,7 @@ body,
 
 .editor-bar button {
   padding: 1px 8px;
-  border: 1px solid #555;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   background: none;
   color: inherit;
@@ -598,7 +620,7 @@ body,
   padding: 2px 10px 2px 8px;
   border: 0;
   background: none;
-  color: #ccc;
+  color: var(--text-2);
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -606,7 +628,7 @@ body,
 }
 
 .tree-row:hover:not(:disabled) {
-  background: #2a2d2e;
+  background: var(--surface-2);
 }
 
 .tree-row:focus-visible {
@@ -619,7 +641,7 @@ body,
 }
 
 .tree-row.outside {
-  color: #777;
+  color: var(--text-3);
   font-style: italic;
   cursor: default;
 }
@@ -627,7 +649,7 @@ body,
 .tree-row .chevron {
   flex: none;
   width: 10px;
-  color: #888;
+  color: var(--text-3);
 }
 
 .tree-name {
@@ -646,7 +668,7 @@ body,
 
 .tree-note {
   padding: 2px 10px;
-  color: #777;
+  color: var(--text-3);
   font-size: 11px;
 }
 
@@ -674,7 +696,7 @@ body,
 
 .git-files button:hover,
 .git-commit:hover {
-  background: #2a2a2a;
+  background: var(--line);
 }
 
 .git-files.nested button {
@@ -691,30 +713,30 @@ body,
 
 .kind-added,
 .kind-untracked {
-  color: #3fb950;
+  color: var(--green);
 }
 
 .kind-modified,
 .kind-renamed,
 .kind-copied,
 .kind-typechange {
-  color: #d29922;
+  color: var(--amber);
 }
 
 .kind-deleted,
 .kind-conflicted {
-  color: #f14c4c;
+  color: var(--red);
 }
 
 .git-files .file {
   flex: none;
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .git-files .dir {
   min-width: 0;
   overflow: hidden;
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -728,7 +750,7 @@ body,
 }
 
 .git-commit .subject {
-  color: #e0e0e0;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -752,8 +774,8 @@ body,
 
 .toolbar button.on {
   color: var(--fd-select);
-  background: #37373d;
-  border-color: #4e94ce;
+  background: var(--surface-3);
+  border-color: var(--blue);
 }
 
 .git-pr {
@@ -766,7 +788,7 @@ body,
   padding: 0;
   background: none;
   border: none;
-  color: #4e94ce;
+  color: var(--blue);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -781,15 +803,15 @@ body,
 }
 
 .pr-open {
-  color: #3fb950;
+  color: var(--green);
 }
 
 .pr-merged {
-  color: #a371f7;
+  color: var(--purple);
 }
 
 .pr-closed {
-  color: #f14c4c;
+  color: var(--red);
 }
 
 .pr-checks {
@@ -800,15 +822,15 @@ body,
 }
 
 .check-pass {
-  color: #3fb950;
+  color: var(--green);
 }
 
 .check-fail {
-  color: #f14c4c;
+  color: var(--red);
 }
 
 .check-pending {
-  color: #d29922;
+  color: var(--amber);
 }
 
 .git-checks {
@@ -832,9 +854,9 @@ body,
 
 .row-action {
   padding: 1px 6px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
   font-size: 11px;
@@ -861,8 +883,8 @@ body,
 
 .switcher {
   width: min(560px, 90vw);
-  background: #252526;
-  border: 1px solid #454545;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
   overflow: hidden;
@@ -872,10 +894,10 @@ body,
   box-sizing: border-box;
   width: 100%;
   padding: 10px 12px;
-  background: #1e1e1e;
-  color: #e0e0e0;
+  background: var(--surface-0);
+  color: var(--text);
   border: none;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--line);
   font: inherit;
   font-size: 14px;
   outline: none;
@@ -904,19 +926,19 @@ body,
 }
 
 .switcher li button.selected {
-  background: #04395e;
+  background: var(--surface-3);
 }
 
 .switcher .name {
   flex: none;
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .switcher .path {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -924,13 +946,13 @@ body,
 
 .switcher .status {
   flex: none;
-  color: #999;
+  color: var(--text-3);
   font-size: 11px;
 }
 
 .switcher .none {
   padding: 8px 12px;
-  color: #888;
+  color: var(--text-3);
 }
 
 .toolbar {
@@ -956,30 +978,28 @@ body,
   position: sticky;
   top: 0;
   padding: 6px 10px;
-  background: #252526;
-  color: #999;
-  font-size: 11px;
+  background: var(--surface-1);
+  color: var(--text-3);
+  font-size: 12px;
   font-weight: 600;
   text-align: left;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .list-view td {
   padding: 6px 10px;
-  border-bottom: 1px solid #2a2a2a;
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
 .list-view tr.row-needs-you {
-  background: rgba(241, 76, 76, 0.1);
+  background: rgba(255, 59, 48, 0.1);
 }
 
 .list-name {
   padding: 0;
   background: none;
   border: none;
-  color: #e0e0e0;
+  color: var(--text);
   font: inherit;
   cursor: pointer;
   white-space: nowrap;
@@ -990,7 +1010,7 @@ body,
 }
 
 .list-view .since {
-  color: #999;
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -998,7 +1018,7 @@ body,
   max-width: 0;
   width: 40%;
   overflow: hidden;
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1006,13 +1026,13 @@ body,
 
 .list-view .notice {
   margin-top: 2px;
-  color: #f48771;
+  color: var(--red-text);
   font-size: 11px;
 }
 
 .list-view .muted-tag {
   margin-left: 6px;
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
 }
 
@@ -1024,9 +1044,9 @@ body,
 .list-view .actions button {
   margin-left: 4px;
   padding: 2px 8px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
   font-size: 11px;
@@ -1047,7 +1067,7 @@ body,
   padding: 2px 0;
   background: none;
   border: none;
-  color: #888;
+  color: var(--text-3);
   font: inherit;
   font-size: 11px;
   text-align: left;
@@ -1055,7 +1075,7 @@ body,
 }
 
 .sidebar-link:hover {
-  color: #ccc;
+  color: var(--text-2);
   text-decoration: underline;
 }
 
@@ -1063,8 +1083,8 @@ body,
   width: min(640px, 92vw);
   max-height: 80vh;
   overflow-y: auto;
-  background: #252526;
-  border: 1px solid #454545;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
@@ -1074,8 +1094,8 @@ body,
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-bottom: 1px solid #333;
-  color: #e0e0e0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
   font-size: 14px;
 }
 
@@ -1086,7 +1106,7 @@ body,
 
 .hotkeys td {
   padding: 6px 12px;
-  border-bottom: 1px solid #2a2a2a;
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
@@ -1096,15 +1116,15 @@ body,
 
 .hotkeys kbd {
   padding: 1px 6px;
-  background: #1e1e1e;
-  border: 1px solid #454545;
+  background: var(--surface-0);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 12px;
 }
 
 .hotkeys .recording {
-  color: #d29922;
+  color: var(--amber);
 }
 
 .hotkeys .actions {
@@ -1116,9 +1136,9 @@ body,
 .hotkeys-head button {
   margin-left: 4px;
   padding: 2px 8px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
   font-size: 11px;
@@ -1132,7 +1152,7 @@ body,
 }
 
 .hotkeys-note {
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
 }
 
@@ -1147,29 +1167,29 @@ body,
   align-items: baseline;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--line);
 }
 
 .popout-head .name {
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .popout-head .meta {
-  color: #888;
+  color: var(--text-3);
   font-size: 11px;
 }
 
 .popout-head .notice {
   min-width: 0;
   overflow: hidden;
-  color: #f48771;
+  color: var(--red-text);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .popout-head.row-needs-you {
-  background: rgba(241, 76, 76, 0.12);
+  background: rgba(255, 59, 48, 0.12);
 }
 
 .popout .tile {
@@ -1186,7 +1206,7 @@ body,
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-top: 1px solid #2a2a2a;
+  border-top: 1px solid var(--line);
 }
 
 .sidebar-footer .sidebar-link {
@@ -1194,19 +1214,19 @@ body,
 }
 
 .sidebar-footer .version {
-  color: #666;
+  color: var(--text-3);
   font-size: 11px;
 }
 
 .sidebar-footer .update-link {
   margin-left: auto;
-  color: #4e94ce;
+  color: var(--blue);
 }
 
 .settings {
   width: min(520px, 92vw);
-  background: #252526;
-  border: 1px solid #454545;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
@@ -1250,7 +1270,7 @@ body,
   flex: none;
   align-items: center;
   gap: 4px;
-  color: #bbb;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -1271,7 +1291,7 @@ body,
   flex-direction: column;
   gap: 4px;
   padding: 2px 0 4px 44px;
-  color: #bbb;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -1287,7 +1307,7 @@ body,
   align-items: center;
   gap: 10px;
   padding: 2px 0 4px 44px;
-  color: #bbb;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -1320,7 +1340,7 @@ body,
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #888;
+  color: var(--text-3);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1338,7 +1358,7 @@ body,
   gap: 4px;
   min-width: 160px;
   margin-top: 8px;
-  color: #bbb;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -1353,20 +1373,11 @@ body,
 
 .settings section {
   padding: 8px 12px 12px;
-  border-bottom: 1px solid #2a2a2a;
+  border-bottom: 1px solid var(--line);
 }
 
 .settings section:last-child {
   border-bottom: none;
-}
-
-.settings h3 {
-  margin: 4px 0 6px;
-  color: #bbb;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .settings p {
@@ -1374,7 +1385,7 @@ body,
 }
 
 .settings .muted {
-  color: #888;
+  color: var(--text-3);
 }
 
 .settings .source {
@@ -1392,9 +1403,9 @@ body,
 
 .settings button {
   padding: 3px 10px;
-  background: #2d2d2d;
-  color: #ccc;
-  border: 1px solid #3c3c3c;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   font: inherit;
   cursor: pointer;
@@ -1420,4 +1431,334 @@ body,
   padding: 8px;
   background: rgba(78, 148, 206, 0.12);
   border-radius: 4px;
+}
+
+/* ---- Polish (docs/BRAND.md): base controls ---- */
+
+/* Every native control gets the dark treatment, so no white field can appear anywhere. */
+:where(input, select, textarea) {
+  box-sizing: border-box;
+  padding: 5px 8px;
+  background: var(--surface-0);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+:where(input, select, textarea)::placeholder {
+  color: var(--text-3);
+}
+
+:where(input, select, textarea):focus {
+  border-color: var(--fd-select-quiet);
+  outline: none;
+}
+
+:where(button) {
+  padding: 4px 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(button):hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+:where(button):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Quiet scrollbars that match the surfaces. */
+* {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+/* ---- Sidebar ---- */
+
+.flight-list {
+  flex: 0 0 232px;
+  background: var(--surface-1);
+  border-right: 1px solid var(--line);
+}
+
+.brand-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 12px;
+}
+
+.brand-bar img {
+  width: 30px;
+  height: auto;
+}
+
+.brand-bar .wordmark {
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+
+.add-flight {
+  padding: 0 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.add-flight button {
+  padding: 6px 0;
+  border-radius: var(--radius);
+}
+
+.add-flight button + button {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--line-strong);
+  font-weight: 600;
+}
+
+.add-flight button + button:hover {
+  background: var(--surface-3);
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.section-label .count {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.flight-list ul.flights {
+  flex: 1;
+  padding: 2px 0 8px;
+}
+
+.flight-row {
+  padding: 7px 14px;
+}
+
+.flight-row:hover {
+  background: var(--surface-2);
+}
+
+.clear-exited {
+  margin: 0 14px 8px;
+}
+
+.sidebar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.control-label {
+  flex: 0 0 40px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* A segmented control: one bordered strip, the active segment lit. */
+.seg {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.seg button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  background: var(--surface-1);
+  color: var(--text-2);
+  border: none;
+  border-radius: 0;
+  font-size: 12px;
+}
+
+.seg button + button {
+  border-left: 1px solid var(--line-strong);
+}
+
+.seg button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--fd-select);
+}
+
+.sidebar-controls .layouts {
+  padding: 0;
+  border: none;
+}
+
+.sidebar-controls .layouts select,
+.sidebar-controls .layouts input {
+  padding: 3px 6px;
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.sidebar-controls .layouts button {
+  padding: 3px 8px;
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  font-size: 12px;
+}
+
+.sidebar-footer {
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- Dialogs: one look for Launch, Settings, Hotkeys, and the switcher ---- */
+
+.switcher-backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.switcher,
+.settings,
+.hotkeys {
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+.hotkeys-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings section {
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings section:last-child {
+  border-bottom: none;
+}
+
+.settings h3 {
+  margin: 0 0 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The switcher: compact rows, a neutral selection with a light edge. */
+.switcher input {
+  padding: 12px 16px;
+  background: var(--surface-1);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 14px;
+}
+
+.switcher ul {
+  padding: 6px;
+}
+
+.switcher li button {
+  align-items: center;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+}
+
+.switcher li button.selected {
+  background: var(--surface-3);
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+.switcher .path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ---- Tiles: dockview in the app's surfaces ---- */
+
+.dockview-theme-dark {
+  --dv-group-view-background-color: var(--surface-0);
+  --dv-tabs-and-actions-container-background-color: var(--surface-1);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--surface-0);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--surface-1);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--surface-0);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface-1);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-tab-divider-color: var(--line);
+  --dv-separator-border: var(--line);
+  --dv-paneview-header-border-color: var(--line);
+  --dv-drag-over-background-color: rgba(233, 236, 239, 0.08);
+  --dv-drag-over-border-color: var(--fd-select-quiet);
+}
+
+/* ---- Side panel ---- */
+
+.git-panel {
+  background: var(--surface-1);
+  border-left: 1px solid var(--line);
+}
+
+/* The shown marker is a quiet edge; the status dot and accent carry the color. */
+.flight-row.shown {
+  border-left-color: var(--line-strong);
+}
+
+.flight-item:has(.flight-row.shown) .flight-row:hover,
+.flight-row:hover {
+  border-left-color: var(--text-3);
+}
+
+.brand-bar img {
+  width: 34px;
 }
