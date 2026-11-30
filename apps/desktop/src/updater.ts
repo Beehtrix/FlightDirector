@@ -116,10 +116,10 @@ export function startUpdates(
 
   ipcMain.handle('fd:install-update', async (event) => {
     if (!fromBoard(event)) return 'not allowed';
-    const current = await check();
-    if (!current.canInstall)
+    // Before check(), so a copy run from the repo never reads update.json to install.
+    if (!status.canInstall)
       return 'Updates install into the installed app, not a copy run from the repo.';
-    const update = current.available;
+    const update = (await check()).available;
     if (!update || !source) return 'No update is available.';
     const src = source;
     return installUpdate({
