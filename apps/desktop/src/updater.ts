@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
+import { sharedFolderReason } from './acl.js';
 import { fromWindow } from './checks.js';
 import {
   copyVerifiedInstaller,
@@ -18,7 +19,8 @@ import { here } from './windows.js';
  * In-app updates from a folder of builds (docs/SPEC.md, Updates). `pnpm package` writes the
  * installer and update.json there. The folder is the user's choice (saved in userData, set only
  * through a folder picker, never by the page) or else the one recorded at build time in
- * build-info.json. Installing verifies the installer's size and SHA-512, runs it silently with
+ * build-info.json. Installing verifies the installer's size and SHA-512, refuses a folder other
+ * users can change (they could supply both the installer and its checksum), runs it silently with
  * --force-run (it reopens the app), and quits. `confirmUpdate` only asks; `quit` commits to
  * quitting, and is called only once the installer is running.
  */
@@ -123,7 +125,12 @@ export function startUpdates(
     if (!update || !source) return 'No update is available.';
     const src = source;
     return installUpdate({
-      verify: () => verifyInstaller(src, update),
+      verify: async () => {
+        const checked = await verifyInstaller(src, update);
+        if ('error' in checked) return checked;
+        const shared = await sharedFolderReason(src, ['update.json', update.file]);
+        return shared ? { error: shared } : checked;
+      },
       confirm: confirmUpdate,
       copy: () => copyVerifiedInstaller(src, update, app.getPath('temp')),
       runAndQuit: (exe) => {
