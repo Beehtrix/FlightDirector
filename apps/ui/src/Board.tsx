@@ -58,6 +58,9 @@ import { confirmRemoveWorktree } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
 
+/** dockview's dark theme with gaps between tiles, matching --tile-gap in styles.css. */
+const TILE_THEME = { ...themeDark, gap: 6 };
+
 /** Resume calls, bound to the daemon connection by the app. */
 export interface Resume {
   one(id: string): Promise<FlightInfo>;
@@ -490,7 +493,7 @@ export function Board({
               {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
               <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
                 <DockviewReact
-                  theme={themeDark}
+                  theme={TILE_THEME}
                   components={components}
                   defaultTabComponent={FlightTab}
                   watermarkComponent={Watermark}

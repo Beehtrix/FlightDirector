@@ -10,6 +10,12 @@
   --surface-3: #242930;
   --line: #22272d;
   --line-strong: #2f353d;
+  /* The board is a wall of screens (docs/BRAND.md): tiles sit on the ground, each in a bezel. */
+  --ground: #0a0b0d;
+  --bezel: #2c3138;
+  --bezel-active: #6b737d;
+  --tile-gap: 6px;
+  --tile-radius: 6px;
   --text: #e6e9ec;
   --text-2: #aeb5bd;
   --text-3: #7c848e;
@@ -96,9 +102,12 @@ body,
 }
 
 .dock {
+  box-sizing: border-box;
   min-height: 0;
   flex: 1;
   min-width: 0;
+  padding: var(--tile-gap);
+  background: var(--ground);
 }
 
 .tile-wrap {
@@ -110,7 +119,7 @@ body,
   box-sizing: border-box;
   height: 100%;
   overflow: hidden;
-  padding: 4px;
+  padding: 6px 8px;
   background: var(--surface-0);
 }
 
@@ -400,9 +409,10 @@ body,
   color: var(--green);
 }
 
-/* A flight's accent color: a bar on its tab, and a short bar before its name in lists. */
+/* A flight's accent color: a stripe at its tab's left edge, and a short bar before its name in
+   lists. */
 .fd-tab.accented {
-  box-shadow: inset 0 2px 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .accent {
@@ -419,7 +429,7 @@ body,
   display: flex;
   align-items: center;
   height: 100%;
-  padding-left: 8px;
+  padding-left: 10px;
 }
 
 .main {
@@ -1826,8 +1836,30 @@ body,
   --dv-inactivegroup-visiblepanel-tab-color: var(--text-2);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
   --dv-tab-divider-color: var(--line);
-  --dv-separator-border: var(--line);
+  --dv-separator-border: transparent;
   --dv-paneview-header-border-color: var(--line);
   --dv-drag-over-background-color: rgba(233, 236, 239, 0.08);
   --dv-drag-over-border-color: var(--fd-select-quiet);
+}
+
+/* Each tile is a screen in a bezel; the gaps between them are the ground (dockview's gap). */
+.dock .dv-groupview {
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--bezel);
+  border-radius: var(--tile-radius);
+}
+
+.dock .dv-groupview.dv-active-group {
+  border-color: var(--bezel-active);
+}
+
+/* A screen with a flight that needs you is framed in red, like the flagged screen in the mark. */
+.dock .dv-groupview:has(.status-needs-you) {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+
+.dock .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--line);
 }
