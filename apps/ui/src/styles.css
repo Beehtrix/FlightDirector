@@ -54,6 +54,20 @@ body,
   padding: 16px;
 }
 
+.app-status p {
+  margin: 0 0 12px;
+}
+
+.app-status button {
+  padding: 3px 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
 .board {
   display: flex;
   height: 100%;

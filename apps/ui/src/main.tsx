@@ -53,7 +53,10 @@ type State =
 
 function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  // Bumped by Retry after a failed start, to run the load again.
+  const [attempt, setAttempt] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt only triggers another load
   useEffect(() => {
     let cancelled = false;
     let client: DaemonClient | undefined;
@@ -142,11 +145,24 @@ function App() {
       cancelled = true;
       client?.close();
     };
-  }, []);
+  }, [attempt]);
 
   if (state.kind === 'loading') return <p className="app-status">Starting FlightDirector...</p>;
   if (state.kind === 'error')
-    return <p className="app-status">FlightDirector could not start: {state.message}</p>;
+    return (
+      <div className="app-status">
+        <p>FlightDirector could not start: {state.message}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setState({ kind: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
   return (
     <Board
       client={state.client}

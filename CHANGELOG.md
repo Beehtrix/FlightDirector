@@ -61,6 +61,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: sending a follow-up prompt twice in quick succession (a double click on **Send**, or two windows) could type both prompts into the same flight. A flight that was just sent a prompt is now skipped until Claude takes it.
 - Removing a launch worktree from Settings is faster with many worktrees: it no longer counts the uncommitted changes in every other worktree first.
 - The tray menu lists at most 10 flights (the ones that need you first) and then says how many more there are, so **Show FlightDirector** and **Quit FlightDirector** stay on screen with many flights.
+- If the board cannot start (for example because `layouts.json` or `settings.json` is briefly held by another program), the error now has a **Retry** button, so the window no longer has to be closed and reopened.
 
 ## 0.1.9 (2026-11-29)
 
