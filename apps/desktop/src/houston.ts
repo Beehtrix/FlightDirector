@@ -26,25 +26,32 @@ export function traySummary(active: number, blocked: number, done = 0): string {
   return parts.join(', ');
 }
 
-/** A tray menu item that focuses one flight. */
+/** A tray menu item that focuses one flight, or with a null id the "and N more" line. */
 export interface TrayFlightItem {
-  id: string;
+  id: string | null;
   label: string;
 }
 
+/** The most flights the tray menu lists, so Show and Quit stay on screen. */
+export const TRAY_FLIGHTS_MAX = 10;
+
 /**
- * The tray menu's flight items: the flights that need the user, then the finished ones. An `&`
- * in a name is doubled, since Windows menus read a single one as a shortcut key marker.
+ * The tray menu's flight items: the flights that need the user, then the finished ones, at most
+ * TRAY_FLIGHTS_MAX, then a line counting the rest. An `&` in a name is doubled, since Windows
+ * menus read a single one as a shortcut key marker.
  */
 export function trayFlightItems(
   blocked: readonly { id: string; name: string }[],
   done: readonly { id: string; name: string }[],
 ): TrayFlightItem[] {
   const label = (name: string, what: string) => `${name.replaceAll('&', '&&')} ${what}`;
-  return [
+  const items: TrayFlightItem[] = [
     ...blocked.map((f) => ({ id: f.id, label: label(f.name, 'needs you') })),
     ...done.map((f) => ({ id: f.id, label: label(f.name, 'finished') })),
   ];
+  const more = items.length - TRAY_FLIGHTS_MAX;
+  if (more <= 0) return items;
+  return [...items.slice(0, TRAY_FLIGHTS_MAX), { id: null, label: `and ${more} more` }];
 }
 
 /**

@@ -50,7 +50,9 @@ export function createTray(win: BrowserWindow, requestQuit: () => void): AppTray
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: summary, enabled: false },
-        ...flights.map((f) => ({ label: f.label, click: () => focusFlight(f.id) })),
+        ...flights.map(({ id, label }) =>
+          id === null ? { label, enabled: false } : { label, click: () => focusFlight(id) },
+        ),
         { type: 'separator' },
         { label: 'Show FlightDirector', click: () => showWindow(win) },
         { label: 'Quit FlightDirector', click: requestQuit },

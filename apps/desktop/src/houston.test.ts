@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { circleBitmap, newlyBlocked, trayFlightItems, traySummary } from './houston.js';
+import {
+  circleBitmap,
+  newlyBlocked,
+  TRAY_FLIGHTS_MAX,
+  trayFlightItems,
+  traySummary,
+} from './houston.js';
 
 describe('newlyBlocked', () => {
   const a = { id: 'a', name: 'repo-a', notice: 'Allow Bash?' };
@@ -33,6 +39,25 @@ describe('trayFlightItems', () => {
       { id: 'b', label: 'web finished' },
     ]);
     expect(trayFlightItems([], [])).toEqual([]);
+  });
+
+  it('lists at most TRAY_FLIGHTS_MAX flights, needs-you first, and counts the rest', () => {
+    const flights = (prefix: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${i}` }));
+    const exact = trayFlightItems(flights('b', 4), flights('d', TRAY_FLIGHTS_MAX - 4));
+    expect(exact).toHaveLength(TRAY_FLIGHTS_MAX);
+    expect(exact.every((item) => item.id !== null)).toBe(true);
+
+    const capped = trayFlightItems(flights('b', 4), flights('d', 20));
+    expect(capped).toHaveLength(TRAY_FLIGHTS_MAX + 1);
+    expect(capped.slice(0, 5).map((item) => item.id)).toEqual(['b0', 'b1', 'b2', 'b3', 'd0']);
+    expect(capped.at(-1)).toEqual({ id: null, label: 'and 14 more' });
+
+    const blockedOnly = trayFlightItems(flights('b', 12), flights('d', 3));
+    expect(blockedOnly.slice(0, TRAY_FLIGHTS_MAX).every((item) => item.id?.startsWith('b'))).toBe(
+      true,
+    );
+    expect(blockedOnly.at(-1)?.label).toBe('and 5 more');
   });
 
   it('doubles & so Windows does not read it as a shortcut marker', () => {
