@@ -6,6 +6,8 @@ import {
   FlightError,
   FlightRegistry,
   HOOKS_MISSING_MS,
+  PROMPT_ENTER_DELAY_MS,
+  PROMPT_IN_FLIGHT_MS,
   type PtyLike,
   promptPaste,
   SUMMARY_LENGTH,
@@ -518,6 +520,39 @@ describe('launch options', () => {
     for (const fn of timers.splice(0)) fn();
     expect(ptys[0]?.writes.at(-1)).toBe('\r');
     expect(ptys[1]?.writes.at(-1)).toBe('\r');
+  });
+
+  it('skips a flight whose last prompt is still in flight, until its hook or a timeout', () => {
+    const pty = new FakePty();
+    let now = 1000;
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      () => now,
+      () => {},
+    );
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    const pastes = () => pty.writes.filter((w) => w.startsWith('[200~')).length;
+
+    expect(registry.promptFlights([id], 'one').sent).toEqual([id]);
+    now += PROMPT_ENTER_DELAY_MS;
+    expect(registry.promptFlights([id], 'two')).toEqual({
+      sent: [],
+      skipped: [{ id, status: 'working' }],
+    });
+    expect(pastes()).toBe(1);
+
+    // The hook never arrived: the flight is not blocked for good.
+    now += PROMPT_IN_FLIGHT_MS;
+    expect(registry.promptFlights([id], 'three').sent).toEqual([id]);
+    expect(pastes()).toBe(2);
+
+    // The hook confirms the prompt, so the next one waits only for the status.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(registry.promptFlights([id], 'four').sent).toEqual([id]);
+    expect(pastes()).toBe(3);
   });
 
   it('promptPaste keeps newlines and tabs and drops other control characters', () => {

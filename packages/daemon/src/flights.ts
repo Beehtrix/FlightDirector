@@ -99,6 +99,12 @@ export function promptPaste(prompt: string): string {
 export const PROMPT_ENTER_DELAY_MS = 300;
 
 /**
+ * How long a typed prompt counts as in flight when no UserPromptSubmit hook confirms it. The
+ * flight still shows idle or done in that time, so a second prompt would be typed on top of it.
+ */
+export const PROMPT_IN_FLIGHT_MS = 5000;
+
+/**
  * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
  * needs-you (it could answer a permission prompt or question), working, or starting.
  */
@@ -115,6 +121,11 @@ interface Flight {
   prompt: string | null;
   /** Whether any hook event has arrived for this flight. */
   hooked: boolean;
+  /**
+   * A typed prompt is in flight until this time or until its UserPromptSubmit hook arrives,
+   * whichever is first. A flag beside the status, not a status. 0 when there is none.
+   */
+  promptUntil: number;
   pty: PtyLike;
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
@@ -209,6 +220,7 @@ export class FlightRegistry {
       hookToken,
       prompt: options.prompt ?? null,
       hooked: false,
+      promptUntil: 0,
       pty,
       term,
       serializer,
@@ -263,6 +275,7 @@ export class FlightRegistry {
     }
     if (payload.hook_event_name === 'SessionStart' && this.#typePrompt(flight)) changed = true;
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
+    if (payload.hook_event_name === 'UserPromptSubmit') flight.promptUntil = 0;
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;
       changed = true;
@@ -324,7 +337,8 @@ export class FlightRegistry {
 
   /**
    * Type one follow-up prompt into each listed flight that is idle or done (PROMPTABLE), the
-   * same way as a first prompt. The others are skipped with their status, or null if unknown.
+   * same way as a first prompt. The others are skipped with their status, or null if unknown. A
+   * flight with a prompt still in flight is skipped as working, which it is about to be.
    */
   promptFlights(
     flightIds: readonly string[],
@@ -334,7 +348,10 @@ export class FlightRegistry {
     const skipped: { id: string; status: FlightStatus | null }[] = [];
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
-      if (flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status)) {
+      const promptable = flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status);
+      if (promptable && flight.promptUntil > this.#now()) {
+        skipped.push({ id, status: 'working' });
+      } else if (promptable) {
         this.#paste(id, prompt);
         sent.push(id);
       } else {
@@ -462,6 +479,8 @@ export class FlightRegistry {
 
   /** Type a prompt as one paste, then Enter a moment later so Claude has taken the paste in. */
   #paste(id: string, prompt: string): void {
+    const flight = this.#flights.get(id);
+    if (flight) flight.promptUntil = this.#now() + PROMPT_IN_FLIGHT_MS;
     this.input(id, promptPaste(prompt));
     this.#later(() => {
       if (this.#flights.has(id)) this.input(id, '\r');
