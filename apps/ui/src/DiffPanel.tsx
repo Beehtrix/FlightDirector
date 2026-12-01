@@ -46,6 +46,7 @@ export default function DiffPanel({
         if (cancelled) return;
         fetchedAt.current = refresh;
         setDiff(d);
+        setError(null);
       },
       (err: unknown) => !cancelled && setError(String(err)),
     );
