@@ -55,6 +55,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: if `layouts.json`, `launches.json`, `settings.json`, or `flights.json` was briefly held by another program (antivirus, an indexer, or a backup tool) when FlightDirector read it, it read as empty and the next save overwrote it. The read is now retried, and a file that still cannot be read is never saved over: the daemon reports the error, or for `flights.json` waits until it can read it.
 - Fixed: on a PC whose port range was widened (common with Hyper-V, WSL, or Docker), the daemon could be given a port that the board is not allowed to connect to. It now picks another port when that happens.
 - Fixed: a diff tab that once failed to load kept showing the error after a later refresh worked, and hid the diff until the tab was closed and opened again.
+- Fixed: after changing or clearing the worktree root in Settings, the list of launch worktrees kept showing the old root's worktrees until Settings was reopened.
 
 ## 0.1.9 (2026-11-29)
 

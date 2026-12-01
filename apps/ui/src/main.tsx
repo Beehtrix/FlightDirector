@@ -47,7 +47,7 @@ type State =
       actions: FlightActions;
       resume: Resume;
       git: GitApi;
-      saveSettings: (settings: Settings) => void;
+      saveSettings: (settings: Settings) => Promise<void>;
     }
   | { kind: 'error'; message: string };
 
@@ -83,7 +83,7 @@ function App() {
       const saveSettings = (next: Settings) => {
         useBoard.setState({ settings: next });
         void applyGlobal(next);
-        putSettings(conn, next).catch((err: unknown) =>
+        return putSettings(conn, next).catch((err: unknown) =>
           console.error('could not save settings:', err),
         );
       };

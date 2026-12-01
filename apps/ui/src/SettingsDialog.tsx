@@ -23,19 +23,20 @@ export function SettingsDialog({
   launches: LaunchApi;
   onClose: () => void;
   onHotkeys: () => void;
-  onSaveSettings: (settings: Settings) => void;
+  onSaveSettings: (settings: Settings) => Promise<void>;
 }) {
   const update = useBoard((s) => s.update);
   const settings = useBoard((s) => s.settings);
   const dialog = useDialogFocus<HTMLDivElement>();
   const setWorktreeRoot = (worktreeRoot: string | undefined) => {
     const { worktreeRoot: _old, ...rest } = settings;
-    onSaveSettings(worktreeRoot ? { ...rest, worktreeRoot } : rest);
+    // The daemon lists worktrees under the saved root, so reload once the save has landed.
+    void onSaveSettings(worktreeRoot ? { ...rest, worktreeRoot } : rest).then(loadTrees);
   };
   const fontSize = terminalFontSize(settings);
   const setFontSize = (size: number) => {
     const { terminalFontSize: _old, ...rest } = settings;
-    onSaveSettings(
+    void onSaveSettings(
       size === TERMINAL_FONT_SIZE.default ? rest : { ...rest, terminalFontSize: size },
     );
   };

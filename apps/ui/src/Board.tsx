@@ -85,7 +85,7 @@ export function Board({
   actions: FlightActions;
   resume: Resume;
   git: GitApi;
-  saveSettings: (settings: Settings) => void;
+  saveSettings: (settings: Settings) => Promise<void>;
 }) {
   const flights = useBoard((s) => s.flights);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
