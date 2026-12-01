@@ -101,15 +101,25 @@ export class Coalescer<T> {
   }
 }
 
+/**
+ * How long a folder's repo root is reused for the Git view's requests. They arrive on every repo
+ * change, and the root only changes when a repo is created or removed around the folder.
+ */
+export const ROOT_REUSE_MS = 5000;
+
 export class GitService {
   readonly #run: RunGit;
   readonly #prs: PrCache;
+  readonly #now: () => number;
+  /** Each folder's repo root, reused for ROOT_REUSE_MS after it was asked for. */
+  readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
   /** One summary at a time per repo root and base, however often the panel asks. */
   readonly #summaries = new Coalescer<GitSummary>();
 
-  constructor(run: RunGit = runGit, prs: PrCache = new PrCache()) {
+  constructor(run: RunGit = runGit, prs: PrCache = new PrCache(), now: () => number = Date.now) {
     this.#run = run;
     this.#prs = prs;
+    this.#now = now;
   }
 
   /** The pull request for the branch checked out in `root`, or null; cached 30 seconds. */
@@ -127,15 +137,38 @@ export class GitService {
   }
 
   /**
+   * root(), reused for ROOT_REUSE_MS, so requests that arrive together or on every repo change run
+   * one rev-parse. "Not a repo" is never kept, so a new repo is seen at once.
+   */
+  cachedRoot(cwd: string): Promise<string | null> {
+    const now = this.#now();
+    const cached = this.#roots.get(cwd);
+    if (cached && now - cached.at < ROOT_REUSE_MS) return cached.root;
+    const entry = { at: now, root: this.root(cwd) };
+    this.#roots.set(cwd, entry);
+    void entry.root.then((root) => {
+      if (root === null && this.#roots.get(cwd) === entry) this.#roots.delete(cwd);
+    });
+    return entry.root;
+  }
+
+  /**
    * Everything the panel shows for a repo, or null if `cwd` is not in one. `preferredBase` (a
    * worktree flight's launch base) is compared against when it exists, else the default base.
    */
   async summary(cwd: string, preferredBase?: string): Promise<GitSummary | null> {
-    const root = await this.root(cwd);
+    const root = await this.cachedRoot(cwd);
     if (!root) return null;
-    return this.#summaries.run(`${root}\0${preferredBase ?? ''}`, () =>
-      this.#summarize(root, preferredBase),
-    );
+    try {
+      return await this.#summaries.run(`${root}\0${preferredBase ?? ''}`, () =>
+        this.#summarize(root, preferredBase),
+      );
+    } catch (err) {
+      // The reused root may be gone (a removed worktree): then this is no repo, not a failure.
+      this.#roots.delete(cwd);
+      if (await this.root(cwd)) throw err;
+      return null;
+    }
   }
 
   async #summarize(root: string, preferredBase?: string): Promise<GitSummary> {

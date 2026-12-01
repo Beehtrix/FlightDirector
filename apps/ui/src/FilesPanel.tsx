@@ -98,9 +98,11 @@ export function FilesPanel({
   const toggle = (entry: DirEntry) => {
     if (expanded.has(entry.path)) {
       // Collapsing also closes every folder inside it, so none of them reloads on repo changes
-      // while out of sight. Expanding again shows the last listing and reads it fresh.
+      // while out of sight, and drops their listings. Expanding again shows the folder's own last
+      // listing and reads it fresh.
       const inner = `${entry.path}/`;
       setExpanded(new Set([...expanded].filter((p) => p !== entry.path && !p.startsWith(inner))));
+      setDirs((m) => new Map([...m].filter(([p]) => !p.startsWith(inner))));
       return;
     }
     setExpanded(new Set(expanded).add(entry.path));

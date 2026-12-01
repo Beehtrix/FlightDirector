@@ -540,7 +540,7 @@ async function handleGit(
       sendJson(res, 200, await git.summary(cwd, flight.worktree?.base));
       return;
     }
-    const root = await git.root(cwd);
+    const root = await git.cachedRoot(cwd);
     if (!root) {
       sendJson(res, 404, { error: 'not a git repository' });
       return;

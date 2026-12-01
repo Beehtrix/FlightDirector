@@ -13,6 +13,7 @@ import {
   inside,
   MAX_LISTED_CHANGES,
   RequestError,
+  ROOT_REUSE_MS,
   type RunGit,
 } from './git.js';
 
@@ -124,6 +125,37 @@ describe('GitService', () => {
     expect(s?.base).toBe('main');
     expect(s?.ahead).toBe(true);
     expect(s?.commits.map((c) => c.subject)).toEqual(['feat: two']);
+  });
+
+  it('reuses a folder\'s repo root for a short while, but never "not a repo"', async () => {
+    let clock = 0;
+    let lookups = 0;
+    let isRepo = true;
+    const fake: RunGit = async (_cwd, args) => {
+      if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') {
+        lookups++;
+        if (!isRepo) throw new Error('not a git repository');
+        return `${repo}\n`;
+      }
+      if (args[0] === 'status' && isRepo) return '# branch.head main\0';
+      throw new Error('not in this test');
+    };
+    const svc = new GitService(fake, undefined, () => clock);
+    const root = path.normalize(repo);
+    expect(await Promise.all([svc.cachedRoot(repo), svc.cachedRoot(repo)])).toEqual([root, root]);
+    expect((await svc.summary(repo))?.status.branch).toBe('main');
+    expect(lookups).toBe(1);
+    clock += ROOT_REUSE_MS;
+    expect(await svc.cachedRoot(repo)).toBe(root);
+    expect(lookups).toBe(2);
+
+    // The folder stops being a repo inside the window: the summary asks again and says so.
+    isRepo = false;
+    expect(await svc.summary(repo)).toBeNull();
+    expect(lookups).toBe(3);
+    expect(await svc.cachedRoot(repo)).toBeNull();
+    isRepo = true;
+    expect(await svc.cachedRoot(repo)).toBe(root);
   });
 
   it('caps each change list and counts every change in the totals', async () => {

@@ -62,6 +62,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Removing a launch worktree from Settings is faster with many worktrees: it no longer counts the uncommitted changes in every other worktree first.
 - The tray menu lists at most 10 flights (the ones that need you first) and then says how many more there are, so **Show FlightDirector** and **Quit FlightDirector** stay on screen with many flights.
 - If the board cannot start (for example because `layouts.json` or `settings.json` is briefly held by another program), the error now has a **Retry** button, so the window no longer has to be closed and reopened.
+- The Git view starts fewer `git` processes while Claude edits a repo: the daemon reuses a folder's repo root for a few seconds instead of asking git on every summary, diff, pull request, and commit request. The Files view also forgets the listings of folders inside a collapsed folder.
 
 ## 0.1.9 (2026-11-29)
 
