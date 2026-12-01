@@ -550,6 +550,24 @@ describe('worktree launch and removal', () => {
     expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
     expect(await (await call('GET', '/worktrees')).json()).toEqual([]);
   });
+
+  it('counts changes only in the worktree being removed', async () => {
+    const api = await launch('api');
+    const web = await launch('web');
+    await stop(api.id);
+    await stop(web.id);
+    const changes = vi.spyOn(WorktreeService.prototype, 'changes');
+    try {
+      const res = await call('POST', '/worktrees/remove', { repo, path: api.cwd });
+      expect(res.status).toBe(200);
+      expect(changes.mock.calls.map(([w]) => w.path)).toEqual([api.cwd]);
+    } finally {
+      changes.mockRestore();
+    }
+    expect(await (await call('GET', '/worktrees')).json()).toEqual([
+      { repo, path: web.cwd, branch: 'flight/web', changes: 0, inUse: false },
+    ]);
+  });
 });
 
 describe('stop, resume, and close', () => {

@@ -59,6 +59,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: in the Files view's **Go to file**, a repo change while the file names were loading could leave the older list in place, so files Claude had just created or deleted were wrong in the results until the next change.
 - Fixed: after **Remove worktree** on an exited flight, its row still offered **Resume** or **Start again**, which could only fail because the folder was gone. Those actions are now hidden, the daemon says the worktree was removed if asked anyway, and such a flight is not offered for resume after a restart.
 - Fixed: sending a follow-up prompt twice in quick succession (a double click on **Send**, or two windows) could type both prompts into the same flight. A flight that was just sent a prompt is now skipped until Claude takes it.
+- Removing a launch worktree from Settings is faster with many worktrees: it no longer counts the uncommitted changes in every other worktree first.
 
 ## 0.1.9 (2026-11-29)
 

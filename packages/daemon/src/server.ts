@@ -455,6 +455,18 @@ async function handleHttp(
  * found through the repos the daemon knows: live flights, resume offers, and saved launches.
  */
 async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree[]> {
+  return Promise.all(
+    (await listLaunchWorktrees(services)).map(async (w) => ({
+      ...w,
+      changes: await services.worktrees.changes(w).catch(() => null),
+    })),
+  );
+}
+
+/** launchWorktrees without the uncommitted change counts, which cost a git status in each one. */
+async function listLaunchWorktrees(
+  services: DaemonServices,
+): Promise<Omit<LaunchWorktree, 'changes'>[]> {
   const { registry, resume, launches, settings, worktrees } = services;
   const live = registry.list();
   const folders = [
@@ -465,13 +477,10 @@ async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree
     ),
   ];
   const listed = await worktrees.list(folders, (await settings.get()).worktreeRoot);
-  return Promise.all(
-    listed.map(async (w) => ({
-      ...w,
-      changes: await worktrees.changes(w).catch(() => null),
-      inUse: live.some((f) => f.exit === null && insidePath(f.cwd, w.path)),
-    })),
-  );
+  return listed.map((w) => ({
+    ...w,
+    inUse: live.some((f) => f.exit === null && insidePath(f.cwd, w.path)),
+  }));
 }
 
 /**
@@ -484,7 +493,8 @@ async function removeLaunchWorktree(
   body: RemoveWorktreeRequest,
 ): Promise<void> {
   const { registry, worktrees } = services;
-  const target = (await launchWorktrees(services)).find(
+  // Only the target's changes are counted, below.
+  const target = (await listLaunchWorktrees(services)).find(
     (w) => w.repo === body.repo && w.path === body.path,
   );
   if (!target) {
