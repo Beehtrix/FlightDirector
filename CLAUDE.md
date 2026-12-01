@@ -16,7 +16,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 
 ## Conventions
 
-- TypeScript strict, ESM, pnpm workspaces. Node 22+.
+- TypeScript strict, ESM, pnpm workspaces. Node 22.12+ (even releases).
 - Windows is the primary target. Use `node:path` for paths, never hardcode `/`. Test path handling with drive letters and spaces.
 - Shell examples and scripts in docs use PowerShell.
 - Biome for lint and format. Vitest for tests.
@@ -48,7 +48,8 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 - Workspace packages resolve to their TypeScript source through the `@fd/source` export condition for typecheck, Vite, and Vitest, and to `dist` at runtime. Each package has `tsconfig.json` (typecheck) and `tsconfig.build.json` (emit).
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `update-source.json`, and `hooks\`. The dev app, `FlightDirector.cmd`, and the installed app all share it.
+- Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it.
 
 ## Git
 
