@@ -3,6 +3,7 @@ import {
   ClientMessage,
   CreateFlightRequest,
   DiffSpec,
+  type FlightInfo,
   HookPayload,
   LaunchesState,
   type LaunchWorktree,
@@ -310,6 +311,10 @@ async function handleHttp(
           sendJson(res, 409, { error: 'only an exited flight can start again' });
           return;
         }
+        if (old.worktreeRemoved) {
+          sendJson(res, 409, { error: worktreeGone(old) });
+          return;
+        }
         const next = registry.create(old.cwd, restartOptions(old));
         registry.remove(id);
         sendJson(res, 201, next);
@@ -318,6 +323,10 @@ async function handleHttp(
         const session = SessionId.safeParse(old.sessionId);
         if (!old.exit || !old.hasConversation || !session.success) {
           sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
+          return;
+        }
+        if (old.worktreeRemoved) {
+          sendJson(res, 409, { error: worktreeGone(old) });
           return;
         }
         const next = registry.create(old.cwd, resumeOptions(old, session.data));
@@ -601,6 +610,11 @@ function readBody(req: http.IncomingMessage, limit: number): Promise<string | nu
 }
 
 /** The flight with this id, or null after answering 404. */
+/** Why a flight whose worktree was removed cannot resume or start again. */
+function worktreeGone(flight: FlightInfo): string {
+  return `this flight's worktree was removed: ${flight.cwd}`;
+}
+
 function flightOr404(
   res: http.ServerResponse,
   registry: FlightRegistry,

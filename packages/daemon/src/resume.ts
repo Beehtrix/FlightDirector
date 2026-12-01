@@ -180,14 +180,18 @@ export function resumeOptions(src: StartAgainSource, sessionId: string): CreateO
   return { ...restartOptions(src), resumeSessionId: sessionId };
 }
 
-/** This run's resumable flights: still running, with a Claude session and a conversation. */
+/**
+ * This run's resumable flights: still running, with a Claude session and a conversation, and not
+ * one whose worktree folder was removed.
+ */
 export function resumableRecords(flights: readonly FlightInfo[], now: number): FlightRecord[] {
   return flights
     .filter(
       (f) =>
         (f.stopped || (f.status !== 'exited' && f.status !== 'error')) &&
         f.sessionId !== null &&
-        f.hasConversation,
+        f.hasConversation &&
+        !f.worktreeRemoved,
     )
     .map((f) => ({
       id: f.id,

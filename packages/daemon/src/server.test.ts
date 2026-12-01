@@ -467,6 +467,20 @@ describe('worktree launch and removal', () => {
     expect(listed.find((f: { id: string }) => f.id === flight.id).worktree).toBeNull();
   });
 
+  it('will not resume or start again a flight whose worktree was removed', async () => {
+    const flight = await launch('api');
+    registry.hook(flight.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
+    await stop(flight.id);
+    expect((await call('DELETE', `/flights/${flight.id}/worktree`)).status).toBe(200);
+    expect(registry.info(flight.id).worktreeRemoved).toBe(true);
+    for (const action of ['resume', 'restart']) {
+      const res = await call('POST', `/flights/${flight.id}/${action}`);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(`this flight's worktree was removed: ${flight.cwd}`);
+    }
+    expect(registry.list().map((f) => f.id)).toEqual([flight.id]);
+  });
+
   it('removes a new worktree when its flight fails to start, but not a reused one', async () => {
     const tree = path.join(dataDir, '.flights', 'My Repo', 'api');
     isDir = false;

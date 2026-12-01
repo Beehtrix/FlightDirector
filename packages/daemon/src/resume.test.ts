@@ -150,6 +150,12 @@ describe('resumableRecords', () => {
       ['done', 7],
     ]);
   });
+
+  it('leaves out a stopped flight whose worktree was removed', () => {
+    const stopped = { ...info('kept', 'exited', sid('k')), stopped: true };
+    const gone = { ...info('gone', 'exited', sid('g')), stopped: true, worktreeRemoved: true };
+    expect(resumableRecords([stopped, gone], 7).map((r) => r.id)).toEqual(['kept']);
+  });
 });
 
 describe('resumableRecords settings', () => {

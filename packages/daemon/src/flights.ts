@@ -365,6 +365,7 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.worktree === null) return;
     flight.info.worktree = null;
+    flight.info.worktreeRemoved = true;
     this.#pushList();
   }
 

@@ -57,6 +57,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Fixed: a diff tab that once failed to load kept showing the error after a later refresh worked, and hid the diff until the tab was closed and opened again.
 - Fixed: after changing or clearing the worktree root in Settings, the list of launch worktrees kept showing the old root's worktrees until Settings was reopened.
 - Fixed: in the Files view's **Go to file**, a repo change while the file names were loading could leave the older list in place, so files Claude had just created or deleted were wrong in the results until the next change.
+- Fixed: after **Remove worktree** on an exited flight, its row still offered **Resume** or **Start again**, which could only fail because the folder was gone. Those actions are now hidden, the daemon says the worktree was removed if asked anyway, and such a flight is not offered for resume after a restart.
 
 ## 0.1.9 (2026-11-29)
 

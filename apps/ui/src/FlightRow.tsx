@@ -115,7 +115,7 @@ export function FlightRowActions({
       </button>
       {flight.exit && (
         <>
-          {flight.hasConversation && flight.sessionId ? (
+          {flight.worktreeRemoved ? null : flight.hasConversation && flight.sessionId ? (
             <button
               type="button"
               className="row-action"

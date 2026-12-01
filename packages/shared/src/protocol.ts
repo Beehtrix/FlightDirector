@@ -206,6 +206,11 @@ export const FlightInfo = z.object({
   color: FlightColor,
   /** The worktree the flight runs in, or null when it runs in its folder directly. */
   worktree: FlightWorktree.nullable(),
+  /**
+   * The flight ran in a worktree that has since been removed. Its folder is gone, so it can be
+   * closed but not resumed or started again.
+   */
+  worktreeRemoved: z.boolean().optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
   /**
