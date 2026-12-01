@@ -1863,3 +1863,34 @@ body,
 .dock .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--line);
 }
+
+/* The shown flight's status, at the right end of its tile's header. */
+.tile-status {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tile-status-needs-you {
+  color: var(--red-text);
+}
+
+/* Tiles whose flight is done, idle, or exited recede until focused or hovered, so the eye goes
+   to what is moving and what needs you. */
+.dock .dv-groupview .tile {
+  transition: opacity 120ms ease-out;
+}
+
+.dock .dv-groupview:not(.dv-active-group):not(:hover):has(.tile-status.quiet) .tile {
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock .dv-groupview .tile {
+    transition: none;
+  }
+}

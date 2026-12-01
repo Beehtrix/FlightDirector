@@ -2,6 +2,7 @@
 import {
   DockviewDefaultTab,
   type DockviewDndOverlayEvent,
+  type IDockviewHeaderActionsProps,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from 'dockview-react';
@@ -13,7 +14,7 @@ import type { DiffParams } from './DiffPanel';
 import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
 import type { FileParams } from './FilePanel';
 import { flightLabel } from './layout';
-import { StatusDot } from './StatusDot';
+import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
 
@@ -120,6 +121,27 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
       {unsaved && <span className="unsaved-dot" title="Unsaved changes" />}
       <DockviewDefaultTab {...props} {...(unsaved ? { closeActionOverride: close } : {})} />
     </div>
+  );
+}
+
+/** Statuses whose tiles recede on the board, so working and needs-you tiles stand out. */
+const QUIET = new Set<string>(['done', 'idle', 'exited']);
+
+/**
+ * The right end of a tile's header: the shown flight's status in words. A quiet status dims the
+ * tile (styles.css) until it is focused or hovered.
+ */
+export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
+  const flightId =
+    activePanel?.api.component === FLIGHT
+      ? (activePanel.params as Partial<FlightParams> | undefined)?.flightId
+      : undefined;
+  const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  if (!status) return null;
+  return (
+    <span className={`tile-status tile-status-${status} ${QUIET.has(status) ? 'quiet' : ''}`}>
+      {STATUS_LABEL[status]}
+    </span>
   );
 }
 

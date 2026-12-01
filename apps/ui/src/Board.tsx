@@ -45,7 +45,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset } from './layout';
-import { acceptsFlight, components, FlightTab, Watermark } from './panels';
+import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
@@ -496,6 +496,7 @@ export function Board({
                   theme={TILE_THEME}
                   components={components}
                   defaultTabComponent={FlightTab}
+                  rightHeaderActionsComponent={TileStatus}
                   watermarkComponent={Watermark}
                   onReady={onReady}
                   onDidDrop={onDidDrop}
