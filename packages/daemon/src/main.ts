@@ -12,7 +12,7 @@ import { createClaudeSpawner } from './pty.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon } from './shutdown.js';
-import { WorktreeService } from './worktrees.js';
+import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 // Electron main passes its userData folder. Without it, layouts, flights, settings, and launches
 // are kept in memory only, and hook settings files go to the temp folder.
@@ -50,6 +50,7 @@ const server = createDaemonServer(token, {
   files: new FileService(git),
   launches: new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
   worktrees: new WorktreeService(git),
+  worktreeRepos: new WorktreeRepoStore(dataDir ? path.join(dataDir, 'worktree-repos.json') : null),
 });
 
 listenLocal(server).then(

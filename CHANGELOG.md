@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Settings now lists a worktree from an ad hoc launch after its flight is closed, even after a restart, so it can still be removed there. FlightDirector remembers the repos it made launch worktrees in (`worktree-repos.json`) and forgets one once it has none left.
 - The board reads more calmly with 4 or 8 tiles. Each tile is a framed screen with a gap between tiles, the focused tile has a brighter frame, and a tile with a flight that needs you is framed in red. Each tile's header shows the flight's status in words, and tiles whose flight is done, idle, or exited dim until you focus or hover them, so working flights and the ones that need you stand out.
 - The Files view has a **Go to file** box: type part of a file's path to list matching files, then Enter or click to open one in the editor, without expanding folders. In a repo it searches the files git tracks plus new ones that are not ignored.
 - Flights can be renamed: **Rename** on a flight's row in the flight list or list view. The tab, switcher, pop-out, and toasts use the new name, and a resumed flight keeps it, so two flights in one folder can be told apart. Clear the name to go back to the folder name.

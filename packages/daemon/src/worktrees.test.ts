@@ -10,9 +10,34 @@ import {
   insidePath,
   inWorktreeFolder,
   parseWorktreeList,
+  WorktreeRepoStore,
   WorktreeService,
   worktreePath,
 } from './worktrees.js';
+
+describe('WorktreeRepoStore', () => {
+  const a = path.join('D:', 'work', 'My Repo');
+  const b = path.join('C:', 'src', 'web');
+
+  it('remembers each repo once and forgets the ones not kept', async () => {
+    const store = new WorktreeRepoStore(null);
+    await store.add(a);
+    await store.add(`${a}${path.sep}`);
+    await store.add(b);
+    expect(await store.get()).toEqual([a, b]);
+    await store.prune([b], store.mark());
+    expect(await store.get()).toEqual([b]);
+  });
+
+  it('keeps a repo added after the listing that prunes it started', async () => {
+    const store = new WorktreeRepoStore(null);
+    await store.add(a);
+    const mark = store.mark();
+    await store.add(b);
+    await store.prune([], mark);
+    expect(await store.get()).toEqual([b]);
+  });
+});
 
 describe('worktree helpers', () => {
   it('makes safe folder names', () => {

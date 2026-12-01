@@ -14,7 +14,7 @@ import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
-import { WorktreeService } from './worktrees.js';
+import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const TOKEN = 't'.repeat(64);
 let base: string;
@@ -138,6 +138,7 @@ beforeEach(async () => {
     files: new FileService(new GitService(fakeGit), fakeGit),
     launches: new LaunchStore(null),
     worktrees: new WorktreeService(new GitService()),
+    worktreeRepos: new WorktreeRepoStore(path.join(dataDir, 'worktree-repos.json')),
   });
   base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -549,6 +550,25 @@ describe('worktree launch and removal', () => {
     expect(existsSync(flight.cwd)).toBe(false);
     expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
     expect(await (await call('GET', '/worktrees')).json()).toEqual([]);
+  });
+
+  it('still lists a worktree from an ad hoc launch after its flight is closed and a restart', async () => {
+    const flight = await launch('api');
+    await stop(flight.id);
+    expect((await call('DELETE', `/flights/${flight.id}`)).status).toBe(200);
+    expect(registry.list()).toEqual([]);
+    const file = path.join(dataDir, 'worktree-repos.json');
+    // What a restarted daemon reads.
+    expect(await new WorktreeRepoStore(file).get()).toEqual([repo]);
+
+    expect(await (await call('GET', '/worktrees')).json()).toEqual([
+      { repo, path: flight.cwd, branch: 'flight/api', changes: 0, inUse: false },
+    ]);
+    const res = await call('POST', '/worktrees/remove', { repo, path: flight.cwd });
+    expect(res.status).toBe(200);
+    expect(await (await call('GET', '/worktrees')).json()).toEqual([]);
+    // A repo with no launch worktrees left is forgotten.
+    expect(await new WorktreeRepoStore(file).get()).toEqual([]);
   });
 
   it('counts changes only in the worktree being removed', async () => {

@@ -30,7 +30,7 @@ import {
 import { type GitService, RequestError } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
-import { insidePath, type WorktreeService } from './worktrees.js';
+import { insidePath, type WorktreeRepoStore, type WorktreeService } from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
@@ -56,6 +56,7 @@ export interface DaemonServices {
   files: FileService;
   launches: LaunchStore;
   worktrees: WorktreeService;
+  worktreeRepos: WorktreeRepoStore;
 }
 
 export function createDaemonServer(token: string, services: DaemonServices): http.Server {
@@ -361,6 +362,10 @@ async function handleHttp(
         }
         const { worktreeRoot } = await settings.get();
         const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
+        // So Settings still lists it once nothing else points at the repo.
+        await services.worktreeRepos
+          .add(made.worktree.repo)
+          .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
         try {
           sendJson(res, 201, registry.create(made.cwd, { ...options, worktree: made.worktree }));
         } catch (err) {
@@ -457,7 +462,8 @@ async function handleHttp(
 
 /**
  * Launch worktrees still on disk (docs/SPEC.md, Launches), including ones left by closed flights,
- * found through the repos the daemon knows: live flights, resume offers, and saved launches.
+ * found through the repos the daemon knows: live flights, resume offers, saved launches, and the
+ * repos it made launch worktrees in.
  */
 async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree[]> {
   return Promise.all(
@@ -472,16 +478,32 @@ async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree
 async function listLaunchWorktrees(
   services: DaemonServices,
 ): Promise<Omit<LaunchWorktree, 'changes'>[]> {
-  const { registry, resume, launches, settings, worktrees } = services;
+  const { registry, resume, launches, settings, worktrees, worktreeRepos } = services;
   const live = registry.list();
+  const mark = worktreeRepos.mark();
+  const remembered = await worktreeRepos.get().catch((e: unknown) => {
+    console.error('daemon: could not read worktree repos:', e);
+    return null;
+  });
   const folders = [
     ...live.flatMap((f) => [f.cwd, ...(f.worktree ? [f.worktree.repo] : [])]),
     ...resume.pending().flatMap((r) => [r.cwd, ...(r.worktree ? [r.worktree.repo] : [])]),
     ...(await launches.get()).launches.flatMap((l) =>
       l.flights.filter((t) => t.worktree).map((t) => t.repoPath),
     ),
+    ...(remembered ?? []),
   ];
   const listed = await worktrees.list(folders, (await settings.get()).worktreeRoot);
+  // Forget repos that are gone or have no launch worktrees left. Not when the file could not be
+  // read, since a later save must not overwrite it.
+  if (remembered) {
+    await worktreeRepos
+      .prune(
+        listed.map((w) => w.repo),
+        mark,
+      )
+      .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+  }
   return listed.map((w) => ({
     ...w,
     inUse: live.some((f) => f.exit === null && insidePath(f.cwd, w.path)),
