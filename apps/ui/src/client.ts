@@ -64,6 +64,8 @@ export class DaemonClient {
     onClosed: () => void = () => {},
     /** Settings were saved, from this window or another. */
     onSettings: (settings: Settings) => void = () => {},
+    /** Whether the daemon cannot save flights for resume (flights.json could not be read). */
+    onResumeUnsaved: (unsaved: boolean) => void = () => {},
   ) {
     this.#socket = socket;
     socket.onclose = () => onClosed();
@@ -77,6 +79,7 @@ export class DaemonClient {
       if (msg.type === 'flights') onFlights(msg.flights);
       else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
       else if (msg.type === 'settings') onSettings(msg.settings);
+      else if (msg.type === 'resume-unsaved') onResumeUnsaved(msg.unsaved);
       else if (msg.type === 'error') console.error('daemon:', msg.message);
       else this.#tiles.get(msg.flightId)?.handler(msg);
     };

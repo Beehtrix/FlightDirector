@@ -43,11 +43,16 @@ describe('ResumeLog', () => {
         ? Promise.reject(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }))
         : readFile(f, 'utf8');
     const log = await ResumeLog.open(file, read);
+    let saved = 0;
+    log.onSaved(() => saved++);
     expect(log.pending()).toEqual([]);
+    expect(log.unsaved()).toBe(true);
     await log.saveLive([rec('new')]);
     expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
+    expect([log.unsaved(), saved]).toEqual([true, 0]);
     locked = false;
     await log.saveLive([rec('new')]);
+    expect([log.unsaved(), saved]).toEqual([false, 1]);
     expect(log.pending().map((r) => r.id)).toEqual(['a']);
     expect((await onDisk()).map((r) => r.id)).toEqual(['a', 'new']);
   });

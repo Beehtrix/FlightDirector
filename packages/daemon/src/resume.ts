@@ -48,6 +48,7 @@ export class ResumeLog {
   /** True while flights.json exists but has not been read, so it must not be written. */
   #unread = false;
   #loading: Promise<boolean> | null = null;
+  readonly #savedListeners = new Set<() => void>();
 
   private constructor(file: string | null, read: ReadText | undefined) {
     this.#file = file;
@@ -91,6 +92,7 @@ export class ResumeLog {
         }
         this.#pending = pending;
         this.#unread = false;
+        for (const listener of this.#savedListeners) listener();
         return true;
       } catch (err) {
         console.error('daemon: flights.json could not be read; not saving over it yet:', err);
@@ -100,6 +102,19 @@ export class ResumeLog {
       }
     })();
     return this.#loading;
+  }
+
+  /**
+   * True while flights.json exists but could not be read: this run's flights are not being saved
+   * for resume. Each save tries the read again.
+   */
+  unsaved(): boolean {
+    return this.#unread;
+  }
+
+  /** Called once flights.json has been read after all, so flights are saved again. */
+  onSaved(listener: () => void): void {
+    this.#savedListeners.add(listener);
   }
 
   /** Previous flights waiting for the user to resume or dismiss them. */

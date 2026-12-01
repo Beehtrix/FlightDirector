@@ -607,6 +607,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('error'), message: z.string() }),
   // Settings were saved; pop-outs apply them (the terminal font size) without a reload.
   z.object({ type: z.literal('settings'), settings: Settings }),
+  // Whether flights.json could not be read, so this run's flights are not being saved for resume.
+  z.object({ type: z.literal('resume-unsaved'), unsaved: z.boolean() }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

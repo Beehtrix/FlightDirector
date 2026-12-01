@@ -130,10 +130,14 @@ describe('DaemonClient', () => {
       () => {},
       () => {},
       (settings) => seen.push(settings),
+      (unsaved) => seen.push(unsaved),
     );
     socket.open();
     socket.receive({ type: 'settings', settings: { terminalFontSize: 16 } });
     expect(seen).toEqual([{ terminalFontSize: 16 }]);
+    socket.receive({ type: 'resume-unsaved', unsaved: true });
+    socket.receive({ type: 'resume-unsaved', unsaved: false });
+    expect(seen.slice(1)).toEqual([true, false]);
   });
 
   it('sends a paste over the input limit as valid messages, in order', () => {

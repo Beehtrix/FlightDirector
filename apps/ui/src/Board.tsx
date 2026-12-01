@@ -90,6 +90,7 @@ export function Board({
   const flights = useBoard((s) => s.flights);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
+  const resumeUnsaved = useBoard((s) => s.resumeUnsaved);
   const update = useBoard((s) => s.update);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
 
@@ -467,6 +468,12 @@ export function Board({
             </div>
           </aside>
           <div className="main">
+            {resumeUnsaved && (
+              <p className="board-notice" role="status">
+                Flights cannot be saved for resume: flights.json could not be read. They will be
+                saved once it can be.
+              </p>
+            )}
             <ResumeBanner
               onResumeAll={resumeAll}
               onResume={resumeOne}

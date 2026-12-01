@@ -59,7 +59,8 @@ export interface DaemonServices {
 }
 
 export function createDaemonServer(token: string, services: DaemonServices): http.Server {
-  const { registry } = services;
+  const { registry, resume } = services;
+  resume.onSaved(() => registry.announce({ type: 'resume-unsaved', unsaved: false }));
   const server = http.createServer((req, res) => {
     handleHttp(req, res, token, services).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
@@ -88,6 +89,10 @@ export function createDaemonServer(token: string, services: DaemonServices): htt
         }
         try {
           handleClientMessage(registry, sub, msg);
+          // The board says so while flights are not being saved for resume.
+          if (msg.type === 'subscribe-flights' && resume.unsaved()) {
+            sub.send({ type: 'resume-unsaved', unsaved: true });
+          }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
           if (!(err instanceof FlightError))

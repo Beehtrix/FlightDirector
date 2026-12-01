@@ -126,6 +126,9 @@ function App() {
           useBoard.setState((s) => ({
             gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },
           })),
+        undefined,
+        undefined,
+        (resumeUnsaved) => useBoard.setState({ resumeUnsaved }),
       );
       setState({
         kind: 'ready',

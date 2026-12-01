@@ -15,6 +15,8 @@ interface BoardState {
   layouts: LayoutsState;
   /** Previous flights offered for resume, until resumed or dismissed. */
   resumable: FlightRecord[];
+  /** The daemon could not read flights.json, so flights are not being saved for resume. */
+  resumeUnsaved: boolean;
   /** Bumped per flight when the daemon says its repo changed; git views refetch on change. */
   gitTicks: Record<string, number>;
   /** The user's settings (hotkey overrides), loaded from the daemon. */
@@ -35,6 +37,7 @@ export const useBoard = create<BoardState>()(() => ({
   flights: [],
   layouts: { last: null, saved: [] },
   resumable: [],
+  resumeUnsaved: false,
   gitTicks: {},
   settings: {},
   unavailableHotkeys: [],
