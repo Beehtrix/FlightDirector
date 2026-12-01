@@ -7,10 +7,18 @@ import {
   notStartedNote,
   type Row,
   rowsFromLaunch,
+  samePath,
   templatesFrom,
   toggleOwnPrompt,
   uniqueName,
 } from './launchForm';
+
+describe('samePath', () => {
+  it('ignores case, slash direction, and a trailing slash', () => {
+    expect(samePath('D:\\Work\\My Repo', 'd:/work/my repo/')).toBe(true);
+    expect(samePath('D:\\work\\api', 'D:\\work\\api2')).toBe(false);
+  });
+});
 
 const row = (over: Partial<Row>): Row => ({
   key: 1,

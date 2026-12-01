@@ -6,6 +6,7 @@ import {
   notStartedNote,
   type Row,
   rowsFromLaunch,
+  samePath,
   templatesFrom,
   toggleOwnPrompt,
   uniqueName,
@@ -29,10 +30,13 @@ let nextKey = 1;
  */
 export function LaunchDialog({
   launches,
+  initialFolder,
   onLaunched,
   onClose,
 }: {
   launches: LaunchApi;
+  /** A folder to start with, when opened from a Recent row. */
+  initialFolder?: string | null;
   onLaunched: (flights: FlightInfo[]) => void;
   onClose: () => void;
 }) {
@@ -49,6 +53,7 @@ export function LaunchDialog({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
   const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,34 +64,47 @@ export function LaunchDialog({
       },
       (err: unknown) => setError(String(err)),
     );
+    // Recent folders are a shortcut; without them, Add folders... still works.
+    launches.recent().then(
+      (list) => setRecent(list.filter((f) => f.exists).map((f) => f.path)),
+      () => {},
+    );
     dialog.current?.focus();
   }, [launches]);
+
+  const addPaths = (paths: readonly string[]) =>
+    setRows((old) => {
+      const next = [...old];
+      for (const repoPath of paths) {
+        if (next.some((r) => samePath(r.repoPath, repoPath))) continue;
+        next.push({
+          key: nextKey++,
+          include: true,
+          name: uniqueName(
+            flightTitle(repoPath),
+            next.map((r) => r.name),
+          ),
+          repoPath,
+          color: FLIGHT_COLORS[next.length % FLIGHT_COLORS.length] as string,
+          worktree: false,
+          branch: '',
+          base: '',
+          prompt: null,
+        });
+      }
+      return next;
+    });
+
+  // Opened from a Recent row: start with that folder. Only on open, not on every render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: addPaths only sets state
+  useEffect(() => {
+    if (initialFolder) addPaths([initialFolder]);
+  }, [initialFolder]);
 
   const addFolders = async () => {
     setError(null);
     try {
-      const paths = await launches.pickFolders();
-      setRows((old) => {
-        const next = [...old];
-        for (const repoPath of paths) {
-          if (next.some((r) => r.repoPath.toLowerCase() === repoPath.toLowerCase())) continue;
-          next.push({
-            key: nextKey++,
-            include: true,
-            name: uniqueName(
-              flightTitle(repoPath),
-              next.map((r) => r.name),
-            ),
-            repoPath,
-            color: FLIGHT_COLORS[next.length % FLIGHT_COLORS.length] as string,
-            worktree: false,
-            branch: '',
-            base: '',
-            prompt: null,
-          });
-        }
-        return next;
-      });
+      addPaths(await launches.pickFolders());
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -218,6 +236,7 @@ export function LaunchDialog({
   };
 
   const included = rows.filter((r) => r.include).length;
+  const recentToAdd = recent.filter((p) => !rows.some((r) => samePath(r.repoPath, p)));
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the dimmed backdrop closes the dialog; the Close button does the same
@@ -264,6 +283,17 @@ export function LaunchDialog({
               Add folders...
             </button>
           </div>
+
+          {recentToAdd.length > 0 && (
+            <div className="launch-recent">
+              <span className="muted">Recent</span>
+              {recentToAdd.map((p) => (
+                <button key={p} type="button" title={`Add ${p}`} onClick={() => addPaths([p])}>
+                  {flightTitle(p)}
+                </button>
+              ))}
+            </div>
+          )}
 
           {rows.length === 0 ? (
             <p className="muted">Add one or more folders. Each one becomes a flight.</p>

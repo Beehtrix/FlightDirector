@@ -49,7 +49,7 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
 - Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `worktree-repos.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it.
 
 ## Git
 

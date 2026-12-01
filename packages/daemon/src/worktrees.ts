@@ -7,7 +7,7 @@ import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
 import { GitError, type GitService, makeGitRunner, RequestError, type RunGit } from './git.js';
-import { JsonStore } from './layouts.js';
+import { PathListStore, pathKey, samePath } from './path-list.js';
 
 /**
  * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
@@ -64,10 +64,6 @@ export function parseWorktreeList(out: string): ListedWorktree[] {
     });
   }
   return list;
-}
-
-function samePath(a: string, b: string): boolean {
-  return repoKey(a) === repoKey(b);
 }
 
 /** Whether `p` is `folder` or inside it. */
@@ -225,28 +221,20 @@ const WorktreeRepos = z.array(z.string().min(1)).max(MAX_WORKTREE_REPOS);
 /**
  * worktree-repos.json: the repos the daemon made launch worktrees in, so Settings still lists
  * their worktrees once no live flight, resume offer, or saved launch points at the repo (an ad hoc
- * launch whose flight was closed). Updates are serialized, since each one reads and rewrites the
- * file.
+ * launch whose flight was closed).
  */
-export class WorktreeRepoStore extends JsonStore<string[]> {
-  #queue: Promise<unknown> = Promise.resolve();
+export class WorktreeRepoStore extends PathListStore {
   #seq = 0;
   readonly #added = new Map<string, number>();
 
   constructor(file: string | null) {
-    super(file, WorktreeRepos, [], (json) =>
-      Array.isArray(json)
-        ? json
-            .filter((r): r is string => typeof r === 'string' && r !== '')
-            .slice(-MAX_WORKTREE_REPOS)
-        : [],
-    );
+    super(file, WorktreeRepos, MAX_WORKTREE_REPOS);
   }
 
   /** Remember a repo a launch worktree was made (or reused) in. */
   add(repo: string): Promise<void> {
-    this.#added.set(repoKey(repo), ++this.#seq);
-    return this.#update((repos) =>
+    this.#added.set(pathKey(repo), ++this.#seq);
+    return this.update((repos) =>
       repos.some((r) => samePath(r, repo)) ? repos : [...repos, repo].slice(-MAX_WORKTREE_REPOS),
     );
   }
@@ -261,29 +249,12 @@ export class WorktreeRepoStore extends JsonStore<string[]> {
    * after `mark`, whose new worktree a listing that started earlier may not have seen.
    */
   prune(keep: readonly string[], mark: number): Promise<void> {
-    return this.#update((repos) =>
+    return this.update((repos) =>
       repos.filter(
-        (r) => keep.some((k) => samePath(k, r)) || (this.#added.get(repoKey(r)) ?? 0) > mark,
+        (r) => keep.some((k) => samePath(k, r)) || (this.#added.get(pathKey(r)) ?? 0) > mark,
       ),
     );
   }
-
-  #update(change: (repos: string[]) => string[]): Promise<void> {
-    const next = this.#queue.then(async () => {
-      const repos = await this.get();
-      const changed = change(repos);
-      if (changed.length !== repos.length || changed.some((r, i) => r !== repos[i])) {
-        await this.put(changed);
-      }
-    });
-    this.#queue = next.catch(() => {});
-    return next;
-  }
-}
-
-function repoKey(repo: string): string {
-  const norm = path.resolve(repo).replace(/[\\/]+$/, '');
-  return process.platform === 'win32' ? norm.toLowerCase() : norm;
 }
 
 async function exists(p: string): Promise<boolean> {

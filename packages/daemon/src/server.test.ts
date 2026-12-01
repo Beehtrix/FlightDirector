@@ -12,6 +12,7 @@ import { GitService, type RunGit } from './git.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
+import { RecentStore } from './recent.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -139,6 +140,7 @@ beforeEach(async () => {
     launches: new LaunchStore(null),
     worktrees: new WorktreeService(new GitService()),
     worktreeRepos: new WorktreeRepoStore(path.join(dataDir, 'worktree-repos.json')),
+    recent: new RecentStore(path.join(dataDir, 'recent.json')),
   });
   base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -550,6 +552,28 @@ describe('worktree launch and removal', () => {
     expect(existsSync(flight.cwd)).toBe(false);
     expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
     expect(await (await call('GET', '/worktrees')).json()).toEqual([]);
+  });
+
+  it('puts started folders in Recent, a worktree flight as its repo, and removes one', async () => {
+    const plain = path.join(dataDir, 'plain');
+    mkdirSync(plain);
+    expect(await (await call('GET', '/recent')).json()).toEqual([]);
+    expect((await call('POST', '/flights', { cwd: plain })).status).toBe(201);
+    const api = await launch('api');
+    await stop(api.id);
+    expect((await call('POST', `/flights/${api.id}/restart`)).status).toBe(201);
+    const listed = await (await call('GET', '/recent')).json();
+    expect(listed).toEqual([
+      { path: repo, exists: true },
+      { path: plain, exists: true },
+    ]);
+    // What a restarted daemon reads.
+    expect(await new RecentStore(path.join(dataDir, 'recent.json')).get()).toEqual([repo, plain]);
+
+    expect((await call('DELETE', '/recent')).status).toBe(400);
+    const left = await call('DELETE', `/recent?path=${encodeURIComponent(repo)}`);
+    expect(await left.json()).toEqual([{ path: plain, exists: true }]);
+    expect((await call('PUT', '/recent', [])).status).toBe(405);
   });
 
   it('still lists a worktree from an ad hoc launch after its flight is closed and a restart', async () => {

@@ -29,6 +29,7 @@ import {
 } from './flights.js';
 import { type GitService, RequestError } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
+import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import { insidePath, type WorktreeRepoStore, type WorktreeService } from './worktrees.js';
 
@@ -57,6 +58,7 @@ export interface DaemonServices {
   launches: LaunchStore;
   worktrees: WorktreeService;
   worktreeRepos: WorktreeRepoStore;
+  recent: RecentStore;
 }
 
 export function createDaemonServer(token: string, services: DaemonServices): http.Server {
@@ -146,7 +148,7 @@ async function handleHttp(
   token: string,
   services: DaemonServices,
 ): Promise<void> {
-  const { registry, layouts, resume, git, settings, files, launches, worktrees } = services;
+  const { registry, layouts, resume, git, settings, files, launches, worktrees, recent } = services;
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
     return;
@@ -180,6 +182,15 @@ async function handleHttp(
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
+
+  /** Start a flight and put its folder at the top of Recent. */
+  const create = async (...args: Parameters<FlightRegistry['create']>): Promise<FlightInfo> => {
+    const flight = registry.create(...args);
+    await recent
+      .add(recentFolder(flight))
+      .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
+    return flight;
+  };
 
   // Remove a flight's worktree once it has exited. Without ?force=1, a worktree with uncommitted
   // changes is kept and the answer says how many (docs/SPEC.md, Launches).
@@ -278,7 +289,7 @@ async function handleHttp(
       }
       // Take the record only once the flight has started, so a failed start can be retried.
       try {
-        const flight = registry.create(record.cwd, resumeOptions(record, record.sessionId));
+        const flight = await create(record.cwd, resumeOptions(record, record.sessionId));
         resume.take(id);
         sendJson(res, 201, flight);
       } catch (err) {
@@ -321,7 +332,7 @@ async function handleHttp(
           sendJson(res, 409, { error: worktreeGone(old) });
           return;
         }
-        const next = registry.create(old.cwd, restartOptions(old));
+        const next = await create(old.cwd, restartOptions(old));
         registry.remove(id);
         sendJson(res, 201, next);
       } else {
@@ -335,7 +346,7 @@ async function handleHttp(
           sendJson(res, 409, { error: worktreeGone(old) });
           return;
         }
-        const next = registry.create(old.cwd, resumeOptions(old, session.data));
+        const next = await create(old.cwd, resumeOptions(old, session.data));
         registry.remove(id);
         sendJson(res, 201, next);
       }
@@ -357,7 +368,7 @@ async function handleHttp(
       try {
         const { cwd, worktree: spec, ...options } = body;
         if (!spec) {
-          sendJson(res, 201, registry.create(cwd, options));
+          sendJson(res, 201, await create(cwd, options));
           return;
         }
         const { worktreeRoot } = await settings.get();
@@ -367,7 +378,7 @@ async function handleHttp(
           .add(made.worktree.repo)
           .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
         try {
-          sendJson(res, 201, registry.create(made.cwd, { ...options, worktree: made.worktree }));
+          sendJson(res, 201, await create(made.cwd, { ...options, worktree: made.worktree }));
         } catch (err) {
           // No flight owns a worktree made for a flight that did not start, so take it back out.
           // The branch stays: the daemon's only git writes are worktree add and remove.
@@ -423,6 +434,20 @@ async function handleHttp(
       sendJson(res, 200, body);
       return;
     }
+    case 'GET /recent':
+      sendJson(res, 200, await recent.list());
+      return;
+    case 'DELETE /recent': {
+      // Only one folder at a time; the list is otherwise built from flights started.
+      const folder = searchParams.get('path');
+      if (!folder) {
+        sendJson(res, 400, { error: 'path is required' });
+        return;
+      }
+      await recent.remove(folder);
+      sendJson(res, 200, await recent.list());
+      return;
+    }
     case 'GET /worktrees':
       sendJson(res, 200, await launchWorktrees(services));
       return;
@@ -449,6 +474,7 @@ async function handleHttp(
       '/launches',
       '/layouts',
       '/prompt',
+      '/recent',
       '/resumable',
       '/settings',
       '/worktrees',

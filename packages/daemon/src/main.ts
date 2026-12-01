@@ -9,6 +9,7 @@ import { GitWatch, wireGitWatch } from './git-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { listenLocal } from './port.js';
 import { createClaudeSpawner } from './pty.js';
+import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon } from './shutdown.js';
@@ -51,6 +52,7 @@ const server = createDaemonServer(token, {
   launches: new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
   worktrees: new WorktreeService(git),
   worktreeRepos: new WorktreeRepoStore(dataDir ? path.join(dataDir, 'worktree-repos.json') : null),
+  recent: new RecentStore(dataDir ? path.join(dataDir, 'recent.json') : null),
 });
 
 listenLocal(server).then(

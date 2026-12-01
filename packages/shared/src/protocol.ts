@@ -662,3 +662,24 @@ export const LaunchesState = z.object({
     .refine((l) => unique(l.map((x) => x.name)), 'launch names must be unique'),
 });
 export type LaunchesState = z.infer<typeof LaunchesState>;
+
+// Recent folders (docs/SPEC.md, Launches): where flights were started, newest first, kept by the
+// daemon in recent.json.
+
+/** The most recent folders the daemon keeps and the sidebar shows. */
+export const MAX_RECENT_FOLDERS = 10;
+
+/** recent.json: absolute folder paths, newest first. */
+export const RecentFolders = z
+  .array(z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'))
+  .max(MAX_RECENT_FOLDERS);
+export type RecentFolders = z.infer<typeof RecentFolders>;
+
+/** A recent folder as GET /recent serves it. */
+export const RecentFolder = z.object({
+  path: z.string(),
+  /** False once the folder is gone, so it cannot be started. */
+  exists: z.boolean(),
+});
+export type RecentFolder = z.infer<typeof RecentFolder>;
+export const RecentFolderList = z.array(RecentFolder);

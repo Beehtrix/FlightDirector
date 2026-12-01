@@ -20,6 +20,8 @@ import {
   type PromptFlightsRequest,
   PromptFlightsResponse,
   PrResponse,
+  type RecentFolder,
+  RecentFolderList,
   type SaveFileRequest,
   SaveFileResponse,
   Settings,
@@ -130,6 +132,12 @@ export interface LaunchApi {
   worktrees(): Promise<LaunchWorktree[]>;
   /** Remove a listed launch worktree; resolves like removeWorktree. */
   removeLaunchWorktree(worktree: LaunchWorktree, force: boolean): Promise<number>;
+  /** Folders flights were started in, newest first. */
+  recent(): Promise<RecentFolder[]>;
+  /** Take one folder off Recent; resolves to the folders left. */
+  forgetRecent(path: string): Promise<RecentFolder[]>;
+  /** Start a plain flight in a folder, as + Flight does once a folder is picked. */
+  startIn(cwd: string): Promise<FlightInfo>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -180,7 +188,17 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     worktrees: async () => LaunchWorktree.array().parse(await request(conn, 'GET', '/worktrees')),
     removeLaunchWorktree: async ({ repo, path }, force) =>
       removal(await request(conn, 'POST', '/worktrees/remove', { repo, path, force }, [409])),
+    recent: async () => RecentFolderList.parse(await request(conn, 'GET', '/recent')),
+    forgetRecent: async (path) =>
+      RecentFolderList.parse(
+        await request(conn, 'DELETE', `/recent?path=${encodeURIComponent(path)}`),
+      ),
+    startIn: (cwd) => startFlight(conn, cwd),
   };
+}
+
+async function startFlight(conn: DaemonConnection, cwd: string): Promise<FlightInfo> {
+  return FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
 }
 
 /**
@@ -200,7 +218,7 @@ export async function addFlight(conn: DaemonConnection): Promise<FlightInfo | nu
   const cwd = await window.fd.pickFolder();
   if (cwd === null) return null;
   if (typeof cwd !== 'string') throw new Error('folder picker returned an invalid path');
-  return FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
+  return startFlight(conn, cwd);
 }
 
 /** Flights from the previous run that can be resumed (docs/SPEC.md, Lifecycle). */

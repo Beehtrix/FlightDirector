@@ -22,7 +22,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 
 | Feature | What you get |
 | --- | --- |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, model, and extra folders Claude may use. Saved launches are also one-click buttons in the sidebar. Each flight gets a name (which you can change later) and an accent color on its tab, and can run in its own git worktree on its own branch. |
+| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, model, and extra folders Claude may use. Saved launches are also one-click buttons in the sidebar, and **Recent** lists the last 10 folders you started flights in, each one click to start again. Each flight gets a name (which you can change later) and an accent color on its tab, and can run in its own git worktree on its own branch. |
 | **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited, error (crashed). A compact list view for scanning many at once, which can also send one follow-up prompt to several idle or finished flights. A flight whose hooks never reach FlightDirector says so. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, and a toast when one crashes. The tray menu lists the flights that need you or finished. `Ctrl+Alt+F12` jumps to the next one from anywhere. |
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. Find in a tile's scrollback, and pick the terminal font size. |
@@ -184,6 +184,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
 | `settings.json` | Your hotkey changes, the terminal font size, and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
+| `recent.json` | The last 10 folders flights were started in, newest first, for **Recent** in the sidebar. |
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |

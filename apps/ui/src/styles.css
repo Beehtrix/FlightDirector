@@ -332,6 +332,86 @@ body,
   opacity: 0.6;
 }
 
+.launch-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.launch-recent button {
+  max-width: 200px;
+  padding: 2px 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.launch-recent button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.recent-folders {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.recent-folders ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-folders li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.recent-start {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  overflow: hidden;
+  background: none;
+  color: var(--text-2);
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recent-start:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.recent-start:disabled {
+  cursor: default;
+}
+
+.recent-folders li.gone .recent-start {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.recent-folders li:hover .row-action,
+.recent-folders li:focus-within .row-action,
+.recent-folders li.gone .row-action {
+  opacity: 1;
+}
+
 .add-flight button {
   flex: 1;
   padding: 6px 0;

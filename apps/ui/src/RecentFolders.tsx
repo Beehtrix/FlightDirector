@@ -1,0 +1,110 @@
+import type { FlightInfo, RecentFolder } from '@fd/shared';
+import { useEffect, useState } from 'react';
+import type { LaunchApi } from './daemon';
+import { flightTitle } from './layout';
+
+/**
+ * Folders flights were started in, newest first (docs/SPEC.md, Launches). A click starts a plain
+ * flight there, as + Flight does; Launch... opens the Launch dialog with the folder filled in.
+ * Reloaded whenever `reload` changes, so a flight started anywhere moves its folder to the top.
+ */
+export function RecentFolders({
+  launches,
+  reload,
+  onStarted,
+  onLaunchIn,
+}: {
+  launches: LaunchApi;
+  reload: unknown;
+  onStarted: (flight: FlightInfo) => void;
+  onLaunchIn: (folder: string) => void;
+}) {
+  const [recent, setRecent] = useState<RecentFolder[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload is only a trigger to read again
+  useEffect(() => {
+    let live = true;
+    launches.recent().then(
+      (list) => {
+        if (live) setRecent(list);
+      },
+      // Recent is a shortcut; when it cannot load, the section just stays hidden.
+      () => {
+        if (live) setRecent([]);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [launches, reload]);
+
+  if (recent.length === 0) return null;
+
+  const run = async (folder: string, action: () => Promise<void>) => {
+    setError(null);
+    setBusy(folder);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const start = (folder: string) =>
+    run(folder, async () => {
+      onStarted(await launches.startIn(folder));
+      setRecent(await launches.recent());
+    });
+
+  const forget = (folder: string) =>
+    run(folder, async () => setRecent(await launches.forgetRecent(folder)));
+
+  return (
+    <div className="recent-folders">
+      <span className="control-label">Recent</span>
+      <ul>
+        {recent.map((f) => {
+          const name = flightTitle(f.path);
+          return (
+            <li key={f.path} className={f.exists ? undefined : 'gone'}>
+              <button
+                type="button"
+                className="recent-start"
+                disabled={!f.exists || busy !== null}
+                title={f.exists ? `Start a flight in ${f.path}` : `${f.path} no longer exists`}
+                onClick={() => void start(f.path)}
+              >
+                {busy === f.path ? 'Starting...' : name}
+              </button>
+              {f.exists && (
+                <button
+                  type="button"
+                  className="row-action"
+                  title="Open Launch with this folder, for a first prompt, options, or a worktree"
+                  onClick={() => onLaunchIn(f.path)}
+                >
+                  Launch...
+                </button>
+              )}
+              <button
+                type="button"
+                className="row-action"
+                aria-label={`Remove ${name} from recent`}
+                title="Remove from recent"
+                disabled={busy !== null}
+                onClick={() => void forget(f.path)}
+              >
+                Remove
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}

@@ -46,6 +46,7 @@ import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset } from './layout';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
+import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
@@ -98,6 +99,8 @@ export function Board({
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
+  // A folder to fill in when Launch opens from a Recent row.
+  const [launchFolder, setLaunchFolder] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [listView, setListView] = useState(false);
   const boardHidden = useBoardHidden();
@@ -208,11 +211,15 @@ export function Board({
     setAddError(null);
     try {
       const flight = await addFlight();
-      // Before the board is first built, the flight list push builds it with this flight in it.
-      if (flight && api && built.current) showFlight(api, flight);
+      if (flight) onFlightStarted(flight);
     } catch (err) {
       setAddError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const onFlightStarted = (flight: FlightInfo) => {
+    // Before the board is first built, the flight list push builds it with this flight in it.
+    if (api && built.current) showFlight(api, flight);
   };
 
   // A launch lays the board out with just its flights, in the smallest preset that fits them.
@@ -372,6 +379,15 @@ export function Board({
               {addError && <p className="error">{addError}</p>}
             </div>
             <SavedLaunches launches={launches} reload={launchOpen} onLaunched={onLaunched} />
+            <RecentFolders
+              launches={launches}
+              reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
+              onStarted={onFlightStarted}
+              onLaunchIn={(folder) => {
+                setLaunchFolder(folder);
+                setLaunchOpen(true);
+              }}
+            />
             <div className="section-label">
               Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
             </div>
@@ -525,8 +541,12 @@ export function Board({
         {launchOpen && (
           <LaunchDialog
             launches={launches}
+            initialFolder={launchFolder}
             onLaunched={onLaunched}
-            onClose={() => setLaunchOpen(false)}
+            onClose={() => {
+              setLaunchOpen(false);
+              setLaunchFolder(null);
+            }}
           />
         )}
         {settingsOpen && (

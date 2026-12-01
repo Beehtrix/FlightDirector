@@ -109,6 +109,24 @@ describe('launchApi.removeLaunchWorktree', () => {
   });
 });
 
+describe('launchApi recent folders', () => {
+  it('lists, forgets one by path, and starts a plain flight in one', async () => {
+    const folder = 'D:\\My Repo';
+    const calls = stubFetch((url, init) =>
+      init.method === 'POST'
+        ? json(201, flight('f1', folder))
+        : json(200, init.method === 'DELETE' ? [] : [{ path: folder, exists: true }]),
+    );
+    const api = launchApi(conn);
+    expect(await api.recent()).toEqual([{ path: folder, exists: true }]);
+    expect(await api.forgetRecent(folder)).toEqual([]);
+    expect(calls[1]?.url).toBe(`http://127.0.0.1:51234/recent?path=${encodeURIComponent(folder)}`);
+    expect(calls[1]?.init.method).toBe('DELETE');
+    expect((await api.startIn(folder)).id).toBe('f1');
+    expect(JSON.parse(String(calls[2]?.init.body))).toEqual({ cwd: folder });
+  });
+});
+
 describe('dismissOneResumable', () => {
   it('deletes one record and returns the ones still offered', async () => {
     const left = {

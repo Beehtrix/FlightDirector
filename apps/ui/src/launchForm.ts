@@ -3,6 +3,12 @@
 // back from a saved launch.
 import { FLIGHT_COLORS, FlightTemplate, type SavedLaunch } from '@fd/shared';
 
+/** Whether two Windows folder paths are the same folder: any case, either slash, no trailing one. */
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  return norm(a) === norm(b);
+}
+
 export interface Row {
   key: number;
   include: boolean;
