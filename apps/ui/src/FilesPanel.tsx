@@ -66,19 +66,22 @@ export function FilesPanel({
     if (flightId) void load(flightId, '');
   }, [flightId, load]);
 
-  // File names are read when a query is typed, and again after the repo changes.
+  // File names are read when a query is typed, and again after the repo changes. A result for an
+  // earlier flight, or one read before the latest change, is dropped.
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only marks the names stale
-  useEffect(() => setNames(null), [flightId, tick]);
   useEffect(() => {
-    if (!flightId || !searching || names !== null) return;
-    const id = flightId;
-    git.fileNames(id).then(
-      (loaded) => shown.current === id && setNames(loaded),
+    setNames(null);
+    if (!flightId || !searching) return;
+    let current = true;
+    git.fileNames(flightId).then(
+      (loaded) => current && setNames(loaded),
       (err: unknown) =>
-        shown.current === id &&
-        setNames({ error: err instanceof Error ? err.message : String(err) }),
+        current && setNames({ error: err instanceof Error ? err.message : String(err) }),
     );
-  }, [flightId, searching, names, git]);
+    return () => {
+      current = false;
+    };
+  }, [flightId, tick, searching, git]);
 
   // The repo changed: reload the root and every open folder.
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a reload; expanded is read at that moment
