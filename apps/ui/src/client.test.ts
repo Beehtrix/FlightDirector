@@ -177,6 +177,27 @@ describe('DaemonClient', () => {
       { type: 'resize', flightId: 'b', cols: 100, rows: 30 },
     ]);
   });
+
+  it('never sends a size from a tile that has detached, nor after the next tile attached', () => {
+    vi.useFakeTimers();
+    const { socket, client } = setup();
+    socket.open();
+    const detach = client.attach('a', 80, 24, () => {});
+    // The tile is resized, then removed before the size was sent (a layout change, a pop-out).
+    client.resize('a', 40, 10);
+    detach();
+    socket.sent = [];
+    vi.advanceTimersByTime(200);
+    expect(socket.sent).toEqual([]);
+
+    // Resized, then replaced by a new tile at another size: only the new tile's size counts.
+    client.attach('b', 80, 24, () => {});
+    client.resize('b', 40, 10);
+    client.attach('b', 120, 30, () => {});
+    socket.sent = [];
+    vi.advanceTimersByTime(200);
+    expect(socket.sent).toEqual([]);
+  });
 });
 
 describe('inputChunks', () => {

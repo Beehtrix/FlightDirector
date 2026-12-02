@@ -107,11 +107,16 @@ export class DaemonClient {
    * Returns a function that detaches this tile.
    */
   attach(flightId: FlightId, cols: number, rows: number, handler: TileHandler): () => void {
+    // A size still waiting to be sent belongs to the tile that was here before: this one sends
+    // its own, and the old one must not land after it.
+    this.#dropResize(flightId);
     this.#tiles.set(flightId, { handler, cols, rows });
     this.#sendAttach(flightId, cols, rows);
     return () => {
       if (this.#tiles.get(flightId)?.handler !== handler) return;
       this.#tiles.delete(flightId);
+      // Nor after the flight moved to another window (a pop-out), whose size is the one to keep.
+      this.#dropResize(flightId);
       this.#send({ type: 'detach', flightId });
     };
   }
@@ -162,6 +167,11 @@ export class DaemonClient {
     for (const timer of this.#resizes.values()) clearTimeout(timer);
     this.#resizes.clear();
     this.#socket.close();
+  }
+
+  #dropResize(flightId: FlightId): void {
+    clearTimeout(this.#resizes.get(flightId));
+    this.#resizes.delete(flightId);
   }
 
   #sendAttach(flightId: FlightId, cols: number, rows: number): void {
