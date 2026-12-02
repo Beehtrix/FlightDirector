@@ -46,9 +46,17 @@ export function permissionSummary(payload: HookPayload): {
   const description = text(input?.description).trim();
   return {
     tool,
-    summary: cutSummary(summary.replace(/\s+/g, ' ').trim()),
+    summary: cutSummary(oneLine(summary)),
     ...(description ? { description: description.slice(0, 1000) } : {}),
   };
+}
+
+/**
+ * A call on one line, with every line break marked: in a shell a new line starts a new command,
+ * so "echo hi" followed by "rm -rf src" must never read as one harmless echo.
+ */
+export function oneLine(text: string): string {
+  return text.trim().replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? ' [new line] ' : ' '));
 }
 
 /** A summary that fits a card. A cut one says so, since the user decides on what they can read. */

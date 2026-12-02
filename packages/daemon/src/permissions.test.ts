@@ -22,7 +22,7 @@ const bash = (command: string): HookPayload => ({
 
 describe('what a permission is for', () => {
   it('sums up the command, file, or URL, with Claude’s description', () => {
-    expect(permissionSummary(bash('npm  install\n left-pad'))).toEqual({
+    expect(permissionSummary(bash('  npm  install\t left-pad '))).toEqual({
       tool: 'Bash',
       summary: 'npm install left-pad',
       description: 'Install packages',
@@ -34,6 +34,15 @@ describe('what a permission is for', () => {
         tool_input: { url: 'https://example.com' },
       }).summary,
     ).toBe('https://example.com');
+  });
+
+  it('marks every line break, so a second command never reads as arguments of the first', () => {
+    expect(permissionSummary(bash('echo hi\nrm -rf src')).summary).toBe(
+      'echo hi [new line] rm -rf src',
+    );
+    expect(permissionSummary(bash('echo hi  \r\n\r\n  rm -rf src\n')).summary).toBe(
+      'echo hi [new line] rm -rf src',
+    );
   });
 
   it('allows like this by tool, and for Bash by the command’s first word', () => {
