@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NoteBoard } from './board.js';
 import {
   callDirectorTool,
   DirectorInbox,
@@ -19,6 +20,7 @@ import { LandingService } from './landing.js';
 import { SettingsStore } from './layouts.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
+import { RefusedEdits } from './ownership.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 let base: string;
@@ -121,6 +123,8 @@ async function setup(name: string, cap = 2) {
   };
   const inbox = new DirectorInbox(fake.registry, missions);
   const outbox = new MemberOutbox(fake.registry, missions, inbox, 10);
+  const notes = new NoteBoard();
+  const refusals = new RefusedEdits();
   const s: DirectorServices = {
     registry: fake.registry,
     missions,
@@ -130,6 +134,8 @@ async function setup(name: string, cap = 2) {
     create,
     landing: new LandingService(),
     outbox,
+    notes,
+    refusals,
   };
   const { mission, director } = await startMission(
     { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
@@ -139,7 +145,7 @@ async function setup(name: string, cap = 2) {
   const me = fake.flights.find((f) => f.id === director.id) as FlightInfo;
   const call = (tool: string, args: Record<string, unknown> = {}) =>
     callDirectorTool(s, me, tool, args);
-  return { ...fake, s, missions, mission, me, call, inbox, outbox, created };
+  return { ...fake, s, missions, mission, me, call, inbox, outbox, notes, refusals, created };
 }
 
 const plan = {
@@ -288,6 +294,64 @@ describe('Director tools', () => {
       ],
     );
     expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
+  });
+
+  it('lists the notes members posted since the last crew_status, once', async () => {
+    const t = await setup('New Notes', 3);
+    await t.call('propose_plan', plan);
+    t.notes.post(
+      t.mission.id,
+      'f9',
+      'web',
+      'I need src/api/types.ts opened.',
+      Date.UTC(2026, 11, 2),
+    );
+    t.notes.post(t.mission.id, t.me.id, 'Flight Director', 'Opened.', 0);
+    t.notes.post('another-mission', 'f8', 'api', 'Not yours.', 0);
+    const first = JSON.parse((await t.call('crew_status')).text);
+    expect(first.notesSinceLastCall).toEqual([
+      { from: 'web', text: 'I need src/api/types.ts opened.', at: '2026-12-02T00:00:00.000Z' },
+    ]);
+    expect(JSON.parse((await t.call('crew_status')).text).notesSinceLastCall).toEqual([]);
+    t.notes.post(t.mission.id, 'f9', 'web', 'Thanks.', 0);
+    expect(JSON.parse((await t.call('crew_status')).text).notesSinceLastCall).toMatchObject([
+      { from: 'web', text: 'Thanks.' },
+    ]);
+  });
+
+  it('tells a member it can retry when set_owner opens a file it was refused', async () => {
+    const t = await setup('Reopen', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'web' });
+    const web = t.flights.at(-1) as FlightInfo;
+    await t.call('start_member', { name: 'docs' });
+    const docs = t.flights.at(-1) as FlightInfo;
+    t.refusals.add(t.mission.id, 'web', 'src/api/types.ts');
+    t.refusals.add(t.mission.id, 'docs', 'src/api/types.ts');
+    t.refusals.add(t.mission.id, 'docs', 'web/Form.tsx');
+    // A change that opens nothing they were refused tells nobody.
+    expect((await t.call('set_owner', { path: 'README.md', member: 'api' })).text).toBe(
+      'README.md now belongs to api.',
+    );
+    // web is working, so its note is held for its turn end; docs is idle and is told at once.
+    docs.status = 'idle';
+    const moved = await t.call('set_owner', { path: 'src/api/**' });
+    expect(moved.text).toBe(
+      'src/api/** now belongs to nobody. web was refused src/api/types.ts earlier and is told when its turn ends that it can retry. docs was refused src/api/types.ts earlier and has been told that it can retry.',
+    );
+    expect(t.prompts).toEqual([
+      {
+        id: docs.id,
+        text: expect.stringMatching(/refused an edit to src\/api\/types\.ts; you can/),
+      },
+    ]);
+    expect(t.outbox.held(web.id)).toMatch(/^\[FlightDirector\] .*src\/api\/types\.ts.*try again/);
+    // Told once: the same change again says nothing more, and web/Form.tsx is still web's.
+    expect((await t.call('set_owner', { path: 'src/api/**' })).text).toBe(
+      'src/api/** now belongs to nobody.',
+    );
+    t.outbox.dispose();
   });
 
   it('lands only a mission whose plan the user approved, and starts nobody after landing', async () => {

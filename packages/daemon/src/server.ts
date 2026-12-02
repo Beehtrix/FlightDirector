@@ -47,8 +47,8 @@ import { type GitService, RequestError, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
-import { MissionService, repoMissionDefaults } from './missions.js';
-import { denyAnswer, refusedEdit } from './ownership.js';
+import { MissionService, missionEnded, repoMissionDefaults } from './missions.js';
+import { denyAnswer, RefusedEdits, refusedEdit } from './ownership.js';
 import { samePath } from './path-list.js';
 import { PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
@@ -107,7 +107,12 @@ export interface DaemonServices {
  * any failure here, lets the call through: a hook must never break a session.
  */
 function missionHookAnswer(
-  services: { registry: FlightRegistry; missions: MissionService; inbox: DirectorInbox },
+  services: {
+    registry: FlightRegistry;
+    missions: MissionService;
+    inbox: DirectorInbox;
+    refusals: RefusedEdits;
+  },
   flightId: string,
   payload: HookPayload,
 ): object {
@@ -118,6 +123,8 @@ function missionHookAnswer(
     const refused = me && mission ? refusedEdit(me, payload, mission) : null;
     if (!me || !mission || !refused) return {};
     const who = me.name ?? flightId;
+    // Remembered, so the member is told if set_owner later opens the file to it.
+    services.refusals.add(mission.id, who, refused.file);
     void services.missions.log(mission.id, {
       kind: 'refused',
       member: who,
@@ -213,6 +220,8 @@ function directorServices(
     missions: MissionService;
     landing: LandingService;
     outbox: MemberOutbox;
+    notes: NoteBoard;
+    refusals: RefusedEdits;
   },
 ): DirectorServices {
   const { registry, recent } = services;
@@ -224,6 +233,8 @@ function directorServices(
     runGit,
     landing: services.landing,
     outbox: services.outbox,
+    notes: services.notes,
+    refusals: services.refusals,
     create: async (cwd, options) => {
       const flight = registry.create(cwd, options);
       await recent
@@ -245,8 +256,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const inbox = new DirectorInbox(given.registry, services.missions);
   const outbox = new MemberOutbox(given.registry, services.missions, inbox);
   wireDirectorNotes(given.registry, services.missions, inbox, outbox);
-  const { cleanup } = wireMissionCleanup(directorServices({ ...services, outbox }));
-  const full = { ...services, inbox, outbox, cleanup };
+  const refusals = new RefusedEdits();
+  const { cleanup } = wireMissionCleanup(directorServices({ ...services, outbox, refusals }));
+  const full = { ...services, inbox, outbox, refusals, cleanup };
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -398,6 +410,7 @@ type Services = DaemonServices & {
   landing: LandingService;
   inbox: DirectorInbox;
   outbox: MemberOutbox;
+  refusals: RefusedEdits;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
 };
@@ -582,11 +595,15 @@ async function handleBoard(
     });
     return;
   }
+  // A member's note is typed to its mission's Director, which does not poll the board.
+  const mission = services.missions.get(me.constellation.id);
+  const missionId = mission && !missionEnded(mission) && me.role !== 'director' ? mission.id : null;
   const answer = await handleMcp(message, {
     me,
     flights: registry.list(),
     notes: services.notes,
     now: Date.now(),
+    ...(missionId ? { tellDirector: (text: string) => services.inbox.tell(missionId, text) } : {}),
     // A mission's Director also runs its crew (docs/SPEC.md, Flight Director, step 2).
     ...(me.role === 'director'
       ? {

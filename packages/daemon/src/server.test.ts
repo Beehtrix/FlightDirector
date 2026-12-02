@@ -342,6 +342,80 @@ describe('hooks API', () => {
     ]);
   });
 
+  it("types a member's note to the Director, and tells the member when its file is opened (#219)", async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const constellation = { id, name: 'Refunds' };
+    const members = [
+      { name: 'web', task: 'Form.', owns: [] },
+      { name: 'api', task: 'Endpoint.', owns: ['src/routes/**'] },
+    ];
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: { summary: '', members },
+      approved: true,
+      owners: [{ path: 'src/routes/**', member: 'api' }],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const worktree = {
+      repo: previous.cwd,
+      path: path.join(previous.cwd, '..', 'refunds-web'),
+      branch: 'constellation/refunds/web',
+      base: 'constellation/refunds/landing',
+    };
+    const director = registry.create(previous.cwd, {
+      constellation,
+      role: 'director',
+      name: 'Flight Director',
+    });
+    const web = registry.create(previous.cwd, { constellation, name: 'web', worktree });
+    const hook = (f: typeof web, body: object) =>
+      call('POST', `/hooks/${f.id}`, body, hookTokens.get(f.id));
+    const tool = async (f: typeof web, name: string, args: object) => {
+      const res = await call(
+        'POST',
+        `/mcp/${f.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        hookTokens.get(f.id),
+      );
+      return (await res.json()).result.content[0].text as string;
+    };
+    // Both idle, so what FlightDirector types to each arrives at once.
+    await hook(director, { hook_event_name: 'Stop' });
+    await hook(web, { hook_event_name: 'Stop' });
+    const typed = (i: number) => ptys[i]?.writes.join('') ?? '';
+    expect(typed(0)).toContain('[FlightDirector] web finished a turn.');
+    ptys[0]?.writes.splice(0);
+    await hook(director, { hook_event_name: 'UserPromptSubmit' });
+    await hook(director, { hook_event_name: 'Stop' });
+    expect(
+      JSON.parse(await tool(web, 'post_note', { text: 'Please open login.ts.' })),
+    ).toMatchObject({ directorTold: true });
+    expect(typed(0)).toContain('[FlightDirector] web left a note: Please open login.ts.');
+    // The Director's own note is typed to nobody.
+    await tool(director, 'post_note', { text: 'On it.' });
+    expect(typed(0)).not.toContain('On it.');
+    const refused = await hook(web, {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Edit',
+      tool_input: { file_path: path.join(worktree.path, 'src', 'routes', 'login.ts') },
+    });
+    expect((await refused.json()).hookSpecificOutput.permissionDecision).toBe('deny');
+    await hook(web, { hook_event_name: 'Stop' });
+    expect(await tool(director, 'set_owner', { path: 'src/routes/**', member: 'web' })).toBe(
+      'src/routes/** now belongs to web. web was refused src/routes/login.ts earlier and has been told that it can retry.',
+    );
+    expect(typed(1)).toContain(
+      'You were refused an edit to src/routes/login.ts; you can make it now',
+    );
+  });
+
   it('abandons a mission for the app only, and never one that landed', async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     const add = (mid: string, landedAt: number | null) =>

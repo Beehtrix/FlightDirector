@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import type { MissionRecord } from './missions.js';
-import { denyAnswer, refusedEdit } from './ownership.js';
+import { denyAnswer, MAX_REFUSED, RefusedEdits, refusedEdit } from './ownership.js';
 
 const ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
 const root = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-web');
@@ -93,6 +93,37 @@ describe('refusedEdit', () => {
       ),
     ).toBeNull();
     expect(refusedEdit(me(), pre('src/routes/login.ts'), undefined)).toBeNull();
+  });
+
+  it('says the Director is told, so the member does not wait for an answer', () => {
+    const reason = refusedEdit(me(), pre('src/routes/login.ts'), mission)?.reason;
+    expect(reason).toMatch(/Ask the Flight Director with post_note/);
+    expect(reason).toMatch(/the Director is told of this refusal and of your note/);
+    expect(reason).toMatch(/you are told here if the file is opened to you/);
+  });
+
+  it('remembers refused edits, and gives back the ones a change of owners opens, once', () => {
+    const refused = new RefusedEdits();
+    refused.add(ID, 'web', 'src/routes/login.ts');
+    refused.add(ID, 'Web', 'src/routes/login.ts');
+    refused.add(ID, 'web', 'src/routes/logout.ts');
+    refused.add(ID, 'docs', 'src/routes/login.ts');
+    // Nothing changed: api still owns them all.
+    expect(refused.opened(ID, mission.owners)).toEqual(new Map());
+    // One file goes to web: open to web only.
+    const toWeb = [...mission.owners, { path: 'src/routes/login.ts', member: 'WEB' }];
+    expect(refused.opened(ID, toWeb)).toEqual(new Map([['Web', ['src/routes/login.ts']]]));
+    // The folder goes to nobody: open to everyone still waiting, and then forgotten.
+    const open = [{ path: 'web', member: 'web' }];
+    expect(refused.opened(ID, open)).toEqual(
+      new Map([
+        ['web', ['src/routes/logout.ts']],
+        ['docs', ['src/routes/login.ts']],
+      ]),
+    );
+    expect(refused.opened(ID, open)).toEqual(new Map());
+    for (let i = 0; i < MAX_REFUSED + 5; i++) refused.add(ID, 'web', `src/routes/${i}.ts`);
+    expect(refused.opened(ID, []).get('web')).toHaveLength(MAX_REFUSED);
   });
 
   it('answers with Claude Code’s deny shape', () => {

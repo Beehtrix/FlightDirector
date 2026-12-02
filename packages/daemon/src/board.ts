@@ -62,7 +62,7 @@ const TOOLS = [
   },
   {
     name: 'post_note',
-    description: `Leave a short note for the other members of your constellation (at most ${MAX_NOTE} characters), for example which files you are about to change or an interface you changed.`,
+    description: `Leave a short note for the other members of your constellation (at most ${MAX_NOTE} characters), for example which files you are about to change or an interface you changed. In a mission the note is also typed to the Flight Director, so this is how you ask it for something.`,
     inputSchema: {
       type: 'object',
       properties: { text: { type: 'string', maxLength: MAX_NOTE } },
@@ -90,6 +90,8 @@ interface Context {
   now: number;
   /** Runs a Director-only tool (director.ts); only passed for a mission's Director. */
   director?: (tool: string, args: Json) => Promise<{ text: string; isError?: boolean }>;
+  /** Types a line to the mission's Director; only passed for a member of a running mission. */
+  tellDirector?: (text: string) => void;
 }
 
 /** The Director-only tools' names, refused to everyone else. */
@@ -158,7 +160,14 @@ function callTool(tool: string, args: Json, ctx: Context): { text: string; isErr
         return { text: `A note is at most ${MAX_NOTE} characters.`, isError: true };
       }
       const note = ctx.notes.post(c.id, ctx.me.id, name(ctx.me), text, ctx.now);
-      return { text: JSON.stringify({ posted: note.id }) };
+      // A mission's Director does not poll the notes: each one is typed to it, in full.
+      ctx.tellDirector?.(`${name(ctx.me)} left a note: ${text}`);
+      return {
+        text: JSON.stringify({
+          posted: note.id,
+          ...(ctx.tellDirector ? { directorTold: true } : {}),
+        }),
+      };
     }
     case 'read_notes': {
       const after = Number.isInteger(args.after) ? (args.after as number) : 0;

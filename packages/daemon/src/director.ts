@@ -16,6 +16,7 @@ import {
   planOwners,
   planProblem,
 } from '@fd/shared';
+import type { NoteBoard } from './board.js';
 import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.js';
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
@@ -27,6 +28,7 @@ import {
   missionEnded,
   missionFlights,
 } from './missions.js';
+import type { RefusedEdits } from './ownership.js';
 import { samePath } from './path-list.js';
 import type { WorktreeService } from './worktrees.js';
 
@@ -90,13 +92,13 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'crew_status',
     description:
-      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and its last message.",
+      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and its last message. Also the notes members posted since your last crew_status (read_notes reads them all).",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'set_owner',
     description:
-      'Give a repo-relative file, folder, or glob to a member of the plan, or to nobody (member omitted).',
+      'Give a repo-relative file, folder, or glob to a member of the plan, or to nobody (member omitted). A member that was refused an edit this opens is told it can retry, and the answer names it.',
     inputSchema: {
       type: 'object',
       properties: { path: { type: 'string' }, member: { type: 'string' } },
@@ -148,6 +150,10 @@ export interface DirectorServices {
   landing: LandingService;
   /** Prompts for members, held while one is working. */
   outbox: MemberOutbox;
+  /** The constellation notes, for the new ones crew_status lists. */
+  notes: NoteBoard;
+  /** Edits refused so far, so set_owner can tell a member a file is open to it now. */
+  refusals: RefusedEdits;
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -531,7 +537,7 @@ export async function callDirectorTool(
     }
 
     case 'crew_status':
-      return ok(await crewStatus(s, mission, flights));
+      return ok(await crewStatus(s, mission, flights, me));
 
     case 'set_owner': {
       const parsed = OwnedPath.safeParse(str('path'));
@@ -549,7 +555,7 @@ export async function callDirectorTool(
           `This mission already keeps ${MAX_OWNERS} owned paths, the most it can. Give a folder or a glob instead of single files.`,
         );
       }
-      await s.missions.update(mission.id, (r) => ({
+      const next = await s.missions.update(mission.id, (r) => ({
         ...r,
         owners: [
           ...r.owners.filter((o) => ownedKey(o.path) !== key),
@@ -560,7 +566,22 @@ export async function callDirectorTool(
         ? `${parsed.data} now belongs to ${member}.`
         : `${parsed.data} now belongs to nobody.`;
       await s.missions.log(mission.id, { kind: 'ownership', text });
-      return ok(text);
+      // A member that was refused one of these files does not know to try again: tell it.
+      const told: string[] = [];
+      for (const [name, files] of s.refusals.opened(mission.id, next.owners)) {
+        const f = memberFlight(mission, flights, name);
+        if (!f) continue;
+        const list = `${files.slice(0, 20).join(', ')}${files.length > 20 ? ` and ${files.length - 20} more` : ''}`;
+        const how = s.outbox.send(
+          f,
+          `[FlightDirector] The Flight Director changed who owns files in this mission. You were refused an edit to ${list}; you can make it now, so try again.`,
+        );
+        if (how === 'full') continue;
+        told.push(
+          `${flightName(f)} was refused ${list} earlier and ${how === 'sent' ? 'has been told' : 'is told when its turn ends'} that it can retry.`,
+        );
+      }
+      return ok([text, ...told].join(' '));
     }
 
     case 'stop_member': {
@@ -637,13 +658,24 @@ export async function callDirectorTool(
   }
 }
 
-/** crew_status: every plan member, running or not, with what git and the hooks know about it. */
+/** The newest note each mission's crew_status has listed, so the next call lists only newer ones. */
+const notesSeen = new Map<string, number>();
+
+/**
+ * crew_status: every plan member, running or not, with what git and the hooks know about it,
+ * and the notes posted since the last call.
+ */
 async function crewStatus(
   s: DirectorServices,
   mission: MissionRecord,
   flights: readonly FlightInfo[],
+  me: FlightInfo,
 ) {
   const { members } = missionFlights(mission.id, flights);
+  // Read before git is asked anything, so two calls at once never list a note twice.
+  const posted = s.notes.read(mission.id, notesSeen.get(mission.id) ?? 0);
+  const newest = posted.at(-1);
+  if (newest) notesSeen.set(mission.id, newest.id);
   const overlaps = constellationOverlaps(flights);
   const landing = landingBranch(mission.name);
   const nameOf = (id: string | null) =>
@@ -694,6 +726,10 @@ async function crewStatus(
     base: mission.base,
     planApproved: mission.approved,
     members: rows,
+    // The Director's own notes are left out; read_notes has every note.
+    notesSinceLastCall: posted
+      .filter((n) => n.from !== me.id)
+      .map((n) => ({ from: n.name, text: n.text, at: new Date(n.at).toISOString() })),
   };
 }
 
