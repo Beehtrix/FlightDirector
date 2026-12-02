@@ -143,6 +143,33 @@ describe('MissionService', () => {
     await expect(b.update('missing', (r) => r)).rejects.toThrow(/unknown mission/);
   });
 
+  it('never saves over a missions.json it could not read, and keeps its missions once it can', async () => {
+    const file = path.join(dir, 'held.json');
+    const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    const original = JSON.stringify([record()]);
+    writeFileSync(file, original);
+    // Another program holds the file while the daemon starts, and through the first save.
+    let held = true;
+    const read = (f: string) =>
+      held
+        ? Promise.reject(Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' }))
+        : Promise.resolve(readFileSync(f, 'utf8'));
+    const m = new MissionService(file, null, Date.now, read);
+    await m.load();
+    expect(m.list()).toEqual([]);
+    await m.add(record({ id: other, name: 'Started meanwhile' }));
+    await m.settled();
+    expect(readFileSync(file, 'utf8')).toBe(original);
+    held = false;
+    await m.update(other, (r) => ({ ...r, approved: true }));
+    await m.settled();
+    expect(m.list().map((r) => r.id)).toEqual([ID, other]);
+    expect(JSON.parse(readFileSync(file, 'utf8')).map((r: { id: string }) => r.id)).toEqual([
+      ID,
+      other,
+    ]);
+  }, 30_000);
+
   it('keeps logs in memory without a folder', async () => {
     const m = new MissionService(null, null, () => 7);
     await m.add(record());

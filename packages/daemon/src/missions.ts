@@ -18,6 +18,7 @@ import {
   type PermissionCard,
 } from '@fd/shared';
 import { z } from 'zod';
+import type { ReadText } from './json-file.js';
 import { JsonStore } from './layouts.js';
 
 /** The most owned paths a mission keeps: every member of the largest plan with a full list. */
@@ -145,20 +146,39 @@ export class MissionService {
   readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
   #records: MissionRecord[] = [];
 
-  constructor(file: string | null, logDir: string | null, now: () => number = Date.now) {
-    this.#store = new JsonStore(file, MissionRecords, [], (json) =>
-      Array.isArray(json) ? json.filter((r) => MissionRecord.safeParse(r).success) : [],
+  /** missions.json is there but could not be read yet, so it must not be saved over. */
+  #unread = false;
+
+  constructor(
+    file: string | null,
+    logDir: string | null,
+    now: () => number = Date.now,
+    read?: ReadText,
+  ) {
+    this.#store = new JsonStore(
+      file,
+      MissionRecords,
+      [],
+      (json) => (Array.isArray(json) ? json.filter((r) => MissionRecord.safeParse(r).success) : []),
+      read,
     );
     this.#logDir = logDir;
     this.#now = now;
   }
 
-  /** Reads the saved missions; call once at startup. A file that cannot be read starts empty. */
+  /**
+   * Reads the saved missions; call once at startup. A file that exists but cannot be read
+   * (another program holds it) starts empty, and is read again before anything is saved.
+   */
   async load(): Promise<void> {
-    this.#records = await this.#store.get().catch((err: unknown) => {
+    try {
+      this.#records = await this.#store.get();
+      this.#unread = false;
+    } catch (err) {
       console.error('daemon: could not load missions:', err);
-      return [];
-    });
+      this.#records = [];
+      this.#unread = true;
+    }
   }
 
   list(): MissionRecord[] {
@@ -248,6 +268,23 @@ export class MissionService {
 
   async #save(): Promise<void> {
     for (const listener of this.#listeners) listener();
+    if (this.#unread) {
+      // Never save over a file that was not read: read it now, and keep the missions it holds
+      // beside the ones started or changed since.
+      let saved: MissionRecord[];
+      try {
+        saved = await this.#store.get();
+      } catch (err) {
+        console.error('daemon: missions are not being saved, missions.json cannot be read:', err);
+        return;
+      }
+      if (this.#unread) {
+        this.#unread = false;
+        const known = new Set(this.#records.map((r) => r.id));
+        this.#records = [...saved.filter((r) => !known.has(r.id)), ...this.#records];
+        for (const listener of this.#listeners) listener();
+      }
+    }
     await this.#store
       .put(this.#records)
       .catch((err: unknown) => console.error('daemon: could not save missions:', err));
