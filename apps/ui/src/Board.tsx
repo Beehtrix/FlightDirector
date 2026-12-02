@@ -75,7 +75,12 @@ import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
 import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
-import { confirmCloseUnsaved, confirmDiscardUnsaved, useBoard } from './store';
+import {
+  confirmCloseUnsaved,
+  confirmDiscardUnsaved,
+  confirmReconnectUnsaved,
+  useBoard,
+} from './store';
 import { confirmRemoveWorktree } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
@@ -99,6 +104,7 @@ export function Board({
   resume,
   git,
   saveSettings,
+  onReconnect,
 }: {
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
@@ -108,11 +114,14 @@ export function Board({
   resume: Resume;
   git: GitApi;
   saveSettings: (settings: Settings) => Promise<void>;
+  /** Connect to the daemon again and build the board from what it has now. */
+  onReconnect: () => void;
 }) {
   const flights = useBoard((s) => s.flights);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
   const resumeUnsaved = useBoard((s) => s.resumeUnsaved);
+  const disconnected = useBoard((s) => s.disconnected);
   const update = useBoard((s) => s.update);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
@@ -626,6 +635,23 @@ export function Board({
                   </div>
                 </aside>
                 <div className="main">
+                  {disconnected && (
+                    <p className="board-notice board-disconnected" role="alert">
+                      <span>
+                        Disconnected from FlightDirector. The board is out of date, and what you
+                        type does not reach your flights.
+                      </span>
+                      <button
+                        type="button"
+                        title="Connect again and show the flights as they are now"
+                        onClick={() => {
+                          if (confirmReconnectUnsaved()) onReconnect();
+                        }}
+                      >
+                        Reconnect
+                      </button>
+                    </p>
+                  )}
                   {resumeUnsaved && (
                     <p className="board-notice" role="status">
                       Flights cannot be saved for resume: flights.json could not be read. They will

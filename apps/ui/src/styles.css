@@ -574,6 +574,26 @@ body,
   border-bottom: 1px solid var(--line);
 }
 
+.board-disconnected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-disconnected span {
+  flex: 1;
+}
+
+.board-disconnected button {
+  padding: 3px 10px;
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border: 1px solid var(--fd-primary);
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
 .resume {
   padding: 10px 12px;
   background: var(--surface-1);

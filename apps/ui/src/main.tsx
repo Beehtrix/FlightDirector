@@ -70,7 +70,7 @@ function App() {
         ensureDevFlights(conn),
       ]);
       if (cancelled) return;
-      useBoard.setState({ layouts, resumable, settings });
+      useBoard.setState({ layouts, resumable, settings, disconnected: false });
 
       // Global hotkeys are registered by Electron main; it reports the ones another app holds.
       const applyGlobal = async (s: Settings) => {
@@ -127,7 +127,10 @@ function App() {
           useBoard.setState((s) => ({
             gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },
           })),
-        undefined,
+        // Closing the socket on the way out (a reconnect, a reload) is not a dropped connection.
+        () => {
+          if (!cancelled) useBoard.setState({ disconnected: true });
+        },
         undefined,
         (resumeUnsaved) => useBoard.setState({ resumeUnsaved }),
         {
@@ -191,6 +194,10 @@ function App() {
       resume={state.resume}
       git={state.git}
       saveSettings={state.saveSettings}
+      onReconnect={() => {
+        setState({ kind: 'loading' });
+        setAttempt((n) => n + 1);
+      }}
     />
   );
 }

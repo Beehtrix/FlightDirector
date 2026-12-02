@@ -40,6 +40,8 @@ interface BoardState {
   missions: MissionInfo[];
   /** Mission logs read so far, by mission id; live lines are added as they are written. */
   missionLogs: Record<string, MissionLogEntry[]>;
+  /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
+  disconnected: boolean;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -57,6 +59,7 @@ export const useBoard = create<BoardState>()(() => ({
   boardNotes: {},
   missions: [],
   missionLogs: {},
+  disconnected: false,
 }));
 
 /**
@@ -68,6 +71,17 @@ export function confirmDiscardUnsaved(): boolean {
   if (n === 0) return true;
   const files = n === 1 ? 'A file has' : `${n} files have`;
   return window.confirm(`${files} unsaved changes. Change the layout and discard them?`);
+}
+
+/**
+ * Before the board reconnects to the daemon, which builds it again: true if no file tab has
+ * unsaved edits, or the user agrees to lose them.
+ */
+export function confirmReconnectUnsaved(): boolean {
+  const n = useBoard.getState().unsavedFiles.length;
+  if (n === 0) return true;
+  const files = n === 1 ? 'A file has' : `${n} files have`;
+  return window.confirm(`${files} unsaved changes. Reconnect and discard them?`);
 }
 
 /**
