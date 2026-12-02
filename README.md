@@ -14,7 +14,7 @@ Running eight Claude Code sessions today means eight editor windows. Each one co
 
 FlightDirector replaces those windows with one **board**. Each session is a **flight**: the real `claude` CLI running in its own folder, with full fidelity (slash commands, skills, auth, permission modes). The board shows every flight's status, raises a **Houston** alert when a flight is blocked on you, and takes you to the next one with a single keystroke.
 
-![Demo: approve a blocked flight, watch it work, then browse its files and open a diff.](docs/images/demo.gif)
+![Demo: one flight from Recent, then two side by side, a saved launch of four where one turns red and is answered in its tile, and eight flights on one board.](docs/images/demo.gif)
 
 *Approve a flight that needs you, watch it work, then browse its files and review the diff, without leaving the board. (The wait while Claude works is sped up.)*
 
