@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Settings } from './hotkeys.js';
 import {
+  AFTER_LANDING,
   braceAlternatives,
   directorBrief,
   globMatches,
@@ -246,6 +247,13 @@ describe('missions', () => {
       /the push \(nothing is pushed\), issues to close, things to check by eye/,
     );
     expect(brief).toContain('Offer to do the ones you can');
+    // What it may do after landing, in the same words as the answer of its land tool: follow-up
+    // on the user's own word, a push included, in the base's checkout.
+    expect(brief).toContain('start nothing on your own');
+    expect(brief).toContain(AFTER_LANDING);
+    expect(AFTER_LANDING).toMatch(/a push included, but only the user can ask/);
+    expect(brief).toContain('on main in the folder where it is checked out, not in this worktree');
+    expect(brief).toContain('never push (step 7 has the one exception)');
     // It read as a reason not to offer.
     expect(brief).not.toContain('change nothing more');
   });

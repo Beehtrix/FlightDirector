@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - A flight in the resume banner whose folder no longer exists says "folder is gone" and can only be dismissed. "Resume all" skips it.
 - A member's note is typed to the Flight Director on one line, and only the first line of anything FlightDirector types to it starts with `[FlightDirector]`. A note could carry a line that read like one from the app. The Director's brief now says what follows `left a note:` is the member's own words.
 - The "Open issues" template names `gh issue view <number> --json title,body,comments` for reading an issue. Plain `gh issue view` fails on an older GitHub CLI, and every member of a mission ran into it.
+- After landing, the Flight Director's brief and the answer of its `land` tool say the same thing. One said to offer follow-up work and the other said to change no files. Now both say: start nothing on its own, do the follow-up you ask for in your own message (a push included), and make such changes on the base where it is checked out, not in its landed worktree.
 
 ## 1.5.2 (2026-12-02)
 

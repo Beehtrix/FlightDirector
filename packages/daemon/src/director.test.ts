@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { FlightInfo, HookPayload } from '@fd/shared';
+import { AFTER_LANDING, type FlightInfo, type HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NoteBoard } from './board.js';
 import {
@@ -395,7 +395,11 @@ describe('Director tools', () => {
     const landed = await t.call('land', { summary: 'Done.' });
     expect(landed.isError).toBeFalsy();
     expect(landed.text).toMatch(/^Landed 1 commit on main/);
-    expect(landed.text).toMatch(/You stay here to answer the user/);
+    // After landing it says what the brief says: nothing on its own, follow-up on the user's word.
+    expect(landed.text).toContain('start nothing on your own');
+    expect(landed.text).toContain(AFTER_LANDING);
+    expect(landed.text).toContain('on main in the folder where it is checked out');
+    expect(landed.text).not.toMatch(/do not change files/);
     expect(t.missions.get(t.mission.id)?.landRefused).toBeUndefined();
     expect((await t.call('propose_plan', plan)).text).toMatch(/already landed/);
     expect((await t.call('crew_status', {})).isError).toBeFalsy();

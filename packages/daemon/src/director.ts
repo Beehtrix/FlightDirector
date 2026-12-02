@@ -2,6 +2,7 @@
 // and steering members, ownership, the log, and the notes FlightDirector types into the Director
 // when something happens to its crew. Everything is about the asking Director's own mission.
 import {
+  AFTER_LANDING,
   branchSlug,
   constellationOverlaps,
   type FlightInfo,
@@ -688,7 +689,7 @@ export async function callDirectorTool(
         text: `Landed ${commits} on ${landed.base}${summary ? `: ${summary}` : '.'}`,
       });
       return ok(
-        `Landed ${commits} on ${landed.base}. Tell the user it is done, in a few lines. FlightDirector now stops the members and removes their worktrees and branches. You stay here to answer the user's questions: the mission is over, so do not change files, merge, or start members. Your own worktree and branch are removed when your session ends.`,
+        `Landed ${commits} on ${landed.base}. Tell the user it is done, in a few lines, and what is left for them (step 7 of your brief). FlightDirector now stops the members and removes their worktrees and branches. You stay here for the user: the planned work is over, so start nothing on your own, and no members. ${AFTER_LANDING} Make such changes on ${landed.base} in the folder where it is checked out, not in this worktree: your branch has landed, and your worktree and branch are removed when your session ends.`,
       );
     }
 
