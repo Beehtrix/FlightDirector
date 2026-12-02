@@ -9,6 +9,7 @@ import {
   FLIGHT,
   type FlightParams,
   fillEmptyTiles,
+  MISSION,
 } from './dock';
 import { flightLabel, initialPreset } from './layout';
 
@@ -27,7 +28,7 @@ interface GroupState {
  * restarts, so a panel keeps its flight if it still exists, otherwise takes a live flight in the
  * same folder, otherwise becomes an empty tile. Empty tiles get fresh ids. Diff and file tabs
  * follow their flight to its new id, and are dropped when it is gone; a tile left with no tabs
- * becomes an empty tile. Returns a new layout.
+ * becomes an empty tile. Mission views stay as they are. Returns a new layout.
  */
 export function remapLayout(
   layout: SerializedDockview,
@@ -51,6 +52,11 @@ export function remapLayout(
   const moved = new Map<FlightId, FlightId>();
   for (const state of states) {
     if (isFlightTab(state)) continue;
+    // A mission view belongs to no flight, and mission ids outlive a daemon restart: it stays.
+    if (state.contentComponent === MISSION) {
+      panels[state.id] = state;
+      continue;
+    }
     const params = flightParams(state);
     let flight = params ? byId.get(params.flightId) : undefined;
     if (params && !flight) {
