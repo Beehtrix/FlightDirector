@@ -81,17 +81,23 @@ export class LandingService {
       }
     }
 
-    // Every member's work must be in the Director's branch, unless the Director stopped it.
+    // Every member's work must be in the Director's branch, unless the Director stopped it: the
+    // plan's members, and any that started under an earlier plan the Director has replaced since.
+    const names = new Map<string, string>();
+    for (const name of [
+      ...(mission.plan?.members.map((m) => m.name) ?? []),
+      ...members.flatMap((f) => (f.name ? [f.name] : [])),
+    ]) {
+      if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+    }
     const unmerged: string[] = [];
-    for (const m of mission.plan?.members ?? []) {
-      const branch = memberBranch(mission.name, m.name);
+    for (const [key, name] of names) {
+      const branch = memberBranch(mission.name, name);
       if (!(await this.#has(repo, `refs/heads/${branch}`))) continue;
       if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) continue;
-      const flight = members
-        .filter((f) => (f.name ?? '').toLowerCase() === m.name.toLowerCase())
-        .at(-1);
+      const flight = members.filter((f) => (f.name ?? '').toLowerCase() === key).at(-1);
       if (flight?.stopped) continue;
-      unmerged.push(m.name);
+      unmerged.push(name);
     }
     if (unmerged.length) {
       return refuse(
