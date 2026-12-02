@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Settings } from './hotkeys.js';
+import { ABSOLUTE_PATH, Settings } from './hotkeys.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
 
@@ -35,10 +35,6 @@ export type FlightId = z.infer<typeof FlightId>;
 // Each allowed flag takes exactly one value as the next argument. The daemon sets
 // --settings and --resume itself.
 const ALLOWED_CLAUDE_FLAGS = new Set(['--permission-mode', '--model', '--add-dir']);
-
-// Drive-letter (C:\ or C:/), UNC (\\server), or POSIX root. Not node:path, because the
-// renderer validates with this schema too.
-const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
 
 /** Why `args` may not be passed to `claude`, or null if every flag is allowlisted. */
 export function claudeArgsError(args: readonly string[]): string | null {

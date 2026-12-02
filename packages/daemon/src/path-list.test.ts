@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MAX_RECENT_FOLDERS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { pathKey, samePath } from './path-list.js';
+import { isInside, pathKey, samePath } from './path-list.js';
 import { RecentStore } from './recent.js';
 import { WorktreeRepoStore } from './worktrees.js';
 
@@ -38,6 +38,22 @@ describe('PathListStore', () => {
     await writeFile(file, JSON.stringify([1, '', ...paths]));
     expect(await new RecentStore(file).get()).toEqual(paths.slice(0, MAX_RECENT_FOLDERS));
     expect((await readdir(dir)).some((f) => f.startsWith('recent.corrupt-'))).toBe(true);
+  });
+});
+
+describe('isInside', () => {
+  it('is true for the folder and what is in it, and false for siblings and parents', () => {
+    const root = path.join('C:', 'a');
+    for (const [child, expected] of [
+      [root, true],
+      [path.join(root, 'b', 'c.ts'), true],
+      [path.join(root, '..notes.md'), true],
+      [path.join('C:', 'ab'), false],
+      [path.join('C:', 'a', '..', 'x'), false],
+      [path.join('C:'), false],
+    ] as const) {
+      expect(isInside(child, root)).toBe(expected);
+    }
   });
 });
 

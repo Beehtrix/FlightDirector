@@ -15,6 +15,7 @@ import {
   type PrInfo,
 } from '@fd/shared';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
+import { isInside } from './path-list.js';
 import { PrCache } from './pr.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
@@ -366,9 +367,7 @@ function checkSha(sha: string): void {
 
 /** Whether `candidate` is `rootReal` or inside it. Also right for a drive root such as D:\. */
 export function inside(rootReal: string, candidate: string): boolean {
-  const rel = path.relative(rootReal, candidate);
-  // A name like "..notes.md" is inside; only a ".." segment leads out.
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  return isInside(candidate, rootReal);
 }
 
 /**

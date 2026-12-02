@@ -7,7 +7,7 @@ import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
 import { GitError, type GitService, makeGitRunner, RequestError, type RunGit } from './git.js';
-import { PathListStore, pathKey, samePath } from './path-list.js';
+import { isInside, PathListStore, pathKey, samePath } from './path-list.js';
 
 /**
  * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
@@ -68,8 +68,7 @@ export function parseWorktreeList(out: string): ListedWorktree[] {
 
 /** Whether `p` is `folder` or inside it. */
 export function insidePath(p: string, folder: string): boolean {
-  const rel = path.relative(folder, p);
-  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  return isInside(p, folder);
 }
 
 /**

@@ -13,6 +13,16 @@ export function samePath(a: string, b: string): boolean {
 }
 
 /**
+ * Whether `child` is `folder` or inside it. A name like "..notes.md" is inside; only a ".."
+ * segment leads out. The one containment check: git.ts's inside and worktrees.ts's insidePath
+ * call it.
+ */
+export function isInside(child: string, folder: string): boolean {
+  const rel = path.relative(folder, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+/**
  * A JSON list of folders the daemon keeps for itself. Changes are serialized, since each one
  * reads the file and writes it back.
  */

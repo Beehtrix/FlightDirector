@@ -685,12 +685,12 @@ function readBody(req: http.IncomingMessage, limit: number): Promise<string | nu
   });
 }
 
-/** The flight with this id, or null after answering 404. */
 /** Why a flight whose worktree was removed cannot resume or start again. */
 function worktreeGone(flight: FlightInfo): string {
   return `this flight's worktree was removed: ${flight.cwd}`;
 }
 
+/** The flight with this id, or null after answering 404. */
 function flightOr404(
   res: http.ServerResponse,
   registry: FlightRegistry,

@@ -88,12 +88,6 @@ const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true
 const STATUS_REUSE_MS = 250;
 
 /**
- * How long a flight folder's tree root is reused. The Files view lists every open folder on each
- * repo change, and the root only changes when a repo is created or removed around the folder.
- */
-const ROOT_REUSE_MS = 5000;
-
-/**
  * A file's hash is trusted from its size and modified time only once that time is this old, so a
  * second write within the file system's timestamp resolution (2 s on FAT) is never missed.
  */
@@ -147,11 +141,6 @@ export class FileService {
   readonly #now: () => number;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<string, { started: number; output: Promise<string> }>();
-  /** Each flight folder's tree root, reused for ROOT_REUSE_MS after it was asked for. */
-  readonly #roots = new Map<
-    string,
-    { at: number; root: Promise<{ root: string; repo: boolean }> }
-  >();
   /** The hash of each file read lately, by real path, with the size and time it had then. */
   readonly #hashes = new Map<string, { size: number; mtimeMs: number; hash: string }>();
 
@@ -179,24 +168,13 @@ export class FileService {
     return entry.output;
   }
 
-  /** The tree's root and whether it is a git repo. */
-  #root(cwd: string): Promise<{ root: string; repo: boolean }> {
-    const now = this.#now();
-    const cached = this.#roots.get(cwd);
-    if (cached && now - cached.at < ROOT_REUSE_MS) return cached.root;
-    const entry = {
-      at: now,
-      root: this.#git
-        .root(cwd)
-        .then((repoRoot) =>
-          repoRoot ? { root: repoRoot, repo: true } : { root: path.resolve(cwd), repo: false },
-        ),
-    };
-    this.#roots.set(cwd, entry);
-    entry.root.catch(() => {
-      if (this.#roots.get(cwd) === entry) this.#roots.delete(cwd);
-    });
-    return entry.root;
+  /**
+   * The tree's root and whether it is a git repo, through the git service's shared root cache,
+   * so the Files and Git views agree (a folder that just became a repo is seen at once).
+   */
+  async #root(cwd: string): Promise<{ root: string; repo: boolean }> {
+    const repoRoot = await this.#git.cachedRoot(cwd);
+    return repoRoot ? { root: repoRoot, repo: true } : { root: path.resolve(cwd), repo: false };
   }
 
   /** The real path of `rel` under the root, or a RequestError if it is outside or missing. */

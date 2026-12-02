@@ -4,6 +4,12 @@
 // how the global ones are registered.
 import { z } from 'zod';
 
+/**
+ * Drive-letter (C:\ or C:/), UNC (\\server), or POSIX root. Not node:path, because the renderer
+ * validates with these schemas too. One rule for every absolute path the schemas accept.
+ */
+export const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
+
 export const HotkeyAction = z.enum([
   'nextFlight',
   'showHide',
@@ -72,11 +78,7 @@ export const Settings = z.object({
    * Where launch worktrees go: <root>\<repo>\<flight>. Unset means beside each repo:
    * <repo's parent>\.flights\<repo>\<flight>.
    */
-  worktreeRoot: z
-    .string()
-    .max(1024)
-    .regex(/^(?:[A-Za-z]:[\\/]|\\\\|\/)/, 'must be an absolute path')
-    .optional(),
+  worktreeRoot: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path').optional(),
   /** Opt-in: a toast when a flight finishes while the board is not in front. */
   toastOnDone: z.boolean().optional(),
   terminalFontSize: z
