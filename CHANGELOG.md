@@ -9,6 +9,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - A landed mission's Flight Director can be resumed after a restart. Quitting (or restarting to update) while it was still running used to remove its worktree at the next start and then offer a Resume that failed with "cwd is not a directory". Its worktree and branch now stay while it waits in the resume banner, and go once it has ended or you dismiss it.
 - A flight in the resume banner whose folder no longer exists says "folder is gone" and can only be dismissed. "Resume all" skips it.
 - A member's note is typed to the Flight Director on one line, and only the first line of anything FlightDirector types to it starts with `[FlightDirector]`. A note could carry a line that read like one from the app. The Director's brief now says what follows `left a note:` is the member's own words.
+- The "Open issues" template names `gh issue view <number> --json title,body,comments` for reading an issue. Plain `gh issue view` fails on an older GitHub CLI, and every member of a mission ran into it.
 
 ## 1.5.2 (2026-12-02)
 

@@ -327,6 +327,8 @@ describe('goal templates and standing instructions', () => {
     // Fixed issues are closed only once the user says so.
     const issues = MISSION_TEMPLATES.find((t) => t.id === 'issues')?.goal ?? '';
     expect(issues).toMatch(/After landing, tell me which issues are fully fixed and ask before/);
+    // The form of gh issue view that also works on an older gh.
+    expect(issues).toContain('gh issue view <number> --json title,body,comments');
     expect(issues).toMatch(/close each with a comment naming its commit/);
     expect(issues).toMatch(/tick the finished items of the ones that are partly done/);
     // Plain text, in the project's own style.

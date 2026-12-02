@@ -237,7 +237,7 @@ export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
   {
     id: 'issues',
     name: 'Open issues',
-    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why. After landing, tell me which issues are fully fixed and ask before closing them; when I say yes, close each with a comment naming its commit, and tick the finished items of the ones that are partly done.",
+    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view <number> --json title,body,comments, and have members read them the same way: a plain gh issue view fails on an older gh). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why. After landing, tell me which issues are fully fixed and ask before closing them; when I say yes, close each with a comment naming its commit, and tick the finished items of the ones that are partly done.",
   },
   {
     id: 'feature',
