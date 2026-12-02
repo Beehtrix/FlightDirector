@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- A flight's row buttons (Rename, Pop out, Mute, Stop, and the rest) now sit over its status line instead of its name, so clicking a flight's name in the list always shows it instead of renaming it or popping it out.
 - **Recent** in the sidebar shows the 5 newest folders with **More** for the rest, and its heading collapses the section; open or closed is remembered. Flights that need you stay in view instead of being pushed below the fold.
 - Tiles no longer flash blank when you change the layout, leave the list view, or show the board from the tray: each tile shows its last screen at once and swaps in the flight's live screen in the same frame.
 - Security hardening: the Git and Files views' git queries ignore a repo's `core.fsmonitor` setting, and flights start `claude` without cmd.exe searching the flight's folder for programs.
