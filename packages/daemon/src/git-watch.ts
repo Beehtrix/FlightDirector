@@ -2,7 +2,9 @@
 // panel). Uses Node's recursive fs.watch: on Windows it is the OS change feed, with no scan of
 // the tree up front, which matters for big repos.
 import { watch as fsWatch } from 'node:fs';
+import path from 'node:path';
 import type { FlightRegistry } from './flights.js';
+import { insidePath } from './worktrees.js';
 
 export interface WatcherLike {
   close(): void;
@@ -62,15 +64,27 @@ export class GitWatch {
   readonly #pending = new Set<string>();
   // Flights whose folder is in no repo; looked up once, not on every flight change.
   readonly #noRepo = new Set<string>();
+  // Folders whose changes never matter to a flight's panel, wherever they sit in a repo (one
+  // that holds the home folder, for example): the app's own data and Claude Code's session files,
+  // which change on every status change and every message.
+  readonly #skip: readonly string[];
 
   constructor(
     root: (cwd: string) => Promise<string | null>,
     announce: (flightId: string) => void,
     watch: WatchFn = defaultWatch,
+    skip: readonly string[] = [],
   ) {
     this.#root = root;
     this.#announce = announce;
     this.#watch = watch;
+    this.#skip = skip;
+  }
+
+  #skipped(root: string, rel: string): boolean {
+    if (isIgnored(rel)) return true;
+    const full = path.join(root, rel);
+    return this.#skip.some((dir) => insidePath(full, dir));
   }
 
   /** Start watching a flight's repo. Folders outside any repo are not watched. */
@@ -101,7 +115,7 @@ export class GitWatch {
       const current = repo;
       try {
         current.watcher = this.#watch(root, (_event, filename) => {
-          if (filename !== null && isIgnored(filename)) return;
+          if (filename !== null && this.#skipped(root, filename)) return;
           if (current.timer) clearTimeout(current.timer);
           current.timer = setTimeout(() => {
             current.timer = null;

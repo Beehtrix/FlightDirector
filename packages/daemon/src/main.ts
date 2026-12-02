@@ -39,6 +39,9 @@ const git = new GitService();
 const gitWatch = new GitWatch(
   (cwd) => git.root(cwd),
   (flightId) => registry.announce({ type: 'git-changed', flightId }),
+  undefined,
+  // A repo can hold these (when the home folder is a repo); they change all the time.
+  [...(dataDir ? [dataDir] : []), path.join(os.homedir(), '.claude')],
 );
 wireGitWatch(registry, gitWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);

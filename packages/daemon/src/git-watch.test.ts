@@ -85,6 +85,31 @@ describe('GitWatch', () => {
     expect(changed).toEqual([]);
   });
 
+  it("ignores the app's data folder and Claude's session files inside a watched repo", async () => {
+    const watchers = new Map<string, FakeWatcher>();
+    const changed: string[] = [];
+    const gw = new GitWatch(
+      async () => 'C:\\Users\\Jane Doe',
+      (id) => changed.push(id),
+      (dir, listener) => {
+        const w = new FakeWatcher();
+        w.on('change', (name: string) => listener('change', name));
+        watchers.set(dir, w);
+        return w;
+      },
+      ['C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector', 'C:\\Users\\Jane Doe\\.claude'],
+    );
+    await gw.track('f1', 'C:\\Users\\Jane Doe\\notes');
+    const w = watchers.get('C:\\Users\\Jane Doe') as FakeWatcher;
+    w.emit('change', 'AppData\\Roaming\\FlightDirector\\flights.json');
+    w.emit('change', '.claude\\projects\\x\\session.jsonl');
+    vi.advanceTimersByTime(1000);
+    expect(changed).toEqual([]);
+    w.emit('change', 'notes\\todo.md');
+    vi.advanceTimersByTime(500);
+    expect(changed).toEqual(['f1']);
+  });
+
   it('closes the watcher when the last flight in the repo is untracked', async () => {
     const { gw, watchers } = setup({ 'C:\\r\\a': 'C:\\r', 'C:\\r\\b': 'C:\\r' });
     await gw.track('f1', 'C:\\r\\a');
