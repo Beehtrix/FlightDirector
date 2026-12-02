@@ -726,6 +726,23 @@ describe('stop, resume, and close', () => {
     expect(registry.list().map((f) => f.id)).toEqual([next.id]);
   });
 
+  it('keeps a member in its constellation from start through Start again', async () => {
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Checkout rework' };
+    const res = await call('POST', '/flights', { cwd: previous.cwd, name: 'api', constellation });
+    expect(res.status).toBe(201);
+    const first = await res.json();
+    expect(first.constellation).toEqual(constellation);
+    await call('POST', `/flights/${first.id}/stop`);
+    await exited(first.id);
+    const next = await (await call('POST', `/flights/${first.id}/restart`)).json();
+    expect(next.constellation).toEqual(constellation);
+    const bad = await call('POST', '/flights', {
+      cwd: previous.cwd,
+      constellation: { id: 'not-a-uuid', name: 'x' },
+    });
+    expect(bad.status).toBe(400);
+  });
+
   it('starts one flight when Start again is sent twice at once', async () => {
     const first = registry.create(previous.cwd, { name: 'api' });
     await call('POST', `/flights/${first.id}/stop`);

@@ -1,7 +1,7 @@
 import type { FlightInfo, SavedLaunch } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
-import { notStartedNote } from './launchForm';
+import { notStartedNote, startPlan } from './launchForm';
 
 /**
  * Saved launches as one-click buttons under Launch: a click starts every flight in that launch,
@@ -44,7 +44,8 @@ export function SavedLaunches({
     setError(null);
     setBusy(launch.name);
     try {
-      const { started, failed } = await launches.start(launch.flights);
+      const plan = startPlan(launch, () => crypto.randomUUID());
+      const { started, failed } = await launches.start(plan.templates, plan.constellation);
       onLaunched(started);
       if (failed.length > 0) {
         setError(notStartedNote(started.length, failed));

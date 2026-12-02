@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import {
   branchFor,
+  type ConstellationForm,
+  DEFAULT_BRIEF,
+  memberBranch,
+  memberTemplatesFrom,
   notStartedNote,
   type Row,
   rowsFromLaunch,
@@ -10,6 +14,7 @@ import {
   templatesFrom,
   toggleOwnPrompt,
   uniqueName,
+  withBrief,
 } from './launchForm';
 import { flightTitle } from './layout';
 
@@ -54,6 +59,11 @@ export function LaunchDialog({
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  // Set while the Constellation switch is on (docs/SPEC.md, Constellation).
+  const [constellation, setConstellation] = useState<ConstellationForm | null>(null);
+  // One id per constellation launched from this dialog, so launching the ones that failed again
+  // adds them to the same constellation.
+  const constellationId = useRef<string | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -77,6 +87,10 @@ export function LaunchDialog({
       const next = [...old];
       for (const repoPath of paths) {
         if (next.some((r) => samePath(r.repoPath, repoPath))) continue;
+        if (constellation && next.length > 0) {
+          setNote('A constellation works on one repo. Use Add member for another task in it.');
+          continue;
+        }
         next.push({
           key: nextKey++,
           include: true,
@@ -114,8 +128,10 @@ export function LaunchDialog({
     setCurrent(name);
     setError(null);
     setNote(null);
+    constellationId.current = null;
     const launch = saved.launches.find((l) => l.name === name);
     if (!launch) {
+      setConstellation(null);
       setRows([]);
       setPrompt('');
       setMode('');
@@ -130,14 +146,55 @@ export function LaunchDialog({
     setMode(loaded.shared.mode);
     setModel(loaded.shared.model);
     setAddDirs([...(loaded.shared.addDirs ?? [])]);
+    setConstellation(loaded.constellation);
     setSaveName(launch.name);
+  };
+
+  // Another member on the constellation's repo, with a task of its own.
+  const addMember = () =>
+    setRows((old) => {
+      const repoPath = old[0]?.repoPath;
+      if (repoPath === undefined) return old;
+      return [
+        ...old,
+        {
+          key: nextKey++,
+          include: true,
+          name: uniqueName(
+            flightTitle(repoPath),
+            old.map((r) => r.name),
+          ),
+          repoPath,
+          color: FLIGHT_COLORS[old.length % FLIGHT_COLORS.length] as string,
+          worktree: true,
+          branch: '',
+          base: '',
+          prompt: '',
+        },
+      ];
+    });
+
+  const switchConstellation = (on: boolean) => {
+    setNote(null);
+    constellationId.current = null;
+    setConstellation(on ? { name: '', base: '', brief: DEFAULT_BRIEF } : null);
+    // Every member has its own task; off again, the rows go back to the shared prompt.
+    setRows((old) =>
+      old.map((r) =>
+        on
+          ? { ...r, prompt: r.prompt ?? '' }
+          : { ...r, prompt: r.prompt?.trim() ? r.prompt : null, worktree: false },
+      ),
+    );
   };
 
   const update = (key: number, change: Partial<Row>) =>
     setRows((old) => old.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   const templates = (which: readonly Row[]) =>
-    templatesFrom(which, { prompt, mode, model, addDirs });
+    constellation
+      ? memberTemplatesFrom(which, { prompt, mode, model, addDirs }, constellation)
+      : templatesFrom(which, { prompt, mode, model, addDirs });
 
   // Extra folders every flight may use (--add-dir), picked so the paths are absolute.
   const addExtraFolders = async () => {
@@ -164,7 +221,14 @@ export function LaunchDialog({
     }
     setBusy(true);
     try {
-      const { started, failed } = await launches.start(t);
+      if (constellation) constellationId.current ??= crypto.randomUUID();
+      const { started, failed } =
+        constellation && constellationId.current
+          ? await launches.start(withBrief(t, constellation.brief), {
+              id: constellationId.current,
+              name: constellation.name.trim(),
+            })
+          : await launches.start(t);
       onLaunched(started);
       if (failed.length === 0) {
         onClose();
@@ -194,7 +258,19 @@ export function LaunchDialog({
       setError(t);
       return;
     }
-    const parsed = SavedLaunch.safeParse({ name: saveName, flights: t });
+    const parsed = SavedLaunch.safeParse({
+      name: saveName,
+      flights: t,
+      ...(constellation
+        ? {
+            constellation: {
+              name: constellation.name,
+              ...(constellation.base.trim() ? { base: constellation.base.trim() } : {}),
+              ...(constellation.brief.trim() ? { brief: constellation.brief } : {}),
+            },
+          }
+        : {}),
+    });
     if (!parsed.success) {
       setError(
         rows.length === 0
@@ -280,8 +356,24 @@ export function LaunchDialog({
               </button>
             )}
             <button type="button" onClick={addFolders}>
-              Add folders...
+              {constellation ? 'Add repo...' : 'Add folders...'}
             </button>
+            {constellation && rows.length > 0 && (
+              <button type="button" onClick={addMember}>
+                Add member
+              </button>
+            )}
+            <label
+              className="launch-wt"
+              title="Several flights on one repo, each on its own branch in its own worktree"
+            >
+              <input
+                type="checkbox"
+                checked={constellation !== null}
+                onChange={(e) => switchConstellation(e.target.checked)}
+              />
+              Constellation
+            </label>
           </div>
 
           {recentToAdd.length > 0 && (
@@ -296,7 +388,11 @@ export function LaunchDialog({
           )}
 
           {rows.length === 0 ? (
-            <p className="muted">Add one or more folders. Each one becomes a flight.</p>
+            <p className="muted">
+              {constellation
+                ? 'Add the repo, then Add member for each task. Each member gets its own branch and worktree.'
+                : 'Add one or more folders. Each one becomes a flight.'}
+            </p>
           ) : (
             <ul className="launch-rows">
               {rows.map((r) => (
@@ -329,28 +425,32 @@ export function LaunchDialog({
                   <span className="launch-path" title={r.repoPath}>
                     {r.repoPath}
                   </span>
-                  <label className="launch-wt" title="Run this flight in its own git worktree">
-                    <input
-                      type="checkbox"
-                      checked={r.worktree}
-                      onChange={(e) =>
-                        update(r.key, {
-                          worktree: e.target.checked,
-                          branch: r.branch || branchFor(r.name),
-                        })
-                      }
-                    />
-                    Worktree
-                  </label>
-                  <button
-                    type="button"
-                    className={`launch-own ${r.prompt !== null ? 'on' : ''}`}
-                    aria-pressed={r.prompt !== null}
-                    title="Give this flight its own first prompt instead of the shared one"
-                    onClick={() => update(r.key, toggleOwnPrompt(r))}
-                  >
-                    Prompt
-                  </button>
+                  {!constellation && (
+                    <label className="launch-wt" title="Run this flight in its own git worktree">
+                      <input
+                        type="checkbox"
+                        checked={r.worktree}
+                        onChange={(e) =>
+                          update(r.key, {
+                            worktree: e.target.checked,
+                            branch: r.branch || branchFor(r.name),
+                          })
+                        }
+                      />
+                      Worktree
+                    </label>
+                  )}
+                  {!constellation && (
+                    <button
+                      type="button"
+                      className={`launch-own ${r.prompt !== null ? 'on' : ''}`}
+                      aria-pressed={r.prompt !== null}
+                      title="Give this flight its own first prompt instead of the shared one"
+                      onClick={() => update(r.key, toggleOwnPrompt(r))}
+                    >
+                      Prompt
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="remove"
@@ -360,7 +460,30 @@ export function LaunchDialog({
                   >
                     x
                   </button>
-                  {r.worktree && (
+                  {constellation && (
+                    <div className="launch-wt-fields">
+                      <label>
+                        Branch
+                        <input
+                          value={r.branch}
+                          placeholder={memberBranch(constellation.name, r.name)}
+                          onChange={(e) => update(r.key, { branch: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                  )}
+                  {constellation && (
+                    <label className="launch-own-prompt">
+                      <span>{r.name}'s task</span>
+                      <textarea
+                        rows={2}
+                        value={r.prompt ?? ''}
+                        placeholder="What this member works on, and which files are its own."
+                        onChange={(e) => update(r.key, { prompt: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {!constellation && r.worktree && (
                     <div className="launch-wt-fields">
                       <label>
                         Branch
@@ -382,7 +505,7 @@ export function LaunchDialog({
                       </span>
                     </div>
                   )}
-                  {r.prompt !== null && (
+                  {!constellation && r.prompt !== null && (
                     <label className="launch-own-prompt">
                       <span>{r.name}'s first prompt (instead of the shared one)</span>
                       <textarea
@@ -399,18 +522,49 @@ export function LaunchDialog({
         </section>
 
         <section>
-          <label className="launch-field">
-            <span>
-              First prompt (optional, sent to each flight once Claude is ready; a flight with its
-              own Prompt gets that instead)
-            </span>
-            <textarea
-              rows={3}
-              value={prompt}
-              placeholder="For example: Run the tests and fix what fails."
-              onChange={(e) => setPrompt(e.target.value)}
-            />
-          </label>
+          {constellation ? (
+            <>
+              <div className="row">
+                <label className="launch-field">
+                  <span>Constellation name</span>
+                  <input
+                    value={constellation.name}
+                    placeholder="For example: Checkout rework"
+                    onChange={(e) => setConstellation({ ...constellation, name: e.target.value })}
+                  />
+                </label>
+                <label className="launch-field">
+                  <span>Base branch (every member branches from it)</span>
+                  <input
+                    value={constellation.base}
+                    placeholder="The branch the repo has checked out"
+                    onChange={(e) => setConstellation({ ...constellation, base: e.target.value })}
+                  />
+                </label>
+              </div>
+              <label className="launch-field">
+                <span>Brief (sent to every member, before its task)</span>
+                <textarea
+                  rows={3}
+                  value={constellation.brief}
+                  onChange={(e) => setConstellation({ ...constellation, brief: e.target.value })}
+                />
+              </label>
+            </>
+          ) : (
+            <label className="launch-field">
+              <span>
+                First prompt (optional, sent to each flight once Claude is ready; a flight with its
+                own Prompt gets that instead)
+              </span>
+              <textarea
+                rows={3}
+                value={prompt}
+                placeholder="For example: Run the tests and fix what fails."
+                onChange={(e) => setPrompt(e.target.value)}
+              />
+            </label>
+          )}
           <div className="row">
             <label className="launch-field">
               <span>Permission mode</span>

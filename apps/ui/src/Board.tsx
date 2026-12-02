@@ -32,6 +32,7 @@ import {
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
+import { groupByConstellation } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import {
   applyPreset,
@@ -415,19 +416,35 @@ export function Board({
                   Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
                 </div>
                 <ul className="flights">
-                  {flights.map((f) => (
-                    <FlightRow
-                      key={f.id}
-                      flight={f}
-                      api={api}
-                      client={client}
-                      onRemoveWorktree={onRemoveWorktree}
-                      onStop={onStop}
-                      onResume={onResumeExited}
-                      onRestart={onRestartExited}
-                      onClose={onCloseFlight}
-                    />
-                  ))}
+                  {groupByConstellation(flights).map((g) => {
+                    const rows = g.flights.map((f) => (
+                      <FlightRow
+                        key={f.id}
+                        flight={f}
+                        api={api}
+                        client={client}
+                        onRemoveWorktree={onRemoveWorktree}
+                        onStop={onStop}
+                        onResume={onResumeExited}
+                        onRestart={onRestartExited}
+                        onClose={onCloseFlight}
+                      />
+                    ));
+                    if (!g.constellation) return rows;
+                    return (
+                      <li key={g.constellation.id} className="constellation">
+                        <div
+                          className="constellation-head"
+                          title={`Constellation ${g.constellation.name}${g.base ? `, from ${g.base}` : ''}`}
+                        >
+                          <span className="constellation-name">{g.constellation.name}</span>
+                          {g.base && <span className="constellation-base">from {g.base}</span>}
+                          <span className="count">{g.flights.length}</span>
+                        </div>
+                        <ul>{rows}</ul>
+                      </li>
+                    );
+                  })}
                 </ul>
                 {exited.length > 0 && (
                   <button type="button" className="sidebar-link clear-exited" onClick={clearExited}>

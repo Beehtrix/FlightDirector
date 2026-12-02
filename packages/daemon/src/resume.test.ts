@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { carryOver, MAX_PENDING, ResumeLog, resumableRecords } from './resume.js';
+import { carryOver, MAX_PENDING, ResumeLog, restartOptions, resumableRecords } from './resume.js';
 
 let dir: string;
 let file: string;
@@ -212,6 +212,11 @@ describe('resumableRecords settings', () => {
         savedAt: 3,
       },
     ]);
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Checkout' };
+    expect(resumableRecords([{ ...flight, constellation }], 3)[0]?.constellation).toEqual(
+      constellation,
+    );
+    expect(restartOptions({ ...flight, constellation }).constellation).toEqual(constellation);
   });
 });
 

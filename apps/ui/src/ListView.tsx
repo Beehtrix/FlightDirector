@@ -160,6 +160,11 @@ export function ListView({
                   <span className="accent" style={{ background: f.color }} aria-hidden="true" />
                   {flightLabel(f)}
                 </button>
+                {f.constellation && (
+                  <div className="list-constellation" title="Constellation">
+                    {f.constellation.name}
+                  </div>
+                )}
               </td>
               <td>
                 {STATUS_LABEL[f.status]}

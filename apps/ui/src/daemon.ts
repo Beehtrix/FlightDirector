@@ -1,4 +1,5 @@
 import {
+  type ConstellationRef,
   type CreateFlightRequest,
   DaemonConnection,
   DiffResponse,
@@ -122,7 +123,10 @@ export interface LaunchApi {
    * Start one flight per template, in order. One failure (a worktree folder in the way, a folder
    * gone) does not stop the rest; it is reported by flight name.
    */
-  start(templates: readonly FlightTemplate[]): Promise<LaunchResult>;
+  start(
+    templates: readonly FlightTemplate[],
+    constellation?: ConstellationRef,
+  ): Promise<LaunchResult>;
   /**
    * Remove an exited flight's worktree. Without `force`, resolves to the number of files with
    * uncommitted changes when there are any (and removes nothing); 0 means it was removed.
@@ -153,7 +157,7 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       }
       return picked;
     },
-    start: async (templates) => {
+    start: async (templates, constellation) => {
       const result: LaunchResult = { started: [], failed: [] };
       for (const t of templates) {
         const body: CreateFlightRequest = {
@@ -163,6 +167,7 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
           ...(t.color ? { color: t.color } : {}),
           ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
           ...(t.worktree ? { worktree: t.worktree } : {}),
+          ...(constellation ? { constellation } : {}),
         };
         try {
           result.started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));

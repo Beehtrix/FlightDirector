@@ -1,4 +1,9 @@
-import { type FlightInfo, FlightRecord, type FlightWorktree } from '@fd/shared';
+import {
+  type ConstellationRef,
+  type FlightInfo,
+  FlightRecord,
+  type FlightWorktree,
+} from '@fd/shared';
 import type { CreateOptions } from './flights.js';
 import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
 
@@ -186,6 +191,7 @@ interface StartAgainSource {
   name?: string | null;
   color?: string;
   worktree?: FlightWorktree | null;
+  constellation?: ConstellationRef;
 }
 
 /**
@@ -199,6 +205,7 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     ...(src.name ? { name: src.name } : {}),
     color: src.color,
     ...(src.worktree ? { worktree: src.worktree } : {}),
+    ...(src.constellation ? { constellation: src.constellation } : {}),
   };
 }
 
@@ -232,6 +239,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.name ? { name: f.name } : {}),
       color: f.color,
       ...(f.worktree ? { worktree: f.worktree } : {}),
+      ...(f.constellation ? { constellation: f.constellation } : {}),
       savedAt: now,
     }));
 }

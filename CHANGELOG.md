@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### New
+
+- **Constellation**, the first step of swarm mode: turn on **Constellation** in the Launch dialog to run several flights on one repo at once. Add the repo, then **Add member** for each task. Every member gets its own worktree on its own branch (`constellation/<name>/<member>`, editable), all cut from one base branch, and its first prompt is a shared brief followed by its own task. The sidebar groups members under the constellation's name and base, the list view names each member's constellation, and membership survives Resume, Start again, and a restart. A constellation can be saved like any launch, so it is one click from the sidebar.
+
 ## 1.0.0 (2026-12-01)
 
 The first release for daily use: launch and run many flights, see which one needs you, and review what each one changed, with resume after Quit, a crash, or a reboot.

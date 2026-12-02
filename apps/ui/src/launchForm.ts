@@ -1,7 +1,7 @@
 // The Launch dialog's form logic, kept pure so it can be tested (docs/SPEC.md, Launches): rows
 // in the dialog, the options shared by every flight, and how they turn into flight templates and
 // back from a saved launch.
-import { FLIGHT_COLORS, FlightTemplate, type SavedLaunch } from '@fd/shared';
+import { type ConstellationRef, FLIGHT_COLORS, FlightTemplate, type SavedLaunch } from '@fd/shared';
 
 /** Whether two Windows folder paths are the same folder: any case, either slash, no trailing one. */
 export function samePath(a: string, b: string): boolean {
@@ -41,13 +41,92 @@ export interface Shared {
   addDirs?: readonly string[];
 }
 
-/** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
-export function branchFor(name: string): string {
+/** A name as one branch-safe path component, or `fallback` when nothing is left. */
+function branchSlug(name: string, fallback: string): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '.')
     .replace(/^[-.]+|[-.]+$/g, '');
-  return `flight/${slug || 'work'}`;
+  return slug || fallback;
+}
+
+/** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
+export function branchFor(name: string): string {
+  return `flight/${branchSlug(name, 'work')}`;
+}
+
+/** A constellation member's default branch: constellation/<constellation>/<member>. */
+export function memberBranch(constellation: string, member: string): string {
+  return `constellation/${branchSlug(constellation, 'group')}/${branchSlug(member, 'member')}`;
+}
+
+/** What a new constellation's brief says until the user changes it (docs/SPEC.md, Constellation). */
+export const DEFAULT_BRIEF =
+  'You are one of several agents working on this repo at once, each on its own branch in its own worktree. Stay within your task, commit your work on your branch as you go, and do not merge, rebase, or push.';
+
+/** A constellation's options in the Launch dialog. An empty base means the repo's HEAD. */
+export interface ConstellationForm {
+  name: string;
+  base: string;
+  brief: string;
+}
+
+/** A member's first prompt: the brief, a blank line, then its task (either may be empty). */
+export function memberPrompt(brief: string, task: string): string {
+  return [brief.trim(), task.trim()].filter(Boolean).join('\n\n');
+}
+
+/** Saved member templates (whose prompt is the task) as templates to start, brief included. */
+export function withBrief(templates: readonly FlightTemplate[], brief: string): FlightTemplate[] {
+  return templates.map(({ prompt, ...t }) => {
+    const full = memberPrompt(brief, prompt ?? '');
+    return full ? { ...t, prompt: full } : t;
+  });
+}
+
+/**
+ * What starting a saved launch sends: its templates, and for a saved constellation, the brief
+ * added to each task and a new constellation (`newId` makes its id, a UUID).
+ */
+export function startPlan(
+  launch: SavedLaunch,
+  newId: () => string,
+): { templates: FlightTemplate[]; constellation?: ConstellationRef } {
+  const c = launch.constellation;
+  if (!c) return { templates: launch.flights };
+  return {
+    templates: withBrief(launch.flights, c.brief ?? ''),
+    constellation: { id: newId(), name: c.name },
+  };
+}
+
+/**
+ * A constellation's rows as member templates, or a message saying what to fix: one repo, a name,
+ * every member in a worktree (its branch, or memberBranch by default) from the base, and each
+ * row's own prompt as its task. The brief is added at start (withBrief), not saved in each.
+ */
+export function memberTemplatesFrom(
+  rows: readonly Row[],
+  shared: Shared,
+  c: ConstellationForm,
+): FlightTemplate[] | string {
+  if (!c.name.trim()) return 'Name the constellation.';
+  const repo = rows[0]?.repoPath;
+  if (repo === undefined) return 'Add the repo, then a member for each task.';
+  if (!rows.every((r) => samePath(r.repoPath, repo))) {
+    return 'A constellation works on one repo. Remove the other folders.';
+  }
+  return templatesFrom(
+    rows.map((r) => ({
+      ...r,
+      worktree: true,
+      branch: r.branch.trim() || memberBranch(c.name, r.name),
+      base: c.base,
+      prompt: r.prompt ?? '',
+    })),
+    { ...shared, prompt: '' },
+  );
 }
 
 /** A name not already used in `taken` (case-insensitive): `base`, then "base 2", "base 3", ... */
@@ -86,14 +165,15 @@ export function flagValue(args: readonly string[] | undefined, flag: string): st
  * A saved launch as dialog rows and shared options. When every flight has the same first prompt
  * (or none), it is the shared prompt; otherwise each row keeps its own, so saving again never
  * loses one. The permission mode, model, and extra folders come from the first flight, since the
- * dialog sets them for all.
+ * dialog sets them for all. A saved constellation also gives its name, base, and brief.
  */
 export function rowsFromLaunch(
   launch: SavedLaunch,
   nextKey: () => number,
-): { rows: Row[]; shared: Shared } {
+): { rows: Row[]; shared: Shared; constellation: ConstellationForm | null } {
   const prompts = launch.flights.map((t) => t.prompt ?? '');
-  const same = prompts.every((p) => p === prompts[0]);
+  // A constellation member's prompt is its own task, never a shared prompt.
+  const same = !launch.constellation && prompts.every((p) => p === prompts[0]);
   const first = launch.flights[0];
   return {
     rows: launch.flights.map((t, i) => ({
@@ -113,6 +193,13 @@ export function rowsFromLaunch(
       model: flagValue(first?.claudeArgs, '--model'),
       addDirs: flagValues(first?.claudeArgs, '--add-dir'),
     },
+    constellation: launch.constellation
+      ? {
+          name: launch.constellation.name,
+          base: launch.constellation.base ?? '',
+          brief: launch.constellation.brief ?? '',
+        }
+      : null,
   };
 }
 

@@ -149,6 +149,16 @@ export const WorktreeChanges = z.object({
 });
 export type WorktreeChanges = z.infer<typeof WorktreeChanges>;
 
+/**
+ * The constellation a flight belongs to (docs/SPEC.md, Constellation): an id the UI picks when it
+ * starts the members (a UUID), and the constellation's name.
+ */
+export const ConstellationRef = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(80),
+});
+export type ConstellationRef = z.infer<typeof ConstellationRef>;
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
@@ -156,6 +166,7 @@ export const CreateFlightRequest = z.object({
   color: FlightColor.optional(),
   args: ClaudeArgs.optional(),
   worktree: WorktreeSpec.optional(),
+  constellation: ConstellationRef.optional(),
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
@@ -207,6 +218,8 @@ export const FlightInfo = z.object({
    * closed but not resumed or started again.
    */
   worktreeRemoved: z.boolean().optional(),
+  /** The constellation the flight is a member of, if any; kept through Resume and Start again. */
+  constellation: ConstellationRef.optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
   /**
@@ -276,6 +289,8 @@ export const FlightRecord = z.object({
   name: FlightName.optional(),
   color: FlightColor.optional(),
   worktree: FlightWorktree.optional(),
+  /** The constellation it belongs to, kept on resume. */
+  constellation: ConstellationRef.optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 
@@ -675,6 +690,17 @@ export const SavedLaunch = z.object({
     .min(1)
     .max(32)
     .refine((t) => unique(t.map((f) => f.name)), 'flight names must be unique within a launch'),
+  /**
+   * Set for a saved constellation: its name, base branch, and the brief every member's first
+   * prompt starts with (each flight's own prompt is its task). Every flight has a worktree.
+   */
+  constellation: z
+    .object({
+      name: ConstellationRef.shape.name,
+      base: BranchName.optional(),
+      brief: FirstPrompt.optional(),
+    })
+    .optional(),
 });
 export type SavedLaunch = z.infer<typeof SavedLaunch>;
 

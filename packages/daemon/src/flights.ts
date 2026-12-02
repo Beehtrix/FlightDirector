@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import {
+  type ConstellationRef,
   claudeArgsError,
   FLIGHT_COLORS,
   type FlightExit,
@@ -80,6 +81,8 @@ export interface CreateOptions {
   prompt?: string;
   /** The worktree `cwd` is in, when the daemon made one for the flight. */
   worktree?: FlightWorktree;
+  /** The constellation the flight is a member of (docs/SPEC.md, Constellation). */
+  constellation?: ConstellationRef;
 }
 
 /**
@@ -217,6 +220,7 @@ export class FlightRegistry {
         color:
           options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
         worktree: options.worktree ?? null,
+        ...(options.constellation ? { constellation: options.constellation } : {}),
         stopped: false,
         crashSeen: false,
         hooksMissing: false,
