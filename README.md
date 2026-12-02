@@ -131,7 +131,7 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 
 - Windows 10 or 11
 - Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
-- pnpm 10 (`corepack enable` picks up the pinned version)
+- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9)
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
 - [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
 - Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section.

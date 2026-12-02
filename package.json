@@ -2,7 +2,7 @@
   "name": "flightdirector",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.12.4",
+  "packageManager": "pnpm@10.34.9",
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
@@ -33,7 +33,8 @@
       "node-pty"
     ],
     "overrides": {
-      "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+      "minimatch@>=7.0.0 <11.0.1": "^11.0.1",
+      "tar@<8.0.5": "^8.0.5"
     }
   }
 }
