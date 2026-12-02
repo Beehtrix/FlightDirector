@@ -1,5 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron';
-import { fromWindow, isPopoutId } from './checks.js';
+import { type BrowserWindow, dialog, ipcMain } from 'electron';
+import { fromWindow, isPopoutId, MAX_POPOUTS, mayOpenPopout } from './checks.js';
 import type { Rect } from './window-state.js';
 import { createWindow, showWindow } from './windows.js';
 
@@ -23,12 +23,27 @@ export function startPopouts(
       showWindow(open);
       return;
     }
+    // Each pop-out is a whole renderer process, so a page cannot open them without limit.
+    if (!mayOpenPopout(popouts.size)) {
+      void dialog.showMessageBox(board, {
+        type: 'info',
+        title: 'FlightDirector',
+        message: `${MAX_POPOUTS} flights are already popped out.`,
+        detail: 'Close a pop-out window to pop out another flight.',
+      });
+      return;
+    }
     // Where the last pop-out was (another monitor, usually), else a default size.
     const win = createWindow(
       `popout=${encodeURIComponent(flightId)}`,
       place.bounds() ?? { width: 900, height: 600 },
     );
     win.on('close', () => place.remember(win.getNormalBounds()));
+    // A pop-out whose renderer crashed is a blank window. Close it: its flight returns to the
+    // board's list and can be popped out again. destroy(), since close() asks a page that is gone.
+    win.webContents.on('render-process-gone', (_event, details) => {
+      if (details.reason !== 'clean-exit' && !win.isDestroyed()) win.destroy();
+    });
     if (typeof title === 'string') win.setTitle(`${title.slice(0, 200)} - FlightDirector`);
     popouts.set(flightId, win);
     win.on('closed', () => {

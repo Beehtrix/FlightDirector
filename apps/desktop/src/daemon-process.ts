@@ -28,22 +28,62 @@ export function startDaemon(log: DaemonLog): Promise<DaemonProcess> {
     log.write(chunk);
     if (!app.isPackaged) process.stderr.write(chunk);
   });
+  // A process that cannot be started emits 'error' and no 'exit'; keep that in the log too.
+  child.on('error', (err) => log.write(`daemon process error: ${String(err)}\n`));
+  return daemonReady(child, () => log.tail(8)).then((ready) => ({ child, ready }));
+}
+
+/** The parts of the daemon's child process that waiting for its ready line needs. */
+export interface ReadyChild {
+  stdout: Readable;
+  once(event: 'exit', listener: (code: number | null) => void): unknown;
+  on(event: 'error', listener: (err: Error) => void): unknown;
+  kill(): unknown;
+}
+
+/** How long a starting daemon gets to print its ready line. */
+export const READY_TIMEOUT_MS = 20_000;
+
+/**
+ * The ready line a starting daemon prints on stdout. Rejects if the line is invalid, if the
+ * process exits or cannot be started, or if no line comes within `timeoutMs`: then the daemon is
+ * killed (it would otherwise run on with nothing watching it) and the error carries `tail()`, the
+ * end of its log, so a hung start says why instead of leaving the app with no window.
+ */
+export function daemonReady(
+  child: ReadyChild,
+  tail: () => string,
+  timeoutMs = READY_TIMEOUT_MS,
+): Promise<DaemonReady> {
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      const seconds = Math.round(timeoutMs / 1000);
+      reject(
+        new Error(
+          `daemon was not ready after ${seconds} seconds. Last lines of its log:\n${tail()}`,
+        ),
+      );
+    }, timeoutMs);
+    const fail = (err: Error) => {
+      clearTimeout(timer);
+      reject(err);
+    };
     const lines = createInterface({ input: child.stdout });
     lines.once('line', (line) => {
+      clearTimeout(timer);
       try {
-        resolve({ child, ready: DaemonReady.parse(JSON.parse(line)) });
+        resolve(DaemonReady.parse(JSON.parse(line)));
       } catch (err) {
         reject(new Error(`daemon sent an invalid ready line: ${line}`, { cause: err }));
       }
     });
-    child.once('exit', (code) => reject(new Error(`daemon exited before ready (code ${code})`)));
-    // A process that cannot be started emits 'error' and no 'exit'. Without a listener that
-    // would be an uncaught exception in Electron main.
-    child.on('error', (err) => {
-      log.write(`daemon process error: ${String(err)}\n`);
-      reject(new Error(`daemon could not be started: ${String(err)}`, { cause: err }));
-    });
+    child.once('exit', (code) => fail(new Error(`daemon exited before ready (code ${code})`)));
+    // Without an 'error' listener a process that cannot be started would be an uncaught exception
+    // in Electron main.
+    child.on('error', (err) =>
+      fail(new Error(`daemon could not be started: ${String(err)}`, { cause: err })),
+    );
   });
 }
 

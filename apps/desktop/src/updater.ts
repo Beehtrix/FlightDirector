@@ -10,6 +10,7 @@ import {
   installRefusal,
   installUpdate,
   parseManifest,
+  removeOldInstallerCopies,
   updateFrom,
   verifyUpdate,
 } from './update.js';
@@ -90,6 +91,11 @@ export function startUpdates(
       // Cannot watch; Check now still works.
     }
   };
+
+  // The installer copy of an earlier update is still in temp: it could not remove itself. Only
+  // the installed app makes them, so only it clears them (a dev build beside it never touches a
+  // copy it is about to run).
+  if (app.isPackaged) void removeOldInstallerCopies(app.getPath('temp'));
 
   void readSource().then((s) => {
     source = s;
