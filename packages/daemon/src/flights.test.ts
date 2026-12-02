@@ -325,6 +325,92 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]).toMatchObject({ status: 'working', notice: null });
   });
 
+  it('stays needs-you while one call waits on its prompt and another finishes (#174)', () => {
+    const { registry, clock } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const push = { tool_name: 'Bash', tool_input: { command: 'git push' } };
+    const read = { tool_name: 'Read', tool_input: { file_path: path.join(CWD, 'a.ts') } };
+    clock.now = 3000;
+    registry.hook(id, { hook_event_name: 'PreToolUse', ...push });
+    registry.hook(id, { hook_event_name: 'PermissionRequest', ...push });
+    expect(registry.info(id)).toMatchObject({
+      status: 'needs-you',
+      statusSince: 3000,
+      notice: 'Claude needs your permission to use Bash',
+    });
+
+    // A parallel call (or a subagent's) starts and finishes: the prompt is still there.
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.hook(id, { hook_event_name: 'PreToolUse', ...read });
+    registry.hook(id, { hook_event_name: 'PostToolUse', ...read });
+    registry.hook(id, {
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+      message: 'Claude needs your permission to use Bash',
+    });
+    registry.hook(id, { hook_event_name: 'PostToolUse', ...read });
+    expect(registry.info(id).status).toBe('needs-you');
+    expect(sub.msgs).toHaveLength(1);
+
+    registry.hook(id, { hook_event_name: 'PostToolUse', ...push });
+    expect(registry.info(id)).toMatchObject({ status: 'working', notice: null });
+  });
+
+  it('forgets the calls that waited when the turn ends or the prompt is denied', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    const push = { tool_name: 'Bash', tool_input: { command: 'git push' } };
+    const ask = () => {
+      registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+      registry.hook(id, { hook_event_name: 'PermissionRequest', ...push });
+      expect(registry.info(id).status).toBe('needs-you');
+    };
+    // Denied in the tile: no PostToolUse for it, only the end of its batch.
+    ask();
+    registry.hook(id, { hook_event_name: 'PostToolBatch' });
+    expect(registry.info(id).status).toBe('working');
+    // The turn ended while it waited (Esc, then the next prompt): nothing is left over, so a
+    // prompt heard of only through its notification clears on the next tool event.
+    ask();
+    registry.hook(id, { hook_event_name: 'Stop' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog' });
+    registry.hook(id, { hook_event_name: 'PostToolUse', tool_name: 'Read' });
+    expect(registry.info(id).status).toBe('working');
+  });
+
+  it('goes back to work when a permission is answered in the app', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const push = {
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: 'git push' },
+    };
+    const clean = {
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: 'git clean' },
+    };
+    registry.hook(id, push);
+    registry.hook(id, clean);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.permissionAnswered(id, push);
+    expect(registry.info(id).status).toBe('needs-you');
+    expect(sub.msgs).toHaveLength(1);
+    registry.permissionAnswered(id, clean);
+    expect(registry.info(id).status).toBe('working');
+    expect(sub.msgs).toHaveLength(2);
+    // Its PostToolUse, when the tool has run, changes nothing more.
+    registry.hook(id, { ...clean, hook_event_name: 'PostToolUse' });
+    expect(sub.msgs).toHaveLength(2);
+    expect(() => registry.permissionAnswered('nope', push)).not.toThrow();
+  });
+
   it("keeps the start of Claude's last message when a run finishes, until the next prompt", () => {
     const { registry } = setup();
     const { id } = registry.create(CWD);

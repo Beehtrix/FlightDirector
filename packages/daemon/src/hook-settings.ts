@@ -6,7 +6,12 @@ export const HTTP_HOOK_EVENTS = [
   'UserPromptSubmit',
   'Notification',
   'PreToolUse',
+  // A call that waits on the user, and what ends the wait: the call ran (or failed), or its batch
+  // of calls is over (a denied call sends nothing of its own). See status.ts, nextWaiting.
+  'PermissionRequest',
   'PostToolUse',
+  'PostToolUseFailure',
+  'PostToolBatch',
   'Stop',
   'SessionEnd',
 ] as const;
@@ -79,7 +84,8 @@ export function hookSettings(url: string, board = false): HookSettings {
   };
   for (const event of HTTP_HOOK_EVENTS) hooks[event] = [{ hooks: [http] }];
   if (!board) return { hooks };
-  // A mission's flights bring their permission prompts to the user through the mission.
+  // A mission's flights bring their permission prompts to the user through the mission, so theirs
+  // is held; any other flight's is answered at once with no decision.
   hooks.PermissionRequest = [{ hooks: [{ ...http, timeout: PERMISSION_TIMEOUT }] }];
   // A member reads and posts to its own constellation's board without a prompt each time.
   return { hooks, permissions: { allow: [`mcp__${BOARD_SERVER}`] } };
