@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import type pty from 'node-pty';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardMcpConfig, hookSettings } from './hook-settings.js';
 import { createClaudeSpawner } from './pty.js';
 
@@ -124,6 +124,60 @@ describe('createClaudeSpawner', () => {
     expect(start).toThrow(/not found on PATH/);
     expect(existsSync(path.join(hooksDir, 'f-1.json'))).toBe(false);
     expect(fake.calls).toEqual([]);
+  });
+
+  it('never throws from the exit cleanup, and still removes what it can', () => {
+    const fake = fakeSpawn();
+    const spawnClaude = createClaudeSpawner({
+      daemonUrl: () => URL,
+      hooksDir,
+      spawn: fake.spawn,
+      resolve: (args) => ({ file: 'claude.exe', args }),
+    });
+    spawnClaude({
+      flightId: 'f-3',
+      cwd: base,
+      args: [],
+      cols: 80,
+      rows: 24,
+      hookToken: TOKEN,
+      board: true,
+    });
+    // Stands in for a settings file Windows will not delete yet (a scanner still has it open):
+    // a folder in its place fails the same call. A throw here would be uncaught in the daemon,
+    // inside node-pty's exit event, and would end every flight.
+    const settingsFile = path.join(hooksDir, 'f-3.json');
+    rmSync(settingsFile);
+    mkdirSync(settingsFile);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => fake.exit()).not.toThrow();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    expect(existsSync(path.join(hooksDir, 'f-3.mcp.json'))).toBe(false);
+  });
+
+  it('leaves no settings files behind when the PTY fails to start', () => {
+    const spawnClaude = createClaudeSpawner({
+      daemonUrl: () => URL,
+      hooksDir,
+      spawn: (() => {
+        throw new Error('File not found: ');
+      }) as unknown as typeof pty.spawn,
+      resolve: (args) => ({ file: 'claude.exe', args }),
+    });
+    const start = () =>
+      spawnClaude({
+        flightId: 'f-4',
+        cwd: base,
+        args: [],
+        cols: 80,
+        rows: 24,
+        hookToken: TOKEN,
+        board: true,
+      });
+    expect(start).toThrow(/File not found/);
+    expect(existsSync(path.join(hooksDir, 'f-4.json'))).toBe(false);
+    expect(existsSync(path.join(hooksDir, 'f-4.mcp.json'))).toBe(false);
   });
 
   it('clears settings files left by an earlier run', () => {

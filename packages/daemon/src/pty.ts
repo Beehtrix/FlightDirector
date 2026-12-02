@@ -49,27 +49,44 @@ export function createClaudeSpawner({
     if (board) {
       writeFileSync(mcpFile, JSON.stringify(boardMcpConfig(`${base}/mcp/${flightId}`), null, 2));
     }
-    const child = spawn(file, spawnArgs, {
-      name: 'xterm-256color',
-      cols,
-      rows,
-      cwd,
-      env: {
-        ...flightEnv(process.env),
-        // An npm or pnpm claude.cmd shim runs a bare `node` through cmd.exe, which would look in
-        // the flight folder (an untrusted repo) before PATH. This makes cmd.exe search PATH only.
-        NoDefaultCurrentDirectoryInExePath: '1',
-        FD_FLIGHT_ID: flightId,
-        FD_DAEMON_URL: base,
-        // The flight's own hook token, never the daemon's API token: everything Claude runs
-        // inherits this environment.
-        FD_TOKEN: hookToken,
-      },
-    });
-    child.onExit(() => {
-      rmSync(settingsFile, { force: true });
-      rmSync(mcpFile, { force: true });
-    });
+    // Never throws: it runs inside node-pty's exit event, where a throw would be uncaught, end the
+    // daemon, and keep the registry from ever hearing of the exit. Windows refuses to delete a
+    // file another program (antivirus, an indexer) still has open; one left behind holds no
+    // secret and goes when the daemon next starts.
+    const removeFiles = () => {
+      for (const generated of [settingsFile, mcpFile]) {
+        try {
+          rmSync(generated, { force: true });
+        } catch (err) {
+          console.error(`daemon: could not remove ${generated}:`, err);
+        }
+      }
+    };
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(file, spawnArgs, {
+        name: 'xterm-256color',
+        cols,
+        rows,
+        cwd,
+        env: {
+          ...flightEnv(process.env),
+          // An npm or pnpm claude.cmd shim runs a bare `node` through cmd.exe, which would look in
+          // the flight folder (an untrusted repo) before PATH. This makes cmd.exe search PATH only.
+          NoDefaultCurrentDirectoryInExePath: '1',
+          FD_FLIGHT_ID: flightId,
+          FD_DAEMON_URL: base,
+          // The flight's own hook token, never the daemon's API token: everything Claude runs
+          // inherits this environment.
+          FD_TOKEN: hookToken,
+        },
+      });
+    } catch (err) {
+      // No flight will exit to remove them.
+      removeFiles();
+      throw err;
+    }
+    child.onExit(removeFiles);
     return child;
   };
 }
