@@ -84,7 +84,8 @@ beforeEach(() => {
   git(director, 'merge', '-q', '--no-ff', '-m', 'Merge api', 'constellation/refunds/api');
   git(repo, 'worktree', 'remove', api);
 });
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+// git may still hold the folder for a moment after a test that timed out on a busy machine.
+afterEach(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
 const m = () => ({ ...mission, repo });
 const crew = () => [
