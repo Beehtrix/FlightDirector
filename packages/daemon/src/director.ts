@@ -16,6 +16,7 @@ import {
   planOwners,
   planProblem,
 } from '@fd/shared';
+import type { NoteBoard } from './board.js';
 import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.js';
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
@@ -27,6 +28,7 @@ import {
   missionEnded,
   missionFlights,
 } from './missions.js';
+import type { RefusedEdits } from './ownership.js';
 import { samePath } from './path-list.js';
 import type { WorktreeService } from './worktrees.js';
 
@@ -80,7 +82,7 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'send_member',
     description:
-      'Send a running member a follow-up prompt. Only reaches a member that is idle or done; otherwise it says what the member is doing.',
+      'Send a running member a follow-up prompt. Typed at once into a member that is idle or done. For one that is working it is held and typed when its turn ends, and the answer says so; a second note for the same member joins the first.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string' }, text: { type: 'string' } },
@@ -90,13 +92,23 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'crew_status',
     description:
-      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and its last message.",
+      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and the start of its last message (member_report has all of it). Also the notes members posted since your last crew_status (read_notes reads them all).",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'member_report',
+    description:
+      "A member's last message in full, as it ended its latest turn. Use it when the turn report FlightDirector typed to you was cut, or before merging a member whose caveats you have not read.",
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+    },
   },
   {
     name: 'set_owner',
     description:
-      'Give a repo-relative file, folder, or glob to a member of the plan, or to nobody (member omitted).',
+      'Give a repo-relative file, folder, or glob to a member of the plan, or to nobody (member omitted). A member that was refused an edit this opens is told it can retry, and the answer names it.',
     inputSchema: {
       type: 'object',
       properties: { path: { type: 'string' }, member: { type: 'string' } },
@@ -146,6 +158,14 @@ export interface DirectorServices {
   create: (cwd: string, options: CreateOptions) => Promise<FlightInfo>;
   /** Landing and cleanup (step 6). */
   landing: LandingService;
+  /** Prompts for members, held while one is working. */
+  outbox: MemberOutbox;
+  /** The constellation notes, for the new ones crew_status lists. */
+  notes: NoteBoard;
+  /** Edits refused so far, so set_owner can tell a member a file is open to it now. */
+  refusals: RefusedEdits;
+  /** Each member's last message in full, for member_report. */
+  reports: MemberReports;
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -220,6 +240,131 @@ export class DirectorInbox {
   dispose(): void {
     clearTimeout(this.#retry);
     this.#retry = undefined;
+  }
+}
+
+/** The longest note held for one member (a few follow-ups joined), in characters. */
+export const MAX_HELD_NOTE = 8000;
+
+/** What became of a prompt for a member: typed now, held, added to one already held, or no room. */
+export type MemberSend = 'sent' | 'held' | 'joined' | 'full';
+
+/**
+ * Prompts for a mission's members. One is typed at once into a member that is idle or done;
+ * otherwise it is held and typed when the member's turn ends, so a prompt in progress is never
+ * typed over. One held note per member: a newer one joins it.
+ */
+export class MemberOutbox {
+  readonly #registry: FlightRegistry;
+  readonly #missions: MissionService;
+  readonly #inbox: DirectorInbox;
+  readonly #held = new Map<string, { text: string; waiting: ((typed: boolean) => void)[] }>();
+  readonly #retryMs: number;
+  #retry: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    registry: FlightRegistry,
+    missions: MissionService,
+    inbox: DirectorInbox,
+    retryMs = 1000,
+  ) {
+    this.#registry = registry;
+    this.#missions = missions;
+    this.#inbox = inbox;
+    this.#retryMs = retryMs;
+    registry.onChange(() => this.flush());
+  }
+
+  /** Type `text` into a member now if it can take a prompt, otherwise hold it for its turn's end. */
+  send(member: FlightInfo, text: string): MemberSend {
+    const held = this.#held.get(member.id);
+    if (!held && this.#type(member, text)) return 'sent';
+    const joined = held ? `${held.text}\n\n${text}` : text;
+    if (joined.length > MAX_HELD_NOTE) return 'full';
+    this.#held.set(member.id, { text: joined, waiting: held?.waiting ?? [] });
+    // Idle or done, yet not typed (the user is writing to it, or a prompt was typed a moment
+    // ago): no change in the flight list may follow, so try again shortly.
+    if (PROMPTABLE.includes(member.status)) this.#later();
+    return held ? 'joined' : 'held';
+  }
+
+  /** The note held for a member, if any (for tests). */
+  held(flightId: string): string | undefined {
+    return this.#held.get(flightId)?.text;
+  }
+
+  /**
+   * Runs `then` once the note held for a member has been typed (true), or at once when none is
+   * held (false). A note that still cannot be typed a moment later does not keep `then` waiting:
+   * it runs with false and the note stays held.
+   */
+  after(flightId: string, then: (typed: boolean) => void): void {
+    const held = this.#held.get(flightId);
+    if (!held) {
+      then(false);
+      return;
+    }
+    held.waiting.push(then);
+    this.#later();
+  }
+
+  flush(): void {
+    if (this.#held.size === 0) return;
+    const flights = this.#registry.list();
+    for (const [flightId, note] of this.#held) {
+      const f = flights.find((x) => x.id === flightId);
+      const missionId = f?.constellation?.id;
+      if (!f || !live(f) || !missionId) {
+        this.#held.delete(flightId);
+        if (f && missionId && this.#missions.get(missionId)) {
+          this.#inbox.tell(
+            missionId,
+            `The note held for ${flightName(f)} was never typed: it ended first.`,
+          );
+        }
+        for (const then of note.waiting) then(false);
+        continue;
+      }
+      if (!PROMPTABLE.includes(f.status) || f.promptPending) continue;
+      if (!this.#type(f, note.text)) {
+        this.#later();
+        continue;
+      }
+      this.#held.delete(flightId);
+      void this.#missions.log(missionId, {
+        kind: 'director',
+        member: flightName(f),
+        text: 'Its turn ended, so the held note was sent.',
+      });
+      for (const then of note.waiting) then(true);
+    }
+  }
+
+  /** Stop retrying (daemon shutdown, tests). */
+  dispose(): void {
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
+  }
+
+  /** Types a prompt into a member that can take one now; false when it cannot. */
+  #type(f: FlightInfo, text: string): boolean {
+    if (!live(f) || f.promptPending || !PROMPTABLE.includes(f.status)) return false;
+    // Pasting now would send the user's half-written prompt along with this one.
+    if (this.#registry.hasDraft(f.id)) return false;
+    return this.#registry.promptFlights([f.id], text).sent.length > 0;
+  }
+
+  /** Try again shortly, then let go of whoever still waits on a note that could not be typed. */
+  #later(): void {
+    if (this.#retry !== undefined) return;
+    this.#retry = setTimeout(() => {
+      this.#retry = undefined;
+      this.flush();
+      for (const note of this.#held.values()) {
+        for (const then of note.waiting.splice(0)) then(false);
+      }
+    }, this.#retryMs);
+    this.#retry.unref();
   }
 }
 
@@ -306,7 +451,9 @@ export async function callDirectorTool(
   const found = missionOf(s, me);
   if (isResult(found)) return found;
   const mission = found;
-  if (missionEnded(mission) && tool !== 'crew_status' && tool !== 'log') {
+  // Reading and logging go on after the end, while the Director answers the user's questions.
+  const afterEnd = ['crew_status', 'member_report', 'log'];
+  if (missionEnded(mission) && !afterEnd.includes(tool)) {
     return error(
       mission.landedAt !== null
         ? 'This mission has already landed, so it is over. For more work, the user starts a new mission.'
@@ -386,22 +533,46 @@ export async function callDirectorTool(
       if (!text) return error('send_member needs text.');
       const f = memberFlight(mission, flights, name);
       if (!f) return error(`${name || 'That member'} is not running.`);
-      const { sent, skipped } = s.registry.promptFlights([f.id], text);
-      if (sent.length === 0) {
+      const how = s.outbox.send(f, text);
+      if (how === 'full') {
         return error(
-          `${flightName(f)} is ${skipped[0]?.status ?? 'busy'}, so the prompt was not sent. Try again once it is idle or done.`,
+          `The note held for ${flightName(f)} has no room for more (${MAX_HELD_NOTE} characters at most). Send this once it has finished its turn.`,
         );
       }
       await s.missions.log(mission.id, {
         kind: 'director',
         member: flightName(f),
-        text: `Sent: ${text}`,
+        text: `${how === 'sent' ? 'Sent' : 'Held until its turn ends'}: ${text}`,
       });
-      return ok(`Sent to ${flightName(f)}.`);
+      if (how === 'sent') return ok(`Sent to ${flightName(f)}.`);
+      return ok(
+        `held until ${flightName(f)} finishes its turn${how === 'joined' ? ', with the note already held for it' : ''}`,
+      );
     }
 
     case 'crew_status':
-      return ok(await crewStatus(s, mission, flights));
+      return ok(await crewStatus(s, mission, flights, me));
+
+    case 'member_report': {
+      const name = str('name');
+      const mine = missionFlights(mission.id, flights).members.filter((m) =>
+        sameName(flightName(m), name),
+      );
+      if (mine.length === 0) {
+        return error(
+          mission.plan?.members.some((m) => sameName(m.name, name))
+            ? `${name} has not been started, so it has no report.`
+            : `${name || 'That member'} is not a member of this mission.`,
+        );
+      }
+      // A member stopped and started again has a flight for each start: the newest report.
+      const report = mine.map((m) => s.reports.get(m.id)).findLast((r) => r !== undefined);
+      return report === undefined
+        ? error(
+            `${name} has not finished a turn since FlightDirector started, so there is no report to read. Ask it with send_member.`,
+          )
+        : ok(report);
+    }
 
     case 'set_owner': {
       const parsed = OwnedPath.safeParse(str('path'));
@@ -419,7 +590,7 @@ export async function callDirectorTool(
           `This mission already keeps ${MAX_OWNERS} owned paths, the most it can. Give a folder or a glob instead of single files.`,
         );
       }
-      await s.missions.update(mission.id, (r) => ({
+      const next = await s.missions.update(mission.id, (r) => ({
         ...r,
         owners: [
           ...r.owners.filter((o) => ownedKey(o.path) !== key),
@@ -430,7 +601,22 @@ export async function callDirectorTool(
         ? `${parsed.data} now belongs to ${member}.`
         : `${parsed.data} now belongs to nobody.`;
       await s.missions.log(mission.id, { kind: 'ownership', text });
-      return ok(text);
+      // A member that was refused one of these files does not know to try again: tell it.
+      const told: string[] = [];
+      for (const [name, files] of s.refusals.opened(mission.id, next.owners)) {
+        const f = memberFlight(mission, flights, name);
+        if (!f) continue;
+        const list = `${files.slice(0, 20).join(', ')}${files.length > 20 ? ` and ${files.length - 20} more` : ''}`;
+        const how = s.outbox.send(
+          f,
+          `[FlightDirector] The Flight Director changed who owns files in this mission. You were refused an edit to ${list}; you can make it now, so try again.`,
+        );
+        if (how === 'full') continue;
+        told.push(
+          `${flightName(f)} was refused ${list} earlier and ${how === 'sent' ? 'has been told' : 'is told when its turn ends'} that it can retry.`,
+        );
+      }
+      return ok([text, ...told].join(' '));
     }
 
     case 'stop_member': {
@@ -507,13 +693,24 @@ export async function callDirectorTool(
   }
 }
 
-/** crew_status: every plan member, running or not, with what git and the hooks know about it. */
+/** The newest note each mission's crew_status has listed, so the next call lists only newer ones. */
+const notesSeen = new Map<string, number>();
+
+/**
+ * crew_status: every plan member, running or not, with what git and the hooks know about it,
+ * and the notes posted since the last call.
+ */
 async function crewStatus(
   s: DirectorServices,
   mission: MissionRecord,
   flights: readonly FlightInfo[],
+  me: FlightInfo,
 ) {
   const { members } = missionFlights(mission.id, flights);
+  // Read before git is asked anything, so two calls at once never list a note twice.
+  const posted = s.notes.read(mission.id, notesSeen.get(mission.id) ?? 0);
+  const newest = posted.at(-1);
+  if (newest) notesSeen.set(mission.id, newest.id);
   const overlaps = constellationOverlaps(flights);
   const landing = landingBranch(mission.name);
   const nameOf = (id: string | null) =>
@@ -564,6 +761,10 @@ async function crewStatus(
     base: mission.base,
     planApproved: mission.approved,
     members: rows,
+    // The Director's own notes are left out; read_notes has every note.
+    notesSinceLastCall: posted
+      .filter((n) => n.from !== me.id)
+      .map((n) => ({ from: n.name, text: n.text, at: new Date(n.at).toISOString() })),
   };
 }
 
@@ -741,18 +942,45 @@ export async function abandonMission(
   await cleanup(missionId);
 }
 
+/** How much of a member's last message the Director is typed when its turn ends, in characters. */
+export const MAX_TURN_REPORT = 4000;
+/** How much of it the mission log line the user sees carries. */
+export const MAX_LOGGED_REPORT = 300;
+/** How much of it is kept for member_report. */
+export const MAX_KEPT_REPORT = 100_000;
+
+/** Each member flight's last message, by flight id, kept in memory for member_report. */
+export type MemberReports = Map<string, string>;
+
 /**
- * Tells a mission's Director what happens to its crew: a member finishing a turn (with the start
- * of its last message), or ending (exited, stopped, or crashed).
+ * A member's last message as the Director is typed it: on one line, at most `max` characters,
+ * and when it is cut, how much is missing and where to read it all.
+ */
+export function turnReport(message: string, member: string, max = MAX_TURN_REPORT): string {
+  const line = message.trim().replace(/\s+/g, ' ');
+  if (line.length <= max) return line;
+  return `${line.slice(0, max)} [cut here: ${line.length - max} more characters; member_report("${member}") returns it all]`;
+}
+
+/**
+ * Tells a mission's Director what happens to its crew: a member finishing a turn (with its last
+ * message, cut only when it is very long), or ending (exited, stopped, or crashed).
  */
 export function wireDirectorNotes(
   registry: FlightRegistry,
   missions: MissionService,
   inbox: DirectorInbox,
+  outbox: MemberOutbox,
+  reports: MemberReports,
 ): void {
   const ended = new Set<string>();
   registry.onChange(() => {
-    for (const f of registry.list()) {
+    const flights = registry.list();
+    // A closed flight's report goes with it.
+    for (const id of reports.keys()) {
+      if (!flights.some((f) => f.id === id)) reports.delete(id);
+    }
+    for (const f of flights) {
       const missionId = f.constellation?.id;
       if (!f.exit || ended.has(f.id) || f.role === 'director' || !missionId) continue;
       ended.add(f.id);
@@ -769,12 +997,24 @@ export function wireDirectorNotes(
     const f = registry.list().find((x) => x.id === flightId);
     const missionId = f?.constellation?.id;
     if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
-    const said = payload.last_assistant_message?.trim().replace(/\s+/g, ' ').slice(0, 300);
-    inbox.tell(missionId, `${flightName(f)} finished a turn${said ? `: ${said}` : '.'}`);
+    const message = payload.last_assistant_message?.trim() ?? '';
+    if (message) reports.set(f.id, message.slice(0, MAX_KEPT_REPORT));
+    const said = turnReport(message, flightName(f));
+    const short = message.replace(/\s+/g, ' ').slice(0, MAX_LOGGED_REPORT);
+    // A note held for it is typed first (once this Stop has made it done), so the Director
+    // hears of the turn knowing the member is already on the next one.
+    outbox.after(f.id, (typed) => {
+      const then = typed
+        ? ' and was then given the note held for it, so it is working again'
+        : outbox.held(f.id) !== undefined
+          ? ' (the note held for it is not typed yet)'
+          : '';
+      inbox.tell(missionId, `${flightName(f)} finished a turn${then}${said ? `: ${said}` : '.'}`);
+    });
     void missions.log(missionId, {
       kind: 'member',
       member: flightName(f),
-      text: `Finished a turn${said ? `: ${said}` : '.'}`,
+      text: `Finished a turn${short ? `: ${short}` : '.'}`,
     });
   });
 }

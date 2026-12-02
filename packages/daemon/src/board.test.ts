@@ -148,6 +148,37 @@ describe('board tools', () => {
     );
   });
 
+  it("types a mission member's note to the Director, in full", async () => {
+    const notes = new NoteBoard();
+    const told: string[] = [];
+    const text = `Please open login.ts. ${'x'.repeat(MAX_NOTE - 22)}`;
+    const answer = (await handleMcp(
+      {
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'post_note', arguments: { text } },
+      },
+      { me: web, flights, notes, now: 0, tellDirector: (line) => told.push(line) },
+    )) as { result: { content: { text: string }[] } };
+    expect(told).toEqual([`web left a note: ${text}`]);
+    expect(JSON.parse(answer.result.content[0]?.text ?? '')).toMatchObject({ directorTold: true });
+    // A note that is refused tells nobody, and outside a mission nobody is told.
+    await handleMcp(
+      {
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: { name: 'post_note', arguments: { text: ' ' } },
+      },
+      { me: web, flights, notes, now: 0, tellDirector: (line) => told.push(line) },
+    );
+    expect(told).toHaveLength(1);
+    expect((await call(api, notes, 'post_note', { text: 'Plain.' })).json()).not.toHaveProperty(
+      'directorTold',
+    );
+  });
+
   it('keeps the newest notes only, and refuses a flight outside any constellation', async () => {
     const notes = new NoteBoard();
     for (let i = 0; i < MAX_NOTES + 5; i++) notes.post(refunds.id, 'api', 'api', `n${i}`, 0);
@@ -171,6 +202,12 @@ describe('board tools', () => {
       ).result.tools.map((t) => t.name);
     expect(await tools(director)).toContain('propose_plan');
     expect(await tools(api)).not.toContain('start_member');
+    expect(await tools(director)).toContain('member_report');
+    expect(await tools(api)).not.toContain('member_report');
+    expect(await call(api, new NoteBoard(), 'member_report', { name: 'web' }, run)).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/Only the mission's Flight Director/),
+    });
     expect((await call(director, new NoteBoard(), 'crew_status', {}, run)).text).toBe('ran');
     const refused = await call(api, new NoteBoard(), 'start_member', { name: 'x' }, run);
     expect(refused).toMatchObject({ isError: true });
