@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Settings } from './hotkeys.js';
 import {
   directorBrief,
+  globMatches,
   memberBrief,
   missionName,
   ownedKey,
@@ -32,6 +33,46 @@ describe('ownership', () => {
     expect(ownsPath('docs/?.md', 'docs/a.md')).toBe(true);
     expect(ownsPath('a+b.ts', 'a+b.ts')).toBe(true);
     expect(ownedKey('./src//x/')).toBe('src//x');
+  });
+
+  it('matches globs as the regex it replaced did, for every short glob and path', () => {
+    // The old matcher: the glob as a regex.
+    const regex = (glob: string) => {
+      const body = glob
+        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*\*\/|\*\*|\*|\?/g, (w) =>
+          w === '**/' ? '(?:.*/)?' : w === '**' ? '.*' : w === '*' ? '[^/]*' : '[^/]',
+        );
+      return new RegExp(`^${body}$`);
+    };
+    const words = (alphabet: string, max: number) => {
+      let all = [''];
+      let last = [''];
+      for (let i = 0; i < max; i++) {
+        last = last.flatMap((w) => [...alphabet].map((c) => w + c));
+        all = all.concat(last);
+      }
+      return all;
+    };
+    const targets = words('ab/', 5);
+    const wrong: string[] = [];
+    for (const glob of words('a*?/', 5)) {
+      const re = regex(glob);
+      for (const target of targets) {
+        if (globMatches(glob, target) !== re.test(target)) wrong.push(`${glob} on ${target}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(globMatches('a.b', 'axb')).toBe(false);
+    expect(globMatches('**/[id].tsx', 'app/users/[id].tsx')).toBe(true);
+  });
+
+  it('matches a glob with many wildcards at once, where a regex backtracked for minutes', () => {
+    const started = performance.now();
+    expect(ownsPath(`${'*a'.repeat(120)}b`, `${'a'.repeat(1000)}c`)).toBe(false);
+    expect(ownsPath(`${'**/'.repeat(80)}x.ts`, `${'a/'.repeat(400)}y.ts`)).toBe(false);
+    expect(ownsPath(`${'**/'.repeat(80)}x.ts`, `${'a/'.repeat(400)}x.ts`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it('gives a file to the most specific owner, or nobody', () => {
