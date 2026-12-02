@@ -1,6 +1,7 @@
 // Runs the git service against a real temporary repository, so the parsers are checked against
 // the output of the installed git, not only hand-written samples.
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -106,6 +107,26 @@ describe('GitService', () => {
       if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
       else process.env.GIT_CEILING_DIRECTORIES = before;
       await rm(lonely, { recursive: true, force: true });
+    }
+  });
+
+  it("never runs the command a repo's core.fsmonitor names", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd fsmonitor '));
+    const marker = path.join(dir, 'ran.txt');
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    try {
+      run('init', '-q', '-b', 'main');
+      await writeFile(path.join(dir, 'a.txt'), 'x\n');
+      run('config', 'core.fsmonitor', `echo hit > "${marker.replace(/\\/g, '/')}"`);
+      // Plain git runs it, so the check below means something.
+      run('status', '--porcelain');
+      expect(existsSync(marker)).toBe(true);
+      await rm(marker);
+      await svc.summary(dir);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

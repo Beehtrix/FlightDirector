@@ -29,6 +29,16 @@ export class GitError extends RequestError {}
  * A git runner: resolves with stdout, rejects on a non-zero exit or a timeout with a GitError
  * carrying git's own message. `env` is added to the daemon's environment on every run.
  */
+/**
+ * Config set on every git run, above any repo's own: `git status` would otherwise run the command
+ * a repo's core.fsmonitor names, before the user has trusted the folder in Claude.
+ */
+export const NO_REPO_HOOKS: Record<string, string> = {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'core.fsmonitor',
+  GIT_CONFIG_VALUE_0: 'false',
+};
+
 export function makeGitRunner(options: {
   timeout: number;
   maxBuffer: number;
@@ -41,7 +51,7 @@ export function makeGitRunner(options: {
         args,
         {
           cwd,
-          env: { ...process.env, ...options.env },
+          env: { ...process.env, ...NO_REPO_HOOKS, ...options.env },
           encoding: 'utf8',
           maxBuffer: options.maxBuffer,
           timeout: options.timeout,
