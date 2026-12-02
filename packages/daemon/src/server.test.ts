@@ -1315,6 +1315,19 @@ describe('HTTP limits', () => {
     }
   });
 
+  it('answers a path that cannot be decoded with 400, never 500', async () => {
+    // Nothing went wrong in the daemon. A flight route checks the token first, so without it
+    // the answer there is still 401.
+    expect((await call('DELETE', '/flights/%zz')).status).toBe(400);
+    expect((await call('DELETE', '/flights/%zz', undefined, 'x'.repeat(64))).status).toBe(401);
+    for (const target of ['/hooks/%zz', '/mcp/%zz', '//']) {
+      for (const token of [TOKEN, 'x'.repeat(64)]) {
+        const res = await call('POST', target, {}, token);
+        expect([target, res.status]).toEqual([target, 400]);
+      }
+    }
+  });
+
   it('answers a CORS preflight with 204 and the allowed headers', async () => {
     const res = await fetch(`${base}/flights`, { method: 'OPTIONS' });
     expect(res.status).toBe(204);

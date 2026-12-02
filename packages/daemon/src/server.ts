@@ -257,7 +257,13 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   resume.onSaved(() => registry.announce({ type: 'resume-unsaved', unsaved: false }));
   const server = http.createServer((req, res) => {
     handleHttp(req, res, token, full).catch((err: unknown) => {
-      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      // A target that is not a URL ("//"), or an id that cannot be decoded ("%zz"), is the
+      // request's mistake, not the daemon's.
+      const badPath =
+        err instanceof URIError || (err as NodeJS.ErrnoException)?.code === 'ERR_INVALID_URL';
+      sendJson(res, badPath ? 400 : 500, {
+        error: err instanceof Error ? err.message : String(err),
+      });
     });
   });
 
