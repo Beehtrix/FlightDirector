@@ -155,7 +155,9 @@ function App() {
         saveSettings,
       });
     })().catch((err: unknown) => {
-      if (!cancelled) setState({ kind: 'error', message: String(err) });
+      if (!cancelled) {
+        setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+      }
     });
     return () => {
       cancelled = true;

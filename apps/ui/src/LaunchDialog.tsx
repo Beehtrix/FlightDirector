@@ -81,7 +81,7 @@ export function LaunchDialog({
         setSaved(state);
         setLoaded(true);
       },
-      (err: unknown) => setError(String(err)),
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
     );
     // Recent folders are a shortcut; without them, Add folders... still works.
     launches.recent().then(

@@ -131,7 +131,10 @@ export default function FilePanel({
           base.current = { text: textOf(ed) ?? file.text, hash };
           checkEndings(file.text, file.notUtf8);
         } else if (action === 'follow') showFromDisk(file.text, hash, file.notUtf8);
-        else if (action === 'conflict') setConflict('changed');
+        else if (action === 'conflict') {
+          setStatus(null);
+          setConflict('changed');
+        }
       },
       (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
     );
@@ -172,8 +175,14 @@ export default function FilePanel({
   );
 
   const reload = useCallback(async () => {
-    const file = await git.readFile(params.flightId, params.path);
-    if ('text' in file) showFromDisk(file.text, file.hash ?? '', file.notUtf8);
+    setStatus(null);
+    try {
+      const file = await git.readFile(params.flightId, params.path);
+      if ('text' in file) showFromDisk(file.text, file.hash ?? '', file.notUtf8);
+      else if (!('unchanged' in file)) setStatus(`Could not reload. ${why(file) ?? ''}`.trim());
+    } catch (err) {
+      setStatus(`Could not reload: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }, [git, params.flightId, params.path, showFromDisk]);
 
   // The latest save, for the editor's Ctrl+S command, which is registered once.
@@ -228,9 +237,11 @@ export default function FilePanel({
           {conflict ? (
             <>
               <span>
-                {conflict === 'refused'
-                  ? 'Not saved: this file changed on disk since you opened it.'
-                  : 'This file changed on disk, and you have unsaved changes.'}
+                {/* A reload or overwrite that failed says so here, where its buttons are. */}
+                {status ??
+                  (conflict === 'refused'
+                    ? 'Not saved: this file changed on disk since you opened it.'
+                    : 'This file changed on disk, and you have unsaved changes.')}
               </span>
               <button
                 type="button"
