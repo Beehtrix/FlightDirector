@@ -1,6 +1,13 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { assignSlots, flightTitle, initialPreset, presetPlacements, presetShape } from './layout';
+import {
+  assignSlots,
+  flightTitle,
+  initialPreset,
+  presetPlacements,
+  presetShape,
+  unplaced,
+} from './layout';
 
 const flight = (id: string, exited = false): FlightInfo => ({
   id,
@@ -85,5 +92,24 @@ describe('assignSlots', () => {
 
   it('drops visible flights the daemon no longer has and extra visible flights', () => {
     expect(assignSlots(2, ['gone', 'e', 'b', 'c'], flights)).toEqual(['e', 'b']);
+  });
+});
+
+describe('unplaced', () => {
+  const flights = [flight('other'), flight('director'), flight('member')];
+
+  it('is only the flights the board has not seen, so hidden ones do not take tiles kept for a crew', () => {
+    const placed = new Set(['other', 'director']);
+    expect(unplaced(flights, placed).map((f) => f.id)).toEqual(['member']);
+  });
+
+  it('is a flight again once its pop-out closed and it came back to the board', () => {
+    // While popped out, a flight is not among the board's flights, so it is not in placed.
+    const placed = new Set(['director', 'member']);
+    expect(unplaced(flights, placed).map((f) => f.id)).toEqual(['other']);
+  });
+
+  it('is nothing when no flight is new', () => {
+    expect(unplaced(flights, new Set(flights.map((f) => f.id)))).toEqual([]);
   });
 });

@@ -30,6 +30,18 @@ export function flightLabel(flight: { cwd: string; name?: string | null }): stri
   return flight.name ?? flightTitle(flight.cwd);
 }
 
+/**
+ * The flights the board has not yet had the chance to place: those not in `placed`. Only these
+ * fill empty tiles on their own, so a flight left hidden in the list stays hidden, and tiles a
+ * launch left empty or a mission keeps for its crew are not taken by unrelated flights.
+ */
+export function unplaced(
+  flights: readonly FlightInfo[],
+  placed: ReadonlySet<FlightId>,
+): FlightInfo[] {
+  return flights.filter((f) => !placed.has(f.id));
+}
+
 export type Placement =
   | { slot: 0 }
   | { slot: number; reference: number; direction: 'right' | 'below' };

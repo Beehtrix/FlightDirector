@@ -64,7 +64,7 @@ import { HotkeysDialog } from './HotkeysDialog';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
-import { flightLabel, initialPreset, PRESETS, type Preset } from './layout';
+import { flightLabel, initialPreset, PRESETS, type Preset, unplaced } from './layout';
 import type { MissionActions } from './MissionPanel';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { RecentFolders } from './RecentFolders';
@@ -173,17 +173,22 @@ export function Board({
     };
   }, [api, saveLayouts]);
 
-  // First flights in: restore the last layout, or build a preset that fits them. Later flights
-  // fill empty tiles, if any; so does a flight whose pop-out window closed.
+  // First flights in: restore the last layout, or build a preset that fits them. Flights that
+  // arrive later fill empty tiles, if any (a mission member the Director started, a flight
+  // started elsewhere); so does a flight whose pop-out window closed. A flight the board has
+  // already seen is left where the user has it, hidden or shown.
+  const placed = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: poppedOut triggers a refill (onBoardOnly reads it from the store)
   useEffect(() => {
     if (!api || flights.length === 0) return;
+    const onBoard = onBoardOnly(flights);
     if (!built.current) {
-      restoreBoard(api, onBoardOnly(flights), useBoard.getState().layouts.last, false);
+      restoreBoard(api, onBoard, useBoard.getState().layouts.last, false);
       built.current = true;
     } else {
-      fillEmptyTiles(api, onBoardOnly(flights));
+      fillEmptyTiles(api, unplaced(onBoard, placed.current));
     }
+    placed.current = new Set(onBoard.map((f) => f.id));
   }, [api, flights, poppedOut]);
 
   const preset = (p: Preset) => {
@@ -258,7 +263,7 @@ export function Board({
     if (!api || started.length === 0) return;
     // Declining keeps the board as it is; the new flights still fill any empty tiles.
     if (adding || !confirmDiscardUnsaved()) {
-      fillEmptyTiles(api, onBoardOnly(useBoard.getState().flights));
+      fillEmptyTiles(api, onBoardOnly(started));
       return;
     }
     api.clear();
@@ -267,7 +272,7 @@ export function Board({
   };
 
   // Approving a mission's plan makes room on the board for the Director and its crew; each member
-  // takes an empty tile as it starts (below).
+  // takes an empty tile as it starts (the effect above).
   const approvePlan = async (missionId: string, plan: MissionPlan) => {
     await actions.approvePlan(missionId, plan);
     const state = useBoard.getState();
@@ -307,25 +312,6 @@ export function Board({
   const openMissionView = (id: string, name: string) => {
     if (api) openMission(api, id, name);
   };
-
-  // A mission member the Director just started fills an empty tile, if there is one. Members
-  // already there when the board opened are left where the layout put them.
-  const missionIds = useBoard((s) => s.missions.map((m) => m.id).join(' '));
-  const seenMembers = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    const ids = new Set(missionIds.split(' ').filter(Boolean));
-    const members = flights.filter(
-      (f) => f.constellation && ids.has(f.constellation.id) && f.role !== 'director',
-    );
-    if (seenMembers.current === null) {
-      seenMembers.current = new Set(members.map((f) => f.id));
-      return;
-    }
-    const seen = seenMembers.current;
-    const fresh = members.filter((f) => !seen.has(f.id));
-    for (const f of fresh) seen.add(f.id);
-    if (api && fresh.length > 0) fillEmptyTiles(api, onBoardOnly(flights));
-  }, [flights, missionIds, api]);
 
   const onRemoveWorktree = async (flight: FlightInfo) => {
     const wt = flight.worktree;
@@ -437,7 +423,7 @@ export function Board({
       ...useBoard.getState().flights,
       ...created.filter((f) => !known.has(f.id)),
     ]);
-    if (built.current && !confirmDiscardUnsaved()) fillEmptyTiles(api, all);
+    if (built.current && !confirmDiscardUnsaved()) fillEmptyTiles(api, onBoardOnly(created));
     else restoreBoard(api, all, useBoard.getState().layouts.last, built.current);
     built.current = true;
     if (failure) throw failure.reason;
