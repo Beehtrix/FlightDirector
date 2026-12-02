@@ -651,6 +651,20 @@ describe('hooks API', () => {
       { kind: 'permission', text: 'You allowed: Bash npm install' },
       { kind: 'permission', text: 'Asks to use Bash: npm test' },
     ]);
+    // A question to the user is answered in the tile: it is never held or shown as a card.
+    const question = await call(
+      'POST',
+      `/hooks/${web.id}`,
+      {
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'AskUserQuestion',
+        tool_input: { questions: [{ question: 'Push now?' }] },
+      },
+      own,
+    );
+    expect(await question.json()).toEqual({});
+    expect((await (await call('GET', '/missions')).json())[0].permissions).toEqual([]);
+    expect(await missions.readLog(id)).toHaveLength(3);
   });
 
   it('takes a call off the waiting ones when its permission is answered in the app (#174)', async () => {

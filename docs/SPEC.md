@@ -99,7 +99,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 | `SessionStart` hook while `starting` | -> `idle` (later ones, after `/clear`, a resume, or compaction, change nothing) |
 | `UserPromptSubmit` hook | -> `working` |
 | `PermissionRequest` hook (Claude is about to show a permission prompt for a call) | -> `needs-you` (raises Houston); the call waits on the user |
-| `PreToolUse` hook for the `AskUserQuestion` tool | -> `needs-you` (Claude is asking a question); the call waits on the user |
+| `PreToolUse` hook for the `AskUserQuestion` tool | -> `needs-you` (Claude is asking a question); the call waits on the user. A mission's Director is told in its brief to ask this way, with options, and never to end a turn on questions in plain text; a mission flight's `PermissionRequest` for this tool is answered at once with no decision, so a question is never a permission card |
 | `Notification` hook with `notification_type` `permission_prompt` or `elicitation_dialog` | -> `needs-you` (raises Houston) |
 | `PostToolUse` or `PostToolUseFailure` hook for a call that waits, a `PostToolBatch` hook, or the permission answered in the app (a mission's card), while `needs-you` | -> `working` once no call of the flight waits on the user; until then it stays `needs-you` |
 | Any other `PreToolUse`, `PostToolUse`, or `PostToolUseFailure` hook, while `needs-you` | -> `working` only if no call is known to wait (the prompt was heard of through a `Notification` alone); otherwise nothing |

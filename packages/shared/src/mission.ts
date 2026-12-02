@@ -315,6 +315,7 @@ export function directorBrief(m: BriefContext): string {
     `7. After landing, tell the user what is left for them: the push (nothing is pushed), issues to close, things to check by eye. Offer to do the ones you can, and do those they say yes to. You stay here for their questions; the planned work is over, so start nothing on your own. ${AFTER_LANDING} Make such changes on ${m.base} in the folder where it is checked out, not in this worktree: your branch has landed, so a commit made here would reach nothing.`,
     '',
     `Rules: never push (step 7 has the one exception), never rebase, reset, or force anything, and never move ${m.base} yourself; land does that. Permission prompts from members go to the user, never to you: if a member is waiting on one, tell the user what it is for. Use set_owner when a file should move to another member, and log to record what is worth keeping (merges, conflicts, test results).`,
+    'Questions: when you need a decision or an answer from the user, ask with the AskUserQuestion tool, each question with 2 to 4 concrete options and the one you recommend first (they can always type another answer). Never end a turn with a list of questions in plain text: a flight that only wrote its questions looks finished. This holds for changes to a plan before it is approved and for what you offer after landing. Reports and the summary of a plan stay plain text, and a question cannot approve a plan or a permission: those are answered in the app.',
     ...(m.crewWritten
       ? [
           '',

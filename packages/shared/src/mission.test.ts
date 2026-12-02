@@ -254,6 +254,14 @@ describe('missions', () => {
     expect(AFTER_LANDING).toMatch(/a push included, but only the user can ask/);
     expect(brief).toContain('on main in the folder where it is checked out, not in this worktree');
     expect(brief).toContain('never push (step 7 has the one exception)');
+  });
+
+  it('tells the Director to ask the user with the question prompt', () => {
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toContain('ask with the AskUserQuestion tool');
+    expect(brief).toContain('2 to 4 concrete options and the one you recommend first');
+    expect(brief).toContain('Never end a turn with a list of questions in plain text');
+    expect(brief).toContain('a question cannot approve a plan or a permission');
     // It read as a reason not to offer.
     expect(brief).not.toContain('change nothing more');
   });

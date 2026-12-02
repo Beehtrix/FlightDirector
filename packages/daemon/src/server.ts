@@ -55,6 +55,7 @@ import { samePath } from './path-list.js';
 import { PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
+import { ASK_TOOL } from './status.js';
 import {
   GIT_CONCURRENCY,
   insidePath,
@@ -161,7 +162,8 @@ async function answerPermission(
 ): Promise<void> {
   const me = services.registry.list().find((f) => f.id === flightId);
   const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
-  if (!me || !mission) {
+  // A question to the user is not a permission: it is answered in the tile, so no card.
+  if (!me || !mission || payload.tool_name === ASK_TOOL) {
     sendJson(res, 200, {});
     return;
   }

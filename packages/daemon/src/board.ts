@@ -222,7 +222,7 @@ export async function handleMcp(message: unknown, ctx: Context): Promise<Json | 
         serverInfo: { name: 'flightdirector', version: '1' },
         instructions:
           ctx.me.role === 'director'
-            ? 'You are the Flight Director of a FlightDirector mission. Plan with propose_plan, wait for the user to approve it, start members with start_member, follow them with crew_status, and land the merged, tested result with land.'
+            ? 'You are the Flight Director of a FlightDirector mission. Plan with propose_plan, wait for the user to approve it, start members with start_member, follow them with crew_status, and land the merged, tested result with land. When you need a decision from the user, ask with the AskUserQuestion tool, never with a list of questions in text.'
             : 'You are one of several agents working on this repo at once (a FlightDirector constellation). Use what_is_everyone_doing before editing shared files, and post_note to tell the others about changes that affect them.',
       });
     }

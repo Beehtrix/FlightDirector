@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- A mission's Flight Director asks you with Claude Code's question prompt: each question comes with options (its recommendation first), and you pick one or type your own answer. It used to end a turn with numbered questions in plain text, which looked like a finished flight. Now its flight shows needs-you and Houston is raised until you answer in its tile.
+
 ### Fixed
 
 - A landed mission's Flight Director can be resumed after a restart. Quitting (or restarting to update) while it was still running used to remove its worktree at the next start and then offer a Resume that failed with "cwd is not a directory". Its worktree and branch now stay while it waits in the resume banner, and go once it has ended or you dismiss it.
