@@ -50,6 +50,14 @@ export function useUpdateStatusSync(): void {
   }, []);
 }
 
+/** Tell Electron main how many file tabs have unsaved edits, so Quit and Update can ask. */
+export function useUnsavedSync(): void {
+  const count = useBoard((s) => s.unsavedFiles.length);
+  useEffect(() => {
+    window.fd.setUnsaved(count);
+  }, [count]);
+}
+
 /**
  * Houston: tell Electron main which flights need the user, which crashed and which finished and
  * are not yet seen, whenever those sets change. Muted flights are left out of all three.

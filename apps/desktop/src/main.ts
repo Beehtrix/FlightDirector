@@ -3,7 +3,13 @@
 import path from 'node:path';
 import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { allowedExternalUrl, fromWindow, mayGetConnection } from './checks.js';
+import {
+  allowedExternalUrl,
+  fromWindow,
+  mayGetConnection,
+  stopQuestion,
+  unsavedCount,
+} from './checks.js';
 import { DaemonLog } from './daemon-log.js';
 import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
@@ -88,20 +94,34 @@ app
       }
     });
 
+    // File tabs with unsaved edits, as the board reports them: Quit, Update, and a daemon restart
+    // close the board and would drop those edits.
+    let unsaved = 0;
+    ipcMain.on('fd:unsaved', (event, raw: unknown) => {
+      if (!fromWindow(event, win.webContents)) return;
+      const n = unsavedCount(raw);
+      if (n !== null) unsaved = n;
+    });
+    const unsavedNote = () => (unsaved > 0 ? `\n\nUnsaved changes in the editor are lost.` : '');
+
     let asking = false;
-    /** True unless a flight is working and the user cancels. `action` names the button. */
+    /**
+     * True unless a flight is working or a file has unsaved edits and the user cancels. `action`
+     * names the button.
+     */
     const confirmStop = async (action: string, detail: string): Promise<boolean> => {
-      const working = (await daemonFlights(connection))?.filter((f) => f.status === 'working');
-      if (!working || working.length === 0) return true;
-      const n = working.length;
+      const flights = await daemonFlights(connection);
+      const working = flights?.filter((f) => f.status === 'working').length ?? 0;
+      const message = stopQuestion(working, unsaved);
+      if (!message) return true;
       const { response } = await dialog.showMessageBox(win, {
         type: 'question',
         buttons: [action, 'Cancel'],
         defaultId: 1,
         cancelId: 1,
         title: 'FlightDirector',
-        message: `${n} flight${n === 1 ? ' is' : 's are'} still working.`,
-        detail,
+        message,
+        detail: `${detail}${unsavedNote()}`,
       });
       return response === 0;
     };
@@ -181,7 +201,11 @@ app
           cancelId: 1,
           title: 'FlightDirector',
           message: 'The FlightDirector daemon stopped unexpectedly.',
-          detail: `Your flights stopped with it. Restart to resume them.\n\n${why}`,
+          detail: `Your flights stopped with it. Restart to resume them.${
+            unsaved > 0
+              ? ' Restarting reloads the board, so unsaved changes in the editor are lost.'
+              : ''
+          }\n\n${why}`,
         });
         win.flashFrame(false);
         if (response !== 0) {

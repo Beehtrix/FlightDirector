@@ -16,6 +16,24 @@ export function allowedExternalUrl(raw: unknown): string | null {
   return url.protocol === 'https:' && url.hostname === 'github.com' ? url.href : null;
 }
 
+/** The number of file tabs with unsaved edits, as the board reports it, or null if invalid. */
+export function unsavedCount(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < 10_000 ? raw : null;
+}
+
+/**
+ * What to ask before Quit or Update stops the flights and closes the board, or null when nothing
+ * would be lost: flights that are working, and file tabs with unsaved edits.
+ */
+export function stopQuestion(working: number, unsaved: number): string | null {
+  const flights = `${working} flight${working === 1 ? ' is' : 's are'} still working`;
+  const files = `${unsaved} file${unsaved === 1 ? ' has' : 's have'} unsaved changes`;
+  if (working > 0 && unsaved > 0) return `${flights}, and ${files}.`;
+  if (working > 0) return `${flights}.`;
+  if (unsaved > 0) return `${files}.`;
+  return null;
+}
+
 /** The parts of an Electron IPC event that say who sent it. */
 export interface IpcSender {
   sender: { mainFrame: unknown };

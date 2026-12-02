@@ -27,6 +27,8 @@ export interface FdApi {
   pickFolders(): Promise<unknown>;
   /** Which flights need the user (a HoustonState), for toasts, the taskbar, and the tray. */
   setHouston(state: unknown): void;
+  /** How many file tabs have unsaved edits, so Quit and Update can ask before dropping them. */
+  setUnsaved(count: number): void;
   /** Open a GitHub https link in the default browser; anything else is ignored. */
   openExternal(url: string): void;
   /**

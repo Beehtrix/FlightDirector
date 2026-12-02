@@ -5,7 +5,23 @@ import {
   fromWindow,
   isPopoutId,
   mayGetConnection,
+  stopQuestion,
+  unsavedCount,
 } from './checks.js';
+
+describe('stopQuestion and unsavedCount', () => {
+  it('asks when flights are working or files are unsaved, and only then', () => {
+    expect(stopQuestion(0, 0)).toBeNull();
+    expect(stopQuestion(1, 0)).toBe('1 flight is still working.');
+    expect(stopQuestion(0, 2)).toBe('2 files have unsaved changes.');
+    expect(stopQuestion(3, 1)).toBe('3 flights are still working, and 1 file has unsaved changes.');
+  });
+
+  it('accepts only a small whole count from the page', () => {
+    expect(unsavedCount(2)).toBe(2);
+    for (const raw of [-1, 1.5, '2', null, 1e6]) expect(unsavedCount(raw)).toBeNull();
+  });
+});
 
 describe('allowedExternalUrl', () => {
   it('allows https GitHub links', () => {

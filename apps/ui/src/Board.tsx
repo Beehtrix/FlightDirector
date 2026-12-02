@@ -22,6 +22,7 @@ import {
   useHoustonSync,
   useInAppHotkeys,
   usePopoutSync,
+  useUnsavedSync,
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
@@ -116,6 +117,7 @@ export function Board({
   usePopoutSync();
   useUpdateStatusSync();
   useHoustonSync(flights);
+  useUnsavedSync();
   useFlightJumps(api);
 
   const onReady = useCallback((event: DockviewReadyEvent) => {
