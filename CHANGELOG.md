@@ -4,6 +4,75 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+A full audit of 1.4.0: the daemon, missions, the board, the desktop shell, and the docs.
+
+### Fixed
+
+Safety:
+
+- A malformed request to FlightDirector's local port, which any program on the PC could send, no longer stops the daemon and every flight with it.
+- FlightDirector's own git commands no longer run a repo's git hooks. A `post-checkout` hook ran when a launch made a worktree, and `post-merge` and `reference-transaction` hooks ran when a mission landed.
+- **Approve** can no longer approve a plan you have not seen: if the Director proposes a new plan in the moment your approval is on its way, you are shown the new one instead.
+- A member's edit to a file another member owns is refused however the path is written, including Windows long paths (`\\?\C:\...`) and Git Bash paths (`/c/...`).
+- The Director can land only once you have approved its current plan, and landing waits for every member that started, including ones a later plan dropped. No member starts after a mission has landed.
+- A stopped or crashed flight can no longer use the mission board: a stopped Director's leftover programs cannot start or steer members.
+- "Allow like this" on a PowerShell call covers that program in a plain command, not every PowerShell command. It is no longer offered for programs that only run another command (`env`, `sudo`, `xargs`, `bash`, `cmd`, `pnpm exec`, and the like).
+- Permission cards mark line breaks in a command with `[new line]`, so a second command on a new line no longer reads as part of the first.
+- An owned path with alternatives, such as `src/**/*.{ts,tsx}`, now protects those files. It used to match nothing, so any member could edit them. "." in an owned path means the folder it is in, and "." alone means the whole repo.
+- An owned-files glob with many wildcards can no longer stall every flight's edits.
+- `claude` is no longer looked for through a `PATH` entry that is not a full path, which could have run a `claude.cmd` from inside a flight's own folder.
+- The Files editor refuses to save inside `.git` for a flight started in a `.git` folder.
+- Restart to update refuses an installer name with a drive letter or wildcard, and no longer leaves a failed copy in the temp folder.
+- Folder opens a flight's folder only while that folder exists.
+
+Missions:
+
+- A mission is refused when its base is not a local branch (a tag, `origin/main`, or `Main` for `main`), instead of starting and never being able to land.
+- A new mission takes the next free name when an earlier one of that name left any branch behind, so a member never starts on old work.
+- A mission or member whose name ends in ".lock" gets a branch git accepts, so it can start.
+- A Flight Director you prompted by hand before its brief was typed now hears from its crew and about its plan.
+- A Flight Director whose tool call fails inside FlightDirector is now told why, instead of seeing the mission board as broken.
+- A mission's "plan is ready" and "landed" toasts stay up until you have dealt with them. They used to close the moment they appeared while the Director was still working. Houston no longer goes silent while a plan with a large crew waits for approval.
+- Missions are no longer lost when `missions.json` is held by another program while FlightDirector starts, and no longer vanish from the sidebar after a member has been stopped and started many times.
+- Worktree launches and missions start from a repo opened through a junction, a symlink, or a subst drive.
+
+The board:
+
+- Empty tiles are filled only by flights new to the board. The tiles made for a mission's crew when you approve its plan are no longer taken by other flights, a launch's board stays just the launched flights, and a hidden flight stays hidden.
+- A flight that starts in the background (a mission member, a flight whose pop-out closed) no longer takes the keyboard from the tile you are typing in.
+- A mission view tab stays in the last and in saved layouts instead of becoming an empty tile.
+- Resume and Start again put the flight back in its own tile when the board has an empty tile.
+- A tile removed just after a resize no longer sends its old size over the next tile's or the pop-out's.
+- Closing the Launch dialog or the switcher gives focus back to where it was, and Tab stays inside every dialog.
+- Arrowing through Go to file or the switcher keeps the picked row in view, and Match case in Find searches again at once.
+- A pop-out no longer says its flight is not running while it connects.
+- A flight no longer stays on working when Claude sends a hook with a message in an unexpected shape.
+
+Files and Git:
+
+- The file editor stays on screen, with your unsaved changes, when the file can no longer be read; a failed Reload from disk or Overwrite with mine says why.
+- The Files and Git panel no longer shows an error after the focused flight is closed.
+- The Git panel and file tree refresh within about 2 seconds while a repo keeps changing, instead of waiting for it to go quiet.
+- The file tree dims ignored files in folders with long paths.
+
+The app:
+
+- A flight ending while another program (antivirus, an indexer) still held its settings file no longer stops the daemon, and a leftover settings folder no longer keeps FlightDirector from starting.
+- Quit and Restart to update still work when the daemon has stopped answering.
+- FlightDirector exits when it cannot start, instead of staying hidden and blocking the next start.
+- Swapping the keys of "next flight" and "show or hide" now works; it used to report one of them as held by another app.
+- Opening the app with a damaged `settings.json` no longer shows an error from whichever request read it second.
+- The guide no longer says FlightDirector makes merge commits, and saved launches are said to be under Saved launches.
+- `pnpm update-app` refuses a version with leading zeros or one whose tag already exists, before it commits anything.
+
+### Changed
+
+- Red is only for a flight that needs you: errors, conflicts, and failing checks are amber, pending checks blue, and deleted files and closed pull requests dimmed.
+- Branch names with a part that starts with "." or ends in ".lock" are refused up front, as git would. `claude` flag values with control characters are refused.
+- The guide covers Find in a tile and Edit file on a diff.
+- The spec, README, and brand guide match 1.4.0: missions are in the feature table and in **Where data lives** (`missions.json` and the mission logs), and the spec no longer describes the removed merge queue or the manual Constellation launch as current.
+- Tests have 30 seconds each, so `pnpm verify` passes on a busy machine.
+
 ## 1.4.0 (2026-12-02)
 
 ### New
