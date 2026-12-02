@@ -5,6 +5,7 @@ import {
   branchSlug,
   constellationOverlaps,
   type FlightInfo,
+  type FlightRecord,
   type HookPayload,
   landingBranch,
   MissionPlan,
@@ -166,6 +167,8 @@ export interface DirectorServices {
   refusals: RefusedEdits;
   /** Each member's last message in full, for member_report. */
   reports: MemberReports;
+  /** Previous flights still offered for resume (ResumeLog.pending). */
+  resumable: () => readonly FlightRecord[];
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -771,12 +774,24 @@ async function crewStatus(
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Whether a landed mission's Director is still around: running, or stopped by Quit and waiting
+ * in the resume banner. Either way its worktree and landing branch stay.
+ */
+function directorStays(s: DirectorServices, mission: MissionRecord): boolean {
+  if (mission.landedAt === null) return false;
+  const its = (x: Pick<FlightRecord, 'constellation' | 'role'>) =>
+    x.constellation?.id === mission.id && x.role === 'director';
+  return s.registry.list().some((f) => its(f) && live(f)) || s.resumable().some(its);
+}
+
+/**
  * Cleans up after a mission that is over (landed, or abandoned): stops its members, removes the
  * mission's worktrees (any with uncommitted changes is kept), and deletes its branches that are
  * merged, then logs what was done and kept. A landed mission's Director stays as long as its
- * session runs, with its worktree and branch, so the user can still talk to it; those go on a
- * later pass, once it has ended. Resolves to whether cleanup is finished: false while the
- * Director still runs, or something could not be removed yet and is worth another try.
+ * session runs or is offered for resume, with its worktree and branch, so the user can still talk
+ * to it; those go on a later pass, once it has ended or its offer was dismissed. Resolves to
+ * whether cleanup is finished: false while the Director stays, or something could not be removed
+ * yet and is worth another try.
  */
 export async function cleanupMission(s: DirectorServices, missionId: string): Promise<boolean> {
   const mission = s.missions.get(missionId);
@@ -786,7 +801,7 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
   const going = () => mine().filter((f) => live(f) && !(keepsDirector && f.role === 'director'));
   for (const f of going()) s.registry.stop(f.id);
   for (let i = 0; i < 50 && going().length > 0; i++) await sleep(200);
-  const directorRuns = keepsDirector && mine().some((f) => f.role === 'director' && live(f));
+  const directorRuns = directorStays(s, mission);
   // Every member the plan names or that ever started. Git says which worktrees are theirs: a
   // member's row may have been closed, and after a restart no flight is on the board at all.
   const members = [
@@ -875,13 +890,10 @@ export function wireMissionCleanup(
       .then((finished) => {
         running.delete(missionId);
         const mission = s.missions.get(missionId);
-        const directorRuns = s.registry
-          .list()
-          .some((f) => f.constellation?.id === missionId && f.role === 'director' && live(f));
         const n = (tries.get(missionId) ?? 0) + 1;
         if (finished || !mission) {
           tries.delete(missionId);
-        } else if (!(directorRuns && mission.landedAt !== null) && n <= CLEANUP_RETRIES) {
+        } else if (!directorStays(s, mission) && n <= CLEANUP_RETRIES) {
           // Something was still held open; it is usually free moments later.
           tries.set(missionId, n);
           setTimeout(() => void run(missionId), retryMs).unref();

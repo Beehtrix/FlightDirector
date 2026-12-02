@@ -5,6 +5,7 @@ import {
   CreateMissionRequest,
   DiffSpec,
   type FlightInfo,
+  type FlightRecord,
   type FlightWorktree,
   HookPayload,
   LaunchesState,
@@ -238,6 +239,7 @@ function directorServices(
     notes: services.notes,
     refusals: services.refusals,
     reports: services.reports,
+    resumable: () => services.resume.pending(),
     create: async (cwd, options) => {
       const flight = registry.create(cwd, options);
       await recent
@@ -829,6 +831,23 @@ async function handleFiles(
   }
 }
 
+/** The resume offers as the banner gets them: one whose folder no longer exists says so. */
+function resumeOffers({ resume, registry }: Services): FlightRecord[] {
+  return resume
+    .pending()
+    .map((r) => (registry.isDirectory(r.cwd) ? r : { ...r, folderGone: true }));
+}
+
+/**
+ * A dismissed offer may have been a landed mission's Director, whose worktree and branch were
+ * kept for it: cleanup of every mission that is over and not yet cleaned up gets another pass.
+ */
+function cleanupEnded({ missions, cleanup }: Services): void {
+  for (const m of missions.list()) {
+    if (missionEnded(m) && m.cleanedAt === undefined) void cleanup(m.id);
+  }
+}
+
 /** Resume: previous flights waiting to be resumed or dismissed (docs/SPEC.md, Lifecycle). */
 async function handleResumable(
   { req, res, services }: Call,
@@ -840,6 +859,10 @@ async function handleResumable(
     const record = resume.pending().find((r) => r.id === id);
     if (!record) {
       sendJson(res, 404, { error: `nothing to resume with id ${id}` });
+      return;
+    }
+    if (!services.registry.isDirectory(record.cwd)) {
+      sendJson(res, 409, { error: `this flight's folder is gone: ${record.cwd}` });
       return;
     }
     // Take the record only once the flight has started, so a failed start can be retried.
@@ -859,7 +882,8 @@ async function handleResumable(
   }
   if (!match[2] && req.method === 'DELETE') {
     await resume.dismiss(id);
-    sendJson(res, 200, resume.pending());
+    cleanupEnded(services);
+    sendJson(res, 200, resumeOffers(services));
     return;
   }
   sendJson(res, 405, { error: 'method not allowed' });
@@ -954,10 +978,11 @@ async function handleFixedRoute(
       return;
     }
     case 'GET /resumable':
-      sendJson(res, 200, resume.pending());
+      sendJson(res, 200, resumeOffers(services));
       return;
     case 'DELETE /resumable':
       await resume.dismiss();
+      cleanupEnded(services);
       sendJson(res, 200, []);
       return;
     case 'GET /settings':

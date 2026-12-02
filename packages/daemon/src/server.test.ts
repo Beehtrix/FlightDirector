@@ -853,11 +853,20 @@ describe('resume API', () => {
     expect((await call('POST', '/resumable/old-1/resume')).status).toBe(404);
   });
 
-  it('keeps the record when the flight fails to start, so resume can be retried', async () => {
+  it('says a folder is gone instead of offering a resume that cannot start', async () => {
     isDir = false;
-    expect((await call('POST', '/resumable/old-1/resume')).status).toBe(400);
-    expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
+    const res = await call('POST', '/resumable/old-1/resume');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: `this flight's folder is gone: ${previous.cwd}` });
+    // The record stays, to be dismissed, and is marked so the banner offers no Resume for it.
+    expect(await (await call('GET', '/resumable')).json()).toEqual([
+      { ...previous, folderGone: true },
+    ]);
     isDir = true;
+    expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
+  });
+
+  it('keeps the record when the flight fails to start, so resume can be retried', async () => {
     spawnError = new Error('claude was not found on PATH');
     expect((await call('POST', '/resumable/old-1/resume')).status).toBe(400);
     expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);

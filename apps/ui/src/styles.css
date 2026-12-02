@@ -692,6 +692,11 @@ body,
   white-space: nowrap;
 }
 
+.resume li .gone {
+  flex: none;
+  color: var(--text-2);
+}
+
 /* Git panel and diff tiles */
 
 .git-panel {

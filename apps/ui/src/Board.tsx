@@ -423,7 +423,8 @@ export function Board({
   // goes back to its own tile (layouts match flights by folder). Without this, flights arriving
   // one by one would fill tiles in arrival order.
   const resumeAll = async () => {
-    const records = useBoard.getState().resumable;
+    // A flight whose folder is gone cannot start; its row says so and stays to be dismissed.
+    const records = useBoard.getState().resumable.filter((r) => !r.folderGone);
     // One flight failing to start must not stop the others from being laid out.
     const results = await Promise.allSettled(records.map((r) => resume.one(r.id)));
     const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));

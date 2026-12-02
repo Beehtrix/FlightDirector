@@ -559,6 +559,8 @@ export const FlightRecord = z.object({
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
   task: MemberTask.optional(),
+  /** Set by the daemon when it lists resume offers: the folder no longer exists. Never saved. */
+  folderGone: z.boolean().optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 

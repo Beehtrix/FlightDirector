@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { FlightInfo } from '@fd/shared';
+import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   abandonMission,
@@ -306,7 +306,11 @@ describe('LandingService', () => {
 
 describe('cleanupMission', () => {
   // By default no flight is on the board: rows were closed, or the daemon restarted after landing.
-  const services = (missions: MissionService, flights: FlightInfo[] = []) => {
+  const services = (
+    missions: MissionService,
+    flights: FlightInfo[] = [],
+    pending: FlightRecord[] = [],
+  ) => {
     const cleared: string[] = [];
     const stopped: string[] = [];
     const changes = new Set<() => void>();
@@ -325,6 +329,7 @@ describe('cleanupMission', () => {
       settings: { get: async () => ({}) },
       worktrees: new WorktreeService(new GitService()),
       landing: new LandingService(),
+      resumable: () => pending,
     } as unknown as DirectorServices;
     const changed = () => {
       for (const l of changes) l();
@@ -400,6 +405,36 @@ describe('cleanupMission', () => {
     });
     expect(existsSync(director)).toBe(false);
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
+  });
+
+  it('keeps the Director of a landed mission while it is offered for resume', async () => {
+    const missions = await landed();
+    // The app was quit with the Director running: at the next start no flight is on the board,
+    // and its record waits in the resume banner.
+    const pending: FlightRecord[] = [
+      {
+        id: 'dir',
+        cwd: director,
+        args: [],
+        sessionId: 'deadbeef-0000-4000-8000-000000000001',
+        savedAt: 1,
+        role: 'director',
+        constellation: { id: ID, name: 'Refunds' },
+        worktree: { repo, path: director, branch: 'constellation/refunds/landing' },
+      },
+    ];
+    const { s } = services(missions, [], pending);
+    const { cleanup } = wireMissionCleanup(s, 10);
+    await cleanup(ID);
+    expect(existsSync(director)).toBe(true);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).toContain('landing');
+    expect(missions.get(ID)?.cleanedAt).toBeUndefined();
+    // The offer is dismissed: the rest goes.
+    pending.length = 0;
+    await cleanup(ID);
+    expect(existsSync(director)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
+    expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
   });
 
   it('deletes the folder git left behind when a file in it was held open', async () => {

@@ -4,6 +4,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- A landed mission's Flight Director can be resumed after a restart. Quitting (or restarting to update) while it was still running used to remove its worktree at the next start and then offer a Resume that failed with "cwd is not a directory". Its worktree and branch now stay while it waits in the resume banner, and go once it has ended or you dismiss it.
+- A flight in the resume banner whose folder no longer exists says "folder is gone" and can only be dismissed. "Resume all" skips it.
+
 ## 1.5.2 (2026-12-02)
 
 ### Fixed

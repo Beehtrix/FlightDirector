@@ -199,6 +199,11 @@ export class FlightRegistry {
     this.#later = later;
   }
 
+  /** Whether a flight could start in this folder: it exists and is a directory. */
+  isDirectory(p: string): boolean {
+    return this.#isDirectory(p);
+  }
+
   /** Start a flight in `cwd`. */
   create(cwd: string, options: CreateOptions = {}): FlightInfo {
     const { args = [], resumeSessionId, muted = false } = options;

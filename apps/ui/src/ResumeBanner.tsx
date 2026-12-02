@@ -41,7 +41,7 @@ export function ResumeBanner({
         <button
           type="button"
           className="primary"
-          disabled={busy}
+          disabled={busy || records.every((r) => r.folderGone)}
           title="Start every flight below again, each with its conversation"
           onClick={() => run(onResumeAll)}
         >
@@ -61,14 +61,23 @@ export function ResumeBanner({
           <li key={r.id} title={r.cwd}>
             <span className="name">{flightLabel(r)}</span>
             <span className="path">{r.cwd}</span>
-            <button
-              type="button"
-              disabled={busy}
-              title="Start this flight again with its conversation"
-              onClick={() => run(() => onResume(r.id))}
-            >
-              Resume
-            </button>
+            {r.folderGone ? (
+              <span
+                className="gone"
+                title="This flight's folder no longer exists, so it cannot start"
+              >
+                folder is gone
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                title="Start this flight again with its conversation"
+                onClick={() => run(() => onResume(r.id))}
+              >
+                Resume
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}

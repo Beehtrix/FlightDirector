@@ -141,6 +141,7 @@ async function setup(name: string, cap = 2) {
     notes,
     refusals,
     reports,
+    resumable: () => [],
   };
   const { mission, director } = await startMission(
     { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
