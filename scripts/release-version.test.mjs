@@ -16,4 +16,12 @@ describe('releaseVersion', () => {
       expect(releaseVersion('0.1.9', bad)).toHaveProperty('error');
     }
   });
+
+  it('refuses leading zeros, which would be tagged before packaging fails on them', () => {
+    for (const bad of ['01.0.0', '1.02.0', '1.0.00']) {
+      expect(releaseVersion('0.1.9', bad)).toHaveProperty('error');
+    }
+    expect(releaseVersion('0.1.9', '1.0.0')).toEqual({ version: '1.0.0' });
+    expect(releaseVersion('0.1.9', '0.10.0')).toEqual({ version: '0.10.0' });
+  });
 });

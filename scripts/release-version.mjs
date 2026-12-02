@@ -3,7 +3,9 @@
 
 /** @param {string} v */
 function parse(v) {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  // No leading zeros: "01.5.0" is not a version npm or electron-builder accepts, and it would be
+  // committed and tagged before packaging fails on it.
+  const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(v);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
