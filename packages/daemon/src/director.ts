@@ -329,6 +329,8 @@ export async function callDirectorTool(
 
     case 'start_member': {
       const name = str('name');
+      // A landed mission is over: its crew is stopped and its worktrees and branches removed.
+      if (mission.landedAt !== null) return error('This mission has already landed.');
       if (!mission.plan || !mission.approved) {
         return error('The plan is not approved yet. Wait for the user to approve it in the app.');
       }

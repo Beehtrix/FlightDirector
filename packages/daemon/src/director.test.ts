@@ -271,7 +271,7 @@ describe('Director tools', () => {
     expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
   });
 
-  it('lands only a mission whose plan the user approved', async () => {
+  it('lands only a mission whose plan the user approved, and starts nobody after landing', async () => {
     const t = await setup('Land It', 3);
     const dir = t.me.worktree?.path as string;
     writeFileSync(path.join(dir, 'refunds.txt'), 'refunds\n');
@@ -289,7 +289,9 @@ describe('Director tools', () => {
     expect(landed.isError).toBeFalsy();
     expect(landed.text).toMatch(/^Landed 1 commit on main/);
     expect(git(repo, 'rev-parse', 'main')).toBe(git(dir, 'rev-parse', 'HEAD'));
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(/already landed/);
     expect((await t.call('land', { summary: 'Again.' })).text).toMatch(/already landed/);
+    expect(t.created.filter((c) => c.name === 'api')).toEqual([]);
   });
 
   it('refuses a member using a Director tool', async () => {
