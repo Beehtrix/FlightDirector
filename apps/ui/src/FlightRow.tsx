@@ -177,20 +177,28 @@ export function FlightRowActions({
 } & RowHandlers) {
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
+  // A mission knows its Director and members by name, so they keep theirs.
+  const inMission = useBoard(
+    (s) =>
+      flight.constellation !== undefined &&
+      s.missions.some((m) => m.id === flight.constellation?.id),
+  );
   if (renaming) {
     return <RenameForm flight={flight} client={client} onDone={() => setRenaming(false)} />;
   }
   // The ones that end or remove something come last, set apart at the row's right end.
   return (
     <>
-      <button
-        type="button"
-        className="row-action"
-        title="Give this flight its own name; it is kept when the flight resumes"
-        onClick={() => setRenaming(true)}
-      >
-        Rename
-      </button>
+      {!inMission && (
+        <button
+          type="button"
+          className="row-action"
+          title="Give this flight its own name; it is kept when the flight resumes"
+          onClick={() => setRenaming(true)}
+        >
+          Rename
+        </button>
+      )}
       {flight.exit &&
         !flight.worktreeRemoved &&
         (flight.hasConversation && flight.sessionId ? (

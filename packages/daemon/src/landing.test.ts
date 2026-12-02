@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo } from '@fd/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanupMission, type DirectorServices, wireMissionCleanup } from './director.js';
+import { GitService } from './git.js';
 import { LandingService } from './landing.js';
-import type { MissionRecord } from './missions.js';
+import { type MissionRecord, MissionService } from './missions.js';
+import { WorktreeService } from './worktrees.js';
 
 const ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
 let base: string;
@@ -106,6 +109,23 @@ describe('LandingService', () => {
     expect(branches.kept[0]).toMatch(/^constellation\/refunds\/landing/);
   });
 
+  it('lands past an untracked file in the checkout, which a fast-forward never touches', async () => {
+    writeFileSync(path.join(repo, 'scratch.txt'), 'notes\n');
+    expect(await new LandingService().land(m(), crew())).toMatchObject({ landed: true });
+    expect(readFileSync(path.join(repo, 'scratch.txt'), 'utf8')).toBe('notes\n');
+  });
+
+  it('leaves it to git when an untracked file is in the way', async () => {
+    writeFileSync(path.join(repo, 'api.txt'), 'mine, never added\n');
+    const before = git(repo, 'rev-parse', 'main');
+    expect(await new LandingService().land(m(), crew())).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/main could not be moved/),
+    });
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+    expect(readFileSync(path.join(repo, 'api.txt'), 'utf8')).toBe('mine, never added\n');
+  });
+
   it('never touches a checkout with uncommitted changes', async () => {
     writeFileSync(path.join(repo, 'a.txt'), 'mine\n');
     const before = git(repo, 'rev-parse', 'main');
@@ -156,5 +176,62 @@ describe('LandingService', () => {
       git(repo, 'rev-parse', 'constellation/refunds/landing'),
     );
     expect(git(repo, 'branch', '--show-current')).toBe('elsewhere');
+  });
+});
+
+describe('cleanupMission', () => {
+  // No flight on the board: the member's row was closed, or the daemon restarted after landing.
+  const services = (missions: MissionService, flights: FlightInfo[] = []) => {
+    const cleared: string[] = [];
+    const s = {
+      registry: {
+        list: () => flights,
+        stop: () => undefined,
+        clearWorktree: (id: string) => cleared.push(id),
+      },
+      missions,
+      worktrees: new WorktreeService(new GitService()),
+      landing: new LandingService(),
+    } as unknown as DirectorServices;
+    return { s, cleared };
+  };
+
+  it('removes the mission worktrees and branches it finds in git, with no flight to go by', async () => {
+    const missions = new MissionService(null, null);
+    await missions.add({ ...m(), landedAt: 1 });
+    await new LandingService().land(m(), crew());
+    const { s } = services(missions);
+    await cleanupMission(s, ID);
+    expect(existsSync(director)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
+    expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
+    expect((await missions.readLog(ID)).at(-1)?.text).toBe(
+      'Cleaned up: removed 1 worktree and deleted 2 branches.',
+    );
+  });
+
+  it('keeps a worktree with uncommitted changes, and says so', async () => {
+    const missions = new MissionService(null, null);
+    await missions.add({ ...m(), landedAt: 1 });
+    await new LandingService().land(m(), crew());
+    writeFileSync(path.join(director, 'wip.txt'), 'wip\n');
+    const { s, cleared } = services(missions, crew());
+    await cleanupMission(s, ID);
+    expect(existsSync(director)).toBe(true);
+    expect(cleared).toEqual([]);
+    expect((await missions.readLog(ID)).at(-1)?.text).toMatch(
+      /removed 0 worktrees and deleted 1 branch\. Kept: dir's worktree \(1 uncommitted file\)/,
+    );
+  });
+
+  it('cleans up at start a mission that landed but was never cleaned', async () => {
+    const missions = new MissionService(null, null);
+    await missions.add({ ...m(), landedAt: 1 });
+    await new LandingService().land(m(), crew());
+    const { s } = services(missions);
+    (s.registry as unknown as { onHook: () => void }).onHook = () => undefined;
+    wireMissionCleanup(s);
+    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)));
+    expect(existsSync(director)).toBe(false);
   });
 });

@@ -37,6 +37,8 @@ export const MissionRecord = z.object({
   owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(2400),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
+  /** When its worktrees and branches were cleaned up after landing; unset until then. */
+  cleanedAt: z.number().optional(),
 });
 export type MissionRecord = z.infer<typeof MissionRecord>;
 
@@ -103,6 +105,27 @@ export function missionInfo(
   };
 }
 
+/** Ended missions kept in missions.json; older ones are forgotten when a mission starts. */
+export const MAX_ENDED_MISSIONS = 100;
+
+/**
+ * The ended missions to forget: those landed, or with no flight on the board, beyond the newest
+ * MAX_ENDED_MISSIONS. (The newest stay because a stopped Director can still be resumed.)
+ */
+export function missionsToForget(
+  records: readonly MissionRecord[],
+  flights: readonly FlightInfo[],
+  keep = MAX_ENDED_MISSIONS,
+): string[] {
+  const ended = records.filter(
+    (r) => r.landedAt !== null || !flights.some((f) => f.constellation?.id === r.id),
+  );
+  return [...ended]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(keep)
+    .map((r) => r.id);
+}
+
 /** Lines kept per mission log read; older ones stay in the file. */
 export const MAX_LOG_READ = 2000;
 
@@ -155,6 +178,13 @@ export class MissionService {
 
   async add(record: MissionRecord): Promise<void> {
     this.#records = [...this.#records, MissionRecord.parse(record)];
+    await this.#save();
+  }
+
+  /** Forgets missions (their log files stay on disk). */
+  async remove(ids: readonly string[]): Promise<void> {
+    if (!this.#records.some((r) => ids.includes(r.id))) return;
+    this.#records = this.#records.filter((r) => !ids.includes(r.id));
     await this.#save();
   }
 

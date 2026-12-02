@@ -17,7 +17,13 @@ import {
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { type GitService, RequestError } from './git.js';
 import type { SettingsStore } from './layouts.js';
-import { type MissionRecord, type MissionService, missionInfo, missionPhase } from './missions.js';
+import {
+  type MissionRecord,
+  type MissionService,
+  missionInfo,
+  missionPhase,
+  missionsToForget,
+} from './missions.js';
 import { samePath } from './path-list.js';
 import type { PermissionDesk } from './permissions.js';
 import type { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -61,22 +67,35 @@ export async function startMission(
   if (!repo) throw new RequestError(`not in a git repo: ${body.repo}`);
   const problem = body.crew ? planProblem(body.crew) : null;
   if (problem) throw new RequestError(problem);
-  const name = body.name ?? missionName(body.goal);
-  const slug = branchSlug(name, 'group');
+  const asked = body.name ?? missionName(body.goal);
   const flights = s.registry.list();
-  const clash = s.missions
-    .list()
-    .find(
-      (r) =>
-        samePath(r.repo, repo) &&
-        branchSlug(r.name, 'group') === slug &&
-        !['landed', 'stopped'].includes(missionPhase(r, flights)),
-    );
+  const running = (candidate: string) =>
+    s.missions
+      .list()
+      .find(
+        (r) =>
+          samePath(r.repo, repo) &&
+          branchSlug(r.name, 'group') === branchSlug(candidate, 'group') &&
+          !['landed', 'stopped'].includes(missionPhase(r, flights)),
+      );
+  const clash = running(asked);
   if (clash) {
     throw new MissionConflict(
       `A mission named ${clash.name} is already running in this repo. Give this one another name.`,
     );
   }
+  // An earlier mission of this name left its branch behind (it stopped without landing, or some
+  // of it was kept): this one takes the next free name, so its branches are new, cut from the base.
+  let name = asked;
+  for (let n = 2; (await s.worktrees.hasBranch(repo, landingBranch(name))) || running(name); n++) {
+    if (n > 50) {
+      throw new MissionConflict(
+        `Too many earlier missions are named ${asked} in this repo. Give this one another name.`,
+      );
+    }
+    name = `${asked.slice(0, 76).trim()} ${n}`;
+  }
+  const slug = branchSlug(name, 'group');
   // The base must be a branch: it is what the work lands on.
   const base = body.base ?? (await s.worktrees.currentBranch(repo));
   if (!base || !BranchName.safeParse(base).success) {
@@ -132,6 +151,7 @@ export async function startMission(
     }
     throw err;
   }
+  await s.missions.remove(missionsToForget(s.missions.list(), s.registry.list()));
   await s.missions.add(record);
   await s.missions.log(id, {
     kind: 'mission',

@@ -282,7 +282,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
           return;
         }
         try {
-          handleClientMessage(registry, sub, msg);
+          handleClientMessage(registry, missions, sub, msg);
           // The board says so while flights are not being saved for resume.
           if (msg.type === 'subscribe-flights' && resume.unsaved()) {
             sub.send({ type: 'resume-unsaved', unsaved: true });
@@ -309,7 +309,12 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   return server;
 }
 
-function handleClientMessage(registry: FlightRegistry, sub: Subscriber, msg: ClientMessage): void {
+function handleClientMessage(
+  registry: FlightRegistry,
+  missions: MissionService,
+  sub: Subscriber,
+  msg: ClientMessage,
+): void {
   switch (msg.type) {
     case 'subscribe-flights':
       registry.subscribeFlights(sub);
@@ -323,9 +328,14 @@ function handleClientMessage(registry: FlightRegistry, sub: Subscriber, msg: Cli
     case 'set-muted':
       registry.setMuted(msg.flightId, msg.muted);
       break;
-    case 'set-name':
+    case 'set-name': {
+      // A mission knows its Director and members by name (ownership, the Director's tools), so
+      // theirs stay as they are.
+      const flight = registry.list().find((f) => f.id === msg.flightId);
+      if (flight?.constellation && missions.get(flight.constellation.id)) break;
       registry.setName(msg.flightId, msg.name);
       break;
+    }
     case 'send-prompt':
       registry.sendPrompt(msg.flightId);
       break;

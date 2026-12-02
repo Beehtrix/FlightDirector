@@ -21,6 +21,7 @@ import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
 import { type MissionRecord, type MissionService, missionFlights } from './missions.js';
+import { samePath } from './path-list.js';
 import type { WorktreeService } from './worktrees.js';
 
 /** What a tool call answers: text for the model, and whether it is an error. */
@@ -145,6 +146,9 @@ const live = (f: FlightInfo) => f.exit === null;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const flightName = (f: FlightInfo) => f.name ?? f.id;
 
+/** Notes kept for a Director that cannot take them yet. */
+export const MAX_QUEUED_NOTES = 50;
+
 /**
  * Notes FlightDirector types into a mission's Director, queued until it is idle or done (its
  * first prompt typed), then sent together as one prompt.
@@ -165,7 +169,9 @@ export class DirectorInbox {
 
   /** Queue a note for a mission's Director and send it as soon as the Director can take it. */
   tell(missionId: string, text: string): void {
-    this.#queued.set(missionId, [...(this.#queued.get(missionId) ?? []), text]);
+    // A Director that is not running takes none, so only the newest are kept.
+    const notes = [...(this.#queued.get(missionId) ?? []), text].slice(-MAX_QUEUED_NOTES);
+    this.#queued.set(missionId, notes);
     this.flush();
   }
 
@@ -525,39 +531,62 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
   const mine = () => s.registry.list().filter((f) => f.constellation?.id === missionId);
   for (const f of mine()) if (live(f)) s.registry.stop(f.id);
   for (let i = 0; i < 50 && mine().some(live); i++) await sleep(200);
+  // Every member the plan names or that ever started. Git says which worktrees are theirs: a
+  // member's row may have been closed, and after a restart no flight is on the board at all.
+  const members = [
+    ...new Set([
+      ...(mission.plan?.members.map((m) => m.name) ?? []),
+      ...missionFlights(missionId, mine()).members.map(flightName),
+    ]),
+  ];
+  const branches = new Set([
+    landingBranch(mission.name),
+    ...members.map((n) => memberBranch(mission.name, n)),
+  ]);
   const removed: string[] = [];
   const kept: string[] = [];
-  for (const f of mine()) {
-    if (!f.worktree || f.worktreeRemoved || live(f)) continue;
-    const name = flightName(f);
+  const worktrees = await s.worktrees.onBranches(mission.repo, branches).catch((err: unknown) => {
+    kept.push(`the worktrees (${err instanceof Error ? err.message : String(err)})`);
+    return [];
+  });
+  for (const w of worktrees) {
+    const flights = mine().filter((f) => f.worktree && samePath(f.worktree.path, w.path));
+    const name = flights[0] ? flightName(flights[0]) : w.branch;
+    if (flights.some(live)) {
+      kept.push(`${name}'s worktree (its flight is still running)`);
+      continue;
+    }
     try {
-      const changes = await s.worktrees.changes(f.worktree);
+      const changes = await s.worktrees.changes(w);
       if (changes > 0) {
         kept.push(`${name}'s worktree (${changes} uncommitted file${changes === 1 ? '' : 's'})`);
         continue;
       }
-      await s.worktrees.remove(f.worktree, false);
-      s.registry.clearWorktree(f.id);
+      await s.worktrees.remove({ repo: mission.repo, path: w.path }, false);
+      for (const f of flights) s.registry.clearWorktree(f.id);
       removed.push(name);
     } catch (err) {
       kept.push(`${name}'s worktree (${err instanceof Error ? err.message : String(err)})`);
     }
   }
-  const started = [...new Set(missionFlights(missionId, mine()).members.map((m) => flightName(m)))];
-  const branches = await s.landing.deleteBranches(mission, started).catch((err: unknown) => ({
+  const deleted = await s.landing.deleteBranches(mission, members).catch((err: unknown) => ({
     deleted: [] as string[],
     kept: [`the branches (${err instanceof Error ? err.message : String(err)})`],
   }));
-  kept.push(...branches.kept);
+  kept.push(...deleted.kept);
+  await s.missions
+    .update(missionId, (r) => ({ ...r, cleanedAt: Date.now() }))
+    .catch((err: unknown) => console.error('daemon: could not save a mission:', err));
   await s.missions.log(missionId, {
     kind: 'landing',
-    text: `Cleaned up: removed ${removed.length} worktree${removed.length === 1 ? '' : 's'} and deleted ${branches.deleted.length} branch${branches.deleted.length === 1 ? '' : 'es'}.${kept.length ? ` Kept: ${kept.join('; ')}.` : ''}`,
+    text: `Cleaned up: removed ${removed.length} worktree${removed.length === 1 ? '' : 's'} and deleted ${deleted.deleted.length} branch${deleted.deleted.length === 1 ? '' : 'es'}.${kept.length ? ` Kept: ${kept.join('; ')}.` : ''}`,
   });
 }
 
 /**
  * Cleans up a landed mission once its Director finishes the turn in which it landed (so it can
- * tell the user first), or after `fallbackMs` if that turn never ends.
+ * tell the user first), or after `fallbackMs` if that turn never ends. A mission that landed but
+ * was not cleaned up before the daemon stopped is cleaned up now.
  */
 export function wireMissionCleanup(s: DirectorServices, fallbackMs = 120_000): void {
   const started = new Set<string>();
@@ -576,9 +605,13 @@ export function wireMissionCleanup(s: DirectorServices, fallbackMs = 120_000): v
   });
   s.missions.onLog((missionId, entry) => {
     if (entry.kind === 'landing' && entry.text.startsWith('Landed ')) {
-      setTimeout(() => run(missionId), fallbackMs);
+      // Never keeps the daemon from quitting; what is left is cleaned up at the next start.
+      setTimeout(() => run(missionId), fallbackMs).unref();
     }
   });
+  for (const m of s.missions.list()) {
+    if (m.landedAt !== null && m.cleanedAt === undefined) run(m.id);
+  }
 }
 
 /**

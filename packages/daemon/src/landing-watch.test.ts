@@ -68,5 +68,10 @@ describe('LandingWatch', () => {
     ]);
     expect(lines).toEqual([['git', 'Your branch: Merge api']]);
     watch.dispose();
+    // After a restart the watch starts from where the branch is: nothing is logged twice.
+    const restarted = new LandingWatch(missions, runGit, 0);
+    await restarted.prime();
+    await restarted.check(ID);
+    expect(await missions.readLog(ID)).toHaveLength(1);
   });
 });

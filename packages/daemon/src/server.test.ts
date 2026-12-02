@@ -1108,6 +1108,39 @@ describe('websocket', () => {
   });
 });
 
+describe('websocket set-name in a mission', () => {
+  it('keeps the name of a mission flight, which ownership goes by', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [{ path: 'src/api', member: 'api' }],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const api = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      name: 'api',
+    });
+    const other = registry.create(previous.cwd, { name: 'solo' });
+    const socket = await openSocket();
+    socket.send({ type: 'set-name', flightId: api.id, name: 'backend' });
+    socket.send({ type: 'set-name', flightId: other.id, name: 'renamed' });
+    socket.send({ type: 'nope' });
+    expect(await socket.next()).toEqual({ type: 'error', message: 'invalid message' });
+    expect(registry.info(api.id).name).toBe('api');
+    expect(registry.info(other.id).name).toBe('renamed');
+    socket.ws.close();
+  });
+});
+
 describe('websocket seen, set-muted, set-name, and detach', () => {
   it('marks a finished flight seen, mutes and renames it, and stops output after detach', async () => {
     const { id } = registry.create(previous.cwd);

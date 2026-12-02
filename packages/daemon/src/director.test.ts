@@ -8,6 +8,7 @@ import {
   callDirectorTool,
   DirectorInbox,
   type DirectorServices,
+  MAX_QUEUED_NOTES,
   wireDirectorNotes,
 } from './director.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
@@ -225,6 +226,19 @@ describe('Director tools', () => {
     expect((await t.call('propose_plan', two('api v1', 'api-v1'))).text).toMatch(/share a branch/);
     expect((await t.call('propose_plan', two('api', 'Director'))).text).toMatch(/Flight Director/);
     expect(t.missions.get(t.mission.id)?.plan).toBeNull();
+  });
+
+  it('keeps only the newest notes for a Director that cannot take them', async () => {
+    const t = await setup('Notes', 2);
+    const inbox = new DirectorInbox(
+      { list: () => [], onChange: () => undefined } as unknown as FlightRegistry,
+      t.missions,
+    );
+    for (let i = 0; i < MAX_QUEUED_NOTES + 5; i++) inbox.tell(t.mission.id, `note ${i}`);
+    const queued = inbox.queued(t.mission.id);
+    expect(queued).toHaveLength(MAX_QUEUED_NOTES);
+    expect(queued[0]).toBe('note 5');
+    inbox.dispose();
   });
 
   it('sends only to an idle or done member, moves ownership, stops, and logs', async () => {

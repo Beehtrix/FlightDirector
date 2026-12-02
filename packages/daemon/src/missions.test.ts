@@ -8,7 +8,13 @@ import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
 import { SettingsStore } from './layouts.js';
 import { DIRECTOR_NAME, MissionConflict, missionList, startMission } from './mission-start.js';
-import { type MissionRecord, MissionService, missionInfo, missionPhase } from './missions.js';
+import {
+  type MissionRecord,
+  MissionService,
+  missionInfo,
+  missionPhase,
+  missionsToForget,
+} from './missions.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
@@ -85,6 +91,21 @@ describe('missionPhase', () => {
     expect(missionInfo(record(), [director, flight('api'), other]).started).toEqual([
       { name: 'api', flightId: 'api' },
     ]);
+  });
+});
+
+describe('missionsToForget', () => {
+  it('forgets the oldest ended missions past the limit, never one with a flight', () => {
+    const id = (n: number) => `5f0c2a8e-3b1d-4e6f-9a7b-00000000000${n}`;
+    const records = [
+      record({ id: id(1), createdAt: 1 }),
+      record({ id: id(2), createdAt: 2, landedAt: 5 }),
+      record({ id: id(3), createdAt: 3 }),
+      record({ id: id(4), createdAt: 4 }),
+    ];
+    const running = flight('d', { constellation: { id: id(1), name: 'Refunds' } });
+    expect(missionsToForget(records, [running], 1)).toEqual([id(3), id(2)]);
+    expect(missionsToForget(records, [running])).toEqual([]);
   });
 });
 
@@ -221,6 +242,38 @@ describe('startMission', () => {
     await expect(startMission(s, { repo: detached, goal: 'x' }, create)).rejects.toThrow(
       /not on a branch/,
     );
+  });
+
+  it('takes the next free name when an earlier mission left its branch behind', async () => {
+    const { s, create, flights } = services();
+    const first = await startMission(s, { repo, goal: 'One.', name: 'Again' }, create);
+    // Its Director ended without landing: the mission is stopped, its branch is still there.
+    flights.splice(0, flights.length);
+    const second = await startMission(s, { repo, goal: 'Two.', name: 'Again' }, create);
+    expect(first.mission.name).toBe('Again');
+    expect(second.mission.name).toBe('Again 2');
+    expect(second.director.constellation?.name).toBe('Again 2');
+    expect(git(repo, 'rev-parse', 'constellation/again-2/landing')).toBe(
+      git(repo, 'rev-parse', 'main'),
+    );
+    flights.splice(0, flights.length);
+    const third = await startMission(s, { repo, goal: 'Three.', name: 'Again' }, create);
+    expect(third.mission.name).toBe('Again 3');
+  });
+
+  it('refuses a written crew whose members would share a branch', async () => {
+    const { s, create, created } = services();
+    const crew = {
+      summary: '',
+      members: [
+        { name: 'api v1', task: 'One.', owns: [] },
+        { name: 'api-v1', task: 'Two.', owns: [] },
+      ],
+    };
+    await expect(
+      startMission(s, { repo, goal: 'x', name: 'Shared', crew }, create),
+    ).rejects.toThrow(/share a branch/);
+    expect(created).toHaveLength(0);
   });
 
   it('starts a written crew already approved, with its owners', async () => {

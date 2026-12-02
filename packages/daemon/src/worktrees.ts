@@ -154,6 +154,25 @@ export class WorktreeService {
     };
   }
 
+  /** Whether `repo` has a local branch of this name. */
+  hasBranch(repo: string, branch: string): Promise<boolean> {
+    return this.#run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  /** The worktrees of `repo` that have one of these branches checked out. */
+  async onBranches(
+    repo: string,
+    branches: ReadonlySet<string>,
+  ): Promise<{ path: string; branch: string }[]> {
+    const listed = parseWorktreeList(await this.#run(repo, ['worktree', 'list', '--porcelain']));
+    return listed.flatMap((w) =>
+      w.branch && branches.has(w.branch) ? [{ path: w.path, branch: w.branch }] : [],
+    );
+  }
+
   /** The branch checked out in `repo`, or undefined when detached or not a plain branch name. */
   currentBranch(repo: string): Promise<string | undefined> {
     return this.#currentBranch(repo);

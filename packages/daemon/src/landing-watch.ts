@@ -30,6 +30,31 @@ export class LandingWatch {
     this.#delay = delayMs;
   }
 
+  /**
+   * At daemon start: note where each unlanded mission's branch is, without logging, so commits
+   * logged before the restart are not logged again.
+   */
+  async prime(): Promise<void> {
+    for (const mission of this.#missions.list()) {
+      if (mission.landedAt !== null) continue;
+      const tip = await this.#tip(mission.repo, mission.name);
+      if (tip) this.#seen.set(mission.id, tip);
+    }
+  }
+
+  /** The commit a mission's branch is at, or '' when there is no branch (yet, or any more). */
+  #tip(repo: string, name: string): Promise<string> {
+    return this.#run(repo, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/heads/${landingBranch(name)}`,
+    ]).then(
+      (out) => out.trim(),
+      () => '',
+    );
+  }
+
   /** Look at a mission's branch again shortly; repeated calls within the delay make one look. */
   schedule(missionId: string): void {
     clearTimeout(this.#timers.get(missionId));
@@ -48,12 +73,7 @@ export class LandingWatch {
   async check(missionId: string): Promise<void> {
     const mission = this.#missions.get(missionId);
     if (!mission || mission.landedAt !== null) return;
-    const landing = `refs/heads/${landingBranch(mission.name)}`;
-    // No branch (yet, or any more): nothing to log.
-    const tip = await this.#run(mission.repo, ['rev-parse', '--verify', '--quiet', landing]).then(
-      (out) => out.trim(),
-      () => '',
-    );
+    const tip = await this.#tip(mission.repo, mission.name);
     if (!tip) return;
     const from = this.#seen.get(missionId) ?? mission.base;
     this.#seen.set(missionId, tip);

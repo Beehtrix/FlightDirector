@@ -113,7 +113,9 @@ export class LandingService {
 
     const checkout = await this.#checkout(repo, mission.base);
     if (checkout) {
-      const dirty = await this.#ok(checkout, ['status', '--porcelain']);
+      // Tracked files only: a fast-forward never touches an untracked file, and git itself
+      // refuses (below) if it would have to overwrite one.
+      const dirty = await this.#ok(checkout, ['status', '--porcelain', '--untracked-files=no']);
       if (dirty.trim()) {
         return refuse(
           `The user's checkout of ${mission.base} (${checkout}) has uncommitted changes (${someFiles(dirty)}). FlightDirector only moves it when it is clean: tell the user, and land again once they have committed or stashed them.`,
