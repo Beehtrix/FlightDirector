@@ -44,6 +44,9 @@ export function createClaudeSpawner({
       cwd,
       env: {
         ...flightEnv(process.env),
+        // An npm or pnpm claude.cmd shim runs a bare `node` through cmd.exe, which would look in
+        // the flight folder (an untrusted repo) before PATH. This makes cmd.exe search PATH only.
+        NoDefaultCurrentDirectoryInExePath: '1',
         FD_FLIGHT_ID: flightId,
         FD_DAEMON_URL: base,
         // The flight's own hook token, never the daemon's API token: everything Claude runs

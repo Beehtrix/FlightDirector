@@ -69,6 +69,8 @@ describe('createClaudeSpawner', () => {
       FD_TOKEN: TOKEN,
       FD_FLIGHT_ID: 'f-1',
       FD_DAEMON_URL: URL,
+      // cmd.exe (which runs an npm claude.cmd) must not look for programs in the flight folder.
+      NoDefaultCurrentDirectoryInExePath: '1',
     });
 
     fake.exit();
