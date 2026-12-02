@@ -6,7 +6,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Version 1.0, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)), and Constellation (several flights on one repo) is built but not yet released. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Version 1.1, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)), and 1.1 adds Constellation: several flights on one repo at once. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -244,7 +244,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |
 | v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
-| v2 | Constellation | Built, unreleased | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, a shared MCP board, and a merge queue into a landing branch. |
+| v2 | Constellation | Done (1.1.0) | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, a shared MCP board, and a merge queue into a landing branch. |
 
 **Next:** phone access over Tailscale.
 
