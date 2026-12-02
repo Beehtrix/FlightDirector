@@ -10,6 +10,7 @@ import {
   LayoutsState,
   MAX_MEMBER_CAP,
   parseMessage,
+  RemoveWorktreeRequest,
   ServerMessage,
   SessionId,
 } from './protocol.js';
@@ -95,6 +96,22 @@ describe('claudeArgsError', () => {
   it('rejects a relative --add-dir path', () => {
     expect(claudeArgsError(['--add-dir', 'other'])).toMatch(/absolute/);
     expect(claudeArgsError(['--add-dir', 'C:other'])).toMatch(/absolute/);
+  });
+
+  it('rejects a control character in a value', () => {
+    expect(claudeArgsError(['--model', 'opus\r\n--settings x'])).toMatch(/control character/);
+    expect(claudeArgsError(['--add-dir', 'C:\\a\0b'])).toMatch(/control character/);
+    expect(claudeArgsError(['--permission-mode', 'plan\t'])).toMatch(/control character/);
+    expect(claudeArgsError(['--add-dir', 'C:\\Users\\Zoë\\my repo'])).toBeNull();
+  });
+});
+
+describe('RemoveWorktreeRequest', () => {
+  it('takes absolute paths only', () => {
+    const ok = { repo: 'C:\\code\\my repo', path: 'D:/.flights/my repo/a', force: true };
+    expect(RemoveWorktreeRequest.safeParse(ok).success).toBe(true);
+    expect(RemoveWorktreeRequest.safeParse({ ...ok, path: '..\\a' }).success).toBe(false);
+    expect(RemoveWorktreeRequest.safeParse({ ...ok, repo: '' }).success).toBe(false);
   });
 });
 
