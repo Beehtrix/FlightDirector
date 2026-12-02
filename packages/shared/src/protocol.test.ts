@@ -6,7 +6,9 @@ import {
   DaemonReady,
   FlightInfo,
   HookPayload,
+  HoustonState,
   LayoutsState,
+  MAX_MEMBER_CAP,
   parseMessage,
   ServerMessage,
   SessionId,
@@ -235,5 +237,27 @@ describe('HookPayload tool_input', () => {
       expect(parsed.success).toBe(true);
       expect(parsed.data?.tool_input).toBeUndefined();
     }
+  });
+});
+
+describe('HoustonState', () => {
+  it('carries the news of a plan with a full crew of long names', () => {
+    // The key the board sends: the mission id, then every plan member's name.
+    const names = Array.from({ length: MAX_MEMBER_CAP }, (_, i) => `${i}`.padEnd(80, 'n'));
+    const state = HoustonState.safeParse({
+      blocked: [],
+      crashed: [],
+      done: [],
+      active: 1,
+      missions: [
+        {
+          key: `3f2b8c1e-6d4a-4b7e-9a51-0c2d3e4f5a6b:plan:${names.join(',')}`,
+          directorId: 'd1',
+          title: 'Refunds: a plan is ready',
+          body: 'The Flight Director proposed a crew.',
+        },
+      ],
+    });
+    expect(state.success).toBe(true);
   });
 });

@@ -781,7 +781,9 @@ export const HoustonState = z.object({
   missions: z
     .array(
       z.object({
-        key: z.string().max(128),
+        // The board builds it from the mission's id and its plan's member names, so it must
+        // hold MAX_MEMBER_CAP names of 80 characters: a state that fails here silences Houston.
+        key: z.string().max(2048),
         directorId: FlightId,
         title: z.string().max(256),
         body: z.string().max(1024),
