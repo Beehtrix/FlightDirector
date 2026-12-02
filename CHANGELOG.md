@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.4.0 (2026-12-02)
+
 ### New
 
 - **Missions, led by a Flight Director.** In **Launch**, switch to **Mission**, choose a repo, and say what you want done. That starts the Flight Director: one flight you talk to, which plans a crew, runs it, and lands the result, with no branches, merges, or cleanup left for you.
