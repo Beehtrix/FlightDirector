@@ -85,6 +85,47 @@ describe('nextStatus', () => {
   });
 });
 
+describe('every status against every event', () => {
+  // docs/SPEC.md, Status model, as one table: what each event makes of each live status. A row
+  // names only the statuses it changes; the rest stay as they are.
+  const live: FlightStatus[] = ['starting', 'idle', 'working', 'needs-you', 'done'];
+  const all = (to: FlightStatus) => Object.fromEntries(live.map((s) => [s, to]));
+  const rows: [string, StatusEvent, Partial<Record<FlightStatus, FlightStatus>>][] = [
+    ['SessionStart', hook('SessionStart'), { starting: 'idle' }],
+    ['UserPromptSubmit', hook('UserPromptSubmit'), all('working')],
+    ['a permission prompt', permission, all('needs-you')],
+    [
+      'an MCP form',
+      hook('Notification', { notification_type: 'elicitation_dialog' }),
+      all('needs-you'),
+    ],
+    [
+      'the idle reminder',
+      hook('Notification', { notification_type: 'idle_prompt' }),
+      { working: 'done', 'needs-you': 'done' },
+    ],
+    ['another notification', hook('Notification', { notification_type: 'auth_success' }), {}],
+    ['a question', hook('PreToolUse', { tool_name: 'AskUserQuestion' }), all('needs-you')],
+    ['PreToolUse', hook('PreToolUse', { tool_name: 'Bash' }), { 'needs-you': 'working' }],
+    ['PostToolUse', hook('PostToolUse', { tool_name: 'Bash' }), { 'needs-you': 'working' }],
+    ['Stop', hook('Stop'), all('done')],
+    ['SessionEnd', hook('SessionEnd'), {}],
+    ['PermissionRequest', hook('PermissionRequest'), {}],
+    ['seen', { type: 'seen' }, { done: 'idle' }],
+    ['a clean exit', { type: 'exit', exitCode: 0 }, all('exited')],
+    ['a crash', { type: 'exit', exitCode: 3 }, all('error')],
+    ['an exit after Stop', { type: 'exit', exitCode: 3, stopped: true }, all('exited')],
+  ];
+
+  it.each(rows)('%s', (_, event, changes) => {
+    for (const from of live)
+      expect([from, nextStatus(from, event)]).toEqual([from, changes[from] ?? from]);
+    // Nothing moves a flight that has ended.
+    expect(nextStatus('exited', event)).toBe('exited');
+    expect(nextStatus('error', event)).toBe('error');
+  });
+});
+
 describe('stopped flights', () => {
   it('end as exited, not error, whatever the exit code', () => {
     expect(nextStatus('working', { type: 'exit', exitCode: 1, stopped: true })).toBe('exited');
