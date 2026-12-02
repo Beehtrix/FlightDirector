@@ -121,6 +121,22 @@ describe('DaemonClient', () => {
     expect(closed).toBe(1);
   });
 
+  it('passes an error message from the daemon to the callback', () => {
+    const socket = new FakeSocket();
+    const seen: string[] = [];
+    new DaemonClient(socket, () => {}, undefined, undefined, undefined, undefined, {
+      onError: (message) => seen.push(message),
+    });
+    socket.open();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    socket.onmessage?.({
+      data: JSON.stringify({ type: 'error', message: 'invalid message' }),
+    } as MessageEvent);
+    expect(seen).toEqual(['invalid message']);
+    expect(logged).toHaveBeenCalledWith('daemon:', 'invalid message');
+    logged.mockRestore();
+  });
+
   it('passes saved settings to the callback', () => {
     const socket = new FakeSocket();
     const seen: unknown[] = [];

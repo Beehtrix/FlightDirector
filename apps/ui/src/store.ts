@@ -10,6 +10,7 @@ import type {
   UpdateStatus,
 } from '@fd/shared';
 import { create } from 'zustand';
+import type { DaemonError } from './daemonError';
 
 interface BoardState {
   /** Every flight the daemon has, in creation order, as last pushed by the daemon. */
@@ -42,6 +43,8 @@ interface BoardState {
   missionLogs: Record<string, MissionLogEntry[]>;
   /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
   disconnected: boolean;
+  /** Errors the daemon hit and carried on from, until the notice is dismissed. */
+  daemonError: DaemonError | null;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -60,6 +63,7 @@ export const useBoard = create<BoardState>()(() => ({
   missions: [],
   missionLogs: {},
   disconnected: false,
+  daemonError: null,
 }));
 
 /**
