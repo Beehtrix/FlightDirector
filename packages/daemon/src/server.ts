@@ -182,7 +182,12 @@ async function answerPermission(
       if (id && !res.writableEnded) services.permissions.drop(id);
     });
   }
-  sendJson(res, 200, await asked.answer);
+  const answer = await asked.answer;
+  // Decided in the app (a card's Allow or Deny, or an earlier "Allow like this"): the call no
+  // longer waits on the user, though its PostToolUse comes only once the tool has run, and never
+  // for a denied call. With no decision the tile's prompt is still open, so it goes on waiting.
+  if (Object.keys(answer).length > 0) services.registry.permissionAnswered(flightId, payload);
+  sendJson(res, 200, answer);
 }
 
 /**

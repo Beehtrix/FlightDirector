@@ -530,6 +530,90 @@ describe('hooks API', () => {
     ]);
   });
 
+  it('takes a call off the waiting ones when its permission is answered in the app (#174)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const web = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      name: 'web',
+    });
+    const own = hookTokens.get(web.id) as string;
+    const ask = (command: string) =>
+      call(
+        'POST',
+        `/hooks/${web.id}`,
+        { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command } },
+        own,
+      ).then((r) => r.json());
+    const card = async (summary: string) => {
+      for (let i = 0; i < 50; i++) {
+        const [m] = await (await call('GET', '/missions')).json();
+        const found = m?.permissions?.find((p: { summary: string }) => p.summary === summary);
+        if (found) return found as { id: string };
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error(`no card for ${summary}`);
+    };
+    const answer = async (summary: string, body: object) => {
+      const { id: cid } = await card(summary);
+      expect((await call('POST', `/missions/${id}/permissions/${cid}`, body)).status).toBe(200);
+    };
+    const status = () => registry.info(web.id).status;
+    await call('POST', `/hooks/${web.id}`, { hook_event_name: 'UserPromptSubmit' }, own);
+
+    // Two calls wait at once. Allowing one leaves the flight red for the other; denying that
+    // one, which sends no hook of its own, lets the flight go back to working.
+    const first = ask('npm install');
+    const second = ask('rm -rf build');
+    await card('npm install');
+    await card('rm -rf build');
+    expect(status()).toBe('needs-you');
+    await answer('npm install', { decision: 'allow-mission' });
+    expect((await first).hookSpecificOutput.decision.behavior).toBe('allow');
+    expect(status()).toBe('needs-you');
+    await answer('rm -rf build', { decision: 'deny' });
+    expect((await second).hookSpecificOutput.decision.behavior).toBe('deny');
+    expect(status()).toBe('working');
+
+    // Allowed by the earlier "Allow like this": no card, and the call does not go on waiting.
+    expect((await ask('npm install')).hookSpecificOutput.decision.behavior).toBe('allow');
+    expect(status()).toBe('working');
+
+    // No answer in the app (Claude Code stopped waiting, as when the tile's prompt was
+    // answered): the call still waits, until its own hooks say otherwise.
+    const gone = new AbortController();
+    const dropped = fetch(`${base}/hooks/${web.id}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${own}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'Bash',
+        tool_input: { command: 'npm publish' },
+      }),
+      signal: gone.signal,
+    }).catch(() => null);
+    await card('npm publish');
+    gone.abort();
+    await dropped;
+    await vi.waitFor(async () =>
+      expect((await (await call('GET', '/missions')).json())[0].permissions).toEqual([]),
+    );
+    expect(status()).toBe('needs-you');
+  });
+
   it("answers a Director tool that throws as that tool's error, not a broken server", async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     await missions.add({
