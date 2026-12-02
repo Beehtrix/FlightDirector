@@ -183,6 +183,7 @@ export function FilesPanel({
         className="go-to-file"
         type="search"
         aria-label="Go to file"
+        title="Type part of a file's path to find it, then Enter to open it"
         placeholder="Go to file"
         value={query}
         onChange={(e) => {

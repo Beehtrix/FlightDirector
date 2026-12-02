@@ -139,6 +139,7 @@ export function ListView({
       >
         <textarea
           aria-label="Prompt for the ticked flights"
+          title="Typed into each ticked flight that is idle or done. Flights that are working or need you are skipped, so this never answers a permission prompt."
           placeholder="One prompt for every ticked flight that is idle or done"
           rows={2}
           maxLength={20_000}
@@ -226,7 +227,7 @@ export function ListView({
                 {f.cwd}
               </td>
               <td className="actions">
-                <button type="button" onClick={() => onOpen(f)}>
+                <button type="button" title="Show this flight in a tile" onClick={() => onOpen(f)}>
                   Open
                 </button>
                 <FlightRowActions flight={f} api={api} client={client} {...handlers} />

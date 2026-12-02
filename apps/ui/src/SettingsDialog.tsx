@@ -18,11 +18,14 @@ export function SettingsDialog({
   launches,
   onClose,
   onHotkeys,
+  onHelp,
   onSaveSettings,
 }: {
   launches: LaunchApi;
   onClose: () => void;
   onHotkeys: () => void;
+  /** Open the guide to the whole app (HelpDialog). */
+  onHelp: () => void;
   onSaveSettings: (settings: Settings) => Promise<void>;
 }) {
   const update = useBoard((s) => s.update);
@@ -108,9 +111,20 @@ export function SettingsDialog({
       >
         <div className="hotkeys-head">
           <span>Settings</span>
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
+          <span className="head-actions">
+            <button
+              type="button"
+              className="help-button"
+              aria-label="How FlightDirector works"
+              title="How FlightDirector works: flights, statuses, launches, constellations, and hotkeys"
+              onClick={onHelp}
+            >
+              ?
+            </button>
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+          </span>
         </div>
 
         <div className="settings-brand">
@@ -151,6 +165,7 @@ export function SettingsDialog({
             <button
               type="button"
               disabled={busy}
+              title="Look in the builds folder for a newer version"
               onClick={() => refresh(window.fd.getUpdateStatus)}
             >
               Check now
@@ -158,6 +173,7 @@ export function SettingsDialog({
             <button
               type="button"
               disabled={busy}
+              title="Pick the folder new builds come from (release\dist in your FlightDirector repo)"
               onClick={() => refresh(window.fd.chooseUpdateSource)}
             >
               Change folder
@@ -220,11 +236,19 @@ export function SettingsDialog({
               : 'Launch worktrees go in a .flights folder beside each repo.'}
           </p>
           <div className="row">
-            <button type="button" onClick={chooseWorktreeRoot}>
+            <button
+              type="button"
+              title="Put new launch worktrees under one folder of your choice"
+              onClick={chooseWorktreeRoot}
+            >
               Choose folder
             </button>
             {settings.worktreeRoot && (
-              <button type="button" onClick={() => setWorktreeRoot(undefined)}>
+              <button
+                type="button"
+                title="Put new launch worktrees in a .flights folder beside each repo again"
+                onClick={() => setWorktreeRoot(undefined)}
+              >
                 Beside each repo
               </button>
             )}
@@ -268,7 +292,11 @@ export function SettingsDialog({
           <h3>Logs</h3>
           <p className="muted">The daemon's messages and errors are kept in daemon.log.</p>
           <div className="row">
-            <button type="button" onClick={() => window.fd.openLogs()}>
+            <button
+              type="button"
+              title="Open the folder with daemon.log, useful when something goes wrong"
+              onClick={() => window.fd.openLogs()}
+            >
               Open logs folder
             </button>
           </div>

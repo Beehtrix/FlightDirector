@@ -57,6 +57,7 @@ import {
 } from './dock';
 import { FlightRow } from './FlightRow';
 import type { GitApi } from './GitPanel';
+import { HelpDialog } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
@@ -116,6 +117,7 @@ export function Board({
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   // A folder to fill in when Launch opens from a Recent row.
   const [launchFolder, setLaunchFolder] = useState<string | null>(null);
@@ -511,7 +513,12 @@ export function Board({
                   })}
                 </ul>
                 {exited.length > 0 && (
-                  <button type="button" className="sidebar-link clear-exited" onClick={clearExited}>
+                  <button
+                    type="button"
+                    className="sidebar-link clear-exited"
+                    title="Remove every exited flight from the list. Their worktrees and branches stay."
+                    onClick={clearExited}
+                  >
                     Clear exited ({exited.length})
                   </button>
                 )}
@@ -575,6 +582,7 @@ export function Board({
                   <button
                     type="button"
                     className="sidebar-link"
+                    title="Updates, notifications, font size, worktrees, logs, hotkeys, and a guide to the app (?)"
                     onClick={() => setSettingsOpen(true)}
                   >
                     Settings
@@ -584,6 +592,7 @@ export function Board({
                     <button
                       type="button"
                       className="sidebar-link update-link"
+                      title={`Version ${update.available.version} is built. Open Settings to restart into it.`}
                       onClick={() => setSettingsOpen(true)}
                     >
                       Update ready
@@ -667,8 +676,13 @@ export function Board({
                   setSettingsOpen(false);
                   setHotkeysOpen(true);
                 }}
+                onHelp={() => {
+                  setSettingsOpen(false);
+                  setHelpOpen(true);
+                }}
               />
             )}
+            {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
             {hotkeysOpen && (
               <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
             )}

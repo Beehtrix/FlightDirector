@@ -53,6 +53,7 @@ export function LayoutPicker({
       <div className="layouts-row">
         <select
           aria-label="Saved layouts"
+          title="Arrange the tiles as a layout you saved"
           value={selected}
           onChange={(e) => choose(e.target.value)}
         >

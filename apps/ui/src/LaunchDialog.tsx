@@ -351,7 +351,10 @@ export function LaunchDialog({
 
         <section>
           <div className="row">
-            <label className="launch-pick">
+            <label
+              className="launch-pick"
+              title="Load a saved launch to start or change it, or start a new one"
+            >
               <span className="sr-only">Saved launch</span>
               <select value={current} onChange={(e) => load(e.target.value)}>
                 <option value="">New launch</option>
@@ -363,24 +366,36 @@ export function LaunchDialog({
               </select>
             </label>
             {current && (
-              <button type="button" onClick={remove}>
+              <button type="button" title={`Delete the saved launch ${current}`} onClick={remove}>
                 Delete
               </button>
             )}
             {/* A constellation has one repo: once it is chosen, members are added instead. */}
             {!(constellation && rows.length > 0) && (
-              <button type="button" onClick={addFolders}>
+              <button
+                type="button"
+                title={
+                  constellation
+                    ? 'Pick the git repo every member works in'
+                    : 'Pick one or more folders; each becomes a flight'
+                }
+                onClick={addFolders}
+              >
                 {constellation ? 'Add repo...' : 'Add folders...'}
               </button>
             )}
             {constellation && rows.length > 0 && (
-              <button type="button" onClick={addMember}>
+              <button
+                type="button"
+                title="Add another agent on this repo, with its own task, branch, and worktree"
+                onClick={addMember}
+              >
                 Add member
               </button>
             )}
             <label
               className="launch-wt"
-              title="Several flights on one repo, each on its own branch in its own worktree"
+              title="Run several flights on one repo at once, each on its own branch in its own worktree. FlightDirector warns when they edit the same files and merges finished ones into a landing branch."
             >
               <input
                 type="checkbox"
@@ -416,6 +431,7 @@ export function LaunchDialog({
                     type="checkbox"
                     checked={r.include}
                     aria-label={`Launch ${r.name}`}
+                    title="Start this one when you press Launch"
                     onChange={(e) => update(r.key, { include: e.target.checked })}
                   />
                   <button
@@ -435,6 +451,11 @@ export function LaunchDialog({
                     className="launch-name"
                     value={r.name}
                     aria-label="Flight name"
+                    title={
+                      constellation
+                        ? "The member's name: shown on the board and to the other members, and part of its default branch"
+                        : 'The flight name shown on the board, its tab, and toasts'
+                    }
                     onChange={(e) => update(r.key, { name: e.target.value })}
                   />
                   <span className="launch-path" title={r.repoPath}>
@@ -470,14 +491,14 @@ export function LaunchDialog({
                     type="button"
                     className="remove"
                     aria-label={`Remove ${r.name}`}
-                    title="Remove"
+                    title="Take this row out of the launch"
                     onClick={() => setRows((old) => old.filter((x) => x.key !== r.key))}
                   >
                     x
                   </button>
                   {constellation && (
                     <div className="launch-wt-fields">
-                      <label>
+                      <label title="The branch this member commits to, created from the base branch. Leave it empty for the default shown.">
                         Branch
                         <input
                           value={r.branch}
@@ -488,7 +509,10 @@ export function LaunchDialog({
                     </div>
                   )}
                   {constellation && (
-                    <label className="launch-own-prompt">
+                    <label
+                      className="launch-own-prompt"
+                      title="Sent to this member after the brief. Say what it should do and which files are its own; the clearer the split between members, the fewer conflicts. The other members can read it on their board."
+                    >
                       <span>{r.name}'s task</span>
                       <textarea
                         rows={2}
@@ -500,14 +524,14 @@ export function LaunchDialog({
                   )}
                   {!constellation && r.worktree && (
                     <div className="launch-wt-fields">
-                      <label>
+                      <label title="The worktree's branch: a new one is created, an existing one is checked out">
                         Branch
                         <input
                           value={r.branch}
                           onChange={(e) => update(r.key, { branch: e.target.value })}
                         />
                       </label>
-                      <label>
+                      <label title="Where a new branch starts: a branch, tag, or commit. Empty means the repo's current commit (HEAD).">
                         From
                         <input
                           value={r.base}
@@ -540,7 +564,10 @@ export function LaunchDialog({
           {constellation ? (
             <>
               <div className="row">
-                <label className="launch-field">
+                <label
+                  className="launch-field"
+                  title="Names the group in the sidebar and its branches: constellation/<name>/<member>, and the landing branch finished members merge into"
+                >
                   <span>Constellation name</span>
                   <input
                     value={constellation.name}
@@ -548,7 +575,10 @@ export function LaunchDialog({
                     onChange={(e) => setConstellation({ ...constellation, name: e.target.value })}
                   />
                 </label>
-                <label className="launch-field">
+                <label
+                  className="launch-field"
+                  title="Every member's branch starts here, and conflicts are checked against it. It is never changed: merges go to the landing branch."
+                >
                   <span>Base branch (every member branches from it)</span>
                   <input
                     value={constellation.base}
@@ -557,7 +587,10 @@ export function LaunchDialog({
                   />
                 </label>
               </div>
-              <label className="launch-field">
+              <label
+                className="launch-field"
+                title="Shared instructions every member gets first. Keep the part about committing: conflict checks and merges only see committed work."
+              >
                 <span>Brief (sent to every member, before its task)</span>
                 <textarea
                   rows={3}
@@ -567,7 +600,10 @@ export function LaunchDialog({
               </label>
             </>
           ) : (
-            <label className="launch-field">
+            <label
+              className="launch-field"
+              title="Typed into each flight once Claude is ready, as if you had typed it. Leave it empty to start with a blank prompt."
+            >
               <span>
                 First prompt (optional, sent to each flight once Claude is ready; a flight with its
                 own Prompt gets that instead)
@@ -581,7 +617,10 @@ export function LaunchDialog({
             </label>
           )}
           <div className="row">
-            <label className="launch-field">
+            <label
+              className="launch-field"
+              title="How much Claude may do without asking (claude --permission-mode). Your usual setting uses your Claude Code settings."
+            >
               <span>Permission mode</span>
               <select value={mode} onChange={(e) => setMode(e.target.value)}>
                 {MODES.map((m) => (
@@ -591,7 +630,10 @@ export function LaunchDialog({
                 ))}
               </select>
             </label>
-            <label className="launch-field">
+            <label
+              className="launch-field"
+              title="The model for every flight in this launch (claude --model). Empty uses your default."
+            >
               <span>Model (optional)</span>
               <input
                 value={model}
@@ -600,7 +642,10 @@ export function LaunchDialog({
               />
             </label>
           </div>
-          <div className="launch-field">
+          <div
+            className="launch-field"
+            title="Folders outside the flight's own that Claude may read and edit too (claude --add-dir)"
+          >
             <span>Extra folders Claude may use (optional)</span>
             {addDirs.map((dir) => (
               <div className="row" key={dir}>
@@ -610,6 +655,7 @@ export function LaunchDialog({
                 <button
                   type="button"
                   aria-label={`Remove ${dir}`}
+                  title="Stop giving Claude this folder"
                   onClick={() => setAddDirs((dirs) => dirs.filter((d) => d !== dir))}
                 >
                   Remove
@@ -617,7 +663,11 @@ export function LaunchDialog({
               </div>
             ))}
             <div className="row">
-              <button type="button" onClick={() => void addExtraFolders()}>
+              <button
+                type="button"
+                title="Pick folders Claude may use besides the flight's own"
+                onClick={() => void addExtraFolders()}
+              >
                 Add folders...
               </button>
             </div>
@@ -631,9 +681,15 @@ export function LaunchDialog({
               value={saveName}
               placeholder="Name to save as"
               aria-label="Launch name"
+              title="Saved launches appear under Launch in the sidebar, one click to start"
               onChange={(e) => setSaveName(e.target.value)}
             />
-            <button type="button" onClick={save} disabled={!saveName.trim()}>
+            <button
+              type="button"
+              title="Keep these rows and options under this name, to start again in one click"
+              onClick={save}
+              disabled={!saveName.trim()}
+            >
               Save launch
             </button>
             <span className="spacer" />
@@ -642,7 +698,7 @@ export function LaunchDialog({
               className="primary"
               disabled={busy || included === 0}
               onClick={launch}
-              title="Ctrl+Enter"
+              title="Start the ticked flights (Ctrl+Enter)"
             >
               {busy ? 'Launching...' : `Launch ${included || ''}`.trim()}
             </button>

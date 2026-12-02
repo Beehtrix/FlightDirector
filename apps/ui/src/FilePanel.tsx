@@ -232,10 +232,18 @@ export default function FilePanel({
                   ? 'Not saved: this file changed on disk since you opened it.'
                   : 'This file changed on disk, and you have unsaved changes.'}
               </span>
-              <button type="button" onClick={() => void reload()}>
+              <button
+                type="button"
+                title="Drop your edits and show the file as it is on disk now"
+                onClick={() => void reload()}
+              >
                 Reload from disk
               </button>
-              <button type="button" onClick={() => void save(true)}>
+              <button
+                type="button"
+                title="Save your version over the one on disk, replacing the change made there"
+                onClick={() => void save(true)}
+              >
                 Overwrite with mine
               </button>
             </>

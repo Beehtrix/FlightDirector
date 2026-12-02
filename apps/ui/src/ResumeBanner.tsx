@@ -38,10 +38,21 @@ export function ResumeBanner({
         <span>
           {n} flight{n === 1 ? ' was' : 's were'} running when FlightDirector last closed.
         </span>
-        <button type="button" className="primary" disabled={busy} onClick={() => run(onResumeAll)}>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          title="Start every flight below again, each with its conversation"
+          onClick={() => run(onResumeAll)}
+        >
           Resume all
         </button>
-        <button type="button" disabled={busy} onClick={() => run(onDismiss)}>
+        <button
+          type="button"
+          disabled={busy}
+          title="Do not offer any of these flights again"
+          onClick={() => run(onDismiss)}
+        >
           Dismiss all
         </button>
       </div>
@@ -50,7 +61,12 @@ export function ResumeBanner({
           <li key={r.id} title={r.cwd}>
             <span className="name">{flightLabel(r)}</span>
             <span className="path">{r.cwd}</span>
-            <button type="button" disabled={busy} onClick={() => run(() => onResume(r.id))}>
+            <button
+              type="button"
+              disabled={busy}
+              title="Start this flight again with its conversation"
+              onClick={() => run(() => onResume(r.id))}
+            >
               Resume
             </button>
             <button

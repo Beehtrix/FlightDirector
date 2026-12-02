@@ -103,11 +103,19 @@ export function HotkeysDialog({
                   )}
                 </td>
                 <td className="actions">
-                  <button type="button" onClick={() => setRecording(action)}>
+                  <button
+                    type="button"
+                    title="Then press the new key combination; Esc cancels"
+                    onClick={() => setRecording(action)}
+                  >
                     Change
                   </button>
                   {settings.hotkeys?.[action] && (
-                    <button type="button" onClick={() => setBinding(action, null)}>
+                    <button
+                      type="button"
+                      title={`Go back to ${DEFAULT_HOTKEYS[action]}`}
+                      onClick={() => setBinding(action, null)}
+                    >
                       Default
                     </button>
                   )}

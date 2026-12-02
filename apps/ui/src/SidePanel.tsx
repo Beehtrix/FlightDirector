@@ -103,6 +103,11 @@ export function SidePanel({
               type="button"
               role="tab"
               aria-selected={view === v}
+              title={
+                v === 'files'
+                  ? "The focused flight's folder as a tree, with a simple editor"
+                  : "The focused flight's branch, changes, and commits"
+              }
               className={view === v ? 'on' : ''}
               onClick={() => onChange({ ...state, view: v })}
             >

@@ -235,7 +235,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 
 ## Settings
 
-A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the terminal font size; the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; **Open logs folder**; and a way into the Hotkeys dialog. Like the Launch dialog, Settings and Hotkeys take focus when they open, close on Esc, and give focus back to where it was.
+A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the terminal font size; the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; **Open logs folder**; and a way into the Hotkeys dialog. A **?** in its heading opens a guide to the whole app: what a flight, the board, and Houston are, what each status dot means (drawn with the real dots), launches, worktrees, constellations, each row's actions, tiles and layouts, Files and Git, the list view, quit and resume, Settings, and the hotkeys as currently bound. Controls whose purpose is not obvious from their label carry a tooltip. Like the Launch dialog, Settings, Hotkeys, and the guide take focus when they open, close on Esc, and give focus back to where it was.
 
 ## Security
 

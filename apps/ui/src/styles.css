@@ -1785,6 +1785,92 @@ body,
   margin-top: 6px;
 }
 
+/* Buttons at the right of a dialog's heading: ? and Close. */
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings .help-button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 600;
+}
+
+/* The guide (HelpDialog): reference text, so a wider, scrolling dialog. */
+.settings.help {
+  width: min(680px, 94vw);
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.settings.help ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings.help li + li {
+  margin-top: 4px;
+}
+
+.settings.help p {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings.help strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings.help code {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface-0);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.settings.help ul.help-statuses {
+  padding-left: 0;
+  list-style: none;
+}
+
+.help-statuses li {
+  display: grid;
+  grid-template-columns: 14px 80px 1fr;
+  align-items: baseline;
+}
+
+.help-hotkeys {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.help-hotkeys td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.help-hotkeys .binding {
+  padding-left: 12px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .settings button {
   padding: 3px 10px;
   background: var(--surface-2);

@@ -82,7 +82,9 @@ export function GitPanel({
   return (
     <div className="git-sections">
       <details open>
-        <summary>Branch</summary>
+        <summary title="The branch this flight's folder is on, and how far it is ahead of or behind its upstream">
+          Branch
+        </summary>
         <div className="git-branch">
           <div className="git-branch-name">{status.branch ?? 'detached HEAD'}</div>
           <div className="git-meta">
@@ -94,7 +96,7 @@ export function GitPanel({
       </details>
 
       <details open>
-        <summary>
+        <summary title="Uncommitted changes, staged and not. Click a file for its diff.">
           Changes <span className="count">{totals.staged + totals.unstaged}</span>
         </summary>
         {status.staged.length === 0 && status.unstaged.length === 0 && (
@@ -124,7 +126,7 @@ export function GitPanel({
 
       {mergeBase && base && branchFiles.length > 0 && (
         <details open>
-          <summary>
+          <summary title="Every file this branch changed since it left its base, committed changes only">
             Branch changes <span className="count">{totals.branchFiles}</span>
           </summary>
           <FileList
@@ -143,7 +145,7 @@ export function GitPanel({
       )}
 
       <details open>
-        <summary>
+        <summary title="Recent commits on this branch. Click one for the files it changed.">
           Commits{' '}
           <span className="count">
             {ahead && base ? `${commits.length} not on ${base}` : 'recent'}
@@ -203,7 +205,7 @@ function PrSection({
 
   return (
     <details open>
-      <summary>
+      <summary title="The open pull request for this branch, from GitHub">
         Pull request <span className="count">#{pr.number}</span>
       </summary>
       <div className="git-pr">
@@ -302,7 +304,13 @@ function CommitRow({
 
   return (
     <li>
-      <button type="button" className="git-commit" onClick={toggle} aria-expanded={open}>
+      <button
+        type="button"
+        className="git-commit"
+        title={open ? 'Hide the files this commit changed' : 'Show the files this commit changed'}
+        onClick={toggle}
+        aria-expanded={open}
+      >
         <span className="subject">{commit.subject}</span>
         <span className="git-meta">
           {commit.short} · {commit.author} · {relativeTime(commit.time)}
