@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.5.2 (2026-12-02)
+
 ### Fixed
 
 - A flight that FlightDirector stopped could exit with no exit code on Windows, which froze the board's flight list until that flight was closed. Such a flight now exits with code 0 (1 if it was not stopped), one unreadable flight no longer costs the board the whole list, and the board shows a notice if it ever has to drop a flight list.
