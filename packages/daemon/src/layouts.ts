@@ -136,6 +136,33 @@ export function salvageLaunches(json: unknown): LaunchesState {
   return { launches };
 }
 
+/**
+ * Whatever is valid in an invalid settings.json, checking each setting on its own. A setting that
+ * holds several (hotkeys, mission defaults, templates) keeps its valid entries, an array up to its
+ * cap; anything else that does not match is dropped, which reads as unset.
+ */
+export function salvageSettings(json: unknown): Settings {
+  const o = isRecord(json) ? json : {};
+  const out: Record<string, unknown> = {};
+  for (const [key, schema] of Object.entries(Settings.shape)) {
+    const value = o[key];
+    if (value === undefined) continue;
+    const ok = (v: unknown) => schema.safeParse(v).success;
+    if (ok(value)) {
+      out[key] = value;
+    } else if (Array.isArray(value)) {
+      const kept: unknown[] = [];
+      for (const entry of value) if (ok([...kept, entry])) kept.push(entry);
+      if (kept.length) out[key] = kept;
+    } else if (isRecord(value)) {
+      const kept = Object.entries(value).filter(([k, v]) => ok({ [k]: v }));
+      if (kept.length) out[key] = Object.fromEntries(kept);
+    }
+  }
+  const parsed = Settings.safeParse(out);
+  return parsed.success ? parsed.data : {};
+}
+
 /** layouts.json: the last board, saved layouts, and the git panel's state. */
 export class LayoutStore extends JsonStore<LayoutsState> {
   constructor(file: string | null) {
@@ -143,10 +170,10 @@ export class LayoutStore extends JsonStore<LayoutsState> {
   }
 }
 
-/** settings.json: the user's hotkey overrides. */
+/** settings.json: the user's settings (hotkey overrides, worktree folder, mission defaults...). */
 export class SettingsStore extends JsonStore<Settings> {
   constructor(file: string | null) {
-    super(file, Settings, {});
+    super(file, Settings, {}, salvageSettings);
   }
 }
 
