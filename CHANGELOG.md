@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.5.3 (2026-12-02)
+
 ### Changed
 
 - A mission's Flight Director asks you with Claude Code's question prompt: each question comes with options (its recommendation first), and you pick one or type your own answer. It used to end a turn with numbered questions in plain text, which looked like a finished flight. Now its flight shows needs-you and Houston is raised until you answer in its tile.
