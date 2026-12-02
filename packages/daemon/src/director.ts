@@ -80,7 +80,7 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'send_member',
     description:
-      'Send a running member a follow-up prompt. Only reaches a member that is idle or done; otherwise it says what the member is doing.',
+      'Send a running member a follow-up prompt. Typed at once into a member that is idle or done. For one that is working it is held and typed when its turn ends, and the answer says so; a second note for the same member joins the first.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string' }, text: { type: 'string' } },
@@ -146,6 +146,8 @@ export interface DirectorServices {
   create: (cwd: string, options: CreateOptions) => Promise<FlightInfo>;
   /** Landing and cleanup (step 6). */
   landing: LandingService;
+  /** Prompts for members, held while one is working. */
+  outbox: MemberOutbox;
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -220,6 +222,131 @@ export class DirectorInbox {
   dispose(): void {
     clearTimeout(this.#retry);
     this.#retry = undefined;
+  }
+}
+
+/** The longest note held for one member (a few follow-ups joined), in characters. */
+export const MAX_HELD_NOTE = 8000;
+
+/** What became of a prompt for a member: typed now, held, added to one already held, or no room. */
+export type MemberSend = 'sent' | 'held' | 'joined' | 'full';
+
+/**
+ * Prompts for a mission's members. One is typed at once into a member that is idle or done;
+ * otherwise it is held and typed when the member's turn ends, so a prompt in progress is never
+ * typed over. One held note per member: a newer one joins it.
+ */
+export class MemberOutbox {
+  readonly #registry: FlightRegistry;
+  readonly #missions: MissionService;
+  readonly #inbox: DirectorInbox;
+  readonly #held = new Map<string, { text: string; waiting: ((typed: boolean) => void)[] }>();
+  readonly #retryMs: number;
+  #retry: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    registry: FlightRegistry,
+    missions: MissionService,
+    inbox: DirectorInbox,
+    retryMs = 1000,
+  ) {
+    this.#registry = registry;
+    this.#missions = missions;
+    this.#inbox = inbox;
+    this.#retryMs = retryMs;
+    registry.onChange(() => this.flush());
+  }
+
+  /** Type `text` into a member now if it can take a prompt, otherwise hold it for its turn's end. */
+  send(member: FlightInfo, text: string): MemberSend {
+    const held = this.#held.get(member.id);
+    if (!held && this.#type(member, text)) return 'sent';
+    const joined = held ? `${held.text}\n\n${text}` : text;
+    if (joined.length > MAX_HELD_NOTE) return 'full';
+    this.#held.set(member.id, { text: joined, waiting: held?.waiting ?? [] });
+    // Idle or done, yet not typed (the user is writing to it, or a prompt was typed a moment
+    // ago): no change in the flight list may follow, so try again shortly.
+    if (PROMPTABLE.includes(member.status)) this.#later();
+    return held ? 'joined' : 'held';
+  }
+
+  /** The note held for a member, if any (for tests). */
+  held(flightId: string): string | undefined {
+    return this.#held.get(flightId)?.text;
+  }
+
+  /**
+   * Runs `then` once the note held for a member has been typed (true), or at once when none is
+   * held (false). A note that still cannot be typed a moment later does not keep `then` waiting:
+   * it runs with false and the note stays held.
+   */
+  after(flightId: string, then: (typed: boolean) => void): void {
+    const held = this.#held.get(flightId);
+    if (!held) {
+      then(false);
+      return;
+    }
+    held.waiting.push(then);
+    this.#later();
+  }
+
+  flush(): void {
+    if (this.#held.size === 0) return;
+    const flights = this.#registry.list();
+    for (const [flightId, note] of this.#held) {
+      const f = flights.find((x) => x.id === flightId);
+      const missionId = f?.constellation?.id;
+      if (!f || !live(f) || !missionId) {
+        this.#held.delete(flightId);
+        if (f && missionId && this.#missions.get(missionId)) {
+          this.#inbox.tell(
+            missionId,
+            `The note held for ${flightName(f)} was never typed: it ended first.`,
+          );
+        }
+        for (const then of note.waiting) then(false);
+        continue;
+      }
+      if (!PROMPTABLE.includes(f.status) || f.promptPending) continue;
+      if (!this.#type(f, note.text)) {
+        this.#later();
+        continue;
+      }
+      this.#held.delete(flightId);
+      void this.#missions.log(missionId, {
+        kind: 'director',
+        member: flightName(f),
+        text: 'Its turn ended, so the held note was sent.',
+      });
+      for (const then of note.waiting) then(true);
+    }
+  }
+
+  /** Stop retrying (daemon shutdown, tests). */
+  dispose(): void {
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
+  }
+
+  /** Types a prompt into a member that can take one now; false when it cannot. */
+  #type(f: FlightInfo, text: string): boolean {
+    if (!live(f) || f.promptPending || !PROMPTABLE.includes(f.status)) return false;
+    // Pasting now would send the user's half-written prompt along with this one.
+    if (this.#registry.hasDraft(f.id)) return false;
+    return this.#registry.promptFlights([f.id], text).sent.length > 0;
+  }
+
+  /** Try again shortly, then let go of whoever still waits on a note that could not be typed. */
+  #later(): void {
+    if (this.#retry !== undefined) return;
+    this.#retry = setTimeout(() => {
+      this.#retry = undefined;
+      this.flush();
+      for (const note of this.#held.values()) {
+        for (const then of note.waiting.splice(0)) then(false);
+      }
+    }, this.#retryMs);
+    this.#retry.unref();
   }
 }
 
@@ -386,18 +513,21 @@ export async function callDirectorTool(
       if (!text) return error('send_member needs text.');
       const f = memberFlight(mission, flights, name);
       if (!f) return error(`${name || 'That member'} is not running.`);
-      const { sent, skipped } = s.registry.promptFlights([f.id], text);
-      if (sent.length === 0) {
+      const how = s.outbox.send(f, text);
+      if (how === 'full') {
         return error(
-          `${flightName(f)} is ${skipped[0]?.status ?? 'busy'}, so the prompt was not sent. Try again once it is idle or done.`,
+          `The note held for ${flightName(f)} has no room for more (${MAX_HELD_NOTE} characters at most). Send this once it has finished its turn.`,
         );
       }
       await s.missions.log(mission.id, {
         kind: 'director',
         member: flightName(f),
-        text: `Sent: ${text}`,
+        text: `${how === 'sent' ? 'Sent' : 'Held until its turn ends'}: ${text}`,
       });
-      return ok(`Sent to ${flightName(f)}.`);
+      if (how === 'sent') return ok(`Sent to ${flightName(f)}.`);
+      return ok(
+        `held until ${flightName(f)} finishes its turn${how === 'joined' ? ', with the note already held for it' : ''}`,
+      );
     }
 
     case 'crew_status':
@@ -749,6 +879,7 @@ export function wireDirectorNotes(
   registry: FlightRegistry,
   missions: MissionService,
   inbox: DirectorInbox,
+  outbox: MemberOutbox,
 ): void {
   const ended = new Set<string>();
   registry.onChange(() => {
@@ -770,7 +901,16 @@ export function wireDirectorNotes(
     const missionId = f?.constellation?.id;
     if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
     const said = payload.last_assistant_message?.trim().replace(/\s+/g, ' ').slice(0, 300);
-    inbox.tell(missionId, `${flightName(f)} finished a turn${said ? `: ${said}` : '.'}`);
+    // A note held for it is typed first (once this Stop has made it done), so the Director
+    // hears of the turn knowing the member is already on the next one.
+    outbox.after(f.id, (typed) => {
+      const then = typed
+        ? ' and was then given the note held for it, so it is working again'
+        : outbox.held(f.id) !== undefined
+          ? ' (the note held for it is not typed yet)'
+          : '';
+      inbox.tell(missionId, `${flightName(f)} finished a turn${then}${said ? `: ${said}` : '.'}`);
+    });
     void missions.log(missionId, {
       kind: 'member',
       member: flightName(f),

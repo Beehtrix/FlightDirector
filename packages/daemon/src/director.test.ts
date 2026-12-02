@@ -8,7 +8,9 @@ import {
   callDirectorTool,
   DirectorInbox,
   type DirectorServices,
+  MAX_HELD_NOTE,
   MAX_QUEUED_NOTES,
+  MemberOutbox,
   wireDirectorNotes,
 } from './director.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
@@ -117,6 +119,8 @@ async function setup(name: string, cap = 2) {
     fake.flights.push(f);
     return f;
   };
+  const inbox = new DirectorInbox(fake.registry, missions);
+  const outbox = new MemberOutbox(fake.registry, missions, inbox, 10);
   const s: DirectorServices = {
     registry: fake.registry,
     missions,
@@ -125,17 +129,17 @@ async function setup(name: string, cap = 2) {
     runGit,
     create,
     landing: new LandingService(),
+    outbox,
   };
   const { mission, director } = await startMission(
     { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
     { repo, goal: 'Add refunds.', name, cap },
     create,
   );
-  const inbox = new DirectorInbox(fake.registry, missions);
   const me = fake.flights.find((f) => f.id === director.id) as FlightInfo;
   const call = (tool: string, args: Record<string, unknown> = {}) =>
     callDirectorTool(s, me, tool, args);
-  return { ...fake, s, missions, mission, me, call, inbox, created };
+  return { ...fake, s, missions, mission, me, call, inbox, outbox, created };
 }
 
 const plan = {
@@ -244,17 +248,16 @@ describe('Director tools', () => {
     inbox.dispose();
   });
 
-  it('sends only to an idle or done member, moves ownership, stops, and logs', async () => {
+  it('sends to an idle or done member, moves ownership, stops, and logs', async () => {
     const t = await setup('Steer', 3);
     await t.call('propose_plan', plan);
     await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
     await t.call('start_member', { name: 'api' });
     const api = t.flights.at(-1) as FlightInfo;
-    expect((await t.call('send_member', { name: 'api', text: 'Go on.' })).text).toMatch(
-      /is working/,
-    );
     api.status = 'done';
-    expect((await t.call('send_member', { name: 'api', text: 'Go on.' })).isError).toBeFalsy();
+    expect((await t.call('send_member', { name: 'api', text: 'Go on.' })).text).toBe(
+      'Sent to api.',
+    );
     expect(t.prompts).toEqual([{ id: api.id, text: 'Go on.' }]);
     expect((await t.call('set_owner', { path: '../x', member: 'api' })).isError).toBe(true);
     await t.call('set_owner', { path: 'web', member: 'api' });
@@ -327,10 +330,93 @@ describe('Director tools', () => {
   });
 });
 
+describe('MemberOutbox', () => {
+  const crewOf = async (name: string) => {
+    const t = await setup(name, 3);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'api' });
+    const api = t.flights.at(-1) as FlightInfo;
+    const dir = t.flights.find((f) => f.id === t.me.id) as FlightInfo;
+    // An idle Director takes its notes at once, so the order they are typed in shows.
+    dir.status = 'idle';
+    return { ...t, api, dir };
+  };
+
+  it('holds a note for a working member and types it at its turn end, before the Director hears', async () => {
+    const t = await crewOf('Hold');
+    expect((await t.call('send_member', { name: 'api', text: 'Use v2.' })).text).toBe(
+      'held until api finishes its turn',
+    );
+    expect((await t.call('send_member', { name: 'api', text: 'And v3.' })).text).toBe(
+      'held until api finishes its turn, with the note already held for it',
+    );
+    expect(t.prompts).toEqual([]);
+    // The Stop arrives while the member still counts as working; the flight list changes after.
+    t.hook(t.api.id, { hook_event_name: 'Stop', last_assistant_message: 'Done.' });
+    expect(t.prompts).toEqual([]);
+    t.api.status = 'done';
+    t.change();
+    expect(t.prompts).toEqual([
+      { id: t.api.id, text: 'Use v2.\n\nAnd v3.' },
+      {
+        id: t.dir.id,
+        text: '[FlightDirector] api finished a turn and was then given the note held for it, so it is working again: Done.',
+      },
+    ]);
+    expect(t.outbox.held(t.api.id)).toBeUndefined();
+    const log = (await t.missions.readLog(t.mission.id)).map((l) => l.text);
+    expect(log).toContain('Held until its turn ends: Use v2.');
+    expect(log).toContain('Its turn ended, so the held note was sent.');
+  });
+
+  it('never types over a prompt in progress, and says so when the turn ends', async () => {
+    const t = await crewOf('Draft Hold');
+    const drafts = (t.registry as unknown as { drafts: Set<string> }).drafts;
+    // Done, but the user is writing in its tile: held, not pasted into their words.
+    t.api.status = 'done';
+    drafts.add(t.api.id);
+    expect((await t.call('send_member', { name: 'api', text: 'Rebase.' })).text).toBe(
+      'held until api finishes its turn',
+    );
+    t.hook(t.api.id, { hook_event_name: 'Stop', last_assistant_message: 'Done.' });
+    await vi.waitFor(() =>
+      expect(t.prompts).toEqual([
+        {
+          id: t.dir.id,
+          text: '[FlightDirector] api finished a turn (the note held for it is not typed yet): Done.',
+        },
+      ]),
+    );
+    drafts.clear();
+    await vi.waitFor(() => expect(t.prompts.at(-1)).toEqual({ id: t.api.id, text: 'Rebase.' }));
+    // A first prompt not typed yet is a prompt in progress too.
+    t.api.status = 'idle';
+    t.api.promptPending = true;
+    expect(t.outbox.send({ ...t.api }, 'Later.')).toBe('held');
+    t.outbox.dispose();
+  });
+
+  it('refuses more than a held note can carry, and tells the Director of one never typed', async () => {
+    const t = await crewOf('Lost');
+    expect(t.outbox.send({ ...t.api }, 'a'.repeat(MAX_HELD_NOTE))).toBe('held');
+    const more = await t.call('send_member', { name: 'api', text: 'b' });
+    expect(more).toMatchObject({ isError: true, text: expect.stringMatching(/no room/) });
+    Object.assign(t.api, { exit: { exitCode: 0 }, status: 'exited', stopped: true });
+    t.change();
+    expect(t.outbox.held(t.api.id)).toBeUndefined();
+    expect(t.prompts.map((p) => p.text).join('\n')).toContain(
+      'The note held for api was never typed: it ended first.',
+    );
+    expect(t.prompts.every((p) => p.id === t.dir.id)).toBe(true);
+  });
+});
+
 describe('DirectorInbox', () => {
   it('holds notes until the Director is idle or done, then sends them together', async () => {
     const t = await setup('Inbox', 3);
-    wireDirectorNotes(t.registry, t.missions, t.inbox);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox);
     t.inbox.tell(t.mission.id, 'One.');
     expect(t.prompts).toEqual([]);
     t.me.status = 'done';
@@ -379,7 +465,7 @@ describe('DirectorInbox', () => {
 
   it('tells the Director when a member finishes a turn or ends', async () => {
     const t = await setup('Notes', 3);
-    wireDirectorNotes(t.registry, t.missions, t.inbox);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox);
     await t.call('propose_plan', plan);
     await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
     await t.call('start_member', { name: 'web' });

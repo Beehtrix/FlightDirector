@@ -32,6 +32,7 @@ import {
   callDirectorTool,
   DirectorInbox,
   type DirectorServices,
+  MemberOutbox,
   wireDirectorNotes,
   wireMissionCleanup,
 } from './director.js';
@@ -208,7 +209,11 @@ function settlePermissions(desk: PermissionDesk, flightId: string, payload: Hook
 
 /** What a Director's tools run with: the app's services, and starting a flight as the API does. */
 function directorServices(
-  services: DaemonServices & { missions: MissionService; landing: LandingService },
+  services: DaemonServices & {
+    missions: MissionService;
+    landing: LandingService;
+    outbox: MemberOutbox;
+  },
 ): DirectorServices {
   const { registry, recent } = services;
   return {
@@ -218,6 +223,7 @@ function directorServices(
     settings: services.settings,
     runGit,
     landing: services.landing,
+    outbox: services.outbox,
     create: async (cwd, options) => {
       const flight = registry.create(cwd, options);
       await recent
@@ -237,9 +243,10 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     landing: given.landing ?? new LandingService(),
   };
   const inbox = new DirectorInbox(given.registry, services.missions);
-  wireDirectorNotes(given.registry, services.missions, inbox);
-  const { cleanup } = wireMissionCleanup(directorServices(services));
-  const full = { ...services, inbox, cleanup };
+  const outbox = new MemberOutbox(given.registry, services.missions, inbox);
+  wireDirectorNotes(given.registry, services.missions, inbox, outbox);
+  const { cleanup } = wireMissionCleanup(directorServices({ ...services, outbox }));
+  const full = { ...services, inbox, outbox, cleanup };
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -390,6 +397,7 @@ type Services = DaemonServices & {
   permissions: PermissionDesk;
   landing: LandingService;
   inbox: DirectorInbox;
+  outbox: MemberOutbox;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
 };
