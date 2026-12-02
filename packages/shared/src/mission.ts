@@ -1,0 +1,137 @@
+// Flight Director missions (docs/SPEC.md, Flight Director): who owns which file, a mission's
+// default name, and the briefs the Director and its members start with. Pure, so the daemon and
+// the UI agree and it can be tested.
+import { landingBranch, memberBranch } from './constellation.js';
+import type { MissionPlan, PlanMember } from './protocol.js';
+
+/** A path as ownership compares it: forward slashes, no leading ./ or /, no trailing /, any case. */
+export function ownedKey(p: string): string {
+  return p
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^(\.\/)+/, '')
+    .replace(/^\/+|\/+$/g, '')
+    .toLowerCase();
+}
+
+/** A glob as a regex: ** spans folders, * and ? stay within one. */
+function globRegex(glob: string): RegExp {
+  let out = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i] as string;
+    if (c === '*' && glob[i + 1] === '*') {
+      // "**/" matches zero or more folders; a bare "**" matches anything.
+      if (glob[i + 2] === '/') {
+        out += '(?:.*/)?';
+        i += 2;
+      } else {
+        out += '.*';
+        i += 1;
+      }
+    } else if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`);
+}
+
+/** Whether an owned path (a file, a folder, or a glob) covers `file` (repo-relative). */
+export function ownsPath(owned: string, file: string): boolean {
+  const pattern = ownedKey(owned);
+  const target = ownedKey(file);
+  if (!pattern) return false;
+  if (/[*?]/.test(pattern)) return globRegex(pattern).test(target);
+  return target === pattern || target.startsWith(`${pattern}/`);
+}
+
+/**
+ * Who owns `file` (repo-relative): the member whose owned path covers it most specifically (the
+ * longest pattern), or null when no member owns it.
+ */
+export function ownerOf(
+  file: string,
+  owners: readonly { path: string; member: string }[],
+): string | null {
+  let best: { member: string; length: number } | null = null;
+  for (const o of owners) {
+    if (!ownsPath(o.path, file)) continue;
+    const length = ownedKey(o.path).length;
+    if (!best || length > best.length) best = { member: o.member, length };
+  }
+  return best?.member ?? null;
+}
+
+/** A plan's ownership, member by member, as the mission keeps it. */
+export function planOwners(plan: MissionPlan): { path: string; member: string }[] {
+  return plan.members.flatMap((m) => m.owns.map((p) => ({ path: p, member: m.name })));
+}
+
+/** A mission's default name: the first few words of its goal. */
+export function missionName(goal: string): string {
+  const words = goal
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const name = words.slice(0, 5).join(' ').slice(0, 48).trim();
+  return name || 'Mission';
+}
+
+/** What a mission's briefs need to know about it. */
+export interface BriefContext {
+  name: string;
+  base: string;
+  goal: string;
+  cap: number;
+  testCommand?: string | undefined;
+  instructions?: string | undefined;
+  /** The user wrote the crew: the plan is already approved. */
+  crewWritten?: boolean | undefined;
+}
+
+/** The Flight Director's first prompt: how to run the mission, then the goal. */
+export function directorBrief(m: BriefContext): string {
+  const landing = landingBranch(m.name);
+  const tests = m.testCommand
+    ? `run the tests with \`${m.testCommand}\``
+    : 'work out how this repo tests itself and run its tests';
+  return [
+    "You are the Flight Director of a FlightDirector mission. You lead a crew of Claude Code sessions (members) working on this repo at once, each on its own branch in its own git worktree, and you are the user's point of contact: they talk to you here. Use the flightdirector tools to run the crew.",
+    '',
+    `Your worktree is on ${landing}, cut from ${m.base}. Members start from your branch as it is when they start.`,
+    '',
+    'How to run the mission:',
+    `1. Read enough of the repo to plan. Split the goal into as few members as do it well (one is fine, at most ${m.cap}). Give each a clear task and the files or folders it owns (repo-relative paths or globs) so that no two members edit the same file; keep work that touches the same files in one member. Shared files nobody owns are open to all, so own them when two members might touch them.`,
+    '2. Call propose_plan, tell the user the plan in a few lines, and wait: they approve it in the app, and start_member refuses until they do. If they ask for changes, propose again.',
+    '3. Call start_member for each member. Members commit on their own branches. FlightDirector types a short note here when a member finishes a turn, needs a permission, or is refused an edit; call crew_status whenever you want the full picture.',
+    "4. When a member has finished, merge its branch into yours in this worktree (git merge <its branch>), resolve any conflicts here, and commit. If a conflict needs that member's knowledge, use send_member to have it merge your branch into its own and fix it, then merge again.",
+    `5. When every member is merged, ${tests}, and fix what fails, yourself or through a member.`,
+    `6. Call land with a short summary. It moves ${m.base} forward to your branch (fast-forward only) and cleans up the crew's worktrees and branches. If it is refused, do what the reason says and try again.`,
+    '',
+    `Rules: never push, never rebase, reset, or force anything, and never move ${m.base} yourself; land does that. Permission prompts from members go to the user, never to you: if a member is waiting on one, tell the user what it is for. Use set_owner when a file should move to another member, and log to record what is worth keeping (merges, conflicts, test results).`,
+    ...(m.crewWritten
+      ? [
+          '',
+          'The user wrote the crew themselves, so the plan is already approved: skip planning, tell the user you are starting it, and start its members with start_member.',
+        ]
+      : []),
+    ...(m.instructions ? ['', `From the user: ${m.instructions}`] : []),
+    '',
+    `The goal: ${m.goal}`,
+  ].join('\n');
+}
+
+/** A member's first prompt: how to work in the mission, the files it owns, then its task. */
+export function memberBrief(m: BriefContext, member: PlanMember): string {
+  const owns = member.owns.length
+    ? `You own: ${member.owns.join(', ')}. Edit those, and files no member owns.`
+    : 'You own no files outright: edit only files no other member owns.';
+  return [
+    `You are ${member.name}, a member of a FlightDirector mission led by a Flight Director. You work in your own git worktree on ${memberBranch(m.name, member.name)}; other members work on the same repo at the same time.`,
+    '',
+    `${owns} An edit to a file another member owns is refused: if you need one changed, ask the Flight Director with post_note instead of working around it. Change files with your edit tools, not shell commands.`,
+    '',
+    'Commit your work on your branch as you go, with clear messages: the Flight Director merges your branch, and only committed work reaches it. Do not merge, rebase, or push. When your task is done, commit and say so in a sentence or two.',
+    '',
+    `Your task: ${member.task}`,
+  ].join('\n');
+}

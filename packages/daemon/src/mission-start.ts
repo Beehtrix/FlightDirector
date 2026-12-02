@@ -1,0 +1,135 @@
+// Starting a Flight Director mission (docs/SPEC.md, Flight Director, step 1): the Director's
+// worktree on the mission's landing branch, the Director flight, and the mission's record.
+import { randomUUID } from 'node:crypto';
+import {
+  BranchName,
+  branchSlug,
+  type CreateMissionRequest,
+  DEFAULT_MEMBER_CAP,
+  directorBrief,
+  type FlightInfo,
+  landingBranch,
+  type MissionInfo,
+  missionName,
+  planOwners,
+} from '@fd/shared';
+import type { CreateOptions, FlightRegistry } from './flights.js';
+import { type GitService, RequestError } from './git.js';
+import type { SettingsStore } from './layouts.js';
+import { type MissionRecord, type MissionService, missionInfo, missionPhase } from './missions.js';
+import { samePath } from './path-list.js';
+import type { WorktreeRepoStore, WorktreeService } from './worktrees.js';
+
+/** Another mission is already running under the same branches. */
+export class MissionConflict extends RequestError {}
+
+/** What starting a mission uses. */
+export interface MissionServices {
+  registry: FlightRegistry;
+  missions: MissionService;
+  git: GitService;
+  settings: SettingsStore;
+  worktrees: WorktreeService;
+  worktreeRepos: WorktreeRepoStore;
+}
+
+/** The Director flight's name on the board. */
+export const DIRECTOR_NAME = 'Flight Director';
+
+/** Every mission as the board shows it. */
+export function missionList(s: Pick<MissionServices, 'registry' | 'missions'>): MissionInfo[] {
+  const flights = s.registry.list();
+  return s.missions.list().map((r) => missionInfo(r, flights));
+}
+
+/**
+ * Starts a mission: refuses one that would share branches with a mission still running in the
+ * repo, makes (or reuses) the Director's worktree on the landing branch from the base, starts the
+ * Director with its brief and the goal, and saves the mission. `create` starts a flight as the
+ * API does (and adds its folder to Recent).
+ */
+export async function startMission(
+  s: MissionServices,
+  body: CreateMissionRequest,
+  create: (cwd: string, options: CreateOptions) => Promise<FlightInfo>,
+): Promise<{ mission: MissionInfo; director: FlightInfo }> {
+  const repo = await s.git.root(body.repo);
+  if (!repo) throw new RequestError(`not in a git repo: ${body.repo}`);
+  const name = body.name ?? missionName(body.goal);
+  const slug = branchSlug(name, 'group');
+  const flights = s.registry.list();
+  const clash = s.missions
+    .list()
+    .find(
+      (r) =>
+        samePath(r.repo, repo) &&
+        branchSlug(r.name, 'group') === slug &&
+        !['landed', 'stopped'].includes(missionPhase(r, flights)),
+    );
+  if (clash) {
+    throw new MissionConflict(
+      `A mission named ${clash.name} is already running in this repo. Give this one another name.`,
+    );
+  }
+  // The base must be a branch: it is what the work lands on.
+  const base = body.base ?? (await s.worktrees.currentBranch(repo));
+  if (!base || !BranchName.safeParse(base).success) {
+    throw new RequestError(
+      'The repo is not on a branch. Check out the branch the work should land on, or set Base branch under Advanced.',
+    );
+  }
+
+  const { worktreeRoot } = await s.settings.get();
+  const made = await s.worktrees.ensure(
+    repo,
+    `${slug}-director`,
+    { branch: landingBranch(name), base },
+    worktreeRoot,
+  );
+  await s.worktreeRepos
+    .add(made.worktree.repo)
+    .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+
+  const id = randomUUID();
+  const record: MissionRecord = {
+    id,
+    name,
+    goal: body.goal,
+    repo,
+    base,
+    args: body.args ?? [],
+    cap: body.cap ?? DEFAULT_MEMBER_CAP,
+    ...(body.testCommand ? { testCommand: body.testCommand } : {}),
+    ...(body.instructions ? { instructions: body.instructions } : {}),
+    plan: body.crew ?? null,
+    approved: body.crew !== undefined,
+    owners: body.crew ? planOwners(body.crew) : [],
+    createdAt: Date.now(),
+    landedAt: null,
+  };
+  let director: FlightInfo;
+  try {
+    director = await create(made.cwd, {
+      name: DIRECTOR_NAME,
+      args: record.args,
+      worktree: made.worktree,
+      constellation: { id, name },
+      role: 'director',
+      prompt: directorBrief({ ...record, crewWritten: body.crew !== undefined }),
+    });
+  } catch (err) {
+    // Nothing owns a worktree made for a Director that did not start, so take it back out.
+    if (made.created) {
+      await s.worktrees
+        .remove(made.worktree, false)
+        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+    }
+    throw err;
+  }
+  await s.missions.add(record);
+  await s.missions.log(id, {
+    kind: 'mission',
+    text: `Mission started on ${base}${body.crew ? ', with a crew you wrote' : ''}: ${body.goal}`,
+  });
+  return { mission: missionInfo(record, s.registry.list()), director };
+}

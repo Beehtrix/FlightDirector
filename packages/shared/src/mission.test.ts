@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import {
+  directorBrief,
+  memberBrief,
+  missionName,
+  ownedKey,
+  ownerOf,
+  ownsPath,
+  planOwners,
+} from './mission.js';
+import { CreateMissionRequest, MissionPlan, OwnedPath } from './protocol.js';
+
+describe('ownership', () => {
+  it('matches files, folders, and globs, in any case and with either slash', () => {
+    expect(ownsPath('src/routes/login.ts', 'src\\Routes\\Login.ts')).toBe(true);
+    expect(ownsPath('src/routes', 'src/routes/login.ts')).toBe(true);
+    expect(ownsPath('src/routes/', 'src/routes/deep/a.ts')).toBe(true);
+    expect(ownsPath('src/route', 'src/routes/login.ts')).toBe(false);
+    expect(ownsPath('src/*.ts', 'src/a.ts')).toBe(true);
+    expect(ownsPath('src/*.ts', 'src/deep/a.ts')).toBe(false);
+    expect(ownsPath('src/**/*.ts', 'src/a.ts')).toBe(true);
+    expect(ownsPath('src/**/*.ts', 'src/deep/er/a.ts')).toBe(true);
+    expect(ownsPath('web/**', 'web/form/RefundForm.tsx')).toBe(true);
+    expect(ownsPath('docs/?.md', 'docs/a.md')).toBe(true);
+    expect(ownsPath('a+b.ts', 'a+b.ts')).toBe(true);
+    expect(ownedKey('./src//x/')).toBe('src//x');
+  });
+
+  it('gives a file to the most specific owner, or nobody', () => {
+    const owners = [
+      { path: 'src/**', member: 'api' },
+      { path: 'src/routes/login.ts', member: 'web' },
+      { path: 'docs', member: 'docs' },
+    ];
+    expect(ownerOf('src/routes/login.ts', owners)).toBe('web');
+    expect(ownerOf('src/refunds.ts', owners)).toBe('api');
+    expect(ownerOf('docs/refunds.md', owners)).toBe('docs');
+    expect(ownerOf('README.md', owners)).toBeNull();
+  });
+
+  it('lists a plan as owners, and checks owned paths stay inside the repo', () => {
+    const plan = MissionPlan.parse({
+      members: [
+        { name: 'api', task: 'Endpoint.', owns: ['src/api'] },
+        { name: 'web', task: 'Form.', owns: ['web/**', 'src/routes/login.ts'] },
+        { name: 'docs', task: 'Docs.' },
+      ],
+    });
+    expect(planOwners(plan)).toEqual([
+      { path: 'src/api', member: 'api' },
+      { path: 'web/**', member: 'web' },
+      { path: 'src/routes/login.ts', member: 'web' },
+    ]);
+    expect(OwnedPath.safeParse('C:\\x').success).toBe(false);
+    expect(OwnedPath.safeParse('/etc').success).toBe(false);
+    expect(OwnedPath.safeParse('src/../x').success).toBe(false);
+    expect(
+      MissionPlan.safeParse({
+        members: [
+          { name: 'A', task: 't' },
+          { name: 'a', task: 't' },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('missions', () => {
+  it('names a mission from the first words of its goal', () => {
+    expect(missionName('Add refunds: the API, the form, and the docs.')).toBe(
+      'Add refunds the API the',
+    );
+    expect(missionName('!!!')).toBe('Mission');
+  });
+
+  it('validates a mission request', () => {
+    expect(CreateMissionRequest.safeParse({ repo: 'D:\\shop', goal: 'Add refunds.' }).success).toBe(
+      true,
+    );
+    expect(CreateMissionRequest.safeParse({ repo: 'D:\\shop', goal: ' ' }).success).toBe(false);
+    expect(CreateMissionRequest.safeParse({ repo: 'D:\\shop', goal: 'x', cap: 13 }).success).toBe(
+      false,
+    );
+  });
+
+  it('briefs the Director with its branch, cap, rules, and the goal last', () => {
+    const brief = directorBrief({
+      name: 'Refund Work',
+      base: 'main',
+      goal: 'Add refunds.',
+      cap: 4,
+      testCommand: 'pnpm test',
+      instructions: 'Keep it small.',
+    });
+    expect(brief).toContain('constellation/refund-work/landing, cut from main');
+    expect(brief).toContain('at most 4');
+    expect(brief).toContain('`pnpm test`');
+    expect(brief).toContain('never push');
+    expect(brief).toContain('From the user: Keep it small.');
+    expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
+  });
+
+  it('briefs a member with its branch, what it owns, and its task last', () => {
+    const ctx = { name: 'Refund Work', base: 'main', goal: 'g', cap: 6 };
+    const brief = memberBrief(ctx, { name: 'web', task: 'Build the form.', owns: ['web/**'] });
+    expect(brief).toContain('constellation/refund-work/web');
+    expect(brief).toContain('You own: web/**.');
+    expect(brief.trimEnd().endsWith('Your task: Build the form.')).toBe(true);
+    expect(memberBrief(ctx, { name: 'x', task: 't', owns: [] })).toContain(
+      'You own no files outright',
+    );
+  });
+});

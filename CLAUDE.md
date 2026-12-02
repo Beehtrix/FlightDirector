@@ -74,4 +74,4 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 ## Writing style for docs and UI copy
 
 - Plain and direct. No emojis. No em dashes.
-- Use the vocabulary from the spec consistently: flight, launch, board, Houston, constellation.
+- Use the vocabulary from the spec consistently: flight, launch, board, Houston, constellation, Flight Director, mission, member.

@@ -4,6 +4,7 @@ import type {
   FlightRecord,
   HotkeyAction,
   LayoutsState,
+  MissionInfo,
   Settings,
   UpdateStatus,
 } from '@fd/shared';
@@ -34,6 +35,8 @@ interface BoardState {
   unsavedFiles: string[];
   /** Each constellation's board notes, by constellation id, as last pushed by the daemon. */
   boardNotes: Record<string, BoardNote[]>;
+  /** Flight Director missions, as last pushed by the daemon. */
+  missions: MissionInfo[];
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -49,6 +52,7 @@ export const useBoard = create<BoardState>()(() => ({
   update: null,
   unsavedFiles: [],
   boardNotes: {},
+  missions: [],
 }));
 
 /**

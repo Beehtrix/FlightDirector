@@ -26,7 +26,7 @@ export const HELP_TOPICS = [
   { id: 'basics', label: 'Basics' },
   { id: 'statuses', label: 'Status dots' },
   { id: 'starting', label: 'Starting flights' },
-  { id: 'constellations', label: 'Constellations' },
+  { id: 'missions', label: 'Missions' },
   { id: 'rows', label: 'Flight actions' },
   { id: 'tiles', label: 'Tiles' },
   { id: 'files-git', label: 'Files and Git' },
@@ -146,28 +146,35 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             </ul>
           </Topic>
 
-          <Topic id="constellations" title="Constellations: several flights on one repo">
+          <Topic id="missions" title="Missions: a Flight Director and its crew">
             <ul>
               <li>
-                In <strong>Launch</strong>, switch to <strong>Constellation</strong>, add the repo,
-                then <strong>Add member</strong> once per member. Give each member a name and a task
-                that says which files are its own. Every member works in its own worktree on its own
-                branch, all cut from one base branch.
+                In <strong>Launch</strong>, switch to <strong>Mission</strong>, choose a repo, and
+                say what you want done. That starts the <strong>Flight Director</strong>: one flight
+                you talk to, which reads the repo and plans a crew of members, one or several, each
+                with a task and the files it owns.
               </li>
               <li>
-                The <strong>brief</strong> goes to every member before its task. Keep the part about
-                committing: conflict checks and merges only see committed work.
+                Nothing starts until you approve its plan: <strong>Approve</strong> on the plan card
+                under the mission, or <strong>Change...</strong> to tell it what to do differently.
+                Then it starts each member in its own worktree on its own branch.
               </li>
               <li>
-                The sidebar groups members under the constellation's name. Amber notes say when two
-                members edited the same file, or when their commits would conflict if merged.{' '}
-                <strong>Notes</strong> shows what the members told each other on their shared board.
+                Members cannot edit each other's files: such an edit is refused and the member is
+                told to ask the Director. When a member needs a permission, a card under the mission
+                (and the member's own tile) asks you; only you can allow or deny it.
               </li>
               <li>
-                When a member finishes, <strong>Merge...</strong> on its row shows a preview, then
-                merges it into the constellation's landing branch after you confirm. Your own branch
-                and checkout are never touched and nothing is pushed: merge the landing branch into
-                your branch yourself when you are ready.
+                The Director merges each member's work into its own branch, runs the tests, and
+                lands the result on your base branch (fast-forward only; nothing is pushed). If your
+                checkout of that branch has uncommitted changes, it waits and tells you. Then it
+                removes the crew's worktrees and branches. The mission view and its log, opened from
+                the mission's name in the sidebar, show every step.
+              </li>
+              <li>
+                Under <strong>Advanced</strong>: the base branch, permission mode and model, how
+                many members at most, the test command, instructions for the Director, and{' '}
+                <strong>Write the crew yourself</strong> to skip planning.
               </li>
             </ul>
           </Topic>

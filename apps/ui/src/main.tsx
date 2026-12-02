@@ -133,6 +133,7 @@ function App() {
         {
           onBoardNotes: (id, notes) =>
             useBoard.setState((s) => ({ boardNotes: { ...s.boardNotes, [id]: notes } })),
+          onMissions: (missions) => useBoard.setState({ missions }),
         },
       );
       setState({

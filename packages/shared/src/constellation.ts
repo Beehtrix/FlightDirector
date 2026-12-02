@@ -45,6 +45,8 @@ export function landingBranch(constellation: string): string {
 interface Member {
   id: string;
   constellation?: { id: string } | undefined;
+  /** A mission's Director edits every member's files while it merges, so it never overlaps. */
+  role?: string | undefined;
   touched?: readonly string[] | undefined;
 }
 
@@ -67,7 +69,7 @@ export function constellationOverlaps(flights: readonly Member[]): Map<string, O
   const editors = new Map<string, Map<string, string[]>>();
   for (const f of flights) {
     const c = f.constellation?.id;
-    if (!c) continue;
+    if (!c || f.role === 'director') continue;
     const files = editors.get(c) ?? new Map<string, string[]>();
     editors.set(c, files);
     for (const key of new Set((f.touched ?? []).map(fileKey))) {
@@ -78,7 +80,7 @@ export function constellationOverlaps(flights: readonly Member[]): Map<string, O
   }
   const out = new Map<string, Overlap[]>();
   for (const f of flights) {
-    const files = f.constellation && editors.get(f.constellation.id);
+    const files = f.role !== 'director' && f.constellation && editors.get(f.constellation.id);
     if (!files) continue;
     const seen = new Set<string>();
     const mine: Overlap[] = [];

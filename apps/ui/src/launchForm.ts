@@ -151,6 +151,15 @@ export function uniqueName(base: string, taken: readonly string[]): string {
   for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 
+/** Permission modes a launch offers. The two that skip prompts entirely are left out on purpose. */
+export const MODES = [
+  { value: '', label: 'Your usual setting' },
+  { value: 'manual', label: 'Manual: ask first' },
+  { value: 'acceptEdits', label: 'Accept edits' },
+  { value: 'auto', label: 'Auto' },
+  { value: 'plan', label: 'Plan' },
+] as const;
+
 /** The shared options as claude flags (all on the daemon's allowlist). */
 export function argsFor(mode: string, model: string, addDirs: readonly string[] = []): string[] {
   return [
@@ -250,18 +259,12 @@ export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTempl
 }
 
 /**
- * The Launch dialog's tip for where the user is: what to do next, by mode and how many rows
- * there are so far.
+ * The Launch dialog's tip for where the user is: what to do next, by mode (Flights or Mission)
+ * and how many rows there are so far.
  */
-export function launchTip(constellation: boolean, rows: number): string {
-  if (constellation) {
-    if (rows === 0) {
-      return 'Several flights on one repo at once, each on its own branch in its own worktree. Start with Add repo.';
-    }
-    if (rows === 1) {
-      return 'Add member once for each flight you want, and give each a task that says which files are its own.';
-    }
-    return 'Separate tasks mean fewer conflicts. When a member finishes, merge it from its row in the sidebar.';
+export function launchTip(mission: boolean, rows: number): string {
+  if (mission) {
+    return 'Choose a repo and say what you want done. A Flight Director plans the crew and shows you the plan; once you approve, it runs it and lands the result on your base branch.';
   }
   if (rows === 0) return 'Add one or more folders. Each one becomes a flight.';
   return 'Untick a row to leave it out. Worktree gives a flight its own branch, and Prompt its own first prompt. Ctrl+Enter launches.';

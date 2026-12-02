@@ -155,6 +155,10 @@ export class WorktreeService {
   }
 
   /** The branch checked out in `repo`, or undefined when detached or not a plain branch name. */
+  currentBranch(repo: string): Promise<string | undefined> {
+    return this.#currentBranch(repo);
+  }
+
   async #currentBranch(repo: string): Promise<string | undefined> {
     const name = await this.#run(repo, ['rev-parse', '--abbrev-ref', 'HEAD']).then(
       (out) => out.trim(),

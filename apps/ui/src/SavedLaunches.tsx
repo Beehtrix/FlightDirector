@@ -1,13 +1,13 @@
 import type { FlightInfo, SavedLaunch } from '@fd/shared';
 import { useEffect, useState } from 'react';
-import { constellationIdFor } from './constellation';
 import type { LaunchApi } from './daemon';
-import { notStartedNote, startPlan } from './launchForm';
-import { useBoard } from './store';
+import { notStartedNote } from './launchForm';
+import { missionFromSavedConstellation, missionRequest } from './missionRequest';
 
 /**
  * Saved launches as one-click buttons under Launch: a click starts every flight in that launch,
- * the same as loading it in the Launch dialog and pressing Launch (docs/SPEC.md, Launches).
+ * the same as loading it in the Launch dialog and pressing Launch (docs/SPEC.md, Launches). A
+ * constellation saved before missions starts a mission with its crew written.
  * Reloaded whenever `reload` changes, so edits in the dialog show up once it closes.
  */
 export function SavedLaunches({
@@ -46,14 +46,19 @@ export function SavedLaunches({
     setError(null);
     setBusy(launch.name);
     try {
-      // Starting a constellation that is already running adds to it (its failed members, say).
-      const flights = useBoard.getState().flights;
-      const plan = startPlan(launch, (name) =>
-        constellationIdFor(name, flights, () => crypto.randomUUID()),
-      );
-      const joined = flights.some((f) => f.constellation?.id === plan.constellation?.ref.id);
-      const { started, failed } = await launches.start(plan.templates, plan.constellation);
-      onLaunched(started, joined);
+      // A constellation saved before missions starts as a mission with its crew written.
+      if (launch.constellation) {
+        const body = missionRequest(missionFromSavedConstellation(launch, () => 0));
+        if (typeof body === 'string') {
+          setError(body);
+          return;
+        }
+        const { director } = await launches.startMission(body);
+        onLaunched([director], false);
+        return;
+      }
+      const { started, failed } = await launches.start(launch.flights);
+      onLaunched(started, false);
       if (failed.length > 0) {
         setError(notStartedNote(started.length, failed));
       }

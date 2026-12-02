@@ -73,7 +73,8 @@ function members(
   const list: Member[] = [];
   const others: string[] = [];
   for (const f of flights) {
-    if (f.constellation?.id !== constellationId) continue;
+    // The Director's branch is where members are merged, not a member to compare.
+    if (f.constellation?.id !== constellationId || f.role === 'director') continue;
     if (f.worktree && !f.worktreeRemoved) {
       list.push({
         id: f.id,

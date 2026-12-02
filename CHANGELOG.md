@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### New
+
+- **Missions** (Flight Director): in **Launch**, switch to **Mission**, choose a repo, and say what you want done. That starts a Flight Director, one flight you talk to, in its own worktree on the mission's own branch. **Advanced** sets the mission name, base branch, permission mode, model, how many members at most, a test command, instructions for the Director, and **Write the crew yourself**. The sidebar groups the mission with its Director first. Missions replace manual Constellation: a saved constellation now starts as a mission with its crew written.
+
 ## 1.3.0 (2026-12-02)
 
 ### New

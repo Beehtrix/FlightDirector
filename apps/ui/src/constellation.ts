@@ -137,6 +137,7 @@ export function constellationIdFor(
 export function canMerge(flight: FlightInfo): boolean {
   return Boolean(
     flight.constellation &&
+      flight.role !== 'director' &&
       flight.worktree &&
       !flight.worktreeRemoved &&
       !flight.merged &&

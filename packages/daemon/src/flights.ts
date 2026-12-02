@@ -8,6 +8,7 @@ import {
   type FlightConflict,
   type FlightExit,
   type FlightInfo,
+  type FlightRole,
   type FlightStatus,
   type FlightWorktree,
   type HookPayload,
@@ -88,6 +89,8 @@ export interface CreateOptions {
   worktree?: FlightWorktree;
   /** The constellation the flight is a member of (docs/SPEC.md, Constellation). */
   constellation?: ConstellationRef;
+  /** The Flight Director of that constellation's mission (docs/SPEC.md, Flight Director). */
+  role?: FlightRole;
   /** Files it edited before, when resumed or started again in the same worktree. */
   touched?: string[];
   /** A constellation member's own task, shown to the other members. */
@@ -231,6 +234,7 @@ export class FlightRegistry {
           options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
         worktree: options.worktree ?? null,
         ...(options.constellation ? { constellation: options.constellation } : {}),
+        ...(options.role ? { role: options.role } : {}),
         ...(options.touched?.length ? { touched: options.touched } : {}),
         ...(options.task ? { task: options.task } : {}),
         stopped: false,

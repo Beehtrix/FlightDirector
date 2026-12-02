@@ -1,0 +1,210 @@
+// Flight Director missions (docs/SPEC.md, Flight Director): each mission's record (goal, plan,
+// approval, ownership), kept in missions.json, and its log, one JSON line per event in
+// missions/<id>.jsonl. Which flights are its Director and members is never stored: it is read
+// from the flights themselves (their constellation and role), so a resumed Director or member is
+// picked up without bookkeeping.
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  BranchName,
+  ClaudeArgs,
+  type FlightInfo,
+  MAX_MEMBER_CAP,
+  type MissionInfo,
+  MissionLogEntry,
+  type MissionPhase,
+  MissionPlan,
+  OwnedPath,
+} from '@fd/shared';
+import { z } from 'zod';
+import { JsonStore } from './layouts.js';
+
+/** What the daemon keeps about a mission. */
+export const MissionRecord = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(80),
+  goal: z.string().min(1).max(8000),
+  repo: z.string().min(1).max(1024),
+  base: BranchName,
+  /** Permission mode and model, for the Director and every member. */
+  args: ClaudeArgs,
+  cap: z.number().int().min(1).max(MAX_MEMBER_CAP),
+  testCommand: z.string().max(500).optional(),
+  instructions: z.string().max(4000).optional(),
+  plan: MissionPlan.nullable(),
+  approved: z.boolean(),
+  owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(2400),
+  createdAt: z.number(),
+  landedAt: z.number().nullable(),
+});
+export type MissionRecord = z.infer<typeof MissionRecord>;
+
+const MissionRecords = z.array(MissionRecord).max(500);
+
+/** A flight that is still running. */
+const live = (f: FlightInfo) => f.exit === null;
+
+/** The flights of a mission: its Director (the live one, else the newest) and its members. */
+export function missionFlights(
+  id: string,
+  flights: readonly FlightInfo[],
+): { director: FlightInfo | null; members: FlightInfo[] } {
+  const mine = flights.filter((f) => f.constellation?.id === id);
+  const directors = mine.filter((f) => f.role === 'director');
+  return {
+    director: directors.find(live) ?? directors.at(-1) ?? null,
+    members: mine.filter((f) => f.role !== 'director'),
+  };
+}
+
+/**
+ * Where a mission is: landed once landed; stopped when its Director has ended without landing;
+ * otherwise planning (no plan), approval (a plan waits), working (a member is busy), or
+ * integrating (members started and none busy: the Director merges and tests).
+ */
+export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): MissionPhase {
+  if (r.landedAt !== null) return 'landed';
+  const { director, members } = missionFlights(r.id, flights);
+  if (!director || !live(director)) return 'stopped';
+  if (!r.plan) return 'planning';
+  if (!r.approved) return 'approval';
+  const busy = members.some(
+    (m) =>
+      live(m) && (m.status === 'working' || m.status === 'starting' || m.status === 'needs-you'),
+  );
+  if (busy || members.length === 0) return 'working';
+  return 'integrating';
+}
+
+/** A mission as the board shows it. */
+export function missionInfo(r: MissionRecord, flights: readonly FlightInfo[]): MissionInfo {
+  const { director, members } = missionFlights(r.id, flights);
+  return {
+    id: r.id,
+    name: r.name,
+    goal: r.goal,
+    repo: r.repo,
+    base: r.base,
+    directorId: director?.id ?? null,
+    cap: r.cap,
+    phase: missionPhase(r, flights),
+    plan: r.plan,
+    approved: r.approved,
+    started: members.map((m) => ({ name: m.name ?? m.id, flightId: m.id })),
+    owners: r.owners,
+    createdAt: r.createdAt,
+    landedAt: r.landedAt,
+  };
+}
+
+/** Lines kept per mission log read; older ones stay in the file. */
+export const MAX_LOG_READ = 2000;
+
+/**
+ * Every mission's record, and its log. Records live in one JSON file (in memory without one);
+ * logs are appended to a file per mission.
+ */
+export class MissionService {
+  readonly #store: JsonStore<MissionRecord[]>;
+  readonly #logDir: string | null;
+  readonly #now: () => number;
+  readonly #listeners = new Set<() => void>();
+  readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
+  #records: MissionRecord[] = [];
+
+  constructor(file: string | null, logDir: string | null, now: () => number = Date.now) {
+    this.#store = new JsonStore(file, MissionRecords, [], (json) =>
+      Array.isArray(json) ? json.filter((r) => MissionRecord.safeParse(r).success) : [],
+    );
+    this.#logDir = logDir;
+    this.#now = now;
+  }
+
+  /** Reads the saved missions; call once at startup. A file that cannot be read starts empty. */
+  async load(): Promise<void> {
+    this.#records = await this.#store.get().catch((err: unknown) => {
+      console.error('daemon: could not load missions:', err);
+      return [];
+    });
+  }
+
+  list(): MissionRecord[] {
+    return [...this.#records];
+  }
+
+  get(id: string): MissionRecord | undefined {
+    return this.#records.find((r) => r.id === id);
+  }
+
+  /** Called after any change to a mission's record. */
+  onChange(listener: () => void): void {
+    this.#listeners.add(listener);
+  }
+
+  async add(record: MissionRecord): Promise<void> {
+    this.#records = [...this.#records, MissionRecord.parse(record)];
+    await this.#save();
+  }
+
+  /** Changes one mission's record; throws for an unknown id. */
+  async update(id: string, change: (r: MissionRecord) => MissionRecord): Promise<MissionRecord> {
+    const old = this.get(id);
+    if (!old) throw new Error(`unknown mission ${id}`);
+    const next = MissionRecord.parse(change(old));
+    this.#records = this.#records.map((r) => (r.id === id ? next : r));
+    await this.#save();
+    return next;
+  }
+
+  /** Adds a line to a mission's log. A log that cannot be written is reported, never thrown. */
+  async log(id: string, entry: Omit<MissionLogEntry, 'at'>): Promise<MissionLogEntry> {
+    const line = MissionLogEntry.parse({
+      ...entry,
+      text: entry.text.slice(0, 4000),
+      at: this.#now(),
+    });
+    if (!this.#logDir) {
+      this.#memoryLogs.set(id, [...(this.#memoryLogs.get(id) ?? []), line]);
+    } else {
+      await mkdir(this.#logDir, { recursive: true })
+        .then(() => appendFile(this.#logFile(id), `${JSON.stringify(line)}\n`, 'utf8'))
+        .catch((err: unknown) => console.error(`daemon: could not write mission log ${id}:`, err));
+    }
+    for (const listener of this.#listeners) listener();
+    return line;
+  }
+
+  /** A mission's log, oldest first (the last MAX_LOG_READ lines). Unreadable lines are skipped. */
+  async readLog(id: string): Promise<MissionLogEntry[]> {
+    if (!this.#logDir) return (this.#memoryLogs.get(id) ?? []).slice(-MAX_LOG_READ);
+    const raw = await readFile(this.#logFile(id), 'utf8').catch(() => '');
+    return raw
+      .split('\n')
+      .filter(Boolean)
+      .slice(-MAX_LOG_READ)
+      .flatMap((l) => {
+        try {
+          const parsed = MissionLogEntry.safeParse(JSON.parse(l));
+          return parsed.success ? [parsed.data] : [];
+        } catch {
+          return [];
+        }
+      });
+  }
+
+  /** Resolves once every queued save has finished (daemon shutdown). */
+  settled(): Promise<void> {
+    return this.#store.settled();
+  }
+
+  #logFile(id: string): string {
+    return path.join(this.#logDir as string, `${id}.jsonl`);
+  }
+
+  async #save(): Promise<void> {
+    for (const listener of this.#listeners) listener();
+    await this.#store
+      .put(this.#records)
+      .catch((err: unknown) => console.error('daemon: could not save missions:', err));
+  }
+}

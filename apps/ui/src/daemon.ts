@@ -1,5 +1,6 @@
 import {
   type CreateFlightRequest,
+  type CreateMissionRequest,
   DaemonConnection,
   DiffResponse,
   type DiffSpec,
@@ -19,6 +20,8 @@ import {
   LayoutsState,
   MergePreview,
   MergeResult,
+  MissionInfo,
+  MissionLogEntry,
   type PromptFlightsRequest,
   PromptFlightsResponse,
   PrResponse,
@@ -151,6 +154,10 @@ export interface LaunchApi {
   forgetRecent(path: string): Promise<RecentFolder[]>;
   /** Start a plain flight in a folder, as + Flight does once a folder is picked. */
   startIn(cwd: string): Promise<FlightInfo>;
+  /** Start a Flight Director mission: resolves to the mission and its Director flight. */
+  startMission(body: CreateMissionRequest): Promise<{ mission: MissionInfo; director: FlightInfo }>;
+  /** A mission's log, oldest first. */
+  missionLog(missionId: string): Promise<MissionLogEntry[]>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -212,6 +219,17 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
         await request(conn, 'DELETE', `/recent?path=${encodeURIComponent(path)}`),
       ),
     startIn: (cwd) => startFlight(conn, cwd),
+    startMission: async (body) => {
+      const out = (await request(conn, 'POST', '/missions', body)) as {
+        mission: unknown;
+        director: unknown;
+      };
+      return { mission: MissionInfo.parse(out.mission), director: FlightInfo.parse(out.director) };
+    },
+    missionLog: async (id) =>
+      MissionLogEntry.array().parse(
+        await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),
+      ),
   };
 }
 

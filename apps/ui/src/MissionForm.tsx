@@ -1,0 +1,308 @@
+import { DEFAULT_MEMBER_CAP, type FlightInfo, MAX_MEMBER_CAP, missionName } from '@fd/shared';
+import { useState } from 'react';
+import type { LaunchApi } from './daemon';
+import { MODES } from './launchForm';
+import { flightTitle } from './layout';
+import { type CrewRow, type MissionForm as Form, missionRequest } from './missionRequest';
+
+let nextKey = 1;
+export const nextCrewKey = () => nextKey++;
+
+/**
+ * The Launch dialog on Mission (docs/SPEC.md, Flight Director, step 1): a repo and a goal start
+ * a Flight Director, who plans the crew; Advanced holds the rest, including writing the crew
+ * yourself.
+ */
+export function MissionForm({
+  launches,
+  initial,
+  recent,
+  onStarted,
+}: {
+  launches: LaunchApi;
+  initial: Form;
+  /** Recent folders, for one-click repo choice. */
+  recent: readonly string[];
+  /** The mission started; its Director flight is shown. */
+  onStarted: (director: FlightInfo) => void;
+}) {
+  const [f, setF] = useState<Form>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (change: Partial<Form>) => setF((old) => ({ ...old, ...change }));
+  const setCrew = (key: number, change: Partial<CrewRow>) =>
+    setF((old) => ({
+      ...old,
+      crew: old.crew.map((m) => (m.key === key ? { ...m, ...change } : m)),
+    }));
+
+  const chooseRepo = async () => {
+    setError(null);
+    try {
+      const [picked] = await launches.pickFolders();
+      if (picked) set({ repo: picked });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const addMember = () =>
+    setF((old) => ({
+      ...old,
+      writeCrew: true,
+      crew: [
+        ...old.crew,
+        { key: nextCrewKey(), name: `member ${old.crew.length + 1}`, task: '', owns: '' },
+      ],
+    }));
+
+  const start = async () => {
+    setError(null);
+    const body = missionRequest(f);
+    if (typeof body === 'string') {
+      setError(body);
+      return;
+    }
+    setBusy(true);
+    try {
+      const { director } = await launches.startMission(body);
+      onStarted(director);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const namePlaceholder = f.goal.trim() ? missionName(f.goal) : 'From the goal';
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Ctrl+Enter starts it; the Start mission button is the main path
+    <div
+      className="mission-form"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.ctrlKey && !busy) {
+          e.stopPropagation();
+          void start();
+        }
+      }}
+    >
+      <section>
+        <div className="launch-field">
+          <span>Repo</span>
+          {f.repo ? (
+            <div className="row">
+              <span className="launch-path" title={f.repo}>
+                {f.repo}
+              </span>
+              <button type="button" title="Pick another repo" onClick={() => void chooseRepo()}>
+                Change...
+              </button>
+            </div>
+          ) : (
+            <div className="row">
+              <button
+                type="button"
+                title="Pick the git repo the mission works on"
+                onClick={() => void chooseRepo()}
+              >
+                Choose repo...
+              </button>
+              {recent.slice(0, 4).map((p) => (
+                <button key={p} type="button" title={`Use ${p}`} onClick={() => set({ repo: p })}>
+                  {flightTitle(p)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <label
+          className="launch-field"
+          title="Say what you want done, in plain words. The Flight Director reads the repo, plans a crew, and shows you the plan before anything starts."
+        >
+          <span>Goal</span>
+          <textarea
+            rows={4}
+            value={f.goal}
+            placeholder="For example: Add refunds: an API endpoint, a form on the order page, and docs for both."
+            onChange={(e) => set({ goal: e.target.value })}
+          />
+        </label>
+      </section>
+
+      <section>
+        <details className="launch-advanced">
+          <summary title="Base branch, permission mode, model, crew size, tests, and writing the crew yourself">
+            Advanced
+          </summary>
+          <div className="row">
+            <label
+              className="launch-field"
+              title="Names the mission in the sidebar and its branches: constellation/<name>/landing for the Director, constellation/<name>/<member> for each member"
+            >
+              <span>Mission name</span>
+              <input
+                value={f.name}
+                placeholder={namePlaceholder}
+                onChange={(e) => set({ name: e.target.value })}
+              />
+            </label>
+            <label
+              className="launch-field"
+              title="Where every member starts and where the finished work lands, fast-forward only. Your checkout of it is only moved when it has no uncommitted changes."
+            >
+              <span>Base branch</span>
+              <input
+                value={f.base}
+                placeholder="The branch the repo has checked out"
+                onChange={(e) => set({ base: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="row">
+            <label
+              className="launch-field"
+              title="How much the Director and every member may do without asking (claude --permission-mode). Anything that still needs approval comes to you as a card in the mission."
+            >
+              <span>Permission mode</span>
+              <select value={f.mode} onChange={(e) => set({ mode: e.target.value })}>
+                {MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label
+              className="launch-field"
+              title="The model for the Director and every member (claude --model). Empty uses your default."
+            >
+              <span>Model</span>
+              <input
+                value={f.model}
+                placeholder="opus, sonnet, ..."
+                onChange={(e) => set({ model: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="row">
+            <label
+              className="launch-field"
+              title={`The most members the Director may run at once, from 1 to ${MAX_MEMBER_CAP}. It picks as few as the goal needs.`}
+            >
+              <span>Members at most</span>
+              <input
+                inputMode="numeric"
+                value={f.cap}
+                placeholder={String(DEFAULT_MEMBER_CAP)}
+                onChange={(e) => set({ cap: e.target.value })}
+              />
+            </label>
+            <label
+              className="launch-field"
+              title="How the Director checks the merged work before it lands, for example pnpm test. Empty: it works out how the repo tests itself."
+            >
+              <span>Test command</span>
+              <input
+                value={f.testCommand}
+                placeholder="Found from the repo"
+                onChange={(e) => set({ testCommand: e.target.value })}
+              />
+            </label>
+          </div>
+          <label
+            className="launch-field"
+            title="Anything else the Director should know: constraints, style, what to leave alone"
+          >
+            <span>Instructions for the Director</span>
+            <textarea
+              rows={2}
+              value={f.instructions}
+              placeholder="For example: Keep the public API unchanged."
+              onChange={(e) => set({ instructions: e.target.value })}
+            />
+          </label>
+          <label
+            className="launch-check"
+            title="Skip planning: you say who does what, and the Director starts this crew as it is"
+          >
+            <input
+              type="checkbox"
+              checked={f.writeCrew}
+              onChange={(e) =>
+                e.target.checked && f.crew.length === 0
+                  ? addMember()
+                  : set({ writeCrew: e.target.checked })
+              }
+            />
+            Write the crew yourself
+          </label>
+          {f.writeCrew && (
+            <ul className="crew-rows">
+              {f.crew.map((m) => (
+                <li key={m.key}>
+                  <div className="row">
+                    <input
+                      className="launch-name"
+                      aria-label="Member name"
+                      title="The member's name: on the board, in its branch, and how the others refer to it"
+                      value={m.name}
+                      onChange={(e) => setCrew(m.key, { name: e.target.value })}
+                    />
+                    <input
+                      className="crew-owns"
+                      aria-label={`Files ${m.name} owns`}
+                      title="The files, folders, or globs this member owns, comma separated (for example src/api/**, docs). Other members' edits to them are refused."
+                      placeholder="Files it owns, e.g. src/api/**, docs"
+                      value={m.owns}
+                      onChange={(e) => setCrew(m.key, { owns: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="remove"
+                      aria-label={`Remove ${m.name}`}
+                      title="Take this member out of the crew"
+                      onClick={() =>
+                        setF((old) => ({ ...old, crew: old.crew.filter((x) => x.key !== m.key) }))
+                      }
+                    >
+                      x
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    aria-label={`${m.name}'s task`}
+                    title="What this member does. It starts with the member brief (commit as you go, stay in your files), then this."
+                    placeholder="What this member does"
+                    value={m.task}
+                    onChange={(e) => setCrew(m.key, { task: e.target.value })}
+                  />
+                </li>
+              ))}
+              <li>
+                <button type="button" title="Add another member to the crew" onClick={addMember}>
+                  Add member
+                </button>
+              </li>
+            </ul>
+          )}
+        </details>
+      </section>
+
+      <section>
+        <div className="row">
+          {error && <p className="error">{error}</p>}
+          <span className="spacer" />
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || !f.repo}
+            title="Start the Flight Director on this goal (Ctrl+Enter). It shows you its plan before any member starts."
+            onClick={() => void start()}
+          >
+            {busy ? 'Starting...' : 'Start mission'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

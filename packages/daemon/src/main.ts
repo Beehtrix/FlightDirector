@@ -8,6 +8,7 @@ import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { GitWatch, wireGitWatch } from './git-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
+import { MissionService } from './missions.js';
 import { listenLocal } from './port.js';
 import { createClaudeSpawner } from './pty.js';
 import { RecentStore } from './recent.js';
@@ -59,6 +60,12 @@ const worktreeRepos = new WorktreeRepoStore(
   dataDir ? path.join(dataDir, 'worktree-repos.json') : null,
 );
 const recent = new RecentStore(dataDir ? path.join(dataDir, 'recent.json') : null);
+// Flight Director missions: their records, and a log per mission.
+const missions = new MissionService(
+  dataDir ? path.join(dataDir, 'missions.json') : null,
+  dataDir ? path.join(dataDir, 'missions') : null,
+);
+await missions.load();
 const server = createDaemonServer(token, {
   registry,
   layouts,
@@ -71,6 +78,7 @@ const server = createDaemonServer(token, {
   worktreeRepos,
   recent,
   conflictWatch,
+  missions,
 });
 
 listenLocal(server).then(
@@ -97,6 +105,7 @@ function shutdown(): void {
     launches,
     worktreeRepos,
     recent,
+    missions,
   ]).finally(() => process.exit(0));
 }
 

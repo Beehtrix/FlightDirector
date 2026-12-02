@@ -215,6 +215,125 @@ export type FlightConflict = z.infer<typeof FlightConflict>;
 /** A constellation member's task, as the other members see it on the board. */
 export const MemberTask = z.string().trim().min(1).max(4000);
 
+// Flight Director missions (docs/SPEC.md, Flight Director): one flight, the Director, plans a
+// crew, starts members once the user approves, and lands their work on the base branch.
+
+/** A flight's part in a mission: the Director leads it; members are the rest of its constellation. */
+export const FlightRole = z.enum(['director']);
+export type FlightRole = z.infer<typeof FlightRole>;
+
+/** How many members a mission may run, by default and at most. */
+export const DEFAULT_MEMBER_CAP = 6;
+export const MAX_MEMBER_CAP = 12;
+
+/** A repo-relative file, folder, or glob a member owns, with forward slashes. */
+export const OwnedPath = z
+  .string()
+  .trim()
+  .min(1)
+  .max(260)
+  .refine((p) => !/^([A-Za-z]:|[\\/])/.test(p) && !p.split(/[\\/]/).includes('..'), {
+    message: 'an owned path is relative to the repo, without ..',
+  });
+
+/** One member of a Director's plan: its name, its task, and the files it owns. */
+export const PlanMember = z.object({
+  name: FlightName,
+  task: MemberTask,
+  owns: z.array(OwnedPath).max(200).default([]),
+});
+export type PlanMember = z.infer<typeof PlanMember>;
+
+/** A Director's proposed crew (propose_plan), approved by the user in the app before it starts. */
+export const MissionPlan = z.object({
+  summary: z.string().trim().max(4000).default(''),
+  members: z
+    .array(PlanMember)
+    .min(1)
+    .max(MAX_MEMBER_CAP)
+    .refine(
+      (m) => unique(m.map((x) => x.name.toLowerCase())),
+      'member names must be unique within a plan',
+    ),
+});
+export type MissionPlan = z.infer<typeof MissionPlan>;
+
+/**
+ * Where a mission is: planning (no plan yet), approval (a plan waits for the user), working
+ * (members running), integrating (no member working: the Director merges and tests), landed,
+ * or stopped (the Director ended without landing).
+ */
+export const MissionPhase = z.enum([
+  'planning',
+  'approval',
+  'working',
+  'integrating',
+  'landed',
+  'stopped',
+]);
+export type MissionPhase = z.infer<typeof MissionPhase>;
+
+/** A mission as the board shows it. */
+export const MissionInfo = z.object({
+  /** The same id as its constellation. */
+  id: z.uuid(),
+  name: z.string(),
+  goal: z.string(),
+  repo: z.string(),
+  base: z.string(),
+  /** The Director's flight, while there is one. */
+  directorId: FlightId.nullable(),
+  cap: z.number().int().min(1).max(MAX_MEMBER_CAP),
+  phase: MissionPhase,
+  plan: MissionPlan.nullable(),
+  approved: z.boolean(),
+  /** Plan members started so far, by name, with their flight ids. */
+  started: z.array(z.object({ name: FlightName, flightId: FlightId })).max(MAX_MEMBER_CAP * 4),
+  /** Who owns what: the plan's files, as changed by set_owner. */
+  owners: z.array(z.object({ path: OwnedPath, member: FlightName })).max(2400),
+  createdAt: z.number(),
+  landedAt: z.number().nullable(),
+});
+export type MissionInfo = z.infer<typeof MissionInfo>;
+
+/** Starting a mission from the Launch dialog. */
+export const CreateMissionRequest = z.object({
+  repo: z.string().min(1).max(1024),
+  goal: z.string().trim().min(1).max(8000),
+  /** Names the constellation and its branches; from the goal when omitted. */
+  name: z.string().trim().min(1).max(80).optional(),
+  /** The branch every member starts from and the work lands on; the checked-out one when omitted. */
+  base: BranchName.optional(),
+  /** Permission mode and model, for the Director and every member. */
+  args: ClaudeArgs.optional(),
+  cap: z.number().int().min(1).max(MAX_MEMBER_CAP).optional(),
+  testCommand: z.string().trim().min(1).max(500).optional(),
+  instructions: z.string().trim().min(1).max(4000).optional(),
+  /** A crew the user wrote: starts already approved, so the Director skips planning. */
+  crew: MissionPlan.optional(),
+});
+export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
+
+/** One line of a mission's log. */
+export const MissionLogEntry = z.object({
+  at: z.number(),
+  kind: z.enum([
+    'mission',
+    'plan',
+    'member',
+    'ownership',
+    'refused',
+    'permission',
+    'git',
+    'director',
+    'landing',
+  ]),
+  /** The member it is about, by name, when it is about one. */
+  member: z.string().optional(),
+  text: z.string().max(4000),
+});
+export type MissionLogEntry = z.infer<typeof MissionLogEntry>;
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
@@ -278,6 +397,8 @@ export const FlightInfo = z.object({
   worktreeRemoved: z.boolean().optional(),
   /** The constellation the flight is a member of, if any; kept through Resume and Start again. */
   constellation: ConstellationRef.optional(),
+  /** The Flight Director of its constellation's mission. */
+  role: FlightRole.optional(),
   /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
   touched: TouchedFiles.optional(),
   /** A constellation member's task; kept through Resume and Start again. */
@@ -374,6 +495,8 @@ export const FlightRecord = z.object({
   worktree: FlightWorktree.optional(),
   /** The constellation it belongs to, kept on resume. */
   constellation: ConstellationRef.optional(),
+  /** The Flight Director of its constellation's mission. */
+  role: FlightRole.optional(),
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
   task: MemberTask.optional(),
@@ -739,6 +862,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
     constellationId: ConstellationRef.shape.id,
     notes: z.array(BoardNote).max(MAX_NOTES),
   }),
+  // Every mission, on subscribing and whenever one changes (docs/SPEC.md, Flight Director).
+  z.object({ type: z.literal('missions'), missions: z.array(MissionInfo).max(200) }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

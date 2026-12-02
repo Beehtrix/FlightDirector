@@ -2,6 +2,7 @@ import http from 'node:http';
 import {
   ClientMessage,
   CreateFlightRequest,
+  CreateMissionRequest,
   DiffSpec,
   type FlightInfo,
   type FlightWorktree,
@@ -34,6 +35,8 @@ import {
 import { type GitService, RequestError } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MergeService } from './merge.js';
+import { MissionConflict, missionList, startMission } from './mission-start.js';
+import { MissionService } from './missions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import {
@@ -76,6 +79,8 @@ export interface DaemonServices {
   merges?: MergeService;
   /** Conflict checks, run again after a merge so the board shows it as merged. */
   conflictWatch?: { schedule(constellationId: string): void };
+  /** Flight Director missions; in memory when omitted. */
+  missions?: MissionService;
 }
 
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
@@ -83,8 +88,20 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     ...given,
     notes: given.notes ?? new NoteBoard(),
     merges: given.merges ?? new MergeService(),
+    missions: given.missions ?? new MissionService(null, null),
   };
-  const { registry, resume, notes } = services;
+  const { registry, resume, notes, missions } = services;
+  // Missions reach every window whenever one changes, or one of their flights does.
+  let lastMissions = '[]';
+  const pushMissions = () => {
+    const list = missionList(services);
+    const json = JSON.stringify(list);
+    if (json === lastMissions) return;
+    lastMissions = json;
+    registry.announce({ type: 'missions', missions: list });
+  };
+  missions.onChange(pushMissions);
+  registry.onChange(pushMissions);
   // Board notes reach the user too, not only the members.
   notes.onPost((constellationId, list) =>
     registry.announce({ type: 'board-notes', constellationId, notes: list }),
@@ -126,6 +143,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
             for (const [constellationId, list] of notes.all()) {
               sub.send({ type: 'board-notes', constellationId, notes: list });
             }
+            // The board starts with no missions, so an empty list need not be sent.
+            const list = missionList(services);
+            if (list.length > 0) sub.send({ type: 'missions', missions: list });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
@@ -177,7 +197,7 @@ async function handleHttp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   token: string,
-  services: DaemonServices & { notes: NoteBoard; merges: MergeService },
+  services: DaemonServices & { notes: NoteBoard; merges: MergeService; missions: MissionService },
 ): Promise<void> {
   const { registry, layouts, resume, git, settings, files, launches, worktrees, recent, merges } =
     services;
@@ -338,6 +358,18 @@ async function handleHttp(
     return;
   }
 
+  // A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5).
+  const missionLogMatch = /^\/missions\/([^/]+)\/log$/.exec(pathname);
+  if (missionLogMatch && req.method === 'GET') {
+    const id = decodeURIComponent(missionLogMatch[1] as string);
+    if (!services.missions.get(id)) {
+      sendJson(res, 404, { error: `no mission with id ${id}` });
+      return;
+    }
+    sendJson(res, 200, await services.missions.readLog(id));
+    return;
+  }
+
   // Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel).
   const gitMatch = /^\/flights\/([^/]+)\/git(\/diff|\/pr|\/commits\/([^/]+)\/files)?$/.exec(
     pathname,
@@ -467,6 +499,21 @@ async function handleHttp(
     case 'GET /flights':
       sendJson(res, 200, registry.list());
       return;
+    case 'GET /missions':
+      sendJson(res, 200, missionList(services));
+      return;
+    case 'POST /missions': {
+      // A Flight Director mission (docs/SPEC.md, Flight Director, step 1).
+      const body = await readJson(req, res, CreateMissionRequest);
+      if (!body) return;
+      try {
+        sendJson(res, 201, await startMission(services, body, create));
+      } catch (err) {
+        if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
+        sendJson(res, err instanceof MissionConflict ? 409 : 400, { error: err.message });
+      }
+      return;
+    }
     case 'POST /flights': {
       const body = await readJson(req, res, CreateFlightRequest);
       if (!body) return;

@@ -2,6 +2,7 @@ import {
   type ConstellationRef,
   type FlightInfo,
   FlightRecord,
+  type FlightRole,
   type FlightWorktree,
 } from '@fd/shared';
 import type { CreateOptions } from './flights.js';
@@ -192,6 +193,7 @@ interface StartAgainSource {
   color?: string;
   worktree?: FlightWorktree | null;
   constellation?: ConstellationRef;
+  role?: FlightRole | undefined;
   touched?: string[];
   task?: string;
 }
@@ -208,6 +210,7 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     color: src.color,
     ...(src.worktree ? { worktree: src.worktree } : {}),
     ...(src.constellation ? { constellation: src.constellation } : {}),
+    ...(src.role ? { role: src.role } : {}),
     ...(src.touched?.length ? { touched: src.touched } : {}),
     ...(src.task ? { task: src.task } : {}),
   };
@@ -244,6 +247,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       color: f.color,
       ...(f.worktree ? { worktree: f.worktree } : {}),
       ...(f.constellation ? { constellation: f.constellation } : {}),
+      ...(f.role ? { role: f.role } : {}),
       ...(f.touched?.length ? { touched: f.touched } : {}),
       ...(f.task ? { task: f.task } : {}),
       savedAt: now,
