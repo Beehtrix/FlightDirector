@@ -1,0 +1,54 @@
+// Constellation overlaps (docs/SPEC.md, Constellation, step 2): two members of one constellation
+// that edited the same repo-relative file. Pure, so the daemon and the UI agree.
+
+interface Member {
+  id: string;
+  constellation?: { id: string } | undefined;
+  touched?: readonly string[] | undefined;
+}
+
+/** One file a flight edited that another member of its constellation edited too. */
+export interface Overlap {
+  file: string;
+  /** The ids of the other members that edited it. */
+  with: string[];
+}
+
+/** A repo-relative path as compared: '/'-separated, any case (Windows paths ignore case). */
+const fileKey = (file: string) => file.replace(/\\/g, '/').toLowerCase();
+
+/**
+ * Each member's overlaps, by flight id, files in the order the member edited them. Flights in no
+ * constellation, and members with no overlap, are left out.
+ */
+export function constellationOverlaps(flights: readonly Member[]): Map<string, Overlap[]> {
+  // constellation id -> file key -> ids of the members that edited it
+  const editors = new Map<string, Map<string, string[]>>();
+  for (const f of flights) {
+    const c = f.constellation?.id;
+    if (!c) continue;
+    const files = editors.get(c) ?? new Map<string, string[]>();
+    editors.set(c, files);
+    for (const key of new Set((f.touched ?? []).map(fileKey))) {
+      const ids = files.get(key);
+      if (ids) ids.push(f.id);
+      else files.set(key, [f.id]);
+    }
+  }
+  const out = new Map<string, Overlap[]>();
+  for (const f of flights) {
+    const files = f.constellation && editors.get(f.constellation.id);
+    if (!files) continue;
+    const seen = new Set<string>();
+    const mine: Overlap[] = [];
+    for (const file of f.touched ?? []) {
+      const key = fileKey(file);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const others = (files.get(key) ?? []).filter((id) => id !== f.id);
+      if (others.length > 0) mine.push({ file, with: others });
+    }
+    if (mine.length > 0) out.set(f.id, mine);
+  }
+  return out;
+}

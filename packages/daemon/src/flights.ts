@@ -19,6 +19,7 @@ import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
 import { generateToken, tokensMatch } from './auth.js';
 import { ASK_TOOL, BLOCKING_NOTIFICATIONS, nextStatus, type StatusEvent } from './status.js';
+import { addTouched, touchedFile } from './touched.js';
 
 const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
@@ -83,6 +84,8 @@ export interface CreateOptions {
   worktree?: FlightWorktree;
   /** The constellation the flight is a member of (docs/SPEC.md, Constellation). */
   constellation?: ConstellationRef;
+  /** Files it edited before, when resumed or started again in the same worktree. */
+  touched?: string[];
 }
 
 /**
@@ -221,6 +224,7 @@ export class FlightRegistry {
           options.color ?? (FLIGHT_COLORS[this.#colorIndex++ % FLIGHT_COLORS.length] as string),
         worktree: options.worktree ?? null,
         ...(options.constellation ? { constellation: options.constellation } : {}),
+        ...(options.touched?.length ? { touched: options.touched } : {}),
         stopped: false,
         crashSeen: false,
         hooksMissing: false,
@@ -284,6 +288,12 @@ export class FlightRegistry {
       changed = true;
     }
     if (payload.hook_event_name === 'SessionStart' && this.#typePrompt(flight)) changed = true;
+    const file = touchedFile(flight.info.worktree?.path ?? flight.info.cwd, payload);
+    const touched = file === null ? null : addTouched(flight.info.touched ?? [], file);
+    if (touched) {
+      flight.info.touched = touched;
+      changed = true;
+    }
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;

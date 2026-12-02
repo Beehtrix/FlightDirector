@@ -131,7 +131,7 @@ describe('resumableRecords', () => {
     sessionId: string | null,
   ): FlightInfo => ({
     id,
-    cwd: `D:work\${id}`,
+    cwd: `D:\\work\\${id}`,
     args: [],
     pid: 1,
     exit: null,
@@ -252,7 +252,7 @@ describe('ResumeLog and live sessions', () => {
 describe('resumableRecords and stopped flights', () => {
   it('keeps a stopped flight with a conversation, and drops one ended any other way', () => {
     const base = {
-      cwd: 'D:workapi',
+      cwd: 'D:\\work\\api',
       args: [],
       pid: 1,
       exit: { exitCode: 1 },

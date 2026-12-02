@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { constellationOverlaps } from './constellation.js';
+
+const c1 = { id: 'c1' };
+const c2 = { id: 'c2' };
+
+describe('constellationOverlaps', () => {
+  it('finds files two members of one constellation both edited, ignoring case and slashes', () => {
+    const map = constellationOverlaps([
+      { id: 'api', constellation: c1, touched: ['src/Refund.ts', 'README.md', 'src/api.ts'] },
+      { id: 'web', constellation: c1, touched: ['src\\refund.ts', 'web/form.tsx', 'README.md'] },
+      { id: 'docs', constellation: c1, touched: ['README.md'] },
+      { id: 'other', constellation: c2, touched: ['src/api.ts'] },
+      { id: 'loose', touched: ['README.md'] },
+    ]);
+    expect(map.get('api')).toEqual([
+      { file: 'src/Refund.ts', with: ['web'] },
+      { file: 'README.md', with: ['web', 'docs'] },
+    ]);
+    expect(map.get('docs')).toEqual([{ file: 'README.md', with: ['api', 'web'] }]);
+    expect(map.has('other')).toBe(false);
+    expect(map.has('loose')).toBe(false);
+  });
+
+  it('does not count a file a member edited twice as an overlap with itself', () => {
+    const map = constellationOverlaps([
+      { id: 'api', constellation: c1, touched: ['a.ts', 'A.ts'] },
+      { id: 'web', constellation: c1, touched: [] },
+    ]);
+    expect(map.size).toBe(0);
+  });
+});

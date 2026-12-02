@@ -159,6 +159,11 @@ export const ConstellationRef = z.object({
 });
 export type ConstellationRef = z.infer<typeof ConstellationRef>;
 
+/** How many edited files are kept per flight (docs/SPEC.md, Constellation). */
+export const MAX_TOUCHED = 500;
+const MAX_PATH_LENGTH = 1024;
+export const TouchedFiles = z.array(z.string().min(1).max(MAX_PATH_LENGTH)).max(MAX_TOUCHED);
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
@@ -220,6 +225,8 @@ export const FlightInfo = z.object({
   worktreeRemoved: z.boolean().optional(),
   /** The constellation the flight is a member of, if any; kept through Resume and Start again. */
   constellation: ConstellationRef.optional(),
+  /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
+  touched: TouchedFiles.optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
   /**
@@ -266,6 +273,17 @@ export const HookPayload = z.looseObject({
   message: clipped(4096),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
   tool_name: clipped(128),
+  /**
+   * PostToolUse: the tool's input, read only for the file an edit tool wrote. Anything else, or a
+   * malformed value, is dropped rather than failing the hook.
+   */
+  tool_input: z
+    .looseObject({
+      file_path: z.string().max(MAX_PATH_LENGTH).optional(),
+      notebook_path: z.string().max(MAX_PATH_LENGTH).optional(),
+    })
+    .optional()
+    .catch(undefined),
   /** Stop: Claude's last message. Not capped here, so a long one never fails the hook. */
   last_assistant_message: z.string().optional(),
 });
@@ -291,6 +309,8 @@ export const FlightRecord = z.object({
   worktree: FlightWorktree.optional(),
   /** The constellation it belongs to, kept on resume. */
   constellation: ConstellationRef.optional(),
+  /** Files it edited, kept on resume since its worktree still has them. */
+  touched: TouchedFiles.optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 

@@ -1,6 +1,6 @@
 // Constellations on the board (docs/SPEC.md, Constellation): members grouped under their
 // constellation, kept pure so it can be tested.
-import type { ConstellationRef, FlightInfo } from '@fd/shared';
+import type { ConstellationRef, FlightInfo, Overlap } from '@fd/shared';
 
 export interface FlightGroup {
   /** The constellation, or null for the flights that belong to none. */
@@ -35,4 +35,34 @@ export function groupByConstellation(flights: readonly FlightInfo[]): FlightGrou
     ...groups.values(),
     ...(loose.length > 0 ? [{ constellation: null, base: null, flights: loose }] : []),
   ];
+}
+
+/**
+ * What a member's row says about its overlaps: the first file and who else edited it, with a
+ * count of the rest, and every file in the title. Null when there are none.
+ */
+export function overlapNote(
+  overlaps: readonly Overlap[] | undefined,
+  nameOf: (flightId: string) => string,
+): { text: string; title: string } | null {
+  const first = overlaps?.[0];
+  if (!overlaps || !first) return null;
+  const line = (o: Overlap) => `${o.file} (also ${o.with.map(nameOf).join(', ')})`;
+  const more = overlaps.length - 1;
+  return {
+    text: `Also edited by ${first.with.map(nameOf).join(', ')}: ${first.file}${more > 0 ? ` +${more} more` : ''}`,
+    title: `Files another member also edited:\n${overlaps.map(line).join('\n')}`,
+  };
+}
+
+/** How many files in a constellation more than one member edited. */
+export function overlapCount(
+  members: readonly FlightInfo[],
+  overlaps: ReadonlyMap<string, readonly Overlap[]>,
+): number {
+  const files = new Set<string>();
+  for (const m of members) {
+    for (const o of overlaps.get(m.id) ?? []) files.add(o.file.replace(/\\/g, '/').toLowerCase());
+  }
+  return files.size;
 }

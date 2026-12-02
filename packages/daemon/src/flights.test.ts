@@ -247,6 +247,20 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]?.status).toBe('idle');
   });
 
+  it('records the files a flight edits, relative to its worktree, once each', () => {
+    const { registry } = setup();
+    const worktree = { repo: CWD, path: `${CWD}-wt`, branch: 'constellation/x/api' };
+    const { id } = registry.create(worktree.path, { worktree });
+    const edit = (tool_name: string, file_path: string) =>
+      registry.hook(id, { hook_event_name: 'PostToolUse', tool_name, tool_input: { file_path } });
+    edit('Edit', path.join(worktree.path, 'src', 'refund.ts'));
+    edit('Write', path.join(worktree.path, 'SRC', 'Refund.ts'));
+    edit('Read', path.join(worktree.path, 'README.md'));
+    edit('Write', path.join(CWD, 'outside.ts'));
+    edit('MultiEdit', path.join('docs', 'refunds.md'));
+    expect(registry.list()[0]?.touched).toEqual(['src/refund.ts', 'docs/refunds.md']);
+  });
+
   it('shows a notice while Claude asks a question, and clears it once answered', () => {
     const { registry } = setup();
     const { id } = registry.create(CWD);

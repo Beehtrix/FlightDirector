@@ -192,6 +192,7 @@ interface StartAgainSource {
   color?: string;
   worktree?: FlightWorktree | null;
   constellation?: ConstellationRef;
+  touched?: string[];
 }
 
 /**
@@ -206,6 +207,7 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     color: src.color,
     ...(src.worktree ? { worktree: src.worktree } : {}),
     ...(src.constellation ? { constellation: src.constellation } : {}),
+    ...(src.touched?.length ? { touched: src.touched } : {}),
   };
 }
 
@@ -240,6 +242,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       color: f.color,
       ...(f.worktree ? { worktree: f.worktree } : {}),
       ...(f.constellation ? { constellation: f.constellation } : {}),
+      ...(f.touched?.length ? { touched: f.touched } : {}),
       savedAt: now,
     }));
 }

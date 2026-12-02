@@ -5,6 +5,7 @@ import {
   claudeArgsError,
   DaemonReady,
   FlightInfo,
+  HookPayload,
   LayoutsState,
   parseMessage,
   ServerMessage,
@@ -218,5 +219,21 @@ describe('parseMessage', () => {
       type: 'attach',
       flightId: 'f1',
     });
+  });
+});
+
+describe('HookPayload tool_input', () => {
+  it('keeps an edit tool file path and drops a malformed tool_input without failing', () => {
+    const ok = HookPayload.parse({
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Edit',
+      tool_input: { file_path: 'C:/a b/x.ts', old_string: 'x' },
+    });
+    expect(ok.tool_input?.file_path).toBe('C:/a b/x.ts');
+    for (const tool_input of ['text', 42, { file_path: 7 }, { file_path: 'x'.repeat(2000) }]) {
+      const parsed = HookPayload.safeParse({ hook_event_name: 'PostToolUse', tool_input });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.tool_input).toBeUndefined();
+    }
   });
 });

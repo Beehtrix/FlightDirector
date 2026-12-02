@@ -1,10 +1,10 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { groupByConstellation } from './constellation';
+import { groupByConstellation, overlapCount, overlapNote } from './constellation';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
-  cwd: `C:UsersJane Doe.flightsshop\${id}`,
+  cwd: `C:\\Users\\Jane Doe\\.flights\\shop\\${id}`,
   args: [],
   pid: 1,
   exit: null,
@@ -27,8 +27,8 @@ const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
 const checkout = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Checkout' };
 const search = { id: '0b6c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4', name: 'Search' };
 const wt = (branch: string, base?: string) => ({
-  repo: 'C:UsersJane Doeshop',
-  path: `C:UsersJane Doe.flightsshop\${branch}`,
+  repo: 'C:\\Users\\Jane Doe\\shop',
+  path: `C:\\Users\\Jane Doe\\.flights\\shop\\${branch}`,
   branch,
   ...(base ? { base } : {}),
 });
@@ -58,5 +58,35 @@ describe('groupByConstellation', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]?.base).toBe('main');
     expect(groupByConstellation([])).toEqual([]);
+  });
+});
+
+describe('overlapNote and overlapCount', () => {
+  const names: Record<string, string> = { api: 'api', web: 'web', docs: 'docs' };
+  const nameOf = (id: string) => names[id] ?? id;
+
+  it('names the first file and who else edited it, with the rest counted and in the title', () => {
+    const note = overlapNote(
+      [
+        { file: 'src/refund.ts', with: ['web'] },
+        { file: 'README.md', with: ['web', 'docs'] },
+      ],
+      nameOf,
+    );
+    expect(note?.text).toBe('Also edited by web: src/refund.ts +1 more');
+    expect(note?.title).toBe(
+      'Files another member also edited:\nsrc/refund.ts (also web)\nREADME.md (also web, docs)',
+    );
+    expect(overlapNote([], nameOf)).toBeNull();
+    expect(overlapNote(undefined, nameOf)).toBeNull();
+  });
+
+  it('counts each shared file once across the constellation', () => {
+    const members = [flight('api'), flight('web')];
+    const overlaps = new Map([
+      ['api', [{ file: 'src/Refund.ts', with: ['web'] }]],
+      ['web', [{ file: 'src\\refund.ts', with: ['api'] }]],
+    ]);
+    expect(overlapCount(members, overlaps)).toBe(1);
   });
 });

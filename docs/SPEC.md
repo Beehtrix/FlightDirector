@@ -299,7 +299,7 @@ Several flights working on one repo at once without tripping over each other. Bu
 
 ### 2. Files touched and overlaps
 
-- The daemon records the files each flight edits, from the `tool_input.file_path` of its `PostToolUse` hooks for `Edit`, `MultiEdit`, `Write`, and `NotebookEdit`, as paths relative to the flight's worktree (at most 500 per flight). No new hooks or git runs.
+- The daemon records the files each flight edits, from the `tool_input.file_path` of its `PostToolUse` hooks for `Edit`, `MultiEdit`, `Write`, and `NotebookEdit`, as paths relative to the flight's worktree (at most 500 per flight, `FlightInfo.touched`). No new hooks or git runs. The list is kept through Resume and Start again (`FlightRecord.touched`), since the worktree still holds those edits.
 - Two members of one constellation that touched the same repo-relative path **overlap**. The member rows and the constellation heading show overlaps in amber with the file and the other member's name (never red: overlap is a warning, not "needs you"). Nothing is blocked.
 
 ### 3. Conflict prediction

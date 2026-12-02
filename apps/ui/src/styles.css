@@ -1315,6 +1315,22 @@ body,
   font-size: 11px;
 }
 
+/* A constellation member edited a file another member also edited: a warning, so amber. */
+.flight-row .overlap {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--amber);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constellation-head .overlap-count {
+  color: var(--amber);
+  white-space: nowrap;
+}
+
 /* What a finished flight's last message began with. Not red: red is only for needs-you. */
 .list-view .summary {
   max-width: 48ch;

@@ -1,4 +1,5 @@
 import {
+  constellationOverlaps,
   type DiffSpec,
   type FlightInfo,
   type GitPanelState,
@@ -32,7 +33,7 @@ import {
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
-import { groupByConstellation } from './constellation';
+import { groupByConstellation, overlapCount, overlapNote } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import {
   applyPreset,
@@ -319,6 +320,12 @@ export function Board({
   };
 
   const exited = flights.filter((f) => f.exit !== null);
+  // Files two members of one constellation both edited (docs/SPEC.md, Constellation, step 2).
+  const overlaps = constellationOverlaps(flights);
+  const nameOf = (id: string) => {
+    const f = flights.find((x) => x.id === id);
+    return f ? flightLabel(f) : id;
+  };
   const clearExited = async () => {
     if (!confirmCloseTabs(exited)) return;
     const trees = exited.filter((f) => f.worktree).length;
@@ -428,9 +435,11 @@ export function Board({
                         onResume={onResumeExited}
                         onRestart={onRestartExited}
                         onClose={onCloseFlight}
+                        overlap={overlapNote(overlaps.get(f.id), nameOf)}
                       />
                     ));
                     if (!g.constellation) return rows;
+                    const shared = overlapCount(g.flights, overlaps);
                     return (
                       <li key={g.constellation.id} className="constellation">
                         <div
@@ -439,6 +448,14 @@ export function Board({
                         >
                           <span className="constellation-name">{g.constellation.name}</span>
                           {g.base && <span className="constellation-base">from {g.base}</span>}
+                          {shared > 0 && (
+                            <span
+                              className="overlap-count"
+                              title="Files more than one member edited. Merging them may conflict."
+                            >
+                              {shared} overlap{shared === 1 ? '' : 's'}
+                            </span>
+                          )}
                           <span className="count">{g.flights.length}</span>
                         </div>
                         <ul>{rows}</ul>
