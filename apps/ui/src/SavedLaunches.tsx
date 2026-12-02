@@ -4,6 +4,17 @@ import type { LaunchApi } from './daemon';
 import { notStartedNote } from './launchForm';
 import { missionFromSavedConstellation, missionRequest } from './missionRequest';
 
+/** What a saved launch's button starts, for its tooltip. */
+export function savedLaunchTip(l: SavedLaunch): string {
+  if (l.mission) {
+    const goal = l.mission.goal.replace(/\s+/g, ' ');
+    return `Start the mission ${l.name}: ${goal.length > 200 ? `${goal.slice(0, 200)}...` : goal}`;
+  }
+  const names = l.flights.map((f) => f.name).join(', ');
+  if (l.constellation) return `Start the mission ${l.name}, with its crew: ${names}`;
+  return `Start the ${l.flights.length} flight${l.flights.length === 1 ? '' : 's'} in ${l.name}: ${names}`;
+}
+
 /**
  * Saved launches as one-click buttons under Launch: a click starts every flight in that launch,
  * the same as loading it in the Launch dialog and pressing Launch (docs/SPEC.md, Launches). A
@@ -83,11 +94,7 @@ export function SavedLaunches({
             key={l.name}
             type="button"
             disabled={busy !== null}
-            title={
-              l.mission
-                ? `Start the mission ${l.name}: ${l.mission.goal}`
-                : `Start the ${l.flights.length} flight${l.flights.length === 1 ? '' : 's'} in ${l.name}: ${l.flights.map((f) => f.name).join(', ')}`
-            }
+            title={savedLaunchTip(l)}
             onClick={() => void start(l)}
           >
             {busy === l.name ? 'Launching...' : l.name}

@@ -129,6 +129,10 @@ export function LaunchDialog({
     }
   };
 
+  /** A new mission's form, with the defaults from Settings. */
+  const newMission = (repo: string | null) =>
+    withDefaults({ ...EMPTY_MISSION, repo }, useBoard.getState().settings.missionDefaults);
+
   const openMission = (form: MissionFormState) => {
     setMission(form);
     setMissionKey((k) => k + 1);
@@ -147,6 +151,8 @@ export function LaunchDialog({
       setModel('');
       setAddDirs([]);
       setSaveName('');
+      // On Mission, "New launch" is a new mission.
+      if (kind === 'mission') openMission(newMission(null));
       return;
     }
     // A saved mission, or a constellation saved before missions (its crew written), opens on Mission.
@@ -158,6 +164,8 @@ export function LaunchDialog({
       openMission(missionFromSavedConstellation(launch, nextCrewKey));
       return;
     }
+    // A saved launch of flights shows on Flights, whichever side was open.
+    setKind('flights');
     const loaded = rowsFromLaunch(launch, () => nextKey++);
     setRows(loaded.rows);
     setPrompt(loaded.shared.prompt);
@@ -172,12 +180,7 @@ export function LaunchDialog({
     setNote(null);
     if (next === 'mission' && kind !== 'mission') {
       // The first folder, if any, is the obvious repo for the mission.
-      openMission(
-        withDefaults(
-          { ...EMPTY_MISSION, repo: rows[0]?.repoPath ?? null },
-          useBoard.getState().settings.missionDefaults,
-        ),
-      );
+      openMission(newMission(rows[0]?.repoPath ?? null));
       return;
     }
     setKind(next);

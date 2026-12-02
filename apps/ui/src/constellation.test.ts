@@ -5,6 +5,7 @@ import {
   crewRows,
   groupByConstellation,
   logLabel,
+  mergeLog,
   overlapCount,
   overlapNote,
   overlapsBesideConflicts,
@@ -163,5 +164,18 @@ describe('the mission view', () => {
   it('names each kind of log line', () => {
     expect(logLabel('refused')).toBe('Refused');
     expect(logLabel('git')).toBe('Branch');
+  });
+});
+
+describe('mergeLog', () => {
+  const line = (at: number, text: string) => ({ at, kind: 'director' as const, text });
+
+  it('adds the lines that arrived while the log was being read, once each', () => {
+    const read = [line(1, 'a'), line(2, 'b')];
+    expect(mergeLog(read, [line(2, 'b'), line(3, 'c')])).toEqual([...read, line(3, 'c')]);
+    expect(mergeLog(read)).toEqual(read);
+    // Lines from before the read are in the file already, or were cut from it on purpose.
+    expect(mergeLog(read, [line(0, 'old')])).toEqual(read);
+    expect(mergeLog([], [line(5, 'first')])).toEqual([line(5, 'first')]);
   });
 });

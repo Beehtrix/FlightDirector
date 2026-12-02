@@ -119,16 +119,20 @@ export function MissionPanel({
           <p className="muted">Nothing yet.</p>
         ) : (
           <ol className="mission-log">
-            {[...log].reverse().map((e) => (
-              <li key={`${e.at}-${e.kind}-${e.member ?? ''}-${e.text}`} className={`log-${e.kind}`}>
-                <span className="log-when">{time(e.at)}</span>
-                <span className="log-kind">{logLabel(e.kind)}</span>
-                <span className="log-text">
-                  {e.member && <strong>{e.member} </strong>}
-                  {e.text}
-                </span>
-              </li>
-            ))}
+            {log
+              .map((e, i) => ({ e, i }))
+              .reverse()
+              .map(({ e, i }) => (
+                // The log only grows at its end, so a line's place in it is a stable key.
+                <li key={i} className={`log-${e.kind}`}>
+                  <span className="log-when">{time(e.at)}</span>
+                  <span className="log-kind">{logLabel(e.kind)}</span>
+                  <span className="log-text">
+                    {e.member && <strong>{e.member} </strong>}
+                    {e.text}
+                  </span>
+                </li>
+              ))}
           </ol>
         )}
       </section>

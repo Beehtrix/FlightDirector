@@ -170,6 +170,20 @@ export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): 
   });
 }
 
+/**
+ * A mission's log as just read from the daemon, with the lines that arrived live while it was
+ * being read and are not in it yet.
+ */
+export function mergeLog(
+  read: readonly MissionLogEntry[],
+  live: readonly MissionLogEntry[] = [],
+): MissionLogEntry[] {
+  const key = (e: MissionLogEntry) => `${e.at}|${e.kind}|${e.member ?? ''}|${e.text}`;
+  const have = new Set(read.map(key));
+  const last = read.at(-1)?.at ?? 0;
+  return [...read, ...live.filter((e) => e.at >= last && !have.has(key(e)))];
+}
+
 /** What each kind of mission log line is called in the mission view. */
 export function logLabel(kind: MissionLogEntry['kind']): string {
   return {

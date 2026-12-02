@@ -39,6 +39,7 @@ import type { DaemonClient } from './client';
 import {
   conflictNote,
   groupByConstellation,
+  mergeLog,
   overlapNote,
   overlapsBesideConflicts,
 } from './constellation';
@@ -284,8 +285,14 @@ export function Board({
   const missionActions = useMemo<MissionActions>(
     () => ({
       loadLog: async (id) => {
+        // Lines written while the log is being read are kept from now on, then merged in.
+        useBoard.setState((s) => ({
+          missionLogs: { ...s.missionLogs, [id]: s.missionLogs[id] ?? [] },
+        }));
         const entries = await launches.missionLog(id);
-        useBoard.setState((s) => ({ missionLogs: { ...s.missionLogs, [id]: entries } }));
+        useBoard.setState((s) => ({
+          missionLogs: { ...s.missionLogs, [id]: mergeLog(entries, s.missionLogs[id]) },
+        }));
       },
       approvePlan: (id, plan) => latestMission.current.approvePlan(id, plan),
       changePlan: (id, text) => actions.changePlan(id, text),

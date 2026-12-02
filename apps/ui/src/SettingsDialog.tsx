@@ -355,6 +355,7 @@ export function SettingsDialog({
               <span>Model</span>
               <input
                 value={modelText}
+                maxLength={100}
                 placeholder="Your default"
                 onChange={(e) => setModelText(e.target.value)}
                 onBlur={() => setMissionDefault({ model: modelText.trim() || undefined })}

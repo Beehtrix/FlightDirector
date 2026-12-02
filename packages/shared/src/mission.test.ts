@@ -10,7 +10,13 @@ import {
   planOwners,
   planProblem,
 } from './mission.js';
-import { CreateMissionRequest, MissionPlan, OwnedPath, SavedLaunch } from './protocol.js';
+import {
+  CreateMissionRequest,
+  MAX_MEMBER_CAP,
+  MissionPlan,
+  OwnedPath,
+  SavedLaunch,
+} from './protocol.js';
 
 describe('ownership', () => {
   it('matches files, folders, and globs, in any case and with either slash', () => {
@@ -123,7 +129,11 @@ describe('saved missions and mission defaults', () => {
 
   it('checks mission defaults in Settings', () => {
     expect(Settings.safeParse({ missionDefaults: { cap: 4, mode: 'auto' } }).success).toBe(true);
-    expect(Settings.safeParse({ missionDefaults: { cap: 13 } }).success).toBe(false);
+    // The schema's own limit is the member cap (it cannot import it: protocol.ts imports hotkeys.ts).
+    expect(Settings.safeParse({ missionDefaults: { cap: MAX_MEMBER_CAP } }).success).toBe(true);
+    expect(Settings.safeParse({ missionDefaults: { cap: MAX_MEMBER_CAP + 1 } }).success).toBe(
+      false,
+    );
     expect(Settings.safeParse({ missionDefaults: { mode: 'bypassPermissions' } }).success).toBe(
       false,
     );
