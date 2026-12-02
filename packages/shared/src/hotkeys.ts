@@ -90,6 +90,17 @@ export const Settings = z.object({
     .min(TERMINAL_FONT_SIZE.min)
     .max(TERMINAL_FONT_SIZE.max)
     .optional(),
+  /**
+   * What a new mission's Advanced settings start with (docs/SPEC.md, Flight Director): the member
+   * cap (1 to MAX_MEMBER_CAP, 12), the permission mode, and the model. Unset uses the built-in ones.
+   */
+  missionDefaults: z
+    .object({
+      cap: z.number().int().min(1).max(12).optional(),
+      mode: z.enum(['manual', 'acceptEdits', 'auto', 'plan']).optional(),
+      model: z.string().trim().min(1).max(100).optional(),
+    })
+    .optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

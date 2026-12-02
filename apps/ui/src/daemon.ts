@@ -18,8 +18,6 @@ import {
   LaunchesState,
   LaunchWorktree,
   LayoutsState,
-  MergePreview,
-  MergeResult,
   MissionInfo,
   MissionLogEntry,
   type PermissionAnswer,
@@ -34,7 +32,6 @@ import {
   WorktreeChanges,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
-import { type ConstellationStart, memberFields } from './launchForm';
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
@@ -91,10 +88,6 @@ export interface FlightActions {
   close(flightId: string): Promise<void>;
   /** Type one prompt into each of these flights that is idle or done; the rest are skipped. */
   prompt(flightIds: string[], prompt: string): Promise<PromptFlightsResponse>;
-  /** A constellation member: what merging it into the landing branch would do. */
-  mergePreview(flightId: string): Promise<MergePreview>;
-  /** Merge a finished member into its constellation's landing branch (after the user agrees). */
-  merge(flightId: string): Promise<MergeResult>;
   /** Approve a mission's proposed plan, so its Director can start the members. */
   approvePlan(missionId: string): Promise<void>;
   /** Tell a mission's Director what to change in its plan. */
@@ -114,8 +107,6 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     close: async (id) => {
       await request(conn, 'DELETE', path(id));
     },
-    mergePreview: async (id) => MergePreview.parse(await request(conn, 'GET', `${path(id)}/merge`)),
-    merge: async (id) => MergeResult.parse(await request(conn, 'POST', `${path(id)}/merge`)),
     approvePlan: async (id) => {
       await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/approve`);
     },
@@ -155,11 +146,7 @@ export interface LaunchApi {
    * Start one flight per template, in order. One failure (a worktree folder in the way, a folder
    * gone) does not stop the rest; it is reported by flight name.
    */
-  /** For a constellation, each template's prompt is its task; the brief goes before it. */
-  start(
-    templates: readonly FlightTemplate[],
-    constellation?: ConstellationStart,
-  ): Promise<LaunchResult>;
+  start(templates: readonly FlightTemplate[]): Promise<LaunchResult>;
   /**
    * Remove an exited flight's worktree. Without `force`, resolves to the number of files with
    * uncommitted changes when there are any (and removes nothing); 0 means it was removed.
@@ -194,21 +181,16 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       }
       return picked;
     },
-    start: async (templates, constellation) => {
+    start: async (templates) => {
       const result: LaunchResult = { started: [], failed: [] };
       for (const t of templates) {
         const body: CreateFlightRequest = {
           cwd: t.repoPath,
           name: t.name,
-          ...(constellation
-            ? memberFields(t.prompt, constellation.brief)
-            : t.prompt
-              ? { prompt: t.prompt }
-              : {}),
+          ...(t.prompt ? { prompt: t.prompt } : {}),
           ...(t.color ? { color: t.color } : {}),
           ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
           ...(t.worktree ? { worktree: t.worktree } : {}),
-          ...(constellation ? { constellation: constellation.ref } : {}),
         };
         try {
           result.started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));

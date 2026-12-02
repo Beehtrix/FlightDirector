@@ -10,7 +10,6 @@ import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
 import { GitService, type RunGit } from './git.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
-import type { MergeService, MergeTarget } from './merge.js';
 import { MissionService } from './missions.js';
 import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
@@ -111,11 +110,9 @@ function killablePty() {
 }
 let ptys: ReturnType<typeof killablePty>[];
 
-let mergeTargets: (MergeTarget & { how: string })[];
 let missions: MissionService;
 
 beforeEach(async () => {
-  mergeTargets = [];
   missions = new MissionService(null, null);
   spawnedArgs = [];
   hookTokens = new Map();
@@ -149,16 +146,6 @@ beforeEach(async () => {
     worktreeRepos: new WorktreeRepoStore(path.join(dataDir, 'worktree-repos.json')),
     recent: new RecentStore(path.join(dataDir, 'recent.json')),
     missions,
-    merges: {
-      preview: async (t: MergeTarget) => {
-        mergeTargets.push({ ...t, how: 'preview' });
-        return { landing: t.landing, landingExists: false, commits: 2, conflicts: [] };
-      },
-      merge: async (t: MergeTarget) => {
-        mergeTargets.push({ ...t, how: 'merge' });
-        return { merged: true, landing: t.landing, commit: 'abc' };
-      },
-    } as unknown as MergeService,
   });
   base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -273,52 +260,6 @@ describe('hooks API', () => {
     expect((await call('POST', `/flights/${b.id}/stop`, undefined, own)).status).toBe(401);
     const ws = await upgradeStatus(`${base.replace('http', 'ws')}/ws?token=${own}`);
     expect(ws).toBe(401);
-  });
-
-  it('previews and merges a finished member into its landing branch, and refuses others', async () => {
-    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refund Work' };
-    const worktree = {
-      repo: previous.cwd,
-      path: `${previous.cwd}-api`,
-      branch: 'constellation/refund-work/api',
-      base: 'main',
-    };
-    const member = registry.create(previous.cwd, { constellation, worktree, name: 'api' });
-    const preview = await call('GET', `/flights/${member.id}/merge`);
-    expect(await preview.json()).toMatchObject({ landing: 'constellation/refund-work/landing' });
-    // Still starting, or waiting on the user mid-task: no merge until it has finished.
-    expect((await call('POST', `/flights/${member.id}/merge`)).status).toBe(409);
-    registry.hook(member.id, {
-      hook_event_name: 'Notification',
-      notification_type: 'permission_prompt',
-    });
-    expect(registry.info(member.id).status).toBe('needs-you');
-    expect((await call('POST', `/flights/${member.id}/merge`)).status).toBe(409);
-    registry.hook(member.id, { hook_event_name: 'Stop' });
-    const merged = await call('POST', `/flights/${member.id}/merge`);
-    expect(await merged.json()).toEqual({
-      merged: true,
-      landing: 'constellation/refund-work/landing',
-      commit: 'abc',
-    });
-    expect(mergeTargets.at(-1)).toEqual({
-      repo: previous.cwd,
-      base: 'main',
-      landing: 'constellation/refund-work/landing',
-      branch: 'constellation/refund-work/api',
-      member: 'api',
-      how: 'merge',
-    });
-    const loose = registry.create(previous.cwd);
-    expect((await call('POST', `/flights/${loose.id}/merge`)).status).toBe(404);
-    const noBase = registry.create(previous.cwd, {
-      constellation,
-      worktree: { ...worktree, base: undefined },
-    });
-    expect((await call('GET', `/flights/${noBase.id}/merge`)).status).toBe(409);
-    // A member's own hook token cannot merge: only the app can.
-    const own = hookTokens.get(member.id) as string;
-    expect((await call('POST', `/flights/${member.id}/merge`, undefined, own)).status).toBe(401);
   });
 
   it('refuses a member edit to a file another member owns, and only that', async () => {

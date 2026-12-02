@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   CREW_GOAL,
   EMPTY_MISSION,
+  formFromRequest,
   type MissionForm,
   missionFromSavedConstellation,
   missionRequest,
   parseOwns,
+  withDefaults,
 } from './missionRequest';
 
 const form = (over: Partial<MissionForm> = {}): MissionForm => ({
@@ -114,5 +116,41 @@ describe('missionFromSavedConstellation', () => {
       [1, 'api', 'Add the endpoint.'],
       [2, 'web', 'Build the form.'],
     ]);
+  });
+});
+
+describe('formFromRequest', () => {
+  it('reopens a saved mission as it was filled in', () => {
+    let key = 0;
+    const f = form({
+      name: 'Refunds',
+      base: 'develop',
+      mode: 'auto',
+      model: 'opus',
+      cap: '3',
+      testCommand: 'pnpm test',
+      instructions: 'Small.',
+      writeCrew: true,
+      crew: [{ key: 9, name: 'api', task: 'Endpoint.', owns: 'src/api, docs' }],
+    });
+    const req = missionRequest(f);
+    if (typeof req === 'string') throw new Error(req);
+    expect(formFromRequest(req, () => ++key)).toEqual({ ...f, crew: [{ ...f.crew[0], key: 1 }] });
+    // A written crew's default goal stays out of the box.
+    const crewOnly = missionRequest({ ...f, goal: '' });
+    if (typeof crewOnly === 'string') throw new Error(crewOnly);
+    expect(formFromRequest(crewOnly, () => 1).goal).toBe('');
+  });
+});
+
+describe('withDefaults', () => {
+  it('fills only the fields still empty with the Settings defaults', () => {
+    expect(withDefaults(form(), { cap: 3, mode: 'auto', model: 'opus' })).toMatchObject({
+      cap: '3',
+      mode: 'auto',
+      model: 'opus',
+    });
+    expect(withDefaults(form({ mode: 'plan' }), { mode: 'auto' }).mode).toBe('plan');
+    expect(withDefaults(form(), undefined)).toEqual(form());
   });
 });

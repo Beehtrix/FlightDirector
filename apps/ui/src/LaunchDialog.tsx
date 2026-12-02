@@ -1,4 +1,10 @@
-import { FLIGHT_COLORS, type FlightInfo, type LaunchesState, SavedLaunch } from '@fd/shared';
+import {
+  type CreateMissionRequest,
+  FLIGHT_COLORS,
+  type FlightInfo,
+  type LaunchesState,
+  SavedLaunch,
+} from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import type { HelpTopic } from './HelpDialog';
@@ -18,9 +24,12 @@ import { flightTitle } from './layout';
 import { MissionForm, nextCrewKey } from './MissionForm';
 import {
   EMPTY_MISSION,
+  formFromRequest,
   type MissionForm as MissionFormState,
   missionFromSavedConstellation,
+  withDefaults,
 } from './missionRequest';
+import { useBoard } from './store';
 
 let nextKey = 1;
 
@@ -140,7 +149,11 @@ export function LaunchDialog({
       setSaveName('');
       return;
     }
-    // A constellation saved before missions opens as a mission with its crew written.
+    // A saved mission, or a constellation saved before missions (its crew written), opens on Mission.
+    if (launch.mission) {
+      openMission(formFromRequest(launch.mission, nextCrewKey));
+      return;
+    }
     if (launch.constellation) {
       openMission(missionFromSavedConstellation(launch, nextCrewKey));
       return;
@@ -159,7 +172,12 @@ export function LaunchDialog({
     setNote(null);
     if (next === 'mission' && kind !== 'mission') {
       // The first folder, if any, is the obvious repo for the mission.
-      openMission({ ...EMPTY_MISSION, repo: rows[0]?.repoPath ?? null });
+      openMission(
+        withDefaults(
+          { ...EMPTY_MISSION, repo: rows[0]?.repoPath ?? null },
+          useBoard.getState().settings.missionDefaults,
+        ),
+      );
       return;
     }
     setKind(next);
@@ -216,6 +234,24 @@ export function LaunchDialog({
     } finally {
       setBusy(false);
     }
+  };
+
+  // Save a mission under a name, replacing a saved launch of that name (step 7).
+  const saveMission = async (name: string, mission: CreateMissionRequest): Promise<string> => {
+    const parsed = SavedLaunch.safeParse({ name, flights: [], mission });
+    if (!parsed.success) return parsed.error.issues[0]?.message ?? 'invalid mission';
+    if (!loaded)
+      return 'Saved launches did not load, so saving now would replace them. Reopen Launch.';
+    const others = saved.launches.filter(
+      (l) => l.name.toLowerCase() !== parsed.data.name.toLowerCase(),
+    );
+    const next = {
+      launches: [...others, parsed.data].sort((a, b) => a.name.localeCompare(b.name)),
+    };
+    await launches.put(next);
+    setSaved(next);
+    setCurrent(parsed.data.name);
+    return `Saved "${parsed.data.name}". It is under Launch in the sidebar, one click to start.`;
   };
 
   const save = async () => {
@@ -333,27 +369,27 @@ export function LaunchDialog({
               More in the guide
             </button>
           </p>
-          {!onMission && (
-            <div className="row">
-              <label
-                className="launch-pick"
-                title="Load a saved launch to start or change it, or start a new one"
-              >
-                <span className="sr-only">Saved launch</span>
-                <select value={current} onChange={(e) => load(e.target.value)}>
-                  <option value="">New launch</option>
-                  {saved.launches.map((l) => (
-                    <option key={l.name} value={l.name}>
-                      {l.name} ({l.flights.length})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {current && (
-                <button type="button" title={`Delete the saved launch ${current}`} onClick={remove}>
-                  Delete
-                </button>
-              )}
+          <div className="row">
+            <label
+              className="launch-pick"
+              title="Load a saved launch to start or change it, or start a new one"
+            >
+              <span className="sr-only">Saved launch</span>
+              <select value={current} onChange={(e) => load(e.target.value)}>
+                <option value="">New launch</option>
+                {saved.launches.map((l) => (
+                  <option key={l.name} value={l.name}>
+                    {l.name} ({l.mission || l.constellation ? 'mission' : l.flights.length})
+                  </option>
+                ))}
+              </select>
+            </label>
+            {current && (
+              <button type="button" title={`Delete the saved launch ${current}`} onClick={remove}>
+                Delete
+              </button>
+            )}
+            {!onMission && (
               <button
                 type="button"
                 title="Pick one or more folders; each becomes a flight"
@@ -361,8 +397,8 @@ export function LaunchDialog({
               >
                 Add folders...
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
           {!onMission && recentToAdd.length > 0 && (
             <div className="launch-recent">
@@ -483,6 +519,8 @@ export function LaunchDialog({
             key={missionKey}
             launches={launches}
             initial={mission}
+            savedAs={current}
+            onSave={saveMission}
             recent={recent}
             onStarted={(director) => {
               onLaunched([director], false);

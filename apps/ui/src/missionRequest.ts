@@ -5,6 +5,7 @@ import {
   MAX_MEMBER_CAP,
   type MissionPlan,
   type SavedLaunch,
+  type Settings,
 } from '@fd/shared';
 import { argsFor, flagValue } from './launchForm';
 
@@ -131,5 +132,39 @@ export function missionFromSavedConstellation(
       task: t.prompt ?? '',
       owns: '',
     })),
+  };
+}
+
+/** A saved mission back in the form, to start again or change (the reverse of missionRequest). */
+export function formFromRequest(req: CreateMissionRequest, nextKey: () => number): MissionForm {
+  const crew = req.crew?.members ?? [];
+  return {
+    ...EMPTY_MISSION,
+    repo: req.repo,
+    goal: req.crew && req.goal === CREW_GOAL ? '' : req.goal,
+    name: req.name ?? '',
+    base: req.base ?? '',
+    mode: flagValue(req.args, '--permission-mode'),
+    model: flagValue(req.args, '--model'),
+    cap: req.cap !== undefined ? String(req.cap) : '',
+    testCommand: req.testCommand ?? '',
+    instructions: req.instructions ?? '',
+    writeCrew: crew.length > 0,
+    crew: crew.map((m) => ({
+      key: nextKey(),
+      name: m.name,
+      task: m.task,
+      owns: m.owns.join(', '),
+    })),
+  };
+}
+
+/** A new mission's form with the user's defaults from Settings in the fields still empty. */
+export function withDefaults(f: MissionForm, defaults: Settings['missionDefaults']): MissionForm {
+  return {
+    ...f,
+    cap: f.cap || (defaults?.cap !== undefined ? String(defaults.cap) : ''),
+    mode: f.mode || (defaults?.mode ?? ''),
+    model: f.model || (defaults?.model ?? ''),
   };
 }

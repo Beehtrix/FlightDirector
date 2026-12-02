@@ -6,7 +6,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Version 1.3, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), 1.2 added tooltips and a guide to the app (`F1`), and 1.3 a clearer Launch dialog and flight row actions. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Version 1.3, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), 1.2 added tooltips and a guide to the app (`F1`), and 1.3 a clearer Launch dialog and flight row actions. Missions, led by a Flight Director, are built but not yet released. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -53,7 +53,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | **+ Flight** | Start a flight in a folder you pick. |
 | **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
 | A saved launch under **Launch** in the sidebar | Start all of its flights in one click, without opening the Launch dialog. |
-| **Constellation** in the Launch dialog | Run several flights on one repo at once. Add the repo, then **Add member** for each task. Each member gets its own worktree and branch from one base, and its first prompt is a shared brief plus its task. The sidebar groups the members, says in amber when two edited the same file or their commits would conflict, and gives each member a board of what the others are doing (four tools from FlightDirector), whose notes you can read under **Notes**. **Merge...** on a finished member merges it into the constellation's landing branch after you confirm; your base branch and checkout are never touched. |
+| **Mission** in the Launch dialog | Give a **Flight Director** a repo and a goal. It plans a crew of members (one or several, each with a task and the files it owns) and shows you the plan; nothing starts until you click **Approve**. Then it starts each member in its own worktree on its own branch. Members cannot edit each other's files, and every permission they need comes to you as a card in the app. When the crew is done, the Director merges their work, runs the tests, and lands it on your base branch, fast-forward only and never pushed, then cleans up the worktrees and branches. Click the mission's name in the sidebar for its view: plan, crew, permissions, and a log of every step. **Advanced** sets the base branch, permission mode, model, crew size, test command, and lets you write the crew yourself; **Save mission** keeps it for one click. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder after a confirm, and warns first if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
@@ -72,7 +72,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
-| **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, constellations, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
+| **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
 | **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
 
 Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; amber means the flight's `claude` process crashed, which raises one toast.
@@ -118,7 +118,7 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 
 - The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP and WebSocket request. Each flight gets its own random hook token instead, which opens only that flight's hook endpoint.
 - The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches and missions, and, when a Flight Director lands a mission you started and approved, moving your base branch forward fast-forward only (your checkout of it only when it has no uncommitted changes) and deleting that mission's own merged branches. Never a push, never a force, with branch names checked so they can never be read as options. Only you answer a permission prompt, in the app or the flight's tile; no agent can.
-- A constellation member's board is an MCP server in the daemon that answers only that flight's own token, which Claude Code reads from the flight's environment, so the generated config holds no token.
+- A mission's board is an MCP server in the daemon that answers only each flight's own token, which Claude Code reads from the flight's environment, so the generated config holds no token. The Director's tools are only for the Director, and none of them can approve a plan or a permission: those are yours, in the app.
 - Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
@@ -245,7 +245,8 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |
 | v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
-| v2 | Constellation | Done (1.1.0) | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, a shared MCP board, and a merge queue into a landing branch. |
+| v2 | Constellation | Done (1.1.0) | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, and a shared MCP board. |
+| v3 | Flight Director | Built, unreleased | One flight leads a mission: plans the crew, starts members once you approve, enforces who owns which file, brings every permission to you, merges and tests the work, and lands it on your base branch. |
 
 **Next:** phone access over Tailscale.
 

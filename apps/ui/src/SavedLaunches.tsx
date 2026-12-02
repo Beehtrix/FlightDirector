@@ -46,6 +46,11 @@ export function SavedLaunches({
     setError(null);
     setBusy(launch.name);
     try {
+      if (launch.mission) {
+        const { director } = await launches.startMission(launch.mission);
+        onLaunched([director], false);
+        return;
+      }
       // A constellation saved before missions starts as a mission with its crew written.
       if (launch.constellation) {
         const body = missionRequest(missionFromSavedConstellation(launch, () => 0));
@@ -78,7 +83,11 @@ export function SavedLaunches({
             key={l.name}
             type="button"
             disabled={busy !== null}
-            title={`Start the ${l.flights.length} flight${l.flights.length === 1 ? '' : 's'} in ${l.name}: ${l.flights.map((f) => f.name).join(', ')}`}
+            title={
+              l.mission
+                ? `Start the mission ${l.name}: ${l.mission.goal}`
+                : `Start the ${l.flights.length} flight${l.flights.length === 1 ? '' : 's'} in ${l.name}: ${l.flights.map((f) => f.name).join(', ')}`
+            }
             onClick={() => void start(l)}
           >
             {busy === l.name ? 'Launching...' : l.name}

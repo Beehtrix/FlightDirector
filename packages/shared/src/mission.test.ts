@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Settings } from './hotkeys.js';
 import {
   directorBrief,
   memberBrief,
@@ -8,7 +9,7 @@ import {
   ownsPath,
   planOwners,
 } from './mission.js';
-import { CreateMissionRequest, MissionPlan, OwnedPath } from './protocol.js';
+import { CreateMissionRequest, MissionPlan, OwnedPath, SavedLaunch } from './protocol.js';
 
 describe('ownership', () => {
   it('matches files, folders, and globs, in any case and with either slash', () => {
@@ -108,6 +109,22 @@ describe('missions', () => {
     expect(brief.trimEnd().endsWith('Your task: Build the form.')).toBe(true);
     expect(memberBrief(ctx, { name: 'x', task: 't', owns: [] })).toContain(
       'You own no files outright',
+    );
+  });
+});
+
+describe('saved missions and mission defaults', () => {
+  it('saves a mission with no flights, but not an empty launch', () => {
+    const mission = { repo: 'D:shop', goal: 'Add refunds.' };
+    expect(SavedLaunch.safeParse({ name: 'Refunds', flights: [], mission }).success).toBe(true);
+    expect(SavedLaunch.safeParse({ name: 'Nothing', flights: [] }).success).toBe(false);
+  });
+
+  it('checks mission defaults in Settings', () => {
+    expect(Settings.safeParse({ missionDefaults: { cap: 4, mode: 'auto' } }).success).toBe(true);
+    expect(Settings.safeParse({ missionDefaults: { cap: 13 } }).success).toBe(false);
+    expect(Settings.safeParse({ missionDefaults: { mode: 'bypassPermissions' } }).success).toBe(
+      false,
     );
   });
 });

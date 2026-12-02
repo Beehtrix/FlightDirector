@@ -1,14 +1,10 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  canMerge,
   conflictNote,
-  constellationIdFor,
   crewRows,
   groupByConstellation,
   logLabel,
-  mergeOutcome,
-  mergeQuestion,
   overlapCount,
   overlapNote,
   overlapsBesideConflicts,
@@ -131,59 +127,6 @@ describe('a member on the board', () => {
     ];
     expect(overlapsBesideConflicts(overlaps, api)).toEqual([{ file: 'README.md', with: ['web'] }]);
     expect(overlapsBesideConflicts(undefined, api)).toEqual([]);
-  });
-
-  it('joins the running constellation of the same name instead of starting another', () => {
-    const running = [flight('api', { constellation: checkout })];
-    expect(constellationIdFor(' checkout ', running, () => 'new')).toBe(checkout.id);
-    expect(constellationIdFor('Search', running, () => 'new')).toBe('new');
-  });
-
-  it('offers Merge only for a finished member with its worktree, not yet merged', () => {
-    const member = (over: Partial<FlightInfo>) =>
-      flight('api', { constellation: checkout, worktree: wt('c/api', 'main'), ...over });
-    expect(canMerge(member({ status: 'done' }))).toBe(true);
-    expect(canMerge(member({ status: 'needs-you' }))).toBe(false);
-    expect(canMerge(member({ merged: true }))).toBe(false);
-    expect(canMerge(member({ worktree: null, worktreeRemoved: true }))).toBe(false);
-    expect(canMerge(flight('loose', { worktree: wt('c/x', 'main') }))).toBe(false);
-  });
-});
-
-describe('mergeQuestion and mergeOutcome', () => {
-  const landing = 'constellation/refunds/landing';
-
-  it('asks with the commit count and where it lands, saying what stays untouched', () => {
-    const q = mergeQuestion('api', 'constellation/refunds/api', {
-      landing,
-      landingExists: false,
-      commits: 1,
-      conflicts: [],
-    });
-    expect(q.split('\n')[0]).toBe(
-      'Merge api (constellation/refunds/api, 1 commit) into constellation/refunds/landing (created from the base)?',
-    );
-    expect(q).toContain('nothing is pushed');
-    expect(
-      mergeQuestion('web', 'b', { landing, landingExists: true, commits: 3, conflicts: [] }),
-    ).toContain('3 commits) into constellation/refunds/landing?');
-  });
-
-  it('reports a merge, a conflict with its files, and a refusal', () => {
-    expect(mergeOutcome('api', { merged: true, landing, commit: 'abc' })).toMatch(
-      /^Merged api into constellation\/refunds\/landing\./,
-    );
-    expect(
-      mergeOutcome('web', {
-        merged: false,
-        landing,
-        conflicts: ['a.ts', 'b.ts'],
-        reason: 'It conflicts.',
-      }),
-    ).toBe('It conflicts.\n\nConflicting files:\na.ts\nb.ts');
-    expect(
-      mergeOutcome('web', { merged: false, landing, conflicts: [], reason: 'Nothing new.' }),
-    ).toBe('Nothing new.');
   });
 });
 

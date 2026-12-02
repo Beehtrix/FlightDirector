@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { capFiles, constellationOverlaps, mergeable } from './constellation.js';
+import { capFiles, constellationOverlaps } from './constellation.js';
 import { MAX_TOUCHED } from './protocol.js';
 
-describe('capFiles and mergeable', () => {
+describe('capFiles', () => {
   it('cuts a file list to what the protocol carries', () => {
     const files = capFiles([...Array.from({ length: MAX_TOUCHED + 1 }, () => 'a'), 'b']);
     expect(files).toHaveLength(MAX_TOUCHED);
     expect(capFiles(['x'.repeat(2000)])[0]).toHaveLength(1024);
-  });
-
-  it('merges only finished members', () => {
-    expect(['done', 'idle', 'exited'].every((s) => mergeable(s as 'done'))).toBe(true);
-    expect(['starting', 'working', 'needs-you'].some((s) => mergeable(s as 'done'))).toBe(false);
   });
 });
 

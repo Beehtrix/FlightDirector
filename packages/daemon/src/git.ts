@@ -403,3 +403,31 @@ async function readWorktree(root: string, rel: string): Promise<FileText> {
 export function toText(bytes: Buffer): FileText {
   return bytes.subarray(0, 8000).includes(0) ? { binary: true } : { text: bytes.toString('utf8') };
 }
+
+/** A git run's exit code and output; never rejects on a non-zero exit. */
+export type GitExec = (
+  cwd: string,
+  args: string[],
+) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+/** Git with its exit code (for commands where a non-zero exit is an answer), repo hooks off. */
+export const execGit: GitExec = (cwd, args) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        env: { ...process.env, ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 * 1024,
+        timeout: 30_000,
+        windowsHide: true,
+      },
+      (err, stdout, stderr) => {
+        if (!err) resolve({ code: 0, stdout, stderr });
+        else if (typeof err.code === 'number') resolve({ code: err.code, stdout, stderr });
+        else reject(new GitError(String(stderr).trim() || err.message));
+      },
+    );
+  });

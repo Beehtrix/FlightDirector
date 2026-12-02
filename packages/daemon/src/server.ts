@@ -10,9 +10,7 @@ import {
   LaunchesState,
   type LaunchWorktree,
   LayoutsState,
-  landingBranch,
   MissionChangeRequest,
-  mergeable,
   PermissionAnswer,
   PromptFlightsRequest,
   type PromptFlightsResponse,
@@ -44,7 +42,6 @@ import {
 import { type GitService, RequestError, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
-import { MergeService } from './merge.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
 import { denyAnswer, refusedEdit } from './ownership.js';
@@ -87,8 +84,6 @@ export interface DaemonServices {
   recent: RecentStore;
   /** Constellation notes for the board (MCP); a fresh one when omitted. */
   notes?: NoteBoard;
-  /** Constellation merges (step 5); a real one when omitted. */
-  merges?: MergeService;
   /** Conflict checks, run again after a merge so the board shows it as merged. */
   conflictWatch?: { schedule(constellationId: string): void };
   /** Flight Director missions; in memory when omitted. */
@@ -226,7 +221,6 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const services = {
     ...given,
     notes: given.notes ?? new NoteBoard(),
-    merges: given.merges ?? new MergeService(),
     missions: given.missions ?? new MissionService(null, null),
     permissions: given.permissions ?? new PermissionDesk(),
     landing: given.landing ?? new LandingService(),
@@ -352,15 +346,13 @@ async function handleHttp(
   token: string,
   services: DaemonServices & {
     notes: NoteBoard;
-    merges: MergeService;
     missions: MissionService;
     permissions: PermissionDesk;
     landing: LandingService;
     inbox: DirectorInbox;
   },
 ): Promise<void> {
-  const { registry, layouts, resume, git, settings, files, launches, worktrees, recent, merges } =
-    services;
+  const { registry, layouts, resume, git, settings, files, launches, worktrees, recent } = services;
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
     return;
@@ -486,47 +478,6 @@ async function handleHttp(
       return;
     }
     await removeWorktree(res, services, info.worktree, searchParams.get('force') === '1');
-    return;
-  }
-
-  // Constellation merge queue (docs/SPEC.md, Constellation, step 5): preview with GET, merge a
-  // finished member into its constellation's landing branch with POST, one approval each.
-  const mergeMatch = /^\/flights\/([^/]+)\/merge$/.exec(pathname);
-  if (mergeMatch && (req.method === 'GET' || req.method === 'POST')) {
-    const info = flightOr404(res, registry, decodeURIComponent(mergeMatch[1] as string));
-    if (!info) return;
-    const wt = info.worktree;
-    if (!info.constellation || !wt) {
-      sendJson(res, 404, { error: 'this flight is not a constellation member with a worktree' });
-      return;
-    }
-    if (!wt.base) {
-      sendJson(res, 409, { error: 'this member does not know its base branch' });
-      return;
-    }
-    if (req.method === 'POST' && !mergeable(info.status)) {
-      sendJson(res, 409, { error: 'the member is not finished; merge it once it has' });
-      return;
-    }
-    const target = {
-      repo: wt.repo,
-      base: wt.base,
-      landing: landingBranch(info.constellation.name),
-      branch: wt.branch,
-      member: info.name ?? wt.branch,
-    };
-    try {
-      const out = req.method === 'GET' ? await merges.preview(target) : await merges.merge(target);
-      sendJson(res, 200, out);
-      // A merge moves a branch the members' conflict checks compare against.
-      if (req.method === 'POST') {
-        registry.announce({ type: 'git-changed', flightId: info.id });
-        services.conflictWatch?.schedule(info.constellation.id);
-      }
-    } catch (err) {
-      if (!(err instanceof RequestError)) throw err;
-      sendJson(res, 400, { error: err.message });
-    }
     return;
   }
 

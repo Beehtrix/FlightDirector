@@ -3,18 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   argsFor,
   branchFor,
-  DEFAULT_BRIEF,
   flagValue,
   launchTip,
-  memberBranch,
-  memberFields,
-  memberPrompt,
-  memberTemplatesFrom,
   notStartedNote,
   type Row,
   rowsFromLaunch,
   samePath,
-  startPlan,
   templatesFrom,
   toggleOwnPrompt,
   uniqueName,
@@ -174,84 +168,5 @@ describe('notStartedNote', () => {
         { name: 'web', error: 'branch in use' },
       ]),
     ).toBe('2 started. Not started: api (cwd is not a directory); web (branch in use)');
-  });
-});
-
-describe('constellation', () => {
-  const c = { name: 'Checkout rework', base: 'develop', brief: 'Stay in your lane.' };
-  const repo = 'D:\\My Work\\shop';
-  const members = [
-    row({ key: 1, name: 'API', repoPath: repo, prompt: 'Add the endpoint.' }),
-    row({ key: 2, name: 'Web UI', repoPath: 'd:/my work/shop/', prompt: 'Build the form.' }),
-  ];
-
-  it('names member branches after the constellation and the member', () => {
-    expect(memberBranch('Checkout rework', 'Web UI')).toBe('constellation/checkout-rework/web-ui');
-    expect(memberBranch('!!', '..')).toBe('constellation/group/member');
-    expect(memberBranch('a..b', 'x')).toBe('constellation/a.b/x');
-  });
-
-  it('puts every member in a worktree from the base, with its task as its prompt', () => {
-    const t = memberTemplatesFrom(members, shared, c);
-    if (typeof t === 'string') throw new Error(t);
-    expect(t.map((x) => [x.worktree, x.prompt])).toEqual([
-      [{ branch: 'constellation/checkout-rework/api', base: 'develop' }, 'Add the endpoint.'],
-      [{ branch: 'constellation/checkout-rework/web-ui', base: 'develop' }, 'Build the form.'],
-    ]);
-    const custom = memberTemplatesFrom([{ ...members[0], branch: ' work/api ' } as Row], shared, {
-      ...c,
-      base: '',
-    });
-    if (typeof custom === 'string') throw new Error(custom);
-    expect(custom[0]?.worktree).toEqual({ branch: 'work/api' });
-  });
-
-  it('refuses a second repo, a missing name, and no rows', () => {
-    expect(memberTemplatesFrom([...members, row({ key: 3, name: 'x' })], shared, c)).toMatch(
-      /one repo/,
-    );
-    expect(memberTemplatesFrom(members, shared, { ...c, name: ' ' })).toMatch(/Name/);
-    expect(memberTemplatesFrom([], shared, c)).toMatch(/Add the repo/);
-  });
-
-  it('refuses a member with no task, two members on one branch, and the landing branch', () => {
-    const untasked = [members[0], { ...members[1], prompt: '  ' }] as Row[];
-    expect(memberTemplatesFrom(untasked, shared, c)).toBe('Give Web UI a task.');
-    // "Web UI" and "web-ui" make the same default branch.
-    const twin = row({ key: 3, name: 'web-ui', repoPath: repo, prompt: 'Also the form.' });
-    expect(memberTemplatesFrom([...members, twin], shared, c)).toMatch(
-      /^Two members would use the branch constellation\/checkout-rework\/web-ui\./,
-    );
-    const onLanding = { ...members[0], branch: 'Constellation/Checkout-Rework/Landing' } as Row;
-    expect(memberTemplatesFrom([onLanding], shared, c)).toMatch(/is where finished members merge/);
-    // A member named "landing" gets a branch of its own by default.
-    expect(memberBranch('Checkout rework', 'Landing')).toBe(
-      'constellation/checkout-rework/landing-member',
-    );
-  });
-
-  it('adds the brief before each task at start, and round-trips a saved constellation', () => {
-    expect(memberPrompt(DEFAULT_BRIEF, '')).toBe(DEFAULT_BRIEF);
-    expect(memberPrompt(' ', ' ')).toBe('');
-    const t = memberTemplatesFrom(members, shared, c);
-    if (typeof t === 'string') throw new Error(t);
-    expect(memberFields(t[1]?.prompt, c.brief)).toEqual({
-      prompt: 'Stay in your lane.\n\nBuild the form.',
-      task: 'Build the form.',
-    });
-    expect(memberFields(undefined, ' ')).toEqual({});
-    expect(memberFields(undefined, 'Brief.')).toEqual({ prompt: 'Brief.' });
-    const saved: SavedLaunch = { name: 'Checkout', flights: t, constellation: c };
-    const loaded = rowsFromLaunch(saved, nextKey);
-    expect(loaded.constellation).toEqual(c);
-    expect(loaded.rows.map((r) => r.prompt)).toEqual(['Add the endpoint.', 'Build the form.']);
-    expect(loaded.shared.prompt).toBe('');
-    const plan = startPlan(saved, () => 'id-1');
-    expect(plan.constellation).toEqual({
-      ref: { id: 'id-1', name: 'Checkout rework' },
-      brief: 'Stay in your lane.',
-    });
-    expect(plan.templates).toBe(t);
-    expect(startPlan({ name: 'plain', flights: t }, () => 'unused')).toEqual({ templates: t });
   });
 });

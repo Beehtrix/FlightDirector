@@ -38,8 +38,6 @@ import type { DaemonClient } from './client';
 import {
   conflictNote,
   groupByConstellation,
-  mergeOutcome,
-  mergeQuestion,
   overlapNote,
   overlapsBesideConflicts,
 } from './constellation';
@@ -324,17 +322,8 @@ export function Board({
   const onRemoveWorktree = async (flight: FlightInfo) => {
     const wt = flight.worktree;
     if (!wt) return;
-    // A member's branch can only be merged from its row while its worktree is there.
-    const unmerged =
-      flight.constellation && !flight.merged
-        ? 'Merge it first if you want its work in the landing branch: once the worktree is gone, its row no longer offers Merge.'
-        : undefined;
     try {
-      await confirmRemoveWorktree(
-        wt,
-        (force) => launches.removeWorktree(flight.id, force),
-        unmerged,
-      );
+      await confirmRemoveWorktree(wt, (force) => launches.removeWorktree(flight.id, force));
     } catch (err) {
       window.alert(
         `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
@@ -344,40 +333,6 @@ export function Board({
 
   const failed = (what: string) => (err: unknown) =>
     window.alert(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
-
-  // Constellation merge queue (docs/SPEC.md, step 5): preview, then one approval per merge.
-  // Members with a merge under way, so a second click opens nothing.
-  const merging = useRef(new Set<string>());
-  const onMerge = async (flight: FlightInfo) => {
-    if (merging.current.has(flight.id)) return;
-    merging.current.add(flight.id);
-    const label = flightLabel(flight);
-    const branch = flight.worktree?.branch ?? '';
-    try {
-      const preview = await actions.mergePreview(flight.id);
-      if (preview.conflicts.length > 0) {
-        window.alert(
-          mergeOutcome(label, {
-            merged: false,
-            landing: preview.landing,
-            conflicts: preview.conflicts,
-            reason: `${branch} would conflict with ${preview.landing}, so it cannot be merged yet.`,
-          }),
-        );
-        return;
-      }
-      if (preview.commits === 0) {
-        window.alert(`${branch} has no commits that are not already in ${preview.landing}.`);
-        return;
-      }
-      if (!window.confirm(mergeQuestion(label, branch, preview))) return;
-      window.alert(mergeOutcome(label, await actions.merge(flight.id)));
-    } catch (err) {
-      failed(`merge ${label}`)(err);
-    } finally {
-      merging.current.delete(flight.id);
-    }
-  };
 
   // Stop ends Claude mid-turn if it is working, so it always asks. The flight stays resumable.
   const onStop = (flight: FlightInfo) => {
@@ -548,7 +503,6 @@ export function Board({
                           api={api}
                           client={client}
                           onRemoveWorktree={onRemoveWorktree}
-                          onMerge={onMerge}
                           onStop={onStop}
                           onResume={onResumeExited}
                           onRestart={onRestartExited}
@@ -693,7 +647,6 @@ export function Board({
                       api={api}
                       client={client}
                       onRemoveWorktree={onRemoveWorktree}
-                      onMerge={onMerge}
                       onStop={onStop}
                       onResume={onResumeExited}
                       onRestart={onRestartExited}

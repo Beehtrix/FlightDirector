@@ -2,7 +2,6 @@ import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
-import { canMerge } from './constellation';
 import { FLIGHT_MIME } from './dock';
 import { flightLabel, flightTitle } from './layout';
 import { popOut, revealFlight } from './reveal';
@@ -12,14 +11,12 @@ import { useBoard } from './store';
 /** How long the pointer rests on a row before its actions show (#147). */
 const HOVER_DELAY_MS = 100;
 
-/** What a member's row says once its work is in the landing branch. */
-export const MERGED_NOTE = 'Merged into the landing branch';
+/** What a member's row says once its work is in the Director's (landing) branch. */
+export const MERGED_NOTE = "Merged into the Director's branch";
 
 /** What the board does for a flight's row actions. */
 export interface RowHandlers {
   onRemoveWorktree: (flight: FlightInfo) => void;
-  /** A finished constellation member: merge it into the landing branch, after asking. */
-  onMerge: (flight: FlightInfo) => void;
   onStop: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
@@ -169,7 +166,6 @@ export function FlightRowActions({
   api,
   client,
   onRemoveWorktree,
-  onMerge,
   onStop,
   onResume,
   onRestart,
@@ -195,16 +191,6 @@ export function FlightRowActions({
       >
         Rename
       </button>
-      {canMerge(flight) && (
-        <button
-          type="button"
-          className="row-action"
-          title={`Merge ${flight.worktree?.branch} into the constellation's landing branch, after showing what it would do`}
-          onClick={() => onMerge(flight)}
-        >
-          Merge...
-        </button>
-      )}
       {flight.exit &&
         !flight.worktreeRemoved &&
         (flight.hasConversation && flight.sessionId ? (

@@ -1,4 +1,10 @@
-import { DEFAULT_MEMBER_CAP, type FlightInfo, MAX_MEMBER_CAP, missionName } from '@fd/shared';
+import {
+  type CreateMissionRequest,
+  DEFAULT_MEMBER_CAP,
+  type FlightInfo,
+  MAX_MEMBER_CAP,
+  missionName,
+} from '@fd/shared';
 import { useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { MODES } from './launchForm';
@@ -16,11 +22,17 @@ export const nextCrewKey = () => nextKey++;
 export function MissionForm({
   launches,
   initial,
+  savedAs,
+  onSave,
   recent,
   onStarted,
 }: {
   launches: LaunchApi;
   initial: Form;
+  /** The saved launch it was opened from, if any: the name to save under again. */
+  savedAs?: string;
+  /** Save the mission under a name; resolves to what to tell the user. */
+  onSave: (name: string, mission: CreateMissionRequest) => Promise<string>;
   /** Recent folders, for one-click repo choice. */
   recent: readonly string[];
   /** The mission started; its Director flight is shown. */
@@ -29,6 +41,8 @@ export function MissionForm({
   const [f, setF] = useState<Form>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [saveName, setSaveName] = useState(savedAs ?? '');
   const set = (change: Partial<Form>) => setF((old) => ({ ...old, ...change }));
   const setCrew = (key: number, change: Partial<CrewRow>) =>
     setF((old) => ({
@@ -71,6 +85,21 @@ export function MissionForm({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    setError(null);
+    setNote(null);
+    const body = missionRequest(f);
+    if (typeof body === 'string') {
+      setError(body);
+      return;
+    }
+    try {
+      setNote(await onSave(saveName.trim(), body));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -290,7 +319,22 @@ export function MissionForm({
 
       <section>
         <div className="row">
-          {error && <p className="error">{error}</p>}
+          <input
+            className="launch-save-name"
+            value={saveName}
+            placeholder="Name to save as"
+            aria-label="Mission name to save as"
+            title="Saved missions appear under Launch in the sidebar, one click to start again"
+            onChange={(e) => setSaveName(e.target.value)}
+          />
+          <button
+            type="button"
+            title="Keep this repo, goal, and Advanced settings under this name, to start again in one click"
+            disabled={!saveName.trim()}
+            onClick={() => void save()}
+          >
+            Save mission
+          </button>
           <span className="spacer" />
           <button
             type="button"
@@ -302,6 +346,8 @@ export function MissionForm({
             {busy ? 'Starting...' : 'Start mission'}
           </button>
         </div>
+        {error && <p className="error">{error}</p>}
+        {note && <p className="muted">{note}</p>}
       </section>
     </div>
   );

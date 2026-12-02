@@ -1,5 +1,7 @@
 import {
+  DEFAULT_MEMBER_CAP,
   type LaunchWorktree,
+  MAX_MEMBER_CAP,
   type Settings,
   TERMINAL_FONT_SIZE,
   terminalFontSize,
@@ -9,11 +11,17 @@ import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
+import { MODES } from './launchForm';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 import { confirmRemoveWorktree } from './worktreeRemoval';
 
-/** A small settings area: version, updates, terminal font size, worktrees, and the hotkeys. */
+type MissionDefaults = NonNullable<Settings['missionDefaults']>;
+
+/**
+ * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
+ * defaults, logs, and the hotkeys.
+ */
 export function SettingsDialog({
   launches,
   onClose,
@@ -49,6 +57,18 @@ export function SettingsDialog({
   };
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Mission defaults (docs/SPEC.md, Flight Director): typed fields save when they lose focus.
+  const defaults: MissionDefaults = settings.missionDefaults ?? {};
+  const [capText, setCapText] = useState(defaults.cap !== undefined ? String(defaults.cap) : '');
+  const [modelText, setModelText] = useState(defaults.model ?? '');
+  const setMissionDefault = (change: Partial<MissionDefaults>) => {
+    const next = { ...defaults, ...change };
+    for (const key of Object.keys(next) as (keyof MissionDefaults)[]) {
+      if (next[key] === undefined) delete next[key];
+    }
+    const { missionDefaults: _old, ...rest } = settings;
+    void onSaveSettings(Object.keys(next).length ? { ...rest, missionDefaults: next } : rest);
+  };
   const [trees, setTrees] = useState<LaunchWorktree[] | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
 
@@ -287,6 +307,60 @@ export function SettingsDialog({
             </ul>
           )}
           {treeError && <p className="error">{treeError}</p>}
+        </section>
+
+        <section>
+          <h3>Missions</h3>
+          <p className="muted">
+            What a new mission's Advanced settings start with. You can still change them per
+            mission.
+          </p>
+          <div className="row mission-defaults">
+            <label
+              title={`The most members a Flight Director may run at once, from 1 to ${MAX_MEMBER_CAP}. Empty uses ${DEFAULT_MEMBER_CAP}.`}
+            >
+              <span>Members at most</span>
+              <input
+                inputMode="numeric"
+                value={capText}
+                placeholder={String(DEFAULT_MEMBER_CAP)}
+                onChange={(e) => setCapText(e.target.value)}
+                onBlur={() => {
+                  const n = Number(capText);
+                  if (capText.trim() === '') setMissionDefault({ cap: undefined });
+                  else if (Number.isInteger(n) && n >= 1 && n <= MAX_MEMBER_CAP) {
+                    setMissionDefault({ cap: n });
+                  } else setCapText(defaults.cap !== undefined ? String(defaults.cap) : '');
+                }}
+              />
+            </label>
+            <label title="How much a mission's Director and members may do without asking. Anything that still needs approval comes to you as a card in the mission.">
+              <span>Permission mode</span>
+              <select
+                value={defaults.mode ?? ''}
+                onChange={(e) =>
+                  setMissionDefault({
+                    mode: (e.target.value || undefined) as MissionDefaults['mode'],
+                  })
+                }
+              >
+                {MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label title="The model a mission's Director and members use. Empty uses your Claude Code default.">
+              <span>Model</span>
+              <input
+                value={modelText}
+                placeholder="Your default"
+                onChange={(e) => setModelText(e.target.value)}
+                onBlur={() => setMissionDefault({ model: modelText.trim() || undefined })}
+              />
+            </label>
+          </div>
         </section>
 
         <section>

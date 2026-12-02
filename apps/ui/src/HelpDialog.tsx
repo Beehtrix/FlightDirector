@@ -174,7 +174,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <li>
                 Under <strong>Advanced</strong>: the base branch, permission mode and model, how
                 many members at most, the test command, instructions for the Director, and{' '}
-                <strong>Write the crew yourself</strong> to skip planning.
+                <strong>Write the crew yourself</strong> to skip planning. Settings, Missions sets
+                what new missions start with.
+              </li>
+              <li>
+                <strong>Save mission</strong> keeps one you run often: it shows under{' '}
+                <strong>Launch</strong> in the sidebar, one click to start again.
               </li>
             </ul>
           </Topic>
@@ -255,7 +260,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             <p>
               Version and updates (<strong>Update ready</strong> appears in the sidebar when a new
               build is available), toasts for finished runs, font size, where launch worktrees go
-              and which are still on disk, the logs folder, and hotkeys.
+              and which are still on disk, what new missions start with, the logs folder, and
+              hotkeys.
             </p>
           </Topic>
 

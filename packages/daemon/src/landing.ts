@@ -2,7 +2,7 @@
 // forward, fast-forward only, once every member is merged and the work is tested; then the crew's
 // worktrees and branches are cleaned up. Fixed argument arrays, never a push, never a force.
 import { type FlightInfo, landingBranch, memberBranch } from '@fd/shared';
-import { execGit, type GitExec } from './merge.js';
+import { execGit, type GitExec } from './git.js';
 import { type MissionRecord, missionFlights } from './missions.js';
 import { parseWorktreeList } from './worktrees.js';
 

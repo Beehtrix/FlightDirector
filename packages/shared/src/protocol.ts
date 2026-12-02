@@ -181,27 +181,6 @@ export const MAX_TOUCHED = 500;
 const MAX_PATH_LENGTH = 1024;
 export const TouchedFiles = z.array(z.string().min(1).max(MAX_PATH_LENGTH)).max(MAX_TOUCHED);
 
-/** What merging a member into its constellation's landing branch would do (step 5). */
-export const MergePreview = z.object({
-  landing: z.string(),
-  landingExists: z.boolean(),
-  commits: z.number().int().nonnegative(),
-  conflicts: TouchedFiles,
-});
-export type MergePreview = z.infer<typeof MergePreview>;
-
-/** A merge into the landing branch: done, or why nothing was merged. */
-export const MergeResult = z.discriminatedUnion('merged', [
-  z.object({ merged: z.literal(true), landing: z.string(), commit: z.string() }),
-  z.object({
-    merged: z.literal(false),
-    landing: z.string(),
-    conflicts: TouchedFiles,
-    reason: z.string(),
-  }),
-]);
-export type MergeResult = z.infer<typeof MergeResult>;
-
 /** At most this many predicted conflicts are kept per member, one per other branch. */
 export const MAX_CONFLICTS = 64;
 
@@ -952,25 +931,31 @@ export const launchNameKey = (name: string): string => name.toLowerCase();
 
 const unique = (names: string[]) => new Set(names.map(launchNameKey)).size === names.length;
 
-export const SavedLaunch = z.object({
-  name: z.string().trim().min(1).max(80),
-  flights: z
-    .array(FlightTemplate)
-    .min(1)
-    .max(32)
-    .refine((t) => unique(t.map((f) => f.name)), 'flight names must be unique within a launch'),
-  /**
-   * Set for a saved constellation: its name, base branch, and the brief every member's first
-   * prompt starts with (each flight's own prompt is its task). Every flight has a worktree.
-   */
-  constellation: z
-    .object({
-      name: ConstellationRef.shape.name,
-      base: BranchName.optional(),
-      brief: FirstPrompt.optional(),
-    })
-    .optional(),
-});
+export const SavedLaunch = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    flights: z
+      .array(FlightTemplate)
+      .max(32)
+      .refine((t) => unique(t.map((f) => f.name)), 'flight names must be unique within a launch'),
+    /**
+     * A constellation saved before missions: its name, base branch, and the brief every member's
+     * first prompt started with (each flight's own prompt is its task). It now starts as a
+     * mission with that crew written.
+     */
+    constellation: z
+      .object({
+        name: ConstellationRef.shape.name,
+        base: BranchName.optional(),
+        brief: FirstPrompt.optional(),
+      })
+      .optional(),
+    /** A saved mission: exactly what starts it (docs/SPEC.md, Flight Director, step 7). */
+    mission: CreateMissionRequest.optional(),
+  })
+  .refine((l) => l.flights.length > 0 || l.mission !== undefined, {
+    message: 'a saved launch needs a flight or a mission',
+  });
 export type SavedLaunch = z.infer<typeof SavedLaunch>;
 
 export const LaunchesState = z.object({

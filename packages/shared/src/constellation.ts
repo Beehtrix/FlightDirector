@@ -1,6 +1,6 @@
 // Constellation overlaps (docs/SPEC.md, Constellation, step 2): two members of one constellation
 // that edited the same repo-relative file. Pure, so the daemon and the UI agree.
-import { type FlightStatus, MAX_TOUCHED } from './protocol.js';
+import { MAX_TOUCHED } from './protocol.js';
 
 /** A name as one branch-safe path component, or `fallback` when nothing is left. */
 export function branchSlug(name: string, fallback: string): string {
@@ -19,11 +19,6 @@ export function branchSlug(name: string, fallback: string): string {
 export function memberBranch(constellation: string, member: string): string {
   const slug = branchSlug(member, 'member');
   return `constellation/${branchSlug(constellation, 'group')}/${slug === 'landing' ? 'landing-member' : slug}`;
-}
-
-/** A member can be merged once it is finished (done, idle, or exited), never mid-task. */
-export function mergeable(status: FlightStatus): boolean {
-  return status === 'done' || status === 'idle' || status === 'exited';
 }
 
 /**

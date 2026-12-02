@@ -2849,3 +2849,14 @@ body,
 .constellation-head .mission-open:focus-visible {
   text-decoration: underline;
 }
+
+/* Settings, Missions: three short fields in a row. */
+.mission-defaults label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
