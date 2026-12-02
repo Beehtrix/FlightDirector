@@ -254,7 +254,7 @@ export function LaunchDialog({
     await launches.put(next);
     setSaved(next);
     setCurrent(parsed.data.name);
-    return `Saved "${parsed.data.name}". It is under Launch in the sidebar, one click to start.`;
+    return `Saved "${parsed.data.name}". It is under Saved launches in the sidebar, one click to start.`;
   };
 
   const save = async () => {
@@ -611,7 +611,7 @@ export function LaunchDialog({
                   value={saveName}
                   placeholder="Name to save as"
                   aria-label="Launch name"
-                  title="Saved launches appear under Launch in the sidebar, one click to start"
+                  title="Saved launches appear in the sidebar, one click to start"
                   onChange={(e) => setSaveName(e.target.value)}
                 />
                 <button

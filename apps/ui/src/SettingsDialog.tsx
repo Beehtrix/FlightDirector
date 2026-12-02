@@ -136,7 +136,7 @@ export function SettingsDialog({
               type="button"
               className="help-button"
               aria-label="How FlightDirector works"
-              title="How FlightDirector works: flights, statuses, launches, constellations, and hotkeys"
+              title="How FlightDirector works: flights, statuses, launches, missions, and hotkeys"
               onClick={onHelp}
             >
               ?

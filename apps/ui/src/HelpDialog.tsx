@@ -182,7 +182,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               </li>
               <li>
                 <strong>Save mission</strong> keeps one you run often: it shows under{' '}
-                <strong>Launch</strong> in the sidebar, one click to start again.
+                <strong>Saved launches</strong> in the sidebar, one click to start again.
               </li>
             </ul>
           </Topic>
@@ -220,6 +220,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 <code>Ctrl+Shift+V</code>; <code>Ctrl+V</code> goes to Claude, which uses it to
                 paste images.
               </li>
+              <li>
+                <code>{hotkeys.findInTile}</code> finds text in the focused tile's scrollback: Enter
+                for the next match, Shift+Enter for the previous one, Esc to close.
+              </li>
             </ul>
           </Topic>
 
@@ -233,9 +237,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <li>
                 <strong>Git</strong> shows the branch, uncommitted changes, what the branch changed
                 since its base, recent commits, and the pull request if there is one. Click a file
-                for a read-only diff. The Git panel never stages, commits, or pushes; the only
-                commits FlightDirector makes are constellation merges you confirm, on the landing
-                branch.
+                for a read-only diff; a diff of a file in the working tree has{' '}
+                <strong>Edit file</strong>, which opens it in the editor. The Git panel never
+                stages, commits, or pushes. FlightDirector itself never commits: its only change to
+                your branches is landing a mission you approved, fast-forward only.
               </li>
             </ul>
           </Topic>

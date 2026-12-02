@@ -203,10 +203,7 @@ export function ListView({
                   {flightLabel(f)}
                 </button>
                 {f.constellation && (
-                  <div
-                    className="list-constellation"
-                    title="The constellation this flight is a member of"
-                  >
+                  <div className="list-constellation" title="The mission this flight is part of">
                     {f.constellation.name}
                   </div>
                 )}

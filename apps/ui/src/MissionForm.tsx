@@ -324,7 +324,7 @@ export function MissionForm({
             value={saveName}
             placeholder="Name to save as"
             aria-label="Mission name to save as"
-            title="Saved missions appear under Launch in the sidebar, one click to start again"
+            title="Saved missions appear under Saved launches in the sidebar, one click to start again"
             onChange={(e) => setSaveName(e.target.value)}
           />
           <button
