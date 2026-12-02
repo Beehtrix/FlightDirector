@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -178,6 +179,40 @@ describe('createClaudeSpawner', () => {
     expect(start).toThrow(/File not found/);
     expect(existsSync(path.join(hooksDir, 'f-4.json'))).toBe(false);
     expect(existsSync(path.join(hooksDir, 'f-4.mcp.json'))).toBe(false);
+  });
+
+  it('still starts when the settings folder of an earlier run cannot be cleared', async () => {
+    // Windows will not remove a folder another program is using; here, one running in it.
+    mkdirSync(hooksDir, { recursive: true });
+    const holder = spawn(
+      process.execPath,
+      ['-e', "console.log('up'); setInterval(() => {}, 1000)"],
+      {
+        cwd: hooksDir,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
+    try {
+      await new Promise<void>((resolve, reject) => {
+        holder.stdout.once('data', () => resolve());
+        holder.once('error', reject);
+      });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const fake = fakeSpawn();
+      const spawnClaude = createClaudeSpawner({
+        daemonUrl: () => URL,
+        hooksDir,
+        spawn: fake.spawn,
+        resolve: (args) => ({ file: 'claude.exe', args }),
+      });
+      logged.mockRestore();
+      spawnClaude({ flightId: 'f-5', cwd: base, args: [], cols: 80, rows: 24, hookToken: TOKEN });
+      expect(existsSync(path.join(hooksDir, 'f-5.json'))).toBe(true);
+    } finally {
+      const gone = new Promise((resolve) => holder.once('exit', resolve));
+      holder.kill();
+      await gone;
+    }
   });
 
   it('clears settings files left by an earlier run', () => {

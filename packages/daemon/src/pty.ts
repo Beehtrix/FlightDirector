@@ -28,7 +28,13 @@ export function createClaudeSpawner({
   resolve = resolveClaudeSpawn,
 }: ClaudeSpawnerOptions): SpawnPty {
   // Leftovers can only come from a crashed earlier run: the daemon never outlives its flights.
-  rmSync(hooksDir, { recursive: true, force: true });
+  // What cannot be removed (Windows refuses while another program has it open) is left: the files
+  // hold no secret, and failing here would keep the daemon, and so the app, from starting.
+  try {
+    rmSync(hooksDir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 });
+  } catch (err) {
+    console.error(`daemon: could not clear ${hooksDir}:`, err);
+  }
   mkdirSync(hooksDir, { recursive: true });
 
   return ({ flightId, cwd, args, cols, rows, hookToken, board }) => {
