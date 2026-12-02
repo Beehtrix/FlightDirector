@@ -4,6 +4,12 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- A mission tab restored at start no longer flashes "no longer known" before the daemon has sent its missions.
+- Saving a layout under a name that differs only in case from a saved one replaces it instead of adding a second.
+- The daemon refuses a flight or mission whose folder is not an absolute path, a flight id with anything but plain characters, and an owned path of `.` that names nothing.
+
 ## 1.5.1 (2026-12-02)
 
 ### Fixed
