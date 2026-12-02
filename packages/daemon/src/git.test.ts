@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   Coalescer,
   checkRelative,
+  execGit,
   GitError,
   GitService,
   inside,
@@ -17,6 +18,7 @@ import {
   ROOT_REUSE_MS,
   type RunGit,
 } from './git.js';
+import { runGitWrite } from './worktrees.js';
 
 describe('Coalescer', () => {
   it('runs once at a time per key; calls during a run share one next run', async () => {
@@ -124,6 +126,41 @@ describe('GitService', () => {
       expect(existsSync(marker)).toBe(true);
       await rm(marker);
       await svc.summary(dir);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never runs a repo's own git hooks, even for the daemon's writes", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd hooks '));
+    const marker = path.join(dir, 'ran.txt');
+    const run = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    try {
+      run('init', '-q', '-b', 'main');
+      await writeFile(path.join(dir, 'a.txt'), 'x\n');
+      run('add', '.');
+      run('commit', '-q', '-m', 'first');
+      const script = `#!/bin/sh\necho hit >> "${marker.replace(/\\/g, '/')}"\n`;
+      for (const hook of ['post-checkout', 'post-merge', 'reference-transaction']) {
+        await writeFile(path.join(dir, '.git', 'hooks', hook), script, { mode: 0o755 });
+      }
+      // Plain git runs them, so the checks below mean something.
+      run('update-ref', 'refs/heads/plain', 'HEAD');
+      expect(existsSync(marker)).toBe(true);
+      await rm(marker);
+      const tip = run('rev-parse', 'HEAD').trim();
+      expect(await execGit(dir, ['update-ref', 'refs/heads/moved', tip])).toMatchObject({
+        code: 0,
+      });
+      expect(await execGit(dir, ['branch', '-d', 'moved'])).toMatchObject({ code: 0 });
+      await runGitWrite(dir, ['worktree', 'add', '-b', 'side', path.join(dir, 'side'), 'HEAD']);
+      expect(existsSync(path.join(dir, 'side', 'a.txt'))).toBe(true);
       expect(existsSync(marker)).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });
