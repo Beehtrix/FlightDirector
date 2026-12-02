@@ -227,6 +227,11 @@ export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
     goal: 'Raise test coverage where it matters most: code on the main user path, anything that writes data, and code with complex branching. Add tests for the missing cases, and fix any bug the new tests uncover.',
   },
   {
+    id: 'public',
+    name: 'Before going public',
+    goal: "Check this repo before it is made public, so that nothing in it can expose or compromise its owner. Look at every tracked file and at the whole git history (every commit on every branch and tag, including files deleted since), not only the current tree. Find: secrets of any kind (API keys, tokens, passwords, private keys, connection strings, webhook URLs); local paths and machine details (drive and home folder paths, user names, computer names); personal information (real names, email addresses, phone numbers, addresses), including commit author names and emails and text inside images and screenshots; internal or private addresses (hostnames, IPs, private repos, dashboards, issue links that will not resolve for outsiders); files that should never have been committed (.env files, credentials, logs, local settings, reports, build output); and anything that says the project is private, or a missing licence, security policy, or contribution guide. Never write a secret's value anywhere: give its kind, file, line, and commit, with at most its first four characters. Fix what is safe to fix in the current tree: replace local paths and personal details with neutral examples, remove files that do not belong, add ignore rules, and add a test or check that keeps them out where one fits. Do not rewrite history, force anything, or push. Finish with a report for the owner: what you fixed; every finding that is still in the git history, with its commits, since only they can decide whether to rewrite history or start from a clean first commit; every secret that must be revoked and replaced whatever else is done, because removing it from the files does not make it safe; and what you could not check.",
+  },
+  {
     id: 'docs',
     name: 'Docs',
     goal: 'Bring the docs in line with the code: the README, the docs folder, and comments on public APIs. Fix instructions that no longer work, document what is missing, and remove what describes things that are gone.',

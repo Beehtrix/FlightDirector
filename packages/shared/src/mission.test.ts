@@ -253,7 +253,14 @@ describe('goal templates and standing instructions', () => {
       'Full audit',
       'Open issues',
       'New feature',
+      'Before going public',
     ]);
+    // The scan before going public covers the history and never repeats a secret.
+    const scan = MISSION_TEMPLATES.find((t) => t.id === 'public')?.goal ?? '';
+    expect(scan).toMatch(/whole git history/);
+    expect(scan).toMatch(/Never write a secret's value/);
+    expect(scan).toMatch(/Do not rewrite history, force anything, or push/);
+    expect(scan.length).toBeLessThanOrEqual(8000);
     // Plain text, in the project's own style.
     for (const t of MISSION_TEMPLATES) expect(t.goal).not.toMatch(/\u2014/);
   });
