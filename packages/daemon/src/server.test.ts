@@ -416,6 +416,55 @@ describe('hooks API', () => {
     );
   });
 
+  it('types a held send_member at the member Stop, then tells the Director (#221)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const constellation = { id, name: 'Refunds' };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: [] }] },
+      approved: true,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const director = registry.create(previous.cwd, {
+      constellation,
+      role: 'director',
+      name: 'Flight Director',
+    });
+    const api = registry.create(previous.cwd, { constellation, name: 'api' });
+    const hook = (f: typeof api, body: object) =>
+      call('POST', `/hooks/${f.id}`, body, hookTokens.get(f.id));
+    const typed = (i: number) => ptys[i]?.writes.join('') ?? '';
+    await hook(director, { hook_event_name: 'Stop' });
+    await hook(api, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(api.id).status).toBe('working');
+    const res = await call(
+      'POST',
+      `/mcp/${director.id}`,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'send_member', arguments: { name: 'api', text: 'Use the v2 route.' } },
+      },
+      hookTokens.get(director.id),
+    );
+    expect((await res.json()).result.content[0].text).toBe('held until api finishes its turn');
+    expect(typed(1)).toBe('');
+    await hook(api, { hook_event_name: 'Stop', last_assistant_message: 'Endpoint built.' });
+    expect(typed(1)).toContain('Use the v2 route.');
+    expect(typed(0)).toContain(
+      '[FlightDirector] api finished a turn and was then given the note held for it, so it is working again: Endpoint built.',
+    );
+  });
+
   it('abandons a mission for the app only, and never one that landed', async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     const add = (mid: string, landedAt: number | null) =>
