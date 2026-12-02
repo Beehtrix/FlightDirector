@@ -671,7 +671,9 @@ export function Board({
                   <SidePanel
                     state={gitPanel}
                     onChange={setGitPanel}
-                    flightId={gitFlight}
+                    // A closed flight is gone from the daemon: the panel waits for the next focus
+                    // instead of asking about a flight that no longer exists.
+                    flightId={flights.some((f) => f.id === gitFlight) ? gitFlight : null}
                     git={git}
                     onOpenDiff={onOpenDiff}
                     onOpenFile={onOpenFile}
