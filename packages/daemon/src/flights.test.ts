@@ -490,6 +490,21 @@ describe('launch options', () => {
     expect(registry.create(CWD).promptPending).toBe(false);
   });
 
+  it('stops saying a first prompt is waiting once the user sent a prompt of their own', () => {
+    // SessionStart is the one hook that needs curl, so it can be the only one missing. The first
+    // prompt is then never typed, and the user's own prompt drops it: nothing is waiting any more
+    // (a Director's notes are held back for as long as the flag says one is).
+    const { pty, registry } = promptRegistry();
+    const { id } = registry.create(CWD, { prompt: 'fix it' });
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id)).toMatchObject({ promptPending: false, status: 'working' });
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ promptPending: false }] });
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(pty.writes).toEqual([]);
+  });
+
   it('types a hand-sent first prompt again at SessionStart if Claude never took it', () => {
     // Sent by hand while Claude's folder trust prompt was showing: the dialog swallowed it.
     const { pty, timers, registry } = promptRegistry();

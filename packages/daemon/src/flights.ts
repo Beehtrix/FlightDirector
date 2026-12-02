@@ -309,8 +309,14 @@ export class FlightRegistry {
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;
-      // Whatever Claude took, a first prompt typed by hand is no longer waiting.
+      // Whatever Claude took, a first prompt typed by hand is no longer waiting. Nor is one that
+      // was never typed (SessionStart did not arrive): it is dropped here, so the flag must not
+      // go on saying it waits.
       flight.prompt = null;
+      if (flight.info.promptPending) {
+        flight.info.promptPending = false;
+        changed = true;
+      }
     }
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;
