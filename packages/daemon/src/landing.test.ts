@@ -1,10 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanupMission, type DirectorServices, wireMissionCleanup } from './director.js';
+import {
+  abandonMission,
+  cleanupMission,
+  type DirectorServices,
+  wireMissionCleanup,
+} from './director.js';
 import { GitService } from './git.js';
 import { LandingService } from './landing.js';
 import { type MissionRecord, MissionService } from './missions.js';
@@ -199,61 +204,167 @@ describe('LandingService', () => {
 });
 
 describe('cleanupMission', () => {
-  // No flight on the board: the member's row was closed, or the daemon restarted after landing.
+  // By default no flight is on the board: rows were closed, or the daemon restarted after landing.
   const services = (missions: MissionService, flights: FlightInfo[] = []) => {
     const cleared: string[] = [];
+    const stopped: string[] = [];
+    const changes = new Set<() => void>();
     const s = {
       registry: {
         list: () => flights,
-        stop: () => undefined,
+        stop: (id: string) => {
+          stopped.push(id);
+          const f = flights.find((x) => x.id === id);
+          if (f) Object.assign(f, { exit: { exitCode: 1 }, stopped: true, status: 'exited' });
+        },
         clearWorktree: (id: string) => cleared.push(id),
+        onChange: (l: () => void) => changes.add(l),
       },
       missions,
+      settings: { get: async () => ({}) },
       worktrees: new WorktreeService(new GitService()),
       landing: new LandingService(),
     } as unknown as DirectorServices;
-    return { s, cleared };
+    const changed = () => {
+      for (const l of changes) l();
+    };
+    return { s, cleared, stopped, changed };
   };
-
-  it('removes the mission worktrees and branches it finds in git, with no flight to go by', async () => {
+  const landed = async () => {
     const missions = new MissionService(null, null);
     await missions.add({ ...m(), landedAt: 1 });
     await new LandingService().land(m(), crew());
+    return missions;
+  };
+  const lastLog = async (missions: MissionService) => (await missions.readLog(ID)).at(-1)?.text;
+
+  it('removes the mission worktrees and branches it finds in git, with no flight to go by', async () => {
+    const missions = await landed();
     const { s } = services(missions);
-    await cleanupMission(s, ID);
+    expect(await cleanupMission(s, ID)).toBe(true);
     expect(existsSync(director)).toBe(false);
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
     expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
-    expect((await missions.readLog(ID)).at(-1)?.text).toBe(
-      'Cleaned up: removed 1 worktree and deleted 2 branches.',
-    );
+    expect(await lastLog(missions)).toBe('Cleaned up: removed 1 worktree and deleted 2 branches.');
   });
 
   it('keeps a worktree with uncommitted changes, and says so', async () => {
-    const missions = new MissionService(null, null);
-    await missions.add({ ...m(), landedAt: 1 });
-    await new LandingService().land(m(), crew());
+    const missions = await landed();
     writeFileSync(path.join(director, 'wip.txt'), 'wip\n');
     const { s, cleared } = services(missions, crew());
-    await cleanupMission(s, ID);
+    // Nothing more can be done about it, so cleanup is finished.
+    expect(await cleanupMission(s, ID)).toBe(true);
     expect(existsSync(director)).toBe(true);
     expect(cleared).toEqual([]);
-    expect((await missions.readLog(ID)).at(-1)?.text).toMatch(
+    expect(await lastLog(missions)).toMatch(
       /removed 0 worktrees and deleted 1 branch\. Kept: dir's worktree \(1 uncommitted file\)/,
     );
   });
 
+  it('leaves a landed mission its Director, and finishes once the Director has ended', async () => {
+    const missions = await landed();
+    const api = path.join(base, 'api again');
+    git(repo, 'worktree', 'add', '-q', api, 'constellation/refunds/api');
+    const flights = [
+      flight('dir', {
+        role: 'director',
+        exit: null,
+        status: 'done',
+        worktree: { repo, path: director, branch: 'constellation/refunds/landing' },
+      }),
+      flight('api', {
+        exit: null,
+        status: 'done',
+        worktree: { repo, path: api, branch: 'constellation/refunds/api' },
+      }),
+    ];
+    const { s, stopped, changed } = services(missions, flights);
+    const { cleanup } = wireMissionCleanup(s, 10);
+    await cleanup(ID);
+    // The member is stopped and gone; the Director, its worktree, and its branch stay.
+    expect(stopped).toEqual(['api']);
+    expect(existsSync(api)).toBe(false);
+    expect(existsSync(director)).toBe(true);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).toContain('landing');
+    expect(missions.get(ID)?.cleanedAt).toBeUndefined();
+    expect(await lastLog(missions)).toBe(
+      'Cleaned up the crew: removed 1 worktree and deleted 1 branch. The Flight Director stays so you can talk to it; its worktree and branch go when its session ends.',
+    );
+    // The user closes the Director: the rest goes.
+    changed();
+    Object.assign(flights[0] as FlightInfo, { exit: { exitCode: 0 }, status: 'exited' });
+    changed();
+    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)), {
+      timeout: 20_000,
+    });
+    expect(existsSync(director)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
+  });
+
+  it('deletes the folder git left behind when a file in it was held open', async () => {
+    const missions = await landed();
+    // Git has dropped the worktree but could not delete its folder: what a session that is
+    // still letting go of its files leaves behind.
+    const left = path.join(path.dirname(repo), '.flights', 'shop', 'refunds-api');
+    git(repo, 'worktree', 'add', '-q', left, 'constellation/refunds/api');
+    const svc = new WorktreeService(new GitService());
+    rmSync(path.join(left, '.git'));
+    git(repo, 'worktree', 'prune');
+    expect(existsSync(left)).toBe(true);
+    await svc.removeAll({ repo, path: left }, undefined, 1);
+    expect(existsSync(left)).toBe(false);
+    // A folder that is not in the worktree folder is never deleted this way.
+    const elsewhere = path.join(base, 'not a worktree');
+    mkdirSync(elsewhere);
+    await expect(svc.removeAll({ repo, path: elsewhere }, undefined, 1)).rejects.toThrow();
+    expect(existsSync(elsewhere)).toBe(true);
+    expect(missions.get(ID)).toBeDefined();
+  });
+
   it('cleans up at start a mission that landed but was never cleaned', async () => {
-    const missions = new MissionService(null, null);
-    await missions.add({ ...m(), landedAt: 1 });
-    await new LandingService().land(m(), crew());
+    const missions = await landed();
     const { s } = services(missions);
-    (s.registry as unknown as { onHook: () => void }).onHook = () => undefined;
     wireMissionCleanup(s);
     // Cleanup runs several git commands; on a busy machine that takes more than a second.
     await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)), {
       timeout: 20_000,
     });
     expect(existsSync(director)).toBe(false);
+  });
+
+  it('abandons a mission: everything stops, merged branches go, unmerged work stays', async () => {
+    const missions = new MissionService(null, null);
+    await missions.add(m());
+    // web has work that was never merged.
+    const web = path.join(base, 'web');
+    git(repo, 'worktree', 'add', '-q', '-b', 'constellation/refunds/web', web, 'main');
+    commit(web, 'web.txt', 'web work');
+    const flights = [
+      flight('dir', {
+        role: 'director',
+        exit: null,
+        status: 'working',
+        worktree: { repo, path: director, branch: 'constellation/refunds/landing' },
+      }),
+      flight('web', {
+        exit: null,
+        status: 'working',
+        worktree: { repo, path: web, branch: 'constellation/refunds/web' },
+      }),
+    ];
+    const { s, stopped } = services(missions, flights);
+    const { cleanup } = wireMissionCleanup(s, 10);
+    await abandonMission(s, ID, cleanup);
+    expect(stopped.sort()).toEqual(['dir', 'web']);
+    expect(missions.get(ID)).toMatchObject({ abandonedAt: expect.any(Number), landedAt: null });
+    expect(existsSync(web)).toBe(false);
+    expect(existsSync(director)).toBe(false);
+    // main never moved, and the unmerged branches are still there to pick up.
+    expect(git(repo, 'log', '--format=%s', 'main')).toBe('first');
+    expect(git(repo, 'branch', '--list', 'constellation/refunds/web')).toContain('web');
+    expect(await lastLog(missions)).toMatch(
+      /Kept: .*constellation\/refunds\/web \(.*not fully merged/,
+    );
+    await expect(abandonMission(s, 'nope', cleanup)).rejects.toThrow(/unknown mission/);
   });
 });

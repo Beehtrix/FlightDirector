@@ -41,8 +41,12 @@ export const MissionRecord = z.object({
   owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(MAX_OWNERS),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
-  /** When its worktrees and branches were cleaned up after landing; unset until then. */
+  /** When its worktrees and branches were cleaned up after it ended; unset until then. */
   cleanedAt: z.number().optional(),
+  /** When the user abandoned it (it never landed). */
+  abandonedAt: z.number().optional(),
+  /** Why the last `land` was refused, until one succeeds. */
+  landRefused: z.string().max(2000).optional(),
 });
 export type MissionRecord = z.infer<typeof MissionRecord>;
 
@@ -64,13 +68,18 @@ export function missionFlights(
   };
 }
 
+/** Whether a mission is over: landed, or abandoned by the user. */
+export const missionEnded = (r: MissionRecord): boolean =>
+  r.landedAt !== null || r.abandonedAt !== undefined;
+
 /**
- * Where a mission is: landed once landed; stopped when its Director has ended without landing;
+ * Where a mission is: landed once landed; abandoned once the user gave it up; stopped when its Director has ended without landing;
  * otherwise planning (no plan), approval (a plan waits), working (a member is busy), or
  * integrating (members started and none busy: the Director merges and tests).
  */
 export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): MissionPhase {
   if (r.landedAt !== null) return 'landed';
+  if (r.abandonedAt !== undefined) return 'abandoned';
   const { director, members } = missionFlights(r.id, flights);
   if (!director || !live(director)) return 'stopped';
   if (!r.plan) return 'planning';
@@ -124,6 +133,7 @@ export function missionInfo(
     permissions: [...permissions],
     createdAt: r.createdAt,
     landedAt: r.landedAt,
+    ...(r.landRefused && r.landedAt === null ? { landRefused: r.landRefused } : {}),
   };
 }
 
@@ -140,7 +150,7 @@ export function missionsToForget(
   keep = MAX_ENDED_MISSIONS,
 ): string[] {
   const ended = records.filter(
-    (r) => r.landedAt !== null || !flights.some((f) => f.constellation?.id === r.id),
+    (r) => missionEnded(r) || !flights.some((f) => f.constellation?.id === r.id),
   );
   return [...ended]
     .sort((a, b) => b.createdAt - a.createdAt)

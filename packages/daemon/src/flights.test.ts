@@ -3,13 +3,16 @@ import path from 'node:path';
 import { FLIGHT_COLORS, type ServerMessage, TILE_SCROLLBACK } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DRAFT_MS,
   FlightError,
   FlightRegistry,
   HOOKS_MISSING_MS,
+  hasPrintable,
   PROMPT_ENTER_DELAY_MS,
   PROMPT_IN_FLIGHT_MS,
   type PtyLike,
   promptPaste,
+  readable,
   SUMMARY_LENGTH,
   type Subscriber,
   summarize,
@@ -142,6 +145,54 @@ describe('FlightRegistry', () => {
     expect(data).toContain('line 1999');
     expect(data).toContain(`line ${String(1999 - TILE_SCROLLBACK).padStart(4, '0')}`);
     expect(data).not.toContain('line 0100');
+  });
+
+  it('knows when the user is writing a prompt that is not sent yet', () => {
+    const { registry, clock } = setup();
+    const { id } = registry.create(CWD);
+    expect(registry.hasDraft(id)).toBe(false);
+    // Arrow keys and focus reports are not text.
+    registry.input(id, '\x1b[A');
+    registry.input(id, '\x1b[I');
+    expect(registry.hasDraft(id)).toBe(false);
+    registry.input(id, 'fix the');
+    expect(registry.hasDraft(id)).toBe(true);
+    registry.input(id, '\r');
+    expect(registry.hasDraft(id)).toBe(false);
+    registry.input(id, 'never mind');
+    registry.input(id, '\x03');
+    expect(registry.hasDraft(id)).toBe(false);
+    // A draft left alone stops counting, so notes are not held for ever.
+    registry.input(id, 'half a thought');
+    clock.now += DRAFT_MS + 1;
+    expect(registry.hasDraft(id)).toBe(false);
+    expect(registry.hasDraft('nope')).toBe(false);
+    expect(hasPrintable('\x1b[200~pasted\x1b[201~')).toBe(true);
+    expect(hasPrintable('\x1b[1;5C\x7f\t')).toBe(false);
+    // The terminal's own answers (a colour, the device) are not typing either.
+    expect(hasPrintable('\x1b]11;rgb:0d0d/1111/1717\x07')).toBe(false);
+    expect(hasPrintable('\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b[?1;2c')).toBe(false);
+    expect(hasPrintable('\x1bP1$r0m\x1b\\')).toBe(false);
+    expect(hasPrintable('\x1bb')).toBe(false);
+    expect(hasPrintable('\x1b]11;rgb:0d0d/1111/1717\x07x')).toBe(true);
+  });
+
+  it('sends the board a flight list it can read, whatever one flight holds', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    const good = registry.list();
+    expect(readable(good)).toEqual(good);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // More edited files than the schema allows would make the board drop the whole list.
+    const bad = [{ ...good[0], id, touched: Array(100_000).fill('a.ts') }] as typeof good;
+    const sent = readable(bad);
+    expect(sent[0]).not.toHaveProperty('touched');
+    expect(sent[0]?.id).toBe(id);
+    expect(errors).toHaveBeenCalledWith(
+      expect.stringMatching(/did not pass the board schema/),
+      expect.stringMatching(/touched/),
+    );
+    errors.mockRestore();
   });
 
   it('writes input and resizes both the pty and the mirror', () => {

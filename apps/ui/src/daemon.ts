@@ -96,6 +96,8 @@ export interface FlightActions {
   approvePlan(missionId: string, plan: MissionPlan): Promise<void>;
   /** Tell a mission's Director what to change in its plan. */
   changePlan(missionId: string, text: string): Promise<void>;
+  /** Abandon a mission that has not landed: its flights stop and its worktrees are removed. */
+  abandonMission(missionId: string): Promise<void>;
   /** Answer a permission a mission's flight is waiting on. Only the user does this. */
   answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
 }
@@ -116,6 +118,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     changePlan: async (id, text) => {
       await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/change`, { text });
+    },
+    abandonMission: async (id) => {
+      await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/abandon`);
     },
     answerPermission: async (id, cardId, answer) => {
       await request(

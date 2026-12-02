@@ -147,12 +147,14 @@ export class LandingService {
   async deleteBranches(
     mission: MissionRecord,
     started: readonly string[],
+    landing = true,
   ): Promise<{ deleted: string[]; kept: string[] }> {
     const where = (await this.#checkout(mission.repo, mission.base)) ?? mission.repo;
     const branches = [
       ...new Set([
         ...started.map((n) => memberBranch(mission.name, n)),
-        landingBranch(mission.name),
+        // The Director's own branch stays while the Director does.
+        ...(landing ? [landingBranch(mission.name)] : []),
       ]),
     ];
     const deleted: string[] = [];

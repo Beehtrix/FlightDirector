@@ -318,6 +318,38 @@ describe('hooks API', () => {
     ]);
   });
 
+  it('abandons a mission for the app only, and never one that landed', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const add = (mid: string, landedAt: number | null) =>
+      missions.add({
+        id: mid,
+        name: mid === id ? 'Refunds' : 'Done',
+        goal: 'g',
+        repo: previous.cwd,
+        base: 'main',
+        args: [],
+        cap: 6,
+        plan: null,
+        approved: false,
+        owners: [],
+        createdAt: 1,
+        landedAt,
+      });
+    await add(id, null);
+    const done = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6c';
+    await add(done, 5);
+    const member = registry.create(previous.cwd, { constellation: { id, name: 'Refunds' } });
+    const own = hookTokens.get(member.id) as string;
+    expect((await call('POST', `/missions/${id}/abandon`, undefined, own)).status).toBe(401);
+    expect((await call('POST', `/missions/${done}/abandon`)).status).toBe(409);
+    expect((await call('POST', '/missions/nope/abandon')).status).toBe(404);
+    const res = await call('POST', `/missions/${id}/abandon`);
+    expect(res.status).toBe(200);
+    expect((await res.json()).phase).toBe('abandoned');
+    expect(missions.get(id)?.abandonedAt).toEqual(expect.any(Number));
+    expect(registry.info(member.id).stopped).toBe(true);
+  });
+
   it('approves only the plan the user read, and only with the app token', async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     const shown = {

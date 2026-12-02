@@ -27,6 +27,7 @@ import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { handleMcp, NoteBoard } from './board.js';
 import {
+  abandonMission,
   callDirectorTool,
   DirectorInbox,
   type DirectorServices,
@@ -227,9 +228,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     landing: given.landing ?? new LandingService(),
   };
   const inbox = new DirectorInbox(given.registry, services.missions);
-  const full = { ...services, inbox };
   wireDirectorNotes(given.registry, services.missions, inbox);
-  wireMissionCleanup(directorServices(services));
+  const { cleanup } = wireMissionCleanup(directorServices(services));
+  const full = { ...services, inbox, cleanup };
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -380,6 +381,8 @@ async function handleHttp(
     permissions: PermissionDesk;
     landing: LandingService;
     inbox: DirectorInbox;
+    /** Cleans up a mission that is over (see wireMissionCleanup). */
+    cleanup: (missionId: string) => Promise<void>;
   },
 ): Promise<void> {
   const { registry, layouts, resume, git, settings, files, launches, worktrees, recent } = services;
@@ -609,6 +612,30 @@ async function handleHttp(
       text: `${how}: ${done.card.tool} ${done.card.summary}`,
     });
     sendJson(res, 200, {});
+    return;
+  }
+
+  // Abandon a mission that has not landed (docs/SPEC.md, Flight Director, step 6): the app's
+  // token only, so no flight can end a mission. Its flights stop and its clean worktrees and
+  // merged branches go; unmerged work stays on its branch.
+  const abandonMatch = /^\/missions\/([^/]+)\/abandon$/.exec(pathname);
+  if (abandonMatch && req.method === 'POST') {
+    const id = decodeURIComponent(abandonMatch[1] as string);
+    const mission = services.missions.get(id);
+    if (!mission) {
+      sendJson(res, 404, { error: `no mission with id ${id}` });
+      return;
+    }
+    if (mission.landedAt !== null) {
+      sendJson(res, 409, { error: 'This mission has already landed.' });
+      return;
+    }
+    await abandonMission(directorServices(services), id, services.cleanup);
+    sendJson(
+      res,
+      200,
+      missionList(services).find((m) => m.id === id),
+    );
     return;
   }
 

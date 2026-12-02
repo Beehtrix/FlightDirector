@@ -285,8 +285,7 @@ export function Board({
 
   // The mission view's actions (step 5). One stable object, reading the latest handlers, so a
   // mission tile does not read its log again on every render.
-  const latestMission = useRef({ approvePlan, api });
-  latestMission.current = { approvePlan, api };
+  const latestMission = useRef({ approvePlan, api, resume: (_: FlightInfo) => {} });
   const missionActions = useMemo<MissionActions>(
     () => ({
       loadLog: async (id) => {
@@ -306,6 +305,8 @@ export function Board({
         const flight = useBoard.getState().flights.find((f) => f.id === flightId);
         if (flight) revealFlight(latestMission.current.api, flight);
       },
+      abandon: (id) => actions.abandonMission(id),
+      resumeFlight: (flight) => latestMission.current.resume(flight),
     }),
     [actions, launches],
   );
@@ -357,6 +358,7 @@ export function Board({
   };
   const onResumeExited = (flight: FlightInfo) =>
     replaceExited(flight, actions.resume, 'resume the flight');
+  latestMission.current = { approvePlan, api, resume: onResumeExited };
   // Start an exited flight with no conversation again in place, as resume does.
   const onRestartExited = (flight: FlightInfo) =>
     replaceExited(flight, actions.restart, 'start the flight again');

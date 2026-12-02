@@ -3,7 +3,7 @@
 // with fixed read-only git queries after the Director runs a shell command or finishes a turn.
 import { type FlightInfo, type HookPayload, landingBranch } from '@fd/shared';
 import type { RunGit } from './git.js';
-import type { MissionService } from './missions.js';
+import { type MissionService, missionEnded } from './missions.js';
 
 /** New commits logged at once, so a big merge does not flood the log. */
 const MAX_LINES = 10;
@@ -36,7 +36,7 @@ export class LandingWatch {
    */
   async prime(): Promise<void> {
     for (const mission of this.#missions.list()) {
-      if (mission.landedAt !== null) continue;
+      if (missionEnded(mission)) continue;
       const tip = await this.#tip(mission.repo, mission.name);
       if (tip) this.#seen.set(mission.id, tip);
     }
@@ -72,7 +72,7 @@ export class LandingWatch {
   /** Log the commits on the mission's branch since the last look (since the base, the first time). */
   async check(missionId: string): Promise<void> {
     const mission = this.#missions.get(missionId);
-    if (!mission || mission.landedAt !== null) return;
+    if (!mission || missionEnded(mission)) return;
     const tip = await this.#tip(mission.repo, mission.name);
     if (!tip) return;
     const from = this.#seen.get(missionId) ?? mission.base;

@@ -1,6 +1,7 @@
-import type { MissionLogEntry, MissionPlan, PermissionAnswer } from '@fd/shared';
+import type { FlightInfo, MissionLogEntry, MissionPlan, PermissionAnswer } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { crewRows, logLabel, missionPhaseText } from './constellation';
+import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
 import { StatusDot } from './StatusDot';
@@ -15,6 +16,10 @@ export interface MissionActions {
   answerPermission: (missionId: string, cardId: string, answer: PermissionAnswer) => Promise<void>;
   /** Show a flight on the board. */
   showFlight: (flightId: string) => void;
+  /** Abandon a mission that has not landed. */
+  abandon: (missionId: string) => Promise<void>;
+  /** Resume an exited flight in place (a stopped mission's Director). */
+  resumeFlight: (flight: FlightInfo) => void;
 }
 
 const NO_LOG: MissionLogEntry[] = [];
@@ -56,9 +61,11 @@ export function MissionPanel({
         <p className="mission-goal">{mission.goal}</p>
         <p className={`mission-phase phase-${mission.phase}`}>
           {missionPhaseText(mission)}
-          {mission.phase !== 'landed' && <span className="muted"> · lands on {mission.base}</span>}
+          {mission.phase !== 'landed' && mission.phase !== 'abandoned' && (
+            <span className="muted"> · lands on {mission.base}</span>
+          )}
         </p>
-        {director && (
+        {director && !director.exit && (
           <button
             type="button"
             className="link-button"
@@ -68,6 +75,7 @@ export function MissionPanel({
             Talk to the Director
           </button>
         )}
+        <MissionControls mission={mission} director={director} />
       </header>
 
       <PermissionCards

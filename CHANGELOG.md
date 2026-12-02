@@ -6,9 +6,22 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 A full audit of 1.4.0: the daemon, missions, the board, the desktop shell, and the docs.
 
+### New
+
+- **The Flight Director stays after landing**, so you can ask it about the work. It used to be stopped with its crew, leaving a tile that took no typing. Stop or close it when you are done, and its worktree and branch go then.
+- **Abandon mission...** and **Resume the Director** for a mission whose Director ended before landing. Abandon stops everything and removes the mission's worktrees; nothing lands, and work that was never merged stays on its branch. Any mission that has not landed can be abandoned from its view.
+- A mission now says when it is waiting on you: **Landing is waiting**, with the reason (for example uncommitted changes in your checkout), and **stopped before landing**, each with a toast.
+
 ### Fixed
 
 Safety:
+
+Missions:
+
+- Cleanup after a landing removes the worktree folders. A session that had just been stopped could still hold files open, which left every folder on disk (hundreds of megabytes) though git no longer knew them. Cleanup now waits, tries again, and removes what git left behind.
+- A mission's flights show as stopped once it has landed. The board could keep showing "done" for flights that had ended: the daemon now checks each flight before sending the list, so one bad value cannot leave the board showing old state.
+- A note from FlightDirector to the Director is no longer typed while you are writing in the Director's tile, which sent your half-written prompt along with it.
+- A plan proposed again with the same member names raises its toast again.
 
 - A malformed request to FlightDirector's local port, which any program on the PC could send, no longer stops the daemon and every flight with it.
 - FlightDirector's own git commands no longer run a repo's git hooks. A `post-checkout` hook ran when a launch made a worktree, and `post-merge` and `reference-transaction` hooks ran when a mission landed.

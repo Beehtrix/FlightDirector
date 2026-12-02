@@ -77,7 +77,7 @@ export function missionNews(
     if (m.phase === 'approval') {
       return [
         {
-          key: `${m.id}:plan:${m.plan?.members.map((x) => x.name).join(',') ?? ''}`,
+          key: `${m.id}:plan:${shortHash(JSON.stringify(m.plan))}`,
           directorId: m.directorId,
           title: `${m.name}: a plan is ready`,
           body: 'The Flight Director proposed a crew. Approve it, or ask for changes, in the app.',
@@ -94,6 +94,34 @@ export function missionNews(
         },
       ];
     }
+    // Both need the user: nothing moves until they act.
+    if (m.phase === 'stopped') {
+      return [
+        {
+          key: `${m.id}:stopped`,
+          directorId: m.directorId,
+          title: `${m.name} stopped before landing`,
+          body: 'Its Flight Director ended. Resume it, or abandon the mission, in the app.',
+        },
+      ];
+    }
+    if (m.landRefused && m.phase !== 'landed' && m.phase !== 'abandoned') {
+      return [
+        {
+          key: `${m.id}:refused:${shortHash(m.landRefused)}`,
+          directorId: m.directorId,
+          title: `${m.name}: landing is waiting`,
+          body: m.landRefused.length > 200 ? `${m.landRefused.slice(0, 200)}...` : m.landRefused,
+        },
+      ];
+    }
     return [];
   });
+}
+
+/** A short, stable key for a text (not for security). */
+function shortHash(text: string): string {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }

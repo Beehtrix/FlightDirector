@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   callDirectorTool,
   DirectorInbox,
@@ -44,8 +44,11 @@ function fakeRegistry() {
   const prompts: { id: string; text: string }[] = [];
   const changes = new Set<() => void>();
   const hooks = new Set<(id: string, p: HookPayload) => void>();
+  const drafts = new Set<string>();
   const registry = {
     list: () => flights.map((f) => ({ ...f })),
+    hasDraft: (id: string) => drafts.has(id),
+    drafts,
     promptFlights: (ids: string[], text: string) => {
       const sent: string[] = [];
       const skipped: { id: string; status: FlightInfo['status'] | null }[] = [];
@@ -296,9 +299,18 @@ describe('Director tools', () => {
     expect(git(repo, 'rev-parse', 'main')).toBe(before);
     expect(t.missions.get(t.mission.id)?.landedAt).toBeNull();
     await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    // A refusal only the user can clear is kept for the board, until a landing succeeds.
+    writeFileSync(path.join(repo, 'README.md'), 'mine\n');
+    expect((await t.call('land', { summary: 'Done.' })).text).toMatch(/uncommitted changes/);
+    expect(t.missions.get(t.mission.id)?.landRefused).toMatch(/uncommitted changes/);
+    git(repo, 'checkout', '-q', '--', 'README.md');
     const landed = await t.call('land', { summary: 'Done.' });
     expect(landed.isError).toBeFalsy();
     expect(landed.text).toMatch(/^Landed 1 commit on main/);
+    expect(landed.text).toMatch(/You stay here to answer the user/);
+    expect(t.missions.get(t.mission.id)?.landRefused).toBeUndefined();
+    expect((await t.call('propose_plan', plan)).text).toMatch(/already landed/);
+    expect((await t.call('crew_status', {})).isError).toBeFalsy();
     expect(git(repo, 'rev-parse', 'main')).toBe(git(dir, 'rev-parse', 'HEAD'));
     expect((await t.call('start_member', { name: 'api' })).text).toMatch(/already landed/);
     expect((await t.call('land', { summary: 'Again.' })).text).toMatch(/already landed/);
@@ -327,6 +339,21 @@ describe('DirectorInbox', () => {
       { id: t.me.id, text: '[FlightDirector] One.\n[FlightDirector] Two.' },
     ]);
     expect(t.inbox.queued(t.mission.id)).toEqual([]);
+  });
+
+  it('holds a note while the user is writing to the Director, then sends it', async () => {
+    const t = await setup('Draft', 3);
+    const inbox = new DirectorInbox(t.registry, t.missions, 10);
+    const dir = t.flights.find((f) => f.id === t.me.id) as FlightInfo;
+    dir.status = 'idle';
+    const drafts = (t.registry as unknown as { drafts: Set<string> }).drafts;
+    drafts.add(dir.id);
+    inbox.tell(t.mission.id, 'api finished a turn.');
+    await new Promise((r) => setTimeout(r, 40));
+    expect(t.prompts).toEqual([]);
+    drafts.clear();
+    await vi.waitFor(() => expect(t.prompts).toHaveLength(1));
+    inbox.dispose();
   });
 
   it('tries again shortly when the Director refuses a prompt it has not taken yet', async () => {

@@ -2,7 +2,7 @@
 // `git worktree add` and `git worktree remove` argument arrays, never a shell string. Branch and
 // base names are checked by the shared BranchName schema (never starting with -) and by git's own
 // check-ref-format before use.
-import { mkdir, realpath, stat } from 'node:fs/promises';
+import { mkdir, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
@@ -260,7 +260,56 @@ export class WorktreeService {
       worktree.path,
     ]);
   }
+
+  /**
+   * Remove a worktree and its folder, trying again while something still holds a file in it (a
+   * session that has just been stopped takes a moment to let go). Git drops its record of a
+   * worktree before it deletes the folder, so a held file leaves the folder behind, no longer a
+   * worktree; only then does the daemon delete the folder itself, and only one inside the
+   * worktree folder for this repo that holds no `.git`. Uncommitted changes are never thrown
+   * away: a worktree with any is refused by git, as in `remove`.
+   */
+  async removeAll(
+    worktree: Pick<FlightWorktree, 'repo' | 'path'>,
+    root?: string,
+    waitMs = REMOVE_WAIT_MS,
+  ): Promise<void> {
+    let last: unknown;
+    for (let i = 0; i < REMOVE_TRIES; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, waitMs * i));
+      const listed = async () =>
+        parseWorktreeList(await this.#run(worktree.repo, ['worktree', 'list', '--porcelain']))
+          .slice(1)
+          .some((w) => samePath(w.path, worktree.path));
+      try {
+        if (await listed()) await this.remove(worktree, false);
+      } catch (err) {
+        last = err;
+      }
+      if (!(await exists(worktree.path))) return;
+      const leftover =
+        !(await listed().catch(() => true)) &&
+        inWorktreeFolder(worktree.path, worktree.repo, root) &&
+        !(await exists(path.join(worktree.path, '.git')));
+      if (leftover) {
+        await rm(worktree.path, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 300,
+        }).catch((err: unknown) => {
+          last = err;
+        });
+        if (!(await exists(worktree.path))) return;
+      }
+    }
+    throw last instanceof Error ? last : new GitError(`could not remove ${worktree.path}`);
+  }
 }
+
+/** How often removeAll tries, and how long it waits before each later try. */
+export const REMOVE_TRIES = 4;
+export const REMOVE_WAIT_MS = 1500;
 
 /** How many git processes the worktree list runs at once. */
 export const GIT_CONCURRENCY = 4;

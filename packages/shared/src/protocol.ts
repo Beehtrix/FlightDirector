@@ -247,7 +247,8 @@ export type MissionPlan = z.infer<typeof MissionPlan>;
 /**
  * Where a mission is: planning (no plan yet), approval (a plan waits for the user), working
  * (members running), integrating (no member working: the Director merges and tests), landed,
- * or stopped (the Director ended without landing).
+ * stopped (the Director ended without landing; it can be resumed), or abandoned (the user gave
+ * it up).
  */
 export const MissionPhase = z.enum([
   'planning',
@@ -256,6 +257,7 @@ export const MissionPhase = z.enum([
   'integrating',
   'landed',
   'stopped',
+  'abandoned',
 ]);
 export type MissionPhase = z.infer<typeof MissionPhase>;
 
@@ -308,6 +310,8 @@ export const MissionInfo = z.object({
   permissions: z.array(PermissionCard).max(100),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
+  /** Why the Director's last try to land was refused, while the mission has not landed. */
+  landRefused: z.string().max(2000).optional(),
 });
 export type MissionInfo = z.infer<typeof MissionInfo>;
 

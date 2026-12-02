@@ -8,6 +8,7 @@ import {
 } from '@fd/shared';
 import { useState } from 'react';
 import { missionPhaseText, noteLine, overlapCount } from './constellation';
+import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
 import { useBoard } from './store';
@@ -89,6 +90,12 @@ export function ConstellationHead({
         <PermissionCards
           mission={mission}
           onAnswer={(cardId, answer) => onAnswerPermission(mission.id, cardId, answer)}
+        />
+      )}
+      {mission && (mission.phase === 'stopped' || mission.landRefused) && (
+        <MissionControls
+          mission={mission}
+          director={members.find((f) => f.id === mission.directorId)}
         />
       )}
       {mission?.phase === 'approval' && (

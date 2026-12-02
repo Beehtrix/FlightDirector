@@ -89,7 +89,14 @@ export class DaemonClient {
     };
     socket.onmessage = (event) => {
       const msg = parseMessage(ServerMessage, String(event.data));
-      if (!msg) return;
+      if (!msg) {
+        // Dropped, so the board keeps what it had; say so where a developer can find it.
+        console.error(
+          'board: a message from the daemon did not pass the schema:',
+          String(event.data).slice(0, 300),
+        );
+        return;
+      }
       if (msg.type === 'flights') onFlights(msg.flights);
       else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
       else if (msg.type === 'settings') onSettings(msg.settings);

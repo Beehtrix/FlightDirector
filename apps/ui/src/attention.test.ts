@@ -118,7 +118,7 @@ describe('missionNews', () => {
   it('tells of a plan to approve, and of a recent landing only', () => {
     expect(missionNews([mission({})], 0)).toEqual([
       {
-        key: 'm1:plan:api',
+        key: expect.stringMatching(/^m1:plan:[0-9a-z]+$/),
         directorId: 'd1',
         title: 'Refunds: a plan is ready',
         body: 'The Flight Director proposed a crew. Approve it, or ask for changes, in the app.',
@@ -132,5 +132,26 @@ describe('missionNews', () => {
     expect(missionNews([landed], 1_000 + 11 * 60_000)).toEqual([]);
     expect(missionNews([mission({ phase: 'working' })], 0)).toEqual([]);
     expect(missionNews([mission({ directorId: null })], 0)).toEqual([]);
+  });
+
+  it('tells of a changed plan again, a Director that ended early, and a landing that waits', () => {
+    const key = (m: MissionInfo) => missionNews([m], 0)[0]?.key;
+    const first = mission({});
+    const changed = mission({
+      plan: { summary: 'Other.', members: first.plan?.members ?? [] },
+    });
+    // The same member names with another plan is news again.
+    expect(key(changed)).not.toBe(key(first));
+    expect(missionNews([mission({ phase: 'stopped' })], 0)[0]).toMatchObject({
+      key: 'm1:stopped',
+      title: 'Refunds stopped before landing',
+    });
+    const waiting = mission({ phase: 'integrating', landRefused: 'Your checkout has changes.' });
+    expect(missionNews([waiting], 0)[0]).toMatchObject({
+      title: 'Refunds: landing is waiting',
+      body: 'Your checkout has changes.',
+    });
+    // Once landed or abandoned, an old refusal says nothing.
+    expect(missionNews([{ ...waiting, phase: 'abandoned' }], 0)).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import { DIRECTOR_NAME, MissionConflict, missionList, startMission } from './mis
 import {
   type MissionRecord,
   MissionService,
+  missionEnded,
   missionInfo,
   missionPhase,
   missionsToForget,
@@ -72,6 +73,20 @@ describe('missionPhase', () => {
     const done = flight('api', { status: 'done' });
     expect(missionPhase(record({ plan, approved: true }), [director, done])).toBe('integrating');
     expect(missionPhase(record({ landedAt: 5 }), [])).toBe('landed');
+  });
+
+  it('is abandoned once the user gave it up, whatever its flights do', () => {
+    const director = flight('d', { role: 'director', constellation: { id: ID, name: 'Refunds' } });
+    const r = record({ plan, approved: true, abandonedAt: 5 });
+    expect(missionPhase(r, [director])).toBe('abandoned');
+    expect(missionPhase(r, [])).toBe('abandoned');
+    expect(missionEnded(r)).toBe(true);
+    expect(missionEnded(record())).toBe(false);
+    // A refused landing shows on the board until the mission lands.
+    expect(missionInfo(record({ landRefused: 'Dirty.' }), [director]).landRefused).toBe('Dirty.');
+    expect(
+      missionInfo(record({ landRefused: 'Dirty.', landedAt: 9 }), [director]),
+    ).not.toHaveProperty('landRefused');
   });
 
   it('is stopped once its Director has ended without landing', () => {

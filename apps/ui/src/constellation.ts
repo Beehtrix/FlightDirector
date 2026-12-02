@@ -131,7 +131,9 @@ export function missionPhaseText(m: Pick<MissionInfo, 'phase' | 'base' | 'starte
     case 'landed':
       return `Landed on ${m.base}`;
     case 'stopped':
-      return 'Stopped';
+      return 'Stopped before landing';
+    case 'abandoned':
+      return 'Abandoned';
   }
 }
 

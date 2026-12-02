@@ -171,8 +171,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 The Director merges each member's work into its own branch, runs the tests, and
                 lands the result on your base branch (fast-forward only; nothing is pushed). If your
                 checkout of that branch has uncommitted changes, it waits and tells you. Then it
-                removes the crew's worktrees and branches. The mission view and its log, opened from
-                the mission's name in the sidebar, show every step.
+                removes the crew's worktrees and branches. The Director stays so you can ask it
+                about the work; stop or close it when you are done. If a Director ends before
+                landing, the mission offers <strong>Resume the Director</strong> and{' '}
+                <strong>Abandon mission...</strong> (nothing lands; unmerged work stays on its
+                branch). The mission view and its log, opened from the mission's name in the
+                sidebar, show every step.
               </li>
               <li>
                 Under <strong>Advanced</strong>: the base branch, permission mode and model, how

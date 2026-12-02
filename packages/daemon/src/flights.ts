@@ -8,6 +8,7 @@ import {
   type FlightConflict,
   type FlightExit,
   type FlightInfo,
+  FlightInfo as FlightInfoSchema,
   type FlightRole,
   type FlightStatus,
   type FlightWorktree,
@@ -146,6 +147,8 @@ interface Flight {
    * whichever is first. A flag beside the status, not a status. 0 when there is none.
    */
   promptUntil: number;
+  /** When text was last typed into the tile and not yet sent; 0 for none. */
+  draftAt: number;
   pty: PtyLike;
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
@@ -247,6 +250,7 @@ export class FlightRegistry {
       typedByHand: false,
       hooked: false,
       promptUntil: 0,
+      draftAt: 0,
       pty,
       term,
       serializer,
@@ -309,6 +313,7 @@ export class FlightRegistry {
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;
+      flight.draftAt = 0;
       // Whatever Claude took, a first prompt typed by hand is no longer waiting. Nor is one that
       // was never typed (SessionStart did not arrive): it is dropped here, so the flag must not
       // go on saying it waits.
@@ -482,7 +487,7 @@ export class FlightRegistry {
 
   subscribeFlights(sub: Subscriber): void {
     this.#listSubscribers.add(sub);
-    sub.send({ type: 'flights', flights: this.list() });
+    sub.send({ type: 'flights', flights: readable(this.list()) });
   }
 
   detachAll(sub: Subscriber): void {
@@ -492,7 +497,23 @@ export class FlightRegistry {
 
   input(flightId: string, data: string): void {
     const flight = this.#get(flightId);
-    if (!flight.info.exit) ignoreIfExited(() => flight.pty.write(data));
+    if (flight.info.exit) return;
+    // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
+    if (/[\r\n]/.test(data) || data === '\x03' || data === '\x15' || data === '\x1b') {
+      flight.draftAt = 0;
+    } else if (hasPrintable(data)) {
+      flight.draftAt = this.#now();
+    }
+    ignoreIfExited(() => flight.pty.write(data));
+  }
+
+  /**
+   * Whether the user seems to be writing a prompt in this flight: something was typed in its
+   * tile and not sent, within the last DRAFT_MS. Text pasted now would be sent with theirs.
+   */
+  hasDraft(flightId: string): boolean {
+    const flight = this.#flights.get(flightId);
+    return flight !== undefined && flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;
   }
 
   resize(flightId: string, cols: number, rows: number): void {
@@ -581,7 +602,7 @@ export class FlightRegistry {
 
   #pushList(): void {
     for (const listener of this.#changeListeners) guarded(listener);
-    const msg: ServerMessage = { type: 'flights', flights: this.list() };
+    const msg: ServerMessage = { type: 'flights', flights: readable(this.list()) };
     for (const sub of this.#listSubscribers) sub.send(msg);
   }
 
@@ -590,6 +611,75 @@ export class FlightRegistry {
     if (!flight) throw new UnknownFlightError(`unknown flight: ${flightId}`);
     return flight;
   }
+}
+
+/**
+ * Whether typed data holds a character that shows in the prompt. Escape sequences do not count:
+ * arrow keys, focus reports, the marks around a paste (the pasted text between them does), and
+ * the terminal's own answers to the program's questions (colours, size, device), which arrive
+ * the same way as typing.
+ */
+export function hasPrintable(data: string): boolean {
+  let i = 0;
+  while (i < data.length) {
+    const c = data.charCodeAt(i);
+    if (c !== 27) {
+      if (c >= 32 && c !== 127) return true;
+      i++;
+      continue;
+    }
+    const kind = data[i + 1];
+    i += 2;
+    if (kind === '[') {
+      // CSI: parameters, then one final byte from @ to ~.
+      while (i < data.length && (data.charCodeAt(i) < 0x40 || data.charCodeAt(i) > 0x7e)) i++;
+      i++;
+    } else if (kind === 'O') {
+      i++;
+    } else if (kind === ']' || kind === 'P' || kind === '^' || kind === '_' || kind === 'X') {
+      // A string (OSC, DCS, and the like), up to BEL or ESC \.
+      while (i < data.length && data.charCodeAt(i) !== 7) {
+        if (data.charCodeAt(i) === 27 && data[i + 1] === '\\') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      i++;
+    }
+    // Anything else was Alt with one key, which moves the cursor or edits: not new text.
+  }
+  return false;
+}
+
+/** How long unsent typing counts as a draft (see FlightRegistry.hasDraft). */
+export const DRAFT_MS = 60_000;
+
+const reported = new Set<string>();
+
+/**
+ * The flight list as the board can read it. The board drops a message that fails the shared
+ * schema, which would leave it showing old state for every flight; so a flight whose info does
+ * not pass has the fields at fault left out (they are all optional extras), and the fault is
+ * logged once.
+ */
+export function readable(flights: FlightInfo[]): FlightInfo[] {
+  return flights.map((info) => {
+    const parsed = FlightInfoSchema.safeParse(info);
+    if (parsed.success) return info;
+    const keys = [...new Set(parsed.error.issues.map((i) => String(i.path[0])))];
+    const what = `${info.id}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
+    if (!reported.has(what) && reported.size < 200) {
+      reported.add(what);
+      console.error(
+        'daemon: a flight did not pass the board schema, sent without the fields at fault:',
+        what,
+      );
+    }
+    const copy = { ...info } as Record<string, unknown>;
+    for (const key of keys) delete copy[key];
+    return FlightInfoSchema.safeParse(copy).success ? (copy as FlightInfo) : info;
+  });
 }
 
 /**

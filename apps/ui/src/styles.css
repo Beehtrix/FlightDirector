@@ -1457,6 +1457,45 @@ body,
   color: var(--green);
 }
 
+/* What a mission waits on the user for, beyond its cards: "needs you", so red. */
+.mission-controls {
+  padding: 0 14px;
+  font-size: 11px;
+}
+
+.mission-panel .mission-controls {
+  padding: 0;
+  font-size: 12px;
+}
+
+.mission-controls:empty {
+  display: none;
+}
+
+.mission-controls .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.mission-blocked {
+  margin: 2px 0 4px;
+  padding-left: 6px;
+  border-left: 2px solid var(--red);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.mission-blocked strong {
+  color: var(--text);
+}
+
+.mission-note {
+  margin: 2px 0 4px;
+  color: var(--text-3);
+}
+
 /* Permissions a mission's flights wait on: "needs you", so red, as everywhere. */
 .permission-cards {
   margin: 4px 14px 6px;
