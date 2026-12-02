@@ -2,7 +2,7 @@
 // update.json (version, file, sha512, size) to release/dist; the installed app reads that folder.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdtemp, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { UpdateManifest } from '@fd/shared';
 import { sharedFolderReason } from './acl.js';
@@ -35,10 +35,15 @@ export function updateFrom(
   return manifest && compareVersions(manifest.version, current) > 0 ? manifest : null;
 }
 
-/** The installer to run: an .exe directly inside the update folder, or null. */
+/**
+ * The installer to run: an .exe directly inside the update folder, or null. The name must be a
+ * plain file name: no separator, and none of the characters Windows refuses in one. A colon
+ * would name a drive ("C:Setup.exe" is not absolute, and resolves into the folder only when the
+ * folder is on that drive) or another stream of a file.
+ */
 export function installerPath(dir: string, file: string): string | null {
   if (!file.toLowerCase().endsWith('.exe')) return null;
-  if (path.isAbsolute(file) || /[\\/]/.test(file)) return null;
+  if (path.isAbsolute(file) || /[\\/:*?"<>|]/.test(file)) return null;
   const full = path.resolve(dir, file);
   return path.dirname(full) === path.resolve(dir) ? full : null;
 }
@@ -85,12 +90,16 @@ export async function copyVerifiedInstaller(
   const source = installerPath(dir, update.file);
   if (!source) return { error: 'The update names an installer outside its folder.' };
   const copyDir = await mkdtemp(path.join(tempRoot, 'FlightDirector update '));
+  let copied: { exe: string } | { error: string };
   try {
     await copyFile(source, path.join(copyDir, update.file));
+    copied = await verifyInstaller(copyDir, update);
   } catch (err) {
-    return { error: `Could not read the installer: ${String(err)}` };
+    copied = { error: `Could not read the installer: ${String(err)}` };
   }
-  return verifyInstaller(copyDir, update);
+  // A copy that will not run is not left behind: an installer is about 100 MB.
+  if ('error' in copied) await rm(copyDir, { recursive: true, force: true }).catch(() => {});
+  return copied;
 }
 
 /**

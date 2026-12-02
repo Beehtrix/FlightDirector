@@ -46,14 +46,24 @@ if (git('status', '--porcelain').trim() !== '') {
   process.exit(1);
 }
 
+// A tag left by an earlier attempt would stop `git tag` after the release commit is already made.
+const tag = `v${next.version}`;
+const tagged = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { cwd: root });
+if (tagged.status === 0) {
+  console.error(
+    `Cannot release: the tag ${tag} already exists. Delete it (git tag -d ${tag}) or release a higher version.`,
+  );
+  process.exit(1);
+}
+
 pnpm('verify');
 
 pkg.version = next.version;
 writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
 git('add', pkgFile);
 git('commit', '-q', '-m', `chore(release): ${pkg.version}`);
-git('tag', '-a', `v${pkg.version}`, '-m', `FlightDirector ${pkg.version}`);
-console.log(`Committed chore(release): ${pkg.version} and tagged v${pkg.version} (not pushed)`);
+git('tag', '-a', tag, '-m', `FlightDirector ${pkg.version}`);
+console.log(`Committed chore(release): ${pkg.version} and tagged ${tag} (not pushed)`);
 
 pnpm('package');
 console.log(

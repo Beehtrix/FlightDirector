@@ -45,6 +45,11 @@ export function claudeArgsError(args: readonly string[]): string | null {
     if (value === undefined || value === '' || value.startsWith('-')) {
       return `${flag} needs a value`;
     }
+    // A mode, a model name, or a folder never holds one, and a line break would end the command
+    // line an npm claude.cmd shim runs under cmd.exe.
+    if ([...value].some((c) => c < ' ' || c === '\x7f')) {
+      return `${flag} has a control character in its value`;
+    }
     if (flag === '--add-dir' && !ABSOLUTE_PATH.test(value)) {
       return `--add-dir must be an absolute path: ${value}`;
     }
@@ -84,14 +89,15 @@ export const ClaudeArgs = z
 /**
  * A branch or base ref for a worktree. Stricter than git (which the daemon also asks, through
  * check-ref-format): letters, digits, and . _ / - only, never starting with - (so it can never be
- * read as an option), no "..", "//", "@{", or a trailing "/", ".", or ".lock".
+ * read as an option), no "..", "//", "@{", or a trailing "/" or ".", and no part between slashes
+ * that starts with "." or ends with ".lock" (git refuses both).
  */
 export const BranchName = z
   .string()
   .min(1)
   .max(200)
   .regex(
-    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*[/.]$)(?!.*\.lock$)[A-Za-z0-9._/-]+$/,
+    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*\/\.)(?!.*[/.]$)(?!.*\.lock(?:\/|$))[A-Za-z0-9._/-]+$/,
     'not a valid branch name',
   );
 
@@ -108,7 +114,8 @@ export const FlightWorktree = z.object({
   repo: z.string(),
   /** The worktree folder. */
   path: z.string(),
-  branch: z.string(),
+  // Always a launch's branch (WorktreeSpec), and read back from flights.json on resume.
+  branch: BranchName,
   /**
    * What the branch was launched from (the launch's base, or the branch the repo had checked out),
    * so the Git panel compares against it. Missing for worktrees made before it was kept.
@@ -133,8 +140,8 @@ export type LaunchWorktree = z.infer<typeof LaunchWorktree>;
 
 /** Remove a listed launch worktree. Without `force`, one with uncommitted changes is kept. */
 export const RemoveWorktreeRequest = z.object({
-  repo: z.string().min(1).max(1024),
-  path: z.string().min(1).max(1024),
+  repo: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
+  path: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
   force: z.boolean().optional(),
 });
 export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
@@ -781,7 +788,9 @@ export const HoustonState = z.object({
   missions: z
     .array(
       z.object({
-        key: z.string().max(128),
+        // The board builds it from the mission's id and its plan's member names, so it must
+        // hold MAX_MEMBER_CAP names of 80 characters: a state that fails here silences Houston.
+        key: z.string().max(2048),
         directorId: FlightId,
         title: z.string().max(256),
         body: z.string().max(1024),

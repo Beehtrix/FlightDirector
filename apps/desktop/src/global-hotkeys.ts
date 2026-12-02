@@ -1,6 +1,7 @@
 import { bindingProblem, DEFAULT_HOTKEYS } from '@fd/shared';
 import { app, type BrowserWindow, globalShortcut, ipcMain } from 'electron';
 import { fromWindow } from './checks.js';
+import { applyBindings } from './hotkey-bindings.js';
 import { showWindow } from './windows.js';
 
 type GlobalAction = 'nextFlight' | 'showHide';
@@ -25,19 +26,8 @@ export function registerHotkeys(win: BrowserWindow): void {
   const current: Partial<Record<GlobalAction, string>> = {};
 
   /** Re-register with these bindings; returns the actions another app already holds. */
-  const apply = (bindings: Record<GlobalAction, string>): GlobalAction[] => {
-    const failed: GlobalAction[] = [];
-    for (const action of Object.keys(run) as GlobalAction[]) {
-      const old = current[action];
-      if (old) globalShortcut.unregister(old);
-      delete current[action];
-      const binding = bindings[action];
-      if (bindingProblem(binding) !== null) continue;
-      if (globalShortcut.register(binding, run[action])) current[action] = binding;
-      else failed.push(action);
-    }
-    return failed;
-  };
+  const apply = (bindings: Record<GlobalAction, string>): GlobalAction[] =>
+    applyBindings(globalShortcut, current, bindings, run, (b) => bindingProblem(b) === null);
 
   apply({ nextFlight: DEFAULT_HOTKEYS.nextFlight, showHide: DEFAULT_HOTKEYS.showHide });
   ipcMain.handle('fd:set-global-hotkeys', (event, raw: unknown) => {

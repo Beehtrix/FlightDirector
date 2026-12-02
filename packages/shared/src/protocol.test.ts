@@ -6,8 +6,11 @@ import {
   DaemonReady,
   FlightInfo,
   HookPayload,
+  HoustonState,
   LayoutsState,
+  MAX_MEMBER_CAP,
   parseMessage,
+  RemoveWorktreeRequest,
   ServerMessage,
   SessionId,
 } from './protocol.js';
@@ -93,6 +96,22 @@ describe('claudeArgsError', () => {
   it('rejects a relative --add-dir path', () => {
     expect(claudeArgsError(['--add-dir', 'other'])).toMatch(/absolute/);
     expect(claudeArgsError(['--add-dir', 'C:other'])).toMatch(/absolute/);
+  });
+
+  it('rejects a control character in a value', () => {
+    expect(claudeArgsError(['--model', 'opus\r\n--settings x'])).toMatch(/control character/);
+    expect(claudeArgsError(['--add-dir', 'C:\\a\0b'])).toMatch(/control character/);
+    expect(claudeArgsError(['--permission-mode', 'plan\t'])).toMatch(/control character/);
+    expect(claudeArgsError(['--add-dir', 'C:\\Users\\Zoë\\my repo'])).toBeNull();
+  });
+});
+
+describe('RemoveWorktreeRequest', () => {
+  it('takes absolute paths only', () => {
+    const ok = { repo: 'C:\\code\\my repo', path: 'D:/.flights/my repo/a', force: true };
+    expect(RemoveWorktreeRequest.safeParse(ok).success).toBe(true);
+    expect(RemoveWorktreeRequest.safeParse({ ...ok, path: '..\\a' }).success).toBe(false);
+    expect(RemoveWorktreeRequest.safeParse({ ...ok, repo: '' }).success).toBe(false);
   });
 });
 
@@ -235,5 +254,27 @@ describe('HookPayload tool_input', () => {
       expect(parsed.success).toBe(true);
       expect(parsed.data?.tool_input).toBeUndefined();
     }
+  });
+});
+
+describe('HoustonState', () => {
+  it('carries the news of a plan with a full crew of long names', () => {
+    // The key the board sends: the mission id, then every plan member's name.
+    const names = Array.from({ length: MAX_MEMBER_CAP }, (_, i) => `${i}`.padEnd(80, 'n'));
+    const state = HoustonState.safeParse({
+      blocked: [],
+      crashed: [],
+      done: [],
+      active: 1,
+      missions: [
+        {
+          key: `3f2b8c1e-6d4a-4b7e-9a51-0c2d3e4f5a6b:plan:${names.join(',')}`,
+          directorId: 'd1',
+          title: 'Refunds: a plan is ready',
+          body: 'The Flight Director proposed a crew.',
+        },
+      ],
+    });
+    expect(state.success).toBe(true);
   });
 });

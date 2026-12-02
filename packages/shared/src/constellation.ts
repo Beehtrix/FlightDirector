@@ -2,13 +2,17 @@
 // that edited the same repo-relative file. Pure, so the daemon and the UI agree.
 import { MAX_TOUCHED } from './protocol.js';
 
-/** A name as one branch-safe path component, or `fallback` when nothing is left. */
+/**
+ * A name as one branch-safe path component, or `fallback` when nothing is left. Never ending in
+ * ".lock", which git refuses in a branch name ("notes.lock" gives notes-lock).
+ */
 export function branchSlug(name: string, fallback: string): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/\.{2,}/g, '.')
-    .replace(/^[-.]+|[-.]+$/g, '');
+    .replace(/^[-.]+|[-.]+$/g, '')
+    .replace(/\.lock$/, '-lock');
   return slug || fallback;
 }
 

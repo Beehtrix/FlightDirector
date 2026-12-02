@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +90,13 @@ describe('installerPath', () => {
     expect(installerPath(dir, 'C:\\Windows\\evil.exe')).toBeNull();
     expect(installerPath(dir, 'notes.txt')).toBeNull();
   });
+
+  it('refuses a name with a drive or stream colon, or a wildcard', () => {
+    // Not absolute, and on the folder's own drive it resolves to a file inside the folder.
+    expect(installerPath(dir, 'C:Setup.exe')).toBeNull();
+    expect(installerPath(dir, 'Setup.exe:other.exe')).toBeNull();
+    expect(installerPath(dir, '*.exe')).toBeNull();
+  });
 });
 
 describe('verifyInstaller', () => {
@@ -139,6 +146,8 @@ describe('verifyInstaller', () => {
     expect(await copyVerifiedInstaller(dir, good(), temp)).toEqual({
       error: 'The installer is not the size its update.json says.',
     });
+    // The refused copy is removed; only the first, good one is left.
+    expect(await readdir(temp)).toHaveLength(1);
   });
 
   it('refuses a missing installer, and one outside the folder before reading it', async () => {

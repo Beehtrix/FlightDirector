@@ -14,25 +14,73 @@ export function ownedKey(p: string): string {
     .toLowerCase();
 }
 
-/** A glob as a regex: ** spans folders, * and ? stay within one. */
-function globRegex(glob: string): RegExp {
-  let out = '';
+/** One step of a glob: a literal character, or a wildcard. */
+type GlobStep = { lit: string } | '?' | '*' | '**' | '**/';
+
+function globSteps(glob: string): GlobStep[] {
+  const steps: GlobStep[] = [];
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i] as string;
     if (c === '*' && glob[i + 1] === '*') {
       // "**/" matches zero or more folders; a bare "**" matches anything.
       if (glob[i + 2] === '/') {
-        out += '(?:.*/)?';
+        steps.push('**/');
         i += 2;
       } else {
-        out += '.*';
+        steps.push('**');
         i += 1;
       }
-    } else if (c === '*') out += '[^/]*';
-    else if (c === '?') out += '[^/]';
-    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    } else if (c === '*' || c === '?') steps.push(c);
+    else steps.push({ lit: c });
   }
-  return new RegExp(`^${out}$`);
+  return steps;
+}
+
+/**
+ * Whether a glob covers `target`: ** spans folders, * and ? stay within one. It follows every
+ * step the glob could be at, one character of `target` at a time, so the work is at most the
+ * glob's length times the target's. A regex built from the glob backtracks instead, and a glob
+ * such as *a*a*a*a*a*a*a*b took seconds on one file name (the daemon matches inside a hook).
+ */
+export function globMatches(glob: string, target: string): boolean {
+  const steps = globSteps(glob);
+  const n = steps.length;
+  // at[i]: steps before i are matched. inside[i]: in the folders of the "**/" at i, which must
+  // still end with a slash.
+  let at = new Array<boolean>(n + 1).fill(false);
+  let inside = new Array<boolean>(n).fill(false);
+  // A wildcard that may match nothing lets the next step start here too.
+  const skipEmpty = (set: boolean[]) => {
+    for (let i = 0; i < n; i++) {
+      const s = steps[i];
+      if (set[i] && (s === '*' || s === '**' || s === '**/')) set[i + 1] = true;
+    }
+  };
+  at[0] = true;
+  skipEmpty(at);
+  // By UTF-16 unit, as the glob's literal steps are.
+  for (let k = 0; k < target.length; k++) {
+    const c = target[k] as string;
+    const next = new Array<boolean>(n + 1).fill(false);
+    const nextInside = new Array<boolean>(n).fill(false);
+    for (let i = 0; i < n; i++) {
+      const s = steps[i] as GlobStep;
+      if (at[i]) {
+        if (s === '**') next[i] = true;
+        else if (s === '*') next[i] ||= c !== '/';
+        else if (s === '?') next[i + 1] ||= c !== '/';
+        else if (s !== '**/') next[i + 1] ||= c === s.lit;
+      }
+      if (s === '**/' && (at[i] || inside[i])) {
+        nextInside[i] = true;
+        if (c === '/') next[i + 1] = true;
+      }
+    }
+    skipEmpty(next);
+    at = next;
+    inside = nextInside;
+  }
+  return at[n] === true;
 }
 
 /** Whether an owned path (a file, a folder, or a glob) covers `file` (repo-relative). */
@@ -40,7 +88,7 @@ export function ownsPath(owned: string, file: string): boolean {
   const pattern = ownedKey(owned);
   const target = ownedKey(file);
   if (!pattern) return false;
-  if (/[*?]/.test(pattern)) return globRegex(pattern).test(target);
+  if (/[*?]/.test(pattern)) return globMatches(pattern, target);
   return target === pattern || target.startsWith(`${pattern}/`);
 }
 

@@ -1,1 +1,3 @@
 *.cmd text eol=crlf
+# Git runs the hooks with sh, which needs LF even where core.autocrlf checks files out as CRLF.
+.githooks/* text eol=lf

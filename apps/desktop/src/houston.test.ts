@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   circleBitmap,
+  flightToast,
+  missionToast,
   newlyBlocked,
+  staleToasts,
   TRAY_FLIGHTS_MAX,
   trayFlightItems,
   traySummary,
 } from './houston.js';
+
+describe('staleToasts', () => {
+  it("keeps a mission's toast while its news stands, whatever its Director is doing", () => {
+    const plan = missionToast('m1:plan:api,web');
+    // The Director is still working when its plan arrives, so it is in no flight list.
+    expect(staleToasts([plan], [], ['m1:plan:api,web'])).toEqual([]);
+    expect(staleToasts([plan], ['director'], [])).toEqual([plan]);
+  });
+
+  it("closes a flight's toast once the flight is in no list, and never mixes it with a mission's", () => {
+    const held = [flightToast('a'), flightToast('b'), missionToast('a')];
+    expect(staleToasts(held, ['a'], ['a'])).toEqual([flightToast('b')]);
+    expect(staleToasts(held, ['b'], [])).toEqual([flightToast('a'), missionToast('a')]);
+  });
+});
 
 describe('newlyBlocked', () => {
   const a = { id: 'a', name: 'repo-a', notice: 'Allow Bash?' };

@@ -1,5 +1,6 @@
 // Electron main: starts the daemon, opens the board, and wires the tray, Houston, hotkeys,
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
@@ -78,6 +79,8 @@ app
     const rememberBoard = () => {
       clearTimeout(boardTimer);
       boardTimer = setTimeout(() => {
+        // Quit can destroy the window before this runs, and a destroyed window throws.
+        if (win.isDestroyed()) return;
         windowState.board = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
         writeWindowState(stateFile, windowState);
       }, 500);
@@ -195,7 +198,15 @@ app
     ipcMain.on('fd:open-flight-folder', async (event, raw: unknown) => {
       if (!fromWindow(event, win.webContents) || !isPopoutId(raw)) return;
       const flight = (await daemonFlights(connection))?.find((f) => f.id === raw);
-      if (flight) void shell.openPath(flight.cwd);
+      if (!flight || !path.isAbsolute(flight.cwd)) return;
+      // Only a folder that is still there. Asked to open a path that is gone, Windows tries the
+      // name with each program extension, so a removed worktree "x" beside an "x.cmd" would run
+      // that file instead.
+      const isFolder = await stat(flight.cwd).then(
+        (s) => s.isDirectory(),
+        () => false,
+      );
+      if (isFolder) void shell.openPath(flight.cwd);
     });
 
     const tray = createTray(win, () => void requestQuit());
@@ -284,5 +295,8 @@ app
   })
   .catch((err: unknown) => {
     dialog.showErrorBox('FlightDirector could not start', String(err));
-    app.quit();
+    // Not app.quit(): if the board window already exists, its close handler would hide it
+    // instead, and the app would stay running with no window and no tray. Exiting also closes
+    // the daemon's stdin, which stops it.
+    app.exit(1);
   });
