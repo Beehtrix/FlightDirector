@@ -6,7 +6,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Version 1.2, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), and 1.2 adds tooltips and a guide to the app (`F1`). The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Version 1.3, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), 1.2 added tooltips and a guide to the app (`F1`), and 1.3 a clearer Launch dialog and flight row actions. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 

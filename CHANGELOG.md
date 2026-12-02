@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.3.0 (2026-12-02)
+
 ### New
 
 - The Launch dialog starts with a clear **Flights** or **Constellation** switch, and a tip under it says what to do next as you fill it in, with a link to the right part of the guide. **?** in its heading opens the guide too, and the field labels are shorter, with the detail in their tooltips.
