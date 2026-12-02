@@ -28,7 +28,7 @@ export function SavedLaunches({
 }: {
   launches: LaunchApi;
   reload: unknown;
-  onLaunched: (flights: FlightInfo[], adding: boolean) => void;
+  onLaunched: (flights: FlightInfo[]) => void;
 }) {
   const [saved, setSaved] = useState<SavedLaunch[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export function SavedLaunches({
     try {
       if (launch.mission) {
         const { director } = await launches.startMission(launch.mission);
-        onLaunched([director], false);
+        onLaunched([director]);
         return;
       }
       // A constellation saved before missions starts as a mission with its crew written.
@@ -70,11 +70,11 @@ export function SavedLaunches({
           return;
         }
         const { director } = await launches.startMission(body);
-        onLaunched([director], false);
+        onLaunched([director]);
         return;
       }
       const { started, failed } = await launches.start(launch.flights);
-      onLaunched(started, false);
+      onLaunched(started);
       if (failed.length > 0) {
         setError(notStartedNote(started.length, failed));
       }

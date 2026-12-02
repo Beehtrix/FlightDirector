@@ -39,9 +39,12 @@ export default function DiffPanel({
   const [error, setError] = useState<string | null>(null);
   /** The repo change the diff was last fetched for, so it is not fetched again until the next. */
   const fetchedAt = useRef<number | null>(null);
+  // Bumped by Try again. A commit's diff is asked for once, so a failed read needs it.
+  const [attempt, setAttempt] = useState(0);
 
   // A commit never changes; staged and working tree diffs refetch when the repo changes.
   const refresh = params.spec.kind === 'commit' ? 0 : tick;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt only triggers another read
   useEffect(() => {
     if (!visible || fetchedAt.current === refresh) return;
     let cancelled = false;
@@ -57,7 +60,7 @@ export default function DiffPanel({
     return () => {
       cancelled = true;
     };
-  }, [git, params.flightId, params.spec, refresh, visible]);
+  }, [git, params.flightId, params.spec, refresh, visible, attempt]);
 
   useEffect(() => {
     const el = host.current;
@@ -121,7 +124,24 @@ export default function DiffPanel({
           </button>
         </div>
       )}
-      {note && <p className="git-note">{note}</p>}
+      {note && (
+        <p className="git-note">
+          {error ? `Could not read the diff: ${error}` : note}
+          {error && (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="link-button"
+                title="Read this diff again"
+                onClick={() => setAttempt((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </>
+          )}
+        </p>
+      )}
       <div ref={host} className="diff-editor" hidden={note !== null} />
     </div>
   );

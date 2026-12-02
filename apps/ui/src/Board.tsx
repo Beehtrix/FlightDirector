@@ -268,13 +268,11 @@ export function Board({
 
   // A launch lays the board out with just its flights, in the smallest preset that fits them.
   // Other flights stay in the list.
-  // `adding` (members joining a constellation already on the board) only fills empty tiles, so
-  // the members started first keep theirs.
-  const onLaunched = (started: FlightInfo[], adding = false) => {
+  const onLaunched = (started: FlightInfo[]) => {
     setListView(false);
     if (!api || started.length === 0) return;
     // Declining keeps the board as it is; the new flights still fill any empty tiles.
-    if (adding || !confirmDiscardUnsaved()) {
+    if (!confirmDiscardUnsaved()) {
       fillEmptyTiles(api, onBoardOnly(started));
       return;
     }

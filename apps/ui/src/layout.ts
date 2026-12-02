@@ -19,6 +19,22 @@ export function initialPreset(liveCount: number): Preset {
   return PRESETS.find((p) => p >= liveCount) ?? 8;
 }
 
+/** The narrowest the side panel may get. */
+export const SIDE_PANEL_MIN = 220;
+
+/** The widest the side panel may get in a window `windowWidth` wide: 60% of it. */
+export function sidePanelMax(windowWidth: number): number {
+  return Math.max(SIDE_PANEL_MIN, Math.round(windowWidth * 0.6));
+}
+
+/**
+ * A side panel width that fits the window: a width saved in a wide window is brought down to what
+ * a narrower one allows, and never under the minimum.
+ */
+export function sidePanelWidth(width: number, windowWidth: number): number {
+  return Math.round(Math.max(SIDE_PANEL_MIN, Math.min(width, sidePanelMax(windowWidth))));
+}
+
 /** A flight's display name: the last folder of its cwd. Not node:path, since this runs in the renderer. */
 export function flightTitle(cwd: string): string {
   const parts = cwd.split(/[\\/]/).filter((part) => part !== '');

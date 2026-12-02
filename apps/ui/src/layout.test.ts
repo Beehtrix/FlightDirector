@@ -6,8 +6,33 @@ import {
   initialPreset,
   presetPlacements,
   presetShape,
+  SIDE_PANEL_MIN,
+  sidePanelMax,
+  sidePanelWidth,
   unplaced,
 } from './layout';
+
+describe('sidePanelWidth', () => {
+  it('keeps a width that fits the window', () => {
+    expect(sidePanelWidth(360, 1600)).toBe(360);
+  });
+
+  it('brings a width saved in a wider window down to 60% of this one', () => {
+    expect(sidePanelWidth(900, 1000)).toBe(600);
+    expect(sidePanelMax(1000)).toBe(600);
+  });
+
+  it('never goes under the minimum, even in a very narrow window', () => {
+    expect(sidePanelWidth(100, 1600)).toBe(SIDE_PANEL_MIN);
+    expect(sidePanelWidth(900, 300)).toBe(SIDE_PANEL_MIN);
+    expect(sidePanelMax(300)).toBe(SIDE_PANEL_MIN);
+  });
+
+  it('answers a whole number of pixels', () => {
+    expect(sidePanelWidth(360.4, 1001)).toBe(360);
+    expect(sidePanelWidth(900, 1001)).toBe(601);
+  });
+});
 
 const flight = (id: string, exited = false): FlightInfo => ({
   id,

@@ -186,6 +186,21 @@ export function mergeLog(
   return [...read, ...live.filter((e) => e.at >= last && !have.has(key(e)))];
 }
 
+/**
+ * How many lines of a mission's log the board keeps. The daemon reads back at most this many (its
+ * MAX_LOG_READ), so a log followed live for a long mission holds no more than one read fresh.
+ */
+export const MISSION_LOG_KEEP = 2000;
+
+/** A mission's log with a line that just arrived, dropping the oldest lines past `keep`. */
+export function appendLog(
+  log: readonly MissionLogEntry[],
+  entry: MissionLogEntry,
+  keep = MISSION_LOG_KEEP,
+): MissionLogEntry[] {
+  return [...log, entry].slice(-keep);
+}
+
 /** What each kind of mission log line is called in the mission view. */
 export function logLabel(kind: MissionLogEntry['kind']): string {
   return {

@@ -55,7 +55,7 @@ export function LaunchDialog({
   onSaveSettings: (settings: Settings) => Promise<void> | void;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
-  onLaunched: (flights: FlightInfo[], adding: boolean) => void;
+  onLaunched: (flights: FlightInfo[]) => void;
   /** Open the guide at a topic, over this dialog. */
   onHelp: (topic: HelpTopic) => void;
   onClose: () => void;
@@ -242,7 +242,7 @@ export function LaunchDialog({
     setBusy(true);
     try {
       const { started, failed } = await launches.start(t);
-      onLaunched(started, false);
+      onLaunched(started);
       if (failed.length === 0) {
         onClose();
         return;
@@ -557,7 +557,7 @@ export function LaunchDialog({
             recent={recent}
             onUnsavedText={setMissionUnsaved}
             onStarted={(director) => {
-              onLaunched([director], false);
+              onLaunched([director]);
               onClose();
             }}
           />

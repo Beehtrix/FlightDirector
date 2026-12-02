@@ -1,20 +1,29 @@
 import type { GitPanelState } from '@fd/shared';
-import { type PointerEvent as ReactPointerEvent, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
 import { FilesPanel, type OpenFile } from './FilesPanel';
 import { type GitApi, GitPanel, type OpenDiff } from './GitPanel';
-import { flightLabel } from './layout';
+import { flightLabel, SIDE_PANEL_MIN, sidePanelMax, sidePanelWidth } from './layout';
 import { useBoard } from './store';
 
 export const SIDE_PANEL_DEFAULT: GitPanelState = { open: true, width: 360, view: 'git' };
-const SIDE_PANEL_MIN = 220;
 
-/** The widest the panel may get: 60% of the window. */
 function maxWidth(): number {
-  return Math.round(window.innerWidth * 0.6);
+  return sidePanelMax(window.innerWidth);
 }
 
 function clampWidth(w: number): number {
-  return Math.round(Math.max(SIDE_PANEL_MIN, Math.min(w, maxWidth())));
+  return sidePanelWidth(w, window.innerWidth);
+}
+
+/** The window's width, kept current, so a panel sized for a wider window is fitted to this one. */
+function useWindowWidth(): number {
+  const [width, setWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return width;
 }
 
 /**
@@ -38,13 +47,16 @@ export function SidePanel({
 }) {
   const flight = useBoard((s) => s.flights.find((f) => f.id === flightId) ?? null);
   const view = state.view ?? 'git';
+  // The saved width may come from a wider window; what is shown, dragged from, and stepped from is
+  // the width that fits this one. The saved width itself changes only when the user resizes.
+  const fitted = sidePanelWidth(state.width, useWindowWidth());
 
   // Drag the left edge to resize; the width is saved when the drag ends.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = state.width;
+    const startWidth = fitted;
     let width = startWidth;
     const move = (ev: PointerEvent) => {
       width = clampWidth(startWidth + (startX - ev.clientX));
@@ -67,7 +79,7 @@ export function SidePanel({
   return (
     <aside
       className="git-panel"
-      style={{ width: dragWidth ?? state.width }}
+      style={{ width: dragWidth ?? fitted }}
       aria-label={view === 'files' ? 'Files' : 'Git'}
     >
       {/* biome-ignore lint/a11y/useSemanticElements: a focusable window splitter has no native element; an hr cannot take focus or keys */}
@@ -79,16 +91,16 @@ export function SidePanel({
         aria-label="Side panel width"
         aria-valuemin={SIDE_PANEL_MIN}
         aria-valuemax={maxWidth()}
-        aria-valuenow={dragWidth ?? state.width}
+        aria-valuenow={dragWidth ?? fitted}
         tabIndex={0}
         onKeyDown={(e) => {
           // The handle is on the panel's left edge, so Left widens the panel and Right narrows it.
           const step = e.shiftKey ? 80 : 20;
           const next =
             e.key === 'ArrowLeft'
-              ? state.width + step
+              ? fitted + step
               : e.key === 'ArrowRight'
-                ? state.width - step
+                ? fitted - step
                 : e.key === 'Home'
                   ? SIDE_PANEL_MIN
                   : e.key === 'End'
