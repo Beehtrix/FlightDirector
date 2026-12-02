@@ -30,6 +30,9 @@ export const BLOCKING_NOTIFICATIONS: readonly string[] = [
   'elicitation_dialog',
 ];
 
+/** Sent when Claude's prompt has waited for input for about a minute. */
+export const IDLE_NOTIFICATION = 'idle_prompt';
+
 /** The tool Claude uses to ask the user a question; it waits for the answer. */
 export const ASK_TOOL = 'AskUserQuestion';
 
@@ -41,6 +44,11 @@ function fromHook(current: FlightStatus, payload: HookPayload): FlightStatus {
     case 'UserPromptSubmit':
       return 'working';
     case 'Notification':
+      // Claude's prompt has waited about a minute for input. A turn the user interrupted with Esc
+      // (or a permission prompt declined with Esc) sends no Stop, so this is what ends it.
+      if (payload.notification_type === IDLE_NOTIFICATION) {
+        return current === 'working' || current === 'needs-you' ? 'done' : current;
+      }
       return BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')
         ? 'needs-you'
         : current;

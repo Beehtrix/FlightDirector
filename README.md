@@ -104,6 +104,7 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 | First `SessionStart` | `idle` (later ones, after `/clear`, a resume, or compaction, change nothing) |
 | `UserPromptSubmit` | `working` |
 | `Notification` (permission prompt, or an MCP server asking for input) | `needs-you` (raises Houston) |
+| `Notification` (`idle_prompt`, Claude's prompt has waited about a minute) | `done`, if the flight was still working or needed you (a turn you interrupted with Esc sends no `Stop`) |
 | `PreToolUse` for `AskUserQuestion` (Claude asks you a question) | `needs-you` (raises Houston) |
 | Tool use after a prompt or question | `working` |
 | `Stop` | `done` until you look at it, then `idle` |

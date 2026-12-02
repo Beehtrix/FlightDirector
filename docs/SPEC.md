@@ -102,7 +102,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 
 - `needs-you` means blocked: Claude cannot continue without the user. It raises Houston (toast, taskbar badge, tray dot).
 - `done` means a run finished and the user has not looked at it yet, like an unread mark. It shows a badge on the board but raises no toast. Focusing the flight turns it into `idle`.
-- Other notification types (for example `idle_prompt`, sent after Claude has waited about a minute) change nothing.
+- `idle_prompt` (sent after Claude's prompt has waited about a minute for input) turns `working` or `needs-you` into `done`. A turn the user interrupts with Esc, or a permission prompt declined with Esc, sends no `Stop`, so without it the flight would show working or needs-you until the next prompt. Other notification types change nothing.
 - `error` means the flight's `claude` process ended with a non-zero code without the user pressing Stop. It raises one plain toast (no badge or tray dot, since red is for `needs-you`). The flight stays `error`, but focusing it marks the crash seen (a flag beside the status, kept by the daemon).
 - Exited flights ignore hook events.
 - Ordering for "next flight": `needs-you` first, then `done`, then `error` flights whose crash is not yet seen, oldest first within each, skipping the focused flight. `idle` flights are not visited.

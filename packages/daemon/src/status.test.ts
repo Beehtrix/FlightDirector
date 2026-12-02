@@ -45,10 +45,20 @@ describe('nextStatus', () => {
     expect(nextStatus('done', hook('PostToolUse'))).toBe('done');
   });
 
-  it('ignores other notification types, such as the idle reminder', () => {
+  it('ends a turn on the idle reminder, which is all an Esc interrupt leaves behind', () => {
     const idlePing = hook('Notification', { notification_type: 'idle_prompt' });
+    expect(nextStatus('working', idlePing)).toBe('done');
+    expect(nextStatus('needs-you', idlePing)).toBe('done');
     expect(nextStatus('done', idlePing)).toBe('done');
+    expect(nextStatus('idle', idlePing)).toBe('idle');
+    expect(nextStatus('starting', idlePing)).toBe('starting');
+  });
+
+  it('ignores other notification types', () => {
     expect(nextStatus('working', hook('Notification'))).toBe('working');
+    expect(nextStatus('working', hook('Notification', { notification_type: 'auth_success' }))).toBe(
+      'working',
+    );
   });
 
   it('only lets SessionStart end starting, since /clear and compaction also fire it', () => {
