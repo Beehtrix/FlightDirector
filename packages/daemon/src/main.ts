@@ -17,6 +17,7 @@ import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon } from './shutdown.js';
+import { surviveStrayErrors } from './stray-errors.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 // Electron main passes its userData folder. Without it, layouts, flights, settings, and launches
@@ -128,6 +129,7 @@ if (!process.stdin.isTTY) {
   process.stdin.resume();
 }
 process.on('SIGINT', shutdown);
-// A stray rejection must never take every flight down with the daemon (only Quit stops them).
-process.on('unhandledRejection', (err) => console.error('daemon: unhandled rejection:', err));
 process.on('SIGTERM', shutdown);
+// A stray rejection or a throw in an event callback must never take every flight down with the
+// daemon (only Quit stops them). Set up last, so a failure while starting still ends the daemon.
+surviveStrayErrors(process, (message) => registry.announce({ type: 'error', message }));

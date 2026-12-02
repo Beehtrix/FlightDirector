@@ -1,0 +1,111 @@
+import type { ServerMessage } from '@fd/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { outputGate } from './backpressure.js';
+
+function fakeSocket() {
+  return {
+    OPEN: 1,
+    readyState: 1,
+    bufferedAmount: 0,
+    sent: [] as ServerMessage[],
+    send(data: string) {
+      this.sent.push(JSON.parse(data) as ServerMessage);
+    },
+  };
+}
+
+const output = (flightId: string, data = 'x'): ServerMessage => ({
+  type: 'output',
+  flightId,
+  data,
+});
+const snapshot = (flightId: string): ServerMessage => ({
+  type: 'snapshot',
+  flightId,
+  data: 'all of it',
+  cols: 80,
+  rows: 24,
+});
+const options = { cap: 100, resume: 10, pollMs: 50 };
+
+describe('outputGate', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sends everything while the client keeps up', () => {
+    const socket = fakeSocket();
+    const resync = vi.fn();
+    const gate = outputGate(socket, resync, options);
+    gate.send(output('a', '1'));
+    socket.bufferedAmount = 100;
+    gate.send(output('a', '2'));
+    expect(socket.sent).toEqual([output('a', '1'), output('a', '2')]);
+    vi.advanceTimersByTime(1000);
+    expect(resync).not.toHaveBeenCalled();
+  });
+
+  it('skips output over the cap, then asks for a snapshot once the socket drains', () => {
+    const socket = fakeSocket();
+    const gate = outputGate(socket, (id) => gate.send(snapshot(id)), options);
+    socket.bufferedAmount = 101;
+    gate.send(output('a', 'lost'));
+    // Still skipped under the cap: output after a gap would garble the tile.
+    socket.bufferedAmount = 50;
+    gate.send(output('a', 'lost too'));
+    // Another flight on the same socket is not behind, and other messages always go.
+    gate.send(output('b', 'kept'));
+    gate.send({ type: 'git-changed', flightId: 'a' });
+    vi.advanceTimersByTime(50);
+    expect(socket.sent).toEqual([output('b', 'kept'), { type: 'git-changed', flightId: 'a' }]);
+    socket.bufferedAmount = 10;
+    vi.advanceTimersByTime(50);
+    gate.send(output('a', 'after'));
+    expect(socket.sent.slice(2)).toEqual([snapshot('a'), output('a', 'after')]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('owes no snapshot to a flight the client detached from, or attached to again', () => {
+    const socket = fakeSocket();
+    const resync = vi.fn();
+    const gate = outputGate(socket, resync, options);
+    socket.bufferedAmount = 101;
+    gate.send(output('a'));
+    gate.send(output('b'));
+    gate.forget('a');
+    // A new attach sends its own snapshot, which goes out even over the cap.
+    gate.send(snapshot('b'));
+    expect(socket.sent).toEqual([snapshot('b')]);
+    socket.bufferedAmount = 0;
+    vi.advanceTimersByTime(50);
+    expect(resync).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('survives a resync that throws, and stops when the socket closes', () => {
+    const socket = fakeSocket();
+    const resync = vi.fn((id: string) => {
+      if (id === 'gone') throw new Error('no flight with id gone');
+    });
+    const gate = outputGate(socket, resync, options);
+    socket.bufferedAmount = 101;
+    gate.send(output('gone'));
+    gate.send(output('a'));
+    socket.bufferedAmount = 0;
+    vi.advanceTimersByTime(50);
+    expect(resync.mock.calls).toEqual([['gone'], ['a']]);
+
+    socket.bufferedAmount = 101;
+    gate.send(output('a'));
+    socket.readyState = 3;
+    gate.send(output('b'));
+    gate.dispose();
+    vi.advanceTimersByTime(1000);
+    expect(resync).toHaveBeenCalledTimes(2);
+    expect(socket.sent).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
