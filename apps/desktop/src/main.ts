@@ -15,6 +15,7 @@ import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { registerHotkeys } from './global-hotkeys.js';
 import { startPopouts } from './popouts.js';
+import { onDaemonClosed } from './supervise.js';
 import { createTray, startHouston } from './tray.js';
 import { startUpdates } from './updater.js';
 import { createWindow, installMenu, showWindow } from './windows.js';
@@ -186,49 +187,52 @@ app
     // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
     // stopped with it; say so and offer a fresh daemon, which offers to resume them. 'close'
     // rather than 'exit', so its last stderr is in the log before the dialog shows it.
-    const supervise = () => {
-      daemon.child.once('close', async (code: number | null) => {
-        if (quitting) return;
-        log.write(`daemon exited unexpectedly (code ${code})\n`);
-        const why = `Last lines of ${log.file}:\n${log.tail(8)}`;
-        showWindow(win);
-        // Windows may keep the dialog from taking focus; flash the taskbar button instead.
-        win.flashFrame(true);
-        const { response } = await dialog.showMessageBox(win, {
-          type: 'error',
-          buttons: ['Restart', 'Quit'],
-          defaultId: 0,
-          cancelId: 1,
-          title: 'FlightDirector',
-          message: 'The FlightDirector daemon stopped unexpectedly.',
-          detail: `Your flights stopped with it. Restart to resume them.${
-            unsaved > 0
-              ? ' Restarting reloads the board, so unsaved changes in the editor are lost.'
-              : ''
-          }\n\n${why}`,
-        });
-        win.flashFrame(false);
-        if (response !== 0) {
-          quitting = true;
-          app.quit();
-          return;
-        }
-        try {
-          daemon = await startDaemon(log);
-        } catch (err) {
-          dialog.showErrorBox('FlightDirector could not restart', String(err));
-          quitting = true;
-          app.quit();
-          return;
-        }
-        connection.port = daemon.ready.port;
-        connection.token = daemon.ready.token;
-        supervise();
-        popouts.closeAll();
-        win.reload();
-      });
+    const supervise = (watched: typeof daemon) => {
+      watched.child.once('close', (code: number | null) =>
+        onDaemonClosed({
+          quitting: () => quitting,
+          askRestart: async () => {
+            log.write(`daemon exited unexpectedly (code ${code})\n`);
+            const why = `Last lines of ${log.file}:\n${log.tail(8)}`;
+            showWindow(win);
+            // Windows may keep the dialog from taking focus; flash the taskbar button instead.
+            win.flashFrame(true);
+            const { response } = await dialog.showMessageBox(win, {
+              type: 'error',
+              buttons: ['Restart', 'Quit'],
+              defaultId: 0,
+              cancelId: 1,
+              title: 'FlightDirector',
+              message: 'The FlightDirector daemon stopped unexpectedly.',
+              detail: `Your flights stopped with it. Restart to resume them.${
+                unsaved > 0
+                  ? ' Restarting reloads the board, so unsaved changes in the editor are lost.'
+                  : ''
+              }\n\n${why}`,
+            });
+            win.flashFrame(false);
+            return response === 0;
+          },
+          start: () => startDaemon(log),
+          use: (next) => {
+            daemon = next;
+            connection.port = next.ready.port;
+            connection.token = next.ready.token;
+          },
+          rearm: supervise,
+          reload: () => {
+            popouts.closeAll();
+            win.reload();
+          },
+          failed: (err) => dialog.showErrorBox('FlightDirector could not restart', String(err)),
+          quit: () => {
+            quitting = true;
+            app.quit();
+          },
+        }),
+      );
     };
-    supervise();
+    supervise(daemon);
 
     // A second launch (double-clicking the launcher again) shows this window instead.
     app.on('second-instance', () => showWindow(win));
