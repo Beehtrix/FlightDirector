@@ -18,7 +18,17 @@ export function getEnv(env: Env, name: string): string | undefined {
   return undefined;
 }
 
-/** Search PATH the way cmd.exe does: each directory in order, each PATHEXT extension in order. */
+// A drive path (C:\bin) or a UNC path (\\server\share\bin): the same folder whatever the current
+// folder is. Not "bin", ".", "\bin", or "C:bin".
+const FULL_PATH = /^(?:[a-zA-Z]:[\\/]|[\\/]{2}[^\\/])/;
+
+/**
+ * Search PATH the way cmd.exe does: each directory in order, each PATHEXT extension in order.
+ * Entries that are not full paths are skipped. cmd.exe reads those against the current folder,
+ * which for a flight is its repo: a `claude.cmd` found through "node_modules\.bin" from the
+ * daemon's folder would be run from the flight's, a program out of an untrusted repo before
+ * Claude's trust prompt.
+ */
 export function findOnWindowsPath(
   name: string,
   envPath: string,
@@ -28,7 +38,7 @@ export function findOnWindowsPath(
   const exts = pathExt.split(';').filter(Boolean);
   for (const rawDir of envPath.split(';')) {
     const dir = rawDir.trim().replace(/^"(.*)"$/, '$1');
-    if (!dir) continue;
+    if (!FULL_PATH.test(dir)) continue;
     for (const ext of exts) {
       const candidate = path.win32.join(dir, name + ext.toLowerCase());
       if (exists(candidate)) return candidate;

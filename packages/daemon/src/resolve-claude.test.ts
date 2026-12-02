@@ -55,6 +55,29 @@ describe('findOnWindowsPath', () => {
     );
   });
 
+  it('skips PATH entries that are not full paths', () => {
+    // A relative entry means "under the current folder", and a claude.cmd found through one is
+    // run by cmd.exe from the flight's folder: a program out of the repo, before Claude's trust
+    // prompt. Only a drive or UNC path names one place for the daemon and the flight alike.
+    const exists = has(
+      'claude.cmd',
+      'node_modules\\.bin\\claude.cmd',
+      '\\tools\\claude.cmd',
+      'C:tools\\claude.cmd',
+      '%USERPROFILE%\\bin\\claude.cmd',
+      'D:\\npm\\claude.cmd',
+      '\\\\server\\share\\bin\\claude.exe',
+    );
+    const relative = '.;node_modules\\.bin;\\tools;C:tools;%USERPROFILE%\\bin';
+    expect(findOnWindowsPath('claude', relative, PATHEXT, exists)).toBeNull();
+    expect(findOnWindowsPath('claude', `${relative};D:\\npm`, PATHEXT, exists)).toBe(
+      'D:\\npm\\claude.cmd',
+    );
+    expect(findOnWindowsPath('claude', '\\\\server\\share\\bin', PATHEXT, exists)).toBe(
+      '\\\\server\\share\\bin\\claude.exe',
+    );
+  });
+
   it('returns null when not found', () => {
     expect(findOnWindowsPath('claude', 'C:\\a', PATHEXT, () => false)).toBeNull();
   });
