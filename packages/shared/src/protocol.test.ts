@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   ClientMessage,
   CreateFlightRequest,
+  CreateMissionRequest,
   claudeArgsError,
   DaemonReady,
+  FlightId,
   FlightInfo,
   HookPayload,
   HoustonState,
   LayoutsState,
   MAX_MEMBER_CAP,
+  OwnedPath,
   parseMessage,
   RemoveWorktreeRequest,
   ServerMessage,
@@ -311,5 +314,32 @@ describe('HoustonState', () => {
       ],
     });
     expect(state.success).toBe(true);
+  });
+});
+
+describe('ids and paths checked at the boundary', () => {
+  it('takes a flight id of plain characters only', () => {
+    expect(FlightId.safeParse('5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b').success).toBe(true);
+    expect(FlightId.safeParse('a/b').success).toBe(false);
+    expect(FlightId.safeParse('..').success).toBe(false);
+    expect(FlightId.safeParse('a b').success).toBe(false);
+  });
+
+  it('takes only an absolute folder for a flight or a mission', () => {
+    expect(CreateFlightRequest.safeParse({ cwd: 'my repo' }).success).toBe(false);
+    expect(CreateFlightRequest.safeParse({ cwd: '' }).success).toBe(false);
+    expect(CreateMissionRequest.safeParse({ repo: 'shop', goal: 'Add refunds.' }).success).toBe(
+      false,
+    );
+    expect(
+      CreateMissionRequest.safeParse({ repo: 'D:/my repos/shop', goal: 'Add refunds.' }).success,
+    ).toBe(true);
+  });
+
+  it('refuses an owned path that names nothing', () => {
+    expect(OwnedPath.safeParse('.').success).toBe(false);
+    expect(OwnedPath.safeParse('./').success).toBe(false);
+    expect(OwnedPath.safeParse('./src').success).toBe(true);
+    expect(OwnedPath.safeParse('src/**').success).toBe(true);
   });
 });

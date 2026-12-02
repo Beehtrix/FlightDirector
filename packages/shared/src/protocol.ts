@@ -27,7 +27,12 @@ export const TILE_SCROLLBACK = 1000;
 /** Characters in one `input` message. The client splits a longer paste into several. */
 export const INPUT_MAX = 65536;
 
-export const FlightId = z.string().min(1).max(64);
+/** The daemon makes these (UUIDs), and they go into paths and URLs, so only plain characters. */
+export const FlightId = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
 export type FlightId = z.infer<typeof FlightId>;
 
 // Flags that load config (--settings, --mcp-config, --plugin-dir, ...) can run arbitrary
@@ -220,6 +225,10 @@ export const OwnedPath = z
   .max(260)
   .refine((p) => !/^([A-Za-z]:|[\\/])/.test(p) && !p.split(/[\\/]/).includes('..'), {
     message: 'an owned path is relative to the repo, without ..',
+  })
+  // "." or "./" names nothing: its key would be empty.
+  .refine((p) => p.split(/[\\/]/).some((part) => part !== '' && part !== '.'), {
+    message: 'an owned path names a file, a folder, or a glob',
   });
 
 /** One member of a Director's plan: its name, its task, and the files it owns. */
@@ -317,7 +326,7 @@ export type MissionInfo = z.infer<typeof MissionInfo>;
 
 /** Starting a mission from the Launch dialog. */
 export const CreateMissionRequest = z.object({
-  repo: z.string().min(1).max(1024),
+  repo: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
   goal: z.string().trim().min(1).max(8000),
   /** Names the constellation and its branches; from the goal when omitted. */
   name: z.string().trim().min(1).max(80).optional(),
@@ -378,7 +387,7 @@ export const MissionLogEntry = z.object({
 export type MissionLogEntry = z.infer<typeof MissionLogEntry>;
 
 export const CreateFlightRequest = z.object({
-  cwd: z.string().min(1).max(1024),
+  cwd: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
   name: FlightName.optional(),
   prompt: FirstPrompt.optional(),
   color: FlightColor.optional(),

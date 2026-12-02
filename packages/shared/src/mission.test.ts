@@ -206,8 +206,13 @@ describe('missions', () => {
 
 describe('saved missions and mission defaults', () => {
   it('saves a mission with no flights, but not an empty launch', () => {
-    const mission = { repo: 'D:shop', goal: 'Add refunds.' };
+    const mission = { repo: 'D:\\shop', goal: 'Add refunds.' };
     expect(SavedLaunch.safeParse({ name: 'Refunds', flights: [], mission }).success).toBe(true);
+    // A mission's repo is an absolute folder.
+    const relative = { ...mission, repo: 'shop' };
+    expect(SavedLaunch.safeParse({ name: 'Refunds', flights: [], mission: relative }).success).toBe(
+      false,
+    );
     expect(SavedLaunch.safeParse({ name: 'Nothing', flights: [] }).success).toBe(false);
   });
 
