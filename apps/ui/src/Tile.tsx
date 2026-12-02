@@ -5,6 +5,7 @@ import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { useBoard } from './store';
+import { clipboardAction } from './terminalKeys';
 
 export function Tile({
   client,
@@ -41,6 +42,22 @@ export function Tile({
     t.open(el);
     fit.fit();
     term.current = t;
+    // Ctrl+C with text selected copies it instead of interrupting Claude; Ctrl+Shift+V pastes text.
+    t.attachCustomKeyEventHandler((e) => {
+      const action = clipboardAction(e, t.hasSelection());
+      if (action === 'send') return true;
+      e.preventDefault();
+      if (action === 'copy') {
+        void navigator.clipboard.writeText(t.getSelection()).catch(() => {});
+        t.clearSelection();
+      } else {
+        void navigator.clipboard.readText().then(
+          (text) => t.paste(text),
+          () => {},
+        );
+      }
+      return false;
+    });
 
     const detach = client.attach(flightId, t.cols, t.rows, (msg) => {
       switch (msg.type) {
