@@ -6,7 +6,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Version 1.4, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), 1.2 added tooltips and a guide to the app (`F1`),, 1.3 a clearer Launch dialog and flight row actions, and 1.4 missions, led by a Flight Director. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Version 1.4, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), 1.2 added tooltips and a guide to the app (`F1`), 1.3 a clearer Launch dialog and flight row actions, and 1.4 missions, led by a Flight Director. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -28,6 +28,7 @@ FlightDirector replaces those windows with one **board**. Each session is a **fl
 | **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. Find in a tile's scrollback, and pick the font size for tiles, diffs, and the editor. |
 | **Side panel** | **Files**: the focused flight's folder as a tree with git colors and a **Go to file** box; click a file to open it in a simple editor. **Git**: read-only branch, changes, the branch's whole change since its base, Monaco diffs, commits, and PR checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time, all at once or one by one. |
+| **Missions** (1.4) | Give a Flight Director a repo and a goal. It plans a crew, starts each member in its own worktree once you approve the plan, keeps members out of each other's files, brings every permission to you as a card, merges and tests the work, and lands it on your base branch, fast-forward only and never pushed. |
 | **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings, after checking the installer and that no other user can change its folder. |
 
 FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing, with a simple editor for quick fixes of your own.
@@ -73,9 +74,9 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
-| **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
+| **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), what new missions start with (members at most, permission mode, model), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
 
-Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; amber means the flight's `claude` process crashed, which raises one toast.
+Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; grey means starting, and a dimmer grey that it has exited; amber means the flight's `claude` process crashed, which raises one toast.
 
 Change any of these under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 
@@ -197,13 +198,15 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | --- | --- |
 | `layouts.json` | The last board, saved layouts, and the side panel's width and view. |
 | `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
-| `settings.json` | Your hotkey changes, the terminal font size, and, if you chose one, the folder for launch worktrees. |
+| `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `recent.json` | The last 10 folders flights were started in, newest first, for **Recent** in the sidebar. |
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
+| `missions.json` | Each mission: its goal, base branch, options, plan, approval, and who owns which file. The newest 100 ended missions are kept. |
+| `missions\` | One log per mission (`<mission id>.jsonl`): every step from start to landing and cleanup. Kept after the mission ends. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
-| `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
+| `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights one MCP config naming the board. Neither holds a token. Removed when the flight exits. |
 | `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. |
 
 A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
@@ -219,7 +222,7 @@ packages/
   shared/     Every daemon/UI message as a zod schema with inferred types; hotkey model
 scripts/      dev runner, installer packaging, update-app release, icon and brand drawing, electron-builder config
 docs/
-  SPEC.md     The v1 spec
+  SPEC.md     The spec: v1, Constellation, and the Flight Director
   BRAND.md    The brand: mark, wordmark, Ops Black palette, and how to regenerate them
   brand/      Brand artwork (generated by pnpm brand)
   images/     README screenshots and demo (demo projects; account details removed)
