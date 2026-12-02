@@ -196,6 +196,55 @@ export function missionName(goal: string): string {
   return name || 'Mission';
 }
 
+/** A goal template: the chip's name and the goal it fills in. */
+export interface MissionTemplate {
+  /** Set for a built-in one, so it can be hidden. */
+  id?: string;
+  name: string;
+  goal: string;
+}
+
+/** The goal templates FlightDirector ships with. Plain text: the user edits it after picking. */
+export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
+  {
+    id: 'audit',
+    name: 'Full audit',
+    goal: 'Audit this repo for real, reproducible problems: bugs, security holes, risky dependencies, missing tests on critical code, and docs that no longer match the code. Fix what you find, with a test for each fix where one fits, and list anything you found but left alone, with the reason.',
+  },
+  {
+    id: 'issues',
+    name: 'Open issues',
+    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why.",
+  },
+  {
+    id: 'feature',
+    name: 'New feature',
+    goal: 'Add this feature: \n\nInclude tests, and update the docs and the changelog.',
+  },
+  {
+    id: 'tests',
+    name: 'More tests',
+    goal: 'Raise test coverage where it matters most: code on the main user path, anything that writes data, and code with complex branching. Add tests for the missing cases, and fix any bug the new tests uncover.',
+  },
+  {
+    id: 'docs',
+    name: 'Docs',
+    goal: 'Bring the docs in line with the code: the README, the docs folder, and comments on public APIs. Fix instructions that no longer work, document what is missing, and remove what describes things that are gone.',
+  },
+];
+
+/** The templates the Mission form offers: the user's own first, then the built-in ones not hidden. */
+export function missionTemplates(settings: {
+  missionTemplates?: readonly MissionTemplate[] | undefined;
+  hiddenMissionTemplates?: readonly string[] | undefined;
+}): MissionTemplate[] {
+  const hidden = new Set(settings.hiddenMissionTemplates ?? []);
+  return [
+    ...(settings.missionTemplates ?? []).map((t) => ({ name: t.name, goal: t.goal })),
+    ...MISSION_TEMPLATES.filter((t) => !hidden.has(t.id)),
+  ];
+}
+
 /** What a mission's briefs need to know about it. */
 export interface BriefContext {
   name: string;
@@ -204,6 +253,8 @@ export interface BriefContext {
   cap: number;
   testCommand?: string | undefined;
   instructions?: string | undefined;
+  /** The user's standing instructions for every mission (Settings). */
+  standing?: string | undefined;
   /** The user wrote the crew: the plan is already approved. */
   crewWritten?: boolean | undefined;
 }
@@ -234,6 +285,7 @@ export function directorBrief(m: BriefContext): string {
           'The user wrote the crew themselves, so the plan is already approved: skip planning, tell the user you are starting it, and start its members with start_member.',
         ]
       : []),
+    ...(m.standing ? ['', `From the user, for every mission: ${m.standing}`] : []),
     ...(m.instructions ? ['', `From the user: ${m.instructions}`] : []),
     '',
     `The goal: ${m.goal}`,

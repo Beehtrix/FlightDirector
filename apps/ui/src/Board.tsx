@@ -684,6 +684,7 @@ export function Board({
               </div>
               {launchOpen && (
                 <LaunchDialog
+                  onSaveSettings={saveSettings}
                   onHelp={(topic) => setHelp({ topic })}
                   launches={launches}
                   initialFolder={launchFolder}

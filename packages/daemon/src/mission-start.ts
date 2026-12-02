@@ -13,6 +13,7 @@ import {
   missionName,
   planOwners,
   planProblem,
+  type Settings,
 } from '@fd/shared';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { type GitService, RequestError } from './git.js';
@@ -151,7 +152,11 @@ export async function startMission(
       worktree: made.worktree,
       constellation: { id, name },
       role: 'director',
-      prompt: directorBrief({ ...record, crewWritten: body.crew !== undefined }),
+      prompt: directorBrief({
+        ...record,
+        crewWritten: body.crew !== undefined,
+        standing: (await s.settings.get().catch(() => ({}) as Settings)).directorInstructions,
+      }),
     });
   } catch (err) {
     // Nothing owns a worktree made for a Director that did not start, so take it back out.

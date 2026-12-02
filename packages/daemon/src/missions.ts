@@ -16,6 +16,7 @@ import {
   MissionPlan,
   OwnedPath,
   type PermissionCard,
+  type RepoMissionDefaults,
 } from '@fd/shared';
 import { z } from 'zod';
 import type { ReadText } from './json-file.js';
@@ -134,6 +135,34 @@ export function missionInfo(
     createdAt: r.createdAt,
     landedAt: r.landedAt,
     ...(r.landRefused && r.landedAt === null ? { landRefused: r.landRefused } : {}),
+  };
+}
+
+/**
+ * What the newest mission in `repo` used, as the starting values of the next one there. The base
+ * branch is left out: an empty one means "what the repo has checked out", which changes.
+ */
+export function repoMissionDefaults(
+  records: readonly MissionRecord[],
+  repo: string,
+  same: (a: string, b: string) => boolean,
+): RepoMissionDefaults {
+  const last = records
+    .filter((r) => same(r.repo, repo))
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  if (!last) return {};
+  const flag = (name: string) => {
+    const i = last.args.indexOf(name);
+    return i >= 0 ? last.args[i + 1] : undefined;
+  };
+  const mode = flag('--permission-mode');
+  const model = flag('--model');
+  return {
+    ...(mode ? { mode } : {}),
+    ...(model ? { model } : {}),
+    cap: last.cap,
+    ...(last.testCommand ? { testCommand: last.testCommand } : {}),
+    ...(last.instructions ? { instructions: last.instructions } : {}),
   };
 }
 

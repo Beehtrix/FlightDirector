@@ -4,6 +4,7 @@ import {
   type FlightInfo,
   type LaunchesState,
   SavedLaunch,
+  type Settings,
 } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
@@ -44,9 +45,12 @@ export function LaunchDialog({
   initialFolder,
   onLaunched,
   onHelp,
+  onSaveSettings,
   onClose,
 }: {
   launches: LaunchApi;
+  /** Saves Settings (a mission goal kept as a template). */
+  onSaveSettings: (settings: Settings) => Promise<void> | void;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
   onLaunched: (flights: FlightInfo[], adding: boolean) => void;
@@ -525,6 +529,7 @@ export function LaunchDialog({
             initial={mission}
             savedAs={current}
             onSave={saveMission}
+            onSaveSettings={onSaveSettings}
             recent={recent}
             onStarted={(director) => {
               onLaunched([director], false);

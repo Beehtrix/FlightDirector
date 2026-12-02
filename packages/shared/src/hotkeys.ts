@@ -74,6 +74,10 @@ export const Binding = z.string().max(40).regex(BINDING);
 /** Terminal font size in pixels, for tiles and pop-outs. */
 export const TERMINAL_FONT_SIZE = { default: 13, min: 9, max: 24 } as const;
 
+/** How many goal templates of their own a user keeps, and how long a template's name is. */
+export const MAX_MISSION_TEMPLATES = 30;
+export const MAX_TEMPLATE_NAME = 40;
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -101,6 +105,23 @@ export const Settings = z.object({
       model: z.string().trim().min(1).max(100).optional(),
     })
     .optional(),
+  /**
+   * The user's own goal templates for missions (docs/SPEC.md, Flight Director, step 7): a short
+   * name for the chip and the goal text it fills in.
+   */
+  missionTemplates: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(MAX_TEMPLATE_NAME),
+        goal: z.string().trim().min(1).max(8000),
+      }),
+    )
+    .max(MAX_MISSION_TEMPLATES)
+    .optional(),
+  /** Built-in goal templates the user hid, by id. */
+  hiddenMissionTemplates: z.array(z.string().max(40)).max(40).optional(),
+  /** Standing instructions given to the Director of every mission. */
+  directorInstructions: z.string().trim().min(1).max(4000).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

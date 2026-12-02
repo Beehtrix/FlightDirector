@@ -9,6 +9,8 @@ import {
   missionRequest,
   parseOwns,
   withDefaults,
+  withRepoDefaults,
+  withTemplate,
 } from './missionRequest';
 
 const form = (over: Partial<MissionForm> = {}): MissionForm => ({
@@ -152,5 +154,75 @@ describe('withDefaults', () => {
     });
     expect(withDefaults(form({ mode: 'plan' }), { mode: 'auto' }).mode).toBe('plan');
     expect(withDefaults(form(), undefined)).toEqual(form());
+  });
+});
+
+describe('withRepoDefaults', () => {
+  const last = {
+    mode: 'auto',
+    model: 'opus',
+    cap: 4,
+    testCommand: 'pnpm verify',
+    instructions: 'Small.',
+  };
+
+  it('starts a new mission from what the repo last used, over the Settings defaults', () => {
+    const settings = { cap: 6, mode: 'acceptEdits' as const };
+    const fresh = withDefaults(form(), settings);
+    expect(withRepoDefaults(fresh, last, settings)).toMatchObject({
+      mode: 'auto',
+      model: 'opus',
+      cap: '4',
+      testCommand: 'pnpm verify',
+      instructions: 'Small.',
+    });
+  });
+
+  it('never changes a field the user already set, and says when nothing changed', () => {
+    const settings = { cap: 6 };
+    const typed = form({ cap: '2', mode: 'plan', testCommand: 'npm test', instructions: 'Mine.' });
+    expect(withRepoDefaults(typed, last, settings)).toMatchObject({
+      cap: '2',
+      mode: 'plan',
+      model: 'opus',
+      testCommand: 'npm test',
+      instructions: 'Mine.',
+    });
+    const untouched = form();
+    expect(withRepoDefaults(untouched, {}, undefined)).toBe(untouched);
+    // A mode this version does not offer is left out.
+    expect(withRepoDefaults(form(), { mode: 'bypassPermissions' }, undefined).mode).toBe('');
+  });
+});
+
+describe('withTemplate', () => {
+  const own = [
+    { name: 'Release prep', goal: 'Get ready.' },
+    { name: 'Triage', goal: 'Sort the issues.' },
+  ];
+
+  it('adds a template, replaces one of the same name, and edits one in place', () => {
+    expect(withTemplate(own, { name: ' Cleanup ', goal: ' Tidy. ' })).toEqual([
+      ...own,
+      { name: 'Cleanup', goal: 'Tidy.' },
+    ]);
+    expect(withTemplate(own, { name: 'triage', goal: 'New text.' })).toEqual([
+      own[0],
+      { name: 'triage', goal: 'New text.' },
+    ]);
+    expect(withTemplate(own, { name: 'First', goal: 'Changed.' }, 0)).toEqual([
+      { name: 'First', goal: 'Changed.' },
+      own[1],
+    ]);
+  });
+
+  it('says what is wrong instead of saving', () => {
+    expect(withTemplate(own, { name: ' ', goal: 'x' })).toMatch(/name/);
+    expect(withTemplate(own, { name: 'x', goal: ' ' })).toMatch(/goal/);
+    expect(withTemplate(own, { name: 'x'.repeat(41), goal: 'g' })).toMatch(/at most 40/);
+    const full = Array.from({ length: 30 }, (_, i) => ({ name: `t${i}`, goal: 'g' }));
+    expect(withTemplate(full, { name: 'one more', goal: 'g' })).toMatch(/30 templates/);
+    // Replacing one of the thirty is fine.
+    expect(withTemplate(full, { name: 't3', goal: 'changed' })).toHaveLength(30);
   });
 });

@@ -334,6 +334,19 @@ export const CreateMissionRequest = z.object({
 export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
 
 /**
+ * What the last mission in a repo used (docs/SPEC.md, Flight Director, step 7), offered as the
+ * starting values of the next one there. Empty when the repo has had no mission.
+ */
+export const RepoMissionDefaults = z.object({
+  mode: z.string().max(40).optional(),
+  model: z.string().max(100).optional(),
+  cap: z.number().int().min(1).max(MAX_MEMBER_CAP).optional(),
+  testCommand: z.string().max(500).optional(),
+  instructions: z.string().max(4000).optional(),
+});
+export type RepoMissionDefaults = z.infer<typeof RepoMissionDefaults>;
+
+/**
  * Approving a plan (the plan card's Approve): the plan the user read, so a plan the Director
  * replaced in the meantime is never approved unseen.
  */

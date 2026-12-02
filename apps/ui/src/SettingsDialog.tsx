@@ -12,6 +12,7 @@ import markUrl from '../../../docs/brand/mark.svg';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { MODES } from './launchForm';
+import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 import { confirmRemoveWorktree } from './worktreeRemoval';
@@ -372,6 +373,7 @@ export function SettingsDialog({
               />
             </label>
           </div>
+          <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
         </section>
 
         <section>

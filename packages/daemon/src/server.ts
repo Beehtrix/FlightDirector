@@ -45,8 +45,9 @@ import { type GitService, RequestError, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
-import { MissionService } from './missions.js';
+import { MissionService, repoMissionDefaults } from './missions.js';
 import { denyAnswer, refusedEdit } from './ownership.js';
+import { samePath } from './path-list.js';
 import { PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
@@ -783,6 +784,13 @@ async function handleHttp(
     case 'GET /missions':
       sendJson(res, 200, missionList(services));
       return;
+    case 'GET /missions/repo-defaults': {
+      // What the last mission in this repo used, to start the next one from (step 7).
+      const asked = searchParams.get('repo') ?? '';
+      const root = asked ? await git.root(asked).catch(() => null) : null;
+      sendJson(res, 200, root ? repoMissionDefaults(services.missions.list(), root, samePath) : {});
+      return;
+    }
     case 'POST /missions': {
       // A Flight Director mission (docs/SPEC.md, Flight Director, step 1).
       const body = await readJson(req, res, CreateMissionRequest);

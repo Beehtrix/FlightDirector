@@ -27,6 +27,7 @@ import {
   PrResponse,
   type RecentFolder,
   RecentFolderList,
+  RepoMissionDefaults,
   type SaveFileRequest,
   SaveFileResponse,
   Settings,
@@ -175,6 +176,8 @@ export interface LaunchApi {
   startMission(body: CreateMissionRequest): Promise<{ mission: MissionInfo; director: FlightInfo }>;
   /** A mission's log, oldest first. */
   missionLog(missionId: string): Promise<MissionLogEntry[]>;
+  /** What the last mission in this repo used, to start the next one from. */
+  missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -238,6 +241,10 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       };
       return { mission: MissionInfo.parse(out.mission), director: FlightInfo.parse(out.director) };
     },
+    missionRepoDefaults: async (repo) =>
+      RepoMissionDefaults.parse(
+        await request(conn, 'GET', `/missions/repo-defaults?repo=${encodeURIComponent(repo)}`),
+      ),
     missionLog: async (id) =>
       MissionLogEntry.array().parse(
         await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),

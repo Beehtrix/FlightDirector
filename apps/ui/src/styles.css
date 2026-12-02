@@ -2922,3 +2922,86 @@ body,
   color: var(--text-2);
   font-size: 12px;
 }
+
+/* The Mission form's goal templates: one click fills the goal. */
+.mission-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+
+.mission-templates button {
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.mission-filled {
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+
+/* Settings, Missions: standing instructions and the templates. */
+.mission-templates-settings {
+  margin-top: 10px;
+}
+
+.mission-templates-settings h4 {
+  margin: 12px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.template-list {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.template-builtin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.template-name {
+  flex: none;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.template-goal {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}

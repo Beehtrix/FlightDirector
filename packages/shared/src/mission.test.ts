@@ -4,8 +4,10 @@ import {
   braceAlternatives,
   directorBrief,
   globMatches,
+  MISSION_TEMPLATES,
   memberBrief,
   missionName,
+  missionTemplates,
   ownedKey,
   ownerOf,
   ownsPath,
@@ -234,5 +236,56 @@ describe('planProblem', () => {
     // "landing" becomes landing-member, so the two collide.
     expect(planProblem(plan('landing', 'landing-member'))).toMatch(/share a branch/);
     expect(planProblem(plan('api', ' Director '))).toMatch(/Flight Director/);
+  });
+});
+
+describe('goal templates and standing instructions', () => {
+  it("offers the user's own templates first, then the built-in ones not hidden", () => {
+    const all = missionTemplates({});
+    expect(all.map((t) => t.id)).toEqual(MISSION_TEMPLATES.map((t) => t.id));
+    const mine = missionTemplates({
+      missionTemplates: [{ name: 'Release prep', goal: 'Get ready to release.' }],
+      hiddenMissionTemplates: ['docs', 'tests'],
+    });
+    expect(mine[0]).toEqual({ name: 'Release prep', goal: 'Get ready to release.' });
+    expect(mine.map((t) => t.name)).toEqual([
+      'Release prep',
+      'Full audit',
+      'Open issues',
+      'New feature',
+    ]);
+    // Plain text, in the project's own style.
+    for (const t of MISSION_TEMPLATES) expect(t.goal).not.toMatch(/\u2014/);
+  });
+
+  it('keeps templates and standing instructions in Settings, within limits', () => {
+    const ok = Settings.safeParse({
+      missionTemplates: [{ name: ' Release prep ', goal: 'Get ready.' }],
+      hiddenMissionTemplates: ['docs'],
+      directorInstructions: 'Small commits.',
+    });
+    expect(ok.success && ok.data.missionTemplates?.[0]?.name).toBe('Release prep');
+    expect(Settings.safeParse({ missionTemplates: [{ name: '', goal: 'x' }] }).success).toBe(false);
+    expect(Settings.safeParse({ missionTemplates: [{ name: 'x', goal: '' }] }).success).toBe(false);
+    const many = Array.from({ length: 31 }, (_, i) => ({ name: `t${i}`, goal: 'g' }));
+    expect(Settings.safeParse({ missionTemplates: many }).success).toBe(false);
+  });
+
+  it("puts the standing instructions in the Director brief, before the mission's own", () => {
+    const brief = directorBrief({
+      name: 'Refunds',
+      base: 'main',
+      goal: 'Add refunds.',
+      cap: 3,
+      standing: 'Small commits.',
+      instructions: 'Skip the docs.',
+    });
+    expect(brief).toContain('From the user, for every mission: Small commits.');
+    expect(brief.indexOf('for every mission')).toBeLessThan(
+      brief.indexOf('From the user: Skip the docs.'),
+    );
+    expect(directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 })).not.toContain(
+      'every mission',
+    );
   });
 });

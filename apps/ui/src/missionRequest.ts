@@ -3,12 +3,16 @@
 import {
   type CreateMissionRequest,
   MAX_MEMBER_CAP,
+  MAX_MISSION_TEMPLATES,
+  MAX_TEMPLATE_NAME,
   type MissionPlan,
+  type MissionTemplate,
   planProblem,
+  type RepoMissionDefaults,
   type SavedLaunch,
   type Settings,
 } from '@fd/shared';
-import { argsFor, flagValue } from './launchForm';
+import { argsFor, flagValue, MODES } from './launchForm';
 
 /** One member of a crew the user writes (Advanced, Write the crew yourself). */
 export interface CrewRow {
@@ -173,4 +177,56 @@ export function withDefaults(f: MissionForm, defaults: Settings['missionDefaults
     mode: f.mode || (defaults?.mode ?? ''),
     model: f.model || (defaults?.model ?? ''),
   };
+}
+
+/**
+ * A new mission's form with what the last mission in its repo used (docs/SPEC.md, Flight
+ * Director, step 7). Only fields the user has not changed are filled: ones still empty, or still
+ * holding the Settings default. Resolves to the same form when nothing changes.
+ */
+export function withRepoDefaults(
+  f: MissionForm,
+  repo: RepoMissionDefaults,
+  defaults: Settings['missionDefaults'],
+): MissionForm {
+  const untouched = (value: string, fallback: string | undefined) =>
+    value === '' || value === (fallback ?? '');
+  const known = MODES.some((m) => m.value === repo.mode);
+  const next = {
+    ...f,
+    mode: repo.mode && known && untouched(f.mode, defaults?.mode) ? repo.mode : f.mode,
+    model: repo.model && untouched(f.model, defaults?.model) ? repo.model : f.model,
+    cap:
+      repo.cap !== undefined &&
+      untouched(f.cap, defaults?.cap !== undefined ? String(defaults.cap) : undefined)
+        ? String(repo.cap)
+        : f.cap,
+    testCommand: f.testCommand || repo.testCommand || '',
+    instructions: f.instructions || repo.instructions || '',
+  };
+  const same = (Object.keys(next) as (keyof MissionForm)[]).every((k) => next[k] === f[k]);
+  return same ? f : next;
+}
+
+/**
+ * The user's templates with `template` added, or put in place of the one at `index`. A template
+ * of the same name (any case) is replaced. A message instead when it cannot be saved.
+ */
+export function withTemplate(
+  own: readonly MissionTemplate[],
+  template: MissionTemplate,
+  index: number | null = null,
+): MissionTemplate[] | string {
+  const name = template.name.trim();
+  const goal = template.goal.trim();
+  if (!name) return 'Give the template a name.';
+  if (name.length > MAX_TEMPLATE_NAME)
+    return `A template name is at most ${MAX_TEMPLATE_NAME} characters.`;
+  if (!goal) return 'A template needs a goal.';
+  const rest = own.filter((t, i) => i !== index && t.name.toLowerCase() !== name.toLowerCase());
+  if (rest.length >= MAX_MISSION_TEMPLATES) {
+    return `You can keep ${MAX_MISSION_TEMPLATES} templates. Delete one in Settings first.`;
+  }
+  const at = index === null ? rest.length : Math.min(index, rest.length);
+  return [...rest.slice(0, at), { name, goal }, ...rest.slice(at)];
 }

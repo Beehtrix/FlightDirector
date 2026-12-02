@@ -3,13 +3,23 @@ import {
   DEFAULT_MEMBER_CAP,
   type FlightInfo,
   MAX_MEMBER_CAP,
+  type MissionTemplate,
   missionName,
+  missionTemplates,
+  type Settings,
 } from '@fd/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { MODES } from './launchForm';
 import { flightTitle } from './layout';
-import { type CrewRow, type MissionForm as Form, missionRequest } from './missionRequest';
+import {
+  type CrewRow,
+  type MissionForm as Form,
+  missionRequest,
+  withRepoDefaults,
+  withTemplate,
+} from './missionRequest';
+import { useBoard } from './store';
 
 let nextKey = 1;
 export const nextCrewKey = () => nextKey++;
@@ -24,6 +34,7 @@ export function MissionForm({
   initial,
   savedAs,
   onSave,
+  onSaveSettings,
   recent,
   onStarted,
 }: {
@@ -33,6 +44,8 @@ export function MissionForm({
   savedAs?: string;
   /** Save the mission under a name; resolves to what to tell the user. */
   onSave: (name: string, mission: CreateMissionRequest) => Promise<string>;
+  /** Saves Settings, for "Save as template". */
+  onSaveSettings: (settings: Settings) => Promise<void> | void;
   /** Recent folders, for one-click repo choice. */
   recent: readonly string[];
   /** The mission started; its Director flight is shown. */
@@ -44,6 +57,76 @@ export function MissionForm({
   const [note, setNote] = useState<string | null>(null);
   const [saveName, setSaveName] = useState(savedAs ?? '');
   const set = (change: Partial<Form>) => setF((old) => ({ ...old, ...change }));
+  const settings = useBoard((s) => s.settings);
+  const templates = missionTemplates(settings);
+  const goalBox = useRef<HTMLTextAreaElement>(null);
+  // "Save as template": the name being typed, or null while closed.
+  const [templateName, setTemplateName] = useState<string | null>(null);
+  const [filledFrom, setFilledFrom] = useState<string | null>(null);
+
+  // A new mission starts from what the last one in its repo used. A saved mission keeps its own.
+  const repo = f.repo;
+  const fresh = !savedAs;
+  useEffect(() => {
+    if (!repo || !fresh) return;
+    let live = true;
+    launches.missionRepoDefaults(repo).then(
+      (found) => {
+        if (!live) return;
+        setF((old) => {
+          if (old.repo !== repo) return old;
+          const next = withRepoDefaults(old, found, useBoard.getState().settings.missionDefaults);
+          if (next !== old) setFilledFrom(repo);
+          return next;
+        });
+      },
+      // Only a convenience: without it the form keeps the Settings defaults.
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [repo, fresh, launches]);
+
+  const applyTemplate = (t: MissionTemplate) => {
+    const typed = f.goal.trim();
+    const isTemplate = templates.some((x) => x.goal.trim() === typed);
+    if (typed && !isTemplate && !window.confirm(`Replace the goal you typed with "${t.name}"?`)) {
+      return;
+    }
+    set({ goal: t.goal });
+    // Ready to finish or change it; a template with a blank first line starts there.
+    requestAnimationFrame(() => {
+      const box = goalBox.current;
+      if (!box) return;
+      box.focus();
+      const firstLine = t.goal.indexOf('\n');
+      const at = firstLine > 0 && t.goal[firstLine - 1] === ' ' ? firstLine : t.goal.length;
+      box.setSelectionRange(at, at);
+    });
+  };
+
+  const saveTemplate = async () => {
+    const made = withTemplate(settings.missionTemplates ?? [], {
+      name: templateName ?? '',
+      goal: f.goal,
+    });
+    if (typeof made === 'string') {
+      setError(made);
+      return;
+    }
+    setError(null);
+    try {
+      await onSaveSettings({ ...settings, missionTemplates: made });
+      setNote(
+        `Saved the template "${(templateName ?? '').trim()}". Change or delete it in Settings.`,
+      );
+      setTemplateName(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const goalIsTemplate = templates.some((t) => t.goal.trim() === f.goal.trim());
   const setCrew = (key: number, change: Partial<CrewRow>) =>
     setF((old) => ({
       ...old,
@@ -144,18 +227,80 @@ export function MissionForm({
             </div>
           )}
         </div>
+        {filledFrom === f.repo && fresh && (
+          <p className="muted mission-filled">
+            Advanced starts from your last mission in this repo.
+          </p>
+        )}
+        {templates.length > 0 && (
+          // biome-ignore lint/a11y/useSemanticElements: a labelled row of buttons, not a form fieldset
+          <div className="mission-templates" role="group" aria-label="Goal templates">
+            <span className="muted">Start from</span>
+            {templates.map((t) => (
+              <button
+                key={`${t.id ?? 'own'}:${t.name}`}
+                type="button"
+                title={t.goal}
+                onClick={() => applyTemplate(t)}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+        )}
         <label
           className="launch-field"
           title="Say what you want done, in plain words. The Flight Director reads the repo, plans a crew, and shows you the plan before anything starts."
         >
           <span>Goal</span>
           <textarea
+            ref={goalBox}
             rows={4}
             value={f.goal}
             placeholder="For example: Add refunds: an API endpoint, a form on the order page, and docs for both."
             onChange={(e) => set({ goal: e.target.value })}
           />
         </label>
+        {f.goal.trim() !== '' &&
+          !goalIsTemplate &&
+          (templateName === null ? (
+            <button
+              type="button"
+              className="link-button"
+              title="Keep this goal as a template, to pick it with one click next time"
+              onClick={() => setTemplateName('')}
+            >
+              Save as template
+            </button>
+          ) : (
+            <div className="row">
+              <input
+                value={templateName}
+                maxLength={40}
+                aria-label="Template name"
+                placeholder="Name on the chip"
+                // biome-ignore lint/a11y/noAutofocus: opened on request, ready to type
+                autoFocus
+                onChange={(e) => setTemplateName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.stopPropagation();
+                    void saveTemplate();
+                  }
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setTemplateName(null);
+                  }
+                }}
+              />
+              <button type="button" onClick={() => void saveTemplate()}>
+                Save template
+              </button>
+              <button type="button" onClick={() => setTemplateName(null)}>
+                Cancel
+              </button>
+            </div>
+          ))}
       </section>
 
       <section>

@@ -15,6 +15,7 @@ import {
   missionInfo,
   missionPhase,
   missionsToForget,
+  repoMissionDefaults,
 } from './missions.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -130,6 +131,36 @@ describe('missionPhase', () => {
       { name: 'web', flightId: 'web-2' },
     ]);
     expect(MissionInfo.safeParse(info).success).toBe(true);
+  });
+});
+
+describe('repoMissionDefaults', () => {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+  it('offers what the newest mission in the repo used, without its base', () => {
+    const id = (n: number) => `5f0c2a8e-3b1d-4e6f-9a7b-00000000000${n}`;
+    const records = [
+      record({ id: id(1), repo: 'D:\\shop', createdAt: 1, cap: 2, testCommand: 'old' }),
+      record({
+        id: id(2),
+        repo: 'd:\\Shop',
+        createdAt: 5,
+        cap: 4,
+        base: 'develop',
+        args: ['--permission-mode', 'acceptEdits', '--model', 'opus'],
+        testCommand: 'pnpm verify',
+        instructions: 'Small commits.',
+      }),
+      record({ id: id(3), repo: 'D:\\other', createdAt: 9, cap: 9 }),
+    ];
+    expect(repoMissionDefaults(records, 'D:\\shop', same)).toEqual({
+      mode: 'acceptEdits',
+      model: 'opus',
+      cap: 4,
+      testCommand: 'pnpm verify',
+      instructions: 'Small commits.',
+    });
+    expect(repoMissionDefaults(records, 'D:\\never', same)).toEqual({});
   });
 });
 

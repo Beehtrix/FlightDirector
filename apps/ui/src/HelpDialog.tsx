@@ -185,6 +185,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 what new missions start with.
               </li>
               <li>
+                The chips above the goal are <strong>templates</strong>: one click fills the goal,
+                and you edit it from there. <strong>Save as template</strong> keeps a goal you
+                wrote; Settings, Missions holds your templates and the instructions every Director
+                gets. A new mission also starts from what your last mission in that repo used (mode,
+                model, crew size, test command, instructions).
+              </li>
+              <li>
                 <strong>Save mission</strong> keeps one you run often: it shows under{' '}
                 <strong>Saved launches</strong> in the sidebar, one click to start again.
               </li>

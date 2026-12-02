@@ -4,6 +4,12 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### New
+
+- **Goal templates for missions.** A row of chips above the goal in the Mission form fills it in one click: Full audit, Open issues, New feature, More tests, and Docs come with the app, and **Save as template** keeps any goal you write. Edit, delete, or hide templates in Settings, Missions.
+- **A new mission remembers the repo.** Its Advanced settings start from what your last mission in that repo used: permission mode, model, members at most, test command, and instructions. Fields you have already changed are left alone, and a saved mission keeps its own.
+- **Instructions for every Director**, in Settings, Missions: standing rules added to every mission, so you do not retype them.
+
 ## 1.4.1 (2026-12-02)
 
 A full audit of 1.4.0: the daemon, missions, the board, the desktop shell, and the docs.
