@@ -1,5 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useDialogFocus } from './dialogFocus';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -19,6 +20,9 @@ export function Switcher({
   const input = useRef<HTMLInputElement>(null);
   const results = useMemo(() => rankFlights(flights, query), [flights, query]);
 
+  // Focus comes back to where it was (usually a flight's terminal) when the switcher closes
+  // without moving to another flight. Then the input takes it, ready to type.
+  const dialog = useDialogFocus<HTMLDivElement>();
   useEffect(() => input.current?.focus(), []);
 
   const pick = (flight: FlightInfo | undefined) => {
@@ -48,8 +52,11 @@ export function Switcher({
     // biome-ignore lint/a11y/useKeyWithClickEvents: Esc in the input closes it
     <div className="switcher-backdrop" onClick={onClose}>
       <div
+        ref={dialog}
+        tabIndex={-1}
         className="switcher"
         role="dialog"
+        aria-modal="true"
         aria-label="Go to flight"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}

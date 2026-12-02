@@ -5,8 +5,9 @@ import {
   type LaunchesState,
   SavedLaunch,
 } from '@fd/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
+import { useDialogFocus } from './dialogFocus';
 import type { HelpTopic } from './HelpDialog';
 import {
   branchFor,
@@ -72,7 +73,7 @@ export function LaunchDialog({
   const [kind, setKind] = useState<'flights' | 'mission'>('flights');
   const [mission, setMission] = useState<MissionFormState>(EMPTY_MISSION);
   const [missionKey, setMissionKey] = useState(0);
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useDialogFocus<HTMLDivElement>();
 
   useEffect(() => {
     launches.get().then(
@@ -87,7 +88,6 @@ export function LaunchDialog({
       (list) => setRecent(list.filter((f) => f.exists).map((f) => f.path)),
       () => {},
     );
-    dialog.current?.focus();
   }, [launches]);
 
   const addPaths = (paths: readonly string[]) => {
@@ -320,6 +320,7 @@ export function LaunchDialog({
         tabIndex={-1}
         className="settings launch"
         role="dialog"
+        aria-modal="true"
         aria-label="Launch"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
