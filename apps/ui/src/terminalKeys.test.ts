@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardAction, type KeyEventLike } from './terminalKeys';
+import { clipboardAction, GITHUB_LINK, type KeyEventLike } from './terminalKeys';
+
+describe('GITHUB_LINK', () => {
+  const find = (text: string) => text.match(GITHUB_LINK)?.[0] ?? null;
+
+  it('finds a GitHub link without the punctuation after it', () => {
+    expect(find('PR: https://github.com/acme/api/pull/42.')).toBe(
+      'https://github.com/acme/api/pull/42',
+    );
+    expect(find('(see https://github.com/acme/api/issues/7)')).toBe(
+      'https://github.com/acme/api/issues/7',
+    );
+  });
+
+  it('ignores other sites and plain http', () => {
+    expect(find('https://example.com/x')).toBeNull();
+    expect(find('http://github.com/acme/api')).toBeNull();
+    expect(find('https://github.com.evil.io/x')).toBeNull();
+  });
+});
 
 const key = (over: Partial<KeyEventLike>): KeyEventLike => ({
   type: 'keydown',

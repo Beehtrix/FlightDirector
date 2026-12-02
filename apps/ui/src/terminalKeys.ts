@@ -1,3 +1,9 @@
+/**
+ * An https://github.com link in terminal text, without trailing punctuation: the only links a
+ * tile underlines, since Electron main opens no others.
+ */
+export const GITHUB_LINK = /https:\/\/github\.com\/[^\s"'<>()]*[^\s"'<>().,;:!?]/;
+
 /** The parts of a keyboard event the terminal's key handler looks at. */
 export interface KeyEventLike {
   type: string;

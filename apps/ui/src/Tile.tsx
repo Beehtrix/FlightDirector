@@ -2,11 +2,12 @@ import { matchesBinding, resolveHotkeys, TILE_SCROLLBACK, terminalFontSize } fro
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { SerializeAddon } from '@xterm/addon-serialize';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { useBoard } from './store';
-import { clipboardAction } from './terminalKeys';
+import { clipboardAction, GITHUB_LINK } from './terminalKeys';
 
 /** How many flights' last screens are kept for remounting tiles. */
 const MAX_LAST_SCREENS = 32;
@@ -54,6 +55,11 @@ export function Tile({
     search.current = find;
     const serializer = new SerializeAddon();
     t.loadAddon(serializer);
+    // GitHub links Claude prints (a new PR, an issue) open in the browser. Only those are
+    // underlined, since Electron main opens nothing else.
+    t.loadAddon(
+      new WebLinksAddon((_event, uri) => window.fd.openExternal(uri), { urlRegex: GITHUB_LINK }),
+    );
     t.open(el);
     fit.fit();
     term.current = t;
