@@ -257,6 +257,17 @@ describe('Director tools', () => {
     await t.call('set_owner', { path: 'web', member: 'api' });
     await t.call('set_owner', { path: 'src/api/**' });
     expect(t.missions.get(t.mission.id)?.owners).toEqual([{ path: 'web', member: 'api' }]);
+    // A full owner list is an answer the Director can read, not a failed request.
+    const full = Array.from({ length: 2400 }, (_, i) => ({ path: `gen/${i}.ts`, member: 'api' }));
+    await t.missions.update(t.mission.id, (r) => ({ ...r, owners: full }));
+    expect((await t.call('set_owner', { path: 'one/more.ts', member: 'api' })).text).toMatch(
+      /already keeps 2400 owned paths/,
+    );
+    expect((await t.call('set_owner', { path: 'gen/0.ts', member: 'web' })).isError).toBeFalsy();
+    await t.missions.update(t.mission.id, (r) => ({
+      ...r,
+      owners: [{ path: 'web', member: 'api' }],
+    }));
     expect((await t.call('stop_member', { name: 'api' })).isError).toBeFalsy();
     expect(api.stopped).toBe(true);
     await t.call('log', { text: 'Merged api.' });

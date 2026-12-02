@@ -20,7 +20,7 @@ import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.j
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
-import { type MissionRecord, type MissionService, missionFlights } from './missions.js';
+import { MAX_OWNERS, type MissionRecord, type MissionService, missionFlights } from './missions.js';
 import { samePath } from './path-list.js';
 import type { WorktreeService } from './worktrees.js';
 
@@ -395,6 +395,13 @@ export async function callDirectorTool(
       }
       const member = to ? mission.plan?.members.find((m) => sameName(m.name, to))?.name : undefined;
       const key = ownedKey(parsed.data);
+      // Answered here: the record would refuse one more, and a thrown error is no tool answer.
+      const others = mission.owners.filter((o) => ownedKey(o.path) !== key).length;
+      if (member && others >= MAX_OWNERS) {
+        return error(
+          `This mission already keeps ${MAX_OWNERS} owned paths, the most it can. Give a folder or a glob instead of single files.`,
+        );
+      }
       await s.missions.update(mission.id, (r) => ({
         ...r,
         owners: [

@@ -20,6 +20,9 @@ import {
 import { z } from 'zod';
 import { JsonStore } from './layouts.js';
 
+/** The most owned paths a mission keeps: every member of the largest plan with a full list. */
+export const MAX_OWNERS = 2400;
+
 /** What the daemon keeps about a mission. */
 export const MissionRecord = z.object({
   id: z.uuid(),
@@ -34,7 +37,7 @@ export const MissionRecord = z.object({
   instructions: z.string().max(4000).optional(),
   plan: MissionPlan.nullable(),
   approved: z.boolean(),
-  owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(2400),
+  owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(MAX_OWNERS),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
   /** When its worktrees and branches were cleaned up after landing; unset until then. */
