@@ -33,14 +33,56 @@ describe('DaemonLog', () => {
     expect(log.tail(5)).toBe('daemon: one\ndaemon: two');
   });
 
+  it('starts every line with the time it was written', () => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'fd-log-'));
+    let clock = '2026-12-02T22:06:00.000Z';
+    const log = new DaemonLog(dir, undefined, () => new Date(clock));
+    log.start();
+    // One chunk can hold several lines, as a stack trace does.
+    log.write('daemon: boom\r\n    at somewhere\n\n');
+    // A line can come in pieces: it keeps the time it started with.
+    log.write('daemon: half');
+    clock = '2026-12-02T22:07:30.500Z';
+    log.write(' and half\ndaemon: next\n');
+    log.write('');
+    expect(readFileSync(log.file, 'utf8')).toBe(
+      [
+        '--- daemon started 2026-12-02T22:06:00.000Z ---',
+        '2026-12-02T22:06:00.000Z daemon: boom\r',
+        '2026-12-02T22:06:00.000Z     at somewhere',
+        '',
+        '2026-12-02T22:06:00.000Z daemon: half and half',
+        '2026-12-02T22:07:30.500Z daemon: next',
+        '',
+      ].join('\n'),
+    );
+    // The crash dialog shows the lines as the daemon wrote them.
+    expect(log.tail(2)).toBe('daemon: half and half\ndaemon: next');
+  });
+
+  it('starts a new run on a line of its own', () => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'fd-log-'));
+    const log = new DaemonLog(dir, undefined, () => new Date('2026-01-01T00:00:00Z'));
+    log.write('daemon: cut off');
+    log.start();
+    log.write('daemon: back\n');
+    expect(readFileSync(log.file, 'utf8')).toBe(
+      '2026-01-01T00:00:00.000Z daemon: cut off\n' +
+        '--- daemon started 2026-01-01T00:00:00.000Z ---\n' +
+        '2026-01-01T00:00:00.000Z daemon: back\n',
+    );
+  });
+
   it('starts over in a new file past the cap, keeping one old file', () => {
     dir = mkdtempSync(path.join(os.tmpdir(), 'fd-log-'));
-    const log = new DaemonLog(dir, 20);
+    const at = '2026-01-01T00:00:00.000Z';
+    // Room for one timed line, not two.
+    const log = new DaemonLog(dir, 40, () => new Date(at));
     log.write('0123456789\n');
     log.write('abcdefghij\n');
     log.write('klmnopqrst\n');
-    expect(readFileSync(log.file, 'utf8')).toBe('klmnopqrst\n');
-    expect(readFileSync(path.join(dir, 'daemon.old.log'), 'utf8')).toBe('abcdefghij\n');
+    expect(readFileSync(log.file, 'utf8')).toBe(`${at} klmnopqrst\n`);
+    expect(readFileSync(path.join(dir, 'daemon.old.log'), 'utf8')).toBe(`${at} abcdefghij\n`);
     expect(log.tail(3)).toBe('0123456789\nabcdefghij\nklmnopqrst');
   });
 
