@@ -32,6 +32,7 @@ import {
   DirectorInbox,
   type DirectorServices,
   wireDirectorNotes,
+  wireMissionCleanup,
 } from './director.js';
 import type { FileService } from './files.js';
 import {
@@ -41,6 +42,7 @@ import {
   UnknownFlightError,
 } from './flights.js';
 import { type GitService, RequestError, runGit } from './git.js';
+import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MergeService } from './merge.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
@@ -93,6 +95,8 @@ export interface DaemonServices {
   missions?: MissionService;
   /** Permission cards for mission flights; a fresh one when omitted. */
   permissions?: PermissionDesk;
+  /** Landing missions on their base branch (step 6); a real one when omitted. */
+  landing?: LandingService;
 }
 
 /**
@@ -198,7 +202,7 @@ function settlePermissions(desk: PermissionDesk, flightId: string, payload: Hook
 
 /** What a Director's tools run with: the app's services, and starting a flight as the API does. */
 function directorServices(
-  services: DaemonServices & { missions: MissionService },
+  services: DaemonServices & { missions: MissionService; landing: LandingService },
 ): DirectorServices {
   const { registry, recent } = services;
   return {
@@ -207,6 +211,7 @@ function directorServices(
     worktrees: services.worktrees,
     settings: services.settings,
     runGit,
+    landing: services.landing,
     create: async (cwd, options) => {
       const flight = registry.create(cwd, options);
       await recent
@@ -224,10 +229,12 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     merges: given.merges ?? new MergeService(),
     missions: given.missions ?? new MissionService(null, null),
     permissions: given.permissions ?? new PermissionDesk(),
+    landing: given.landing ?? new LandingService(),
   };
   const inbox = new DirectorInbox(given.registry, services.missions);
   const full = { ...services, inbox };
   wireDirectorNotes(given.registry, services.missions, inbox);
+  wireMissionCleanup(directorServices(services));
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -348,6 +355,7 @@ async function handleHttp(
     merges: MergeService;
     missions: MissionService;
     permissions: PermissionDesk;
+    landing: LandingService;
     inbox: DirectorInbox;
   },
 ): Promise<void> {

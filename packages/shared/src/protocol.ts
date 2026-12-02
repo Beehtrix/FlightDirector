@@ -786,6 +786,21 @@ export const HoustonState = z.object({
   toastDone: z.boolean().optional(),
   /** Flights still running, for the tray. */
   active: z.number().int().min(0),
+  /**
+   * Missions with news (docs/SPEC.md, Flight Director): a plan waiting for approval, or a recent
+   * landing. One plain toast each; clicking it shows the Director.
+   */
+  missions: z
+    .array(
+      z.object({
+        key: z.string().max(128),
+        directorId: FlightId,
+        title: z.string().max(256),
+        body: z.string().max(1024),
+      }),
+    )
+    .max(100)
+    .default([]),
 });
 export type HoustonState = z.infer<typeof HoustonState>;
 

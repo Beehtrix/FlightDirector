@@ -12,6 +12,7 @@ import {
 } from './director.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
+import { LandingService } from './landing.js';
 import { SettingsStore } from './layouts.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
@@ -119,6 +120,7 @@ async function setup(name: string, cap = 2) {
     settings: new SettingsStore(null),
     runGit,
     create,
+    landing: new LandingService(),
   };
   const { mission, director } = await startMission(
     { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
@@ -246,6 +248,25 @@ describe('DirectorInbox', () => {
       { id: t.me.id, text: '[FlightDirector] One.\n[FlightDirector] Two.' },
     ]);
     expect(t.inbox.queued(t.mission.id)).toEqual([]);
+  });
+
+  it('tries again shortly when the Director refuses a prompt it has not taken yet', async () => {
+    const t = await setup('Retry', 3);
+    const inbox = new DirectorInbox(t.registry, t.missions, 10);
+    const dir = t.flights.find((f) => f.id === t.me.id) as FlightInfo;
+    dir.status = 'done';
+    // The registry refuses once (a prompt just typed), then takes the next try.
+    const real = t.registry.promptFlights.bind(t.registry);
+    let refusals = 1;
+    (t.registry as { promptFlights: typeof real }).promptFlights = (ids, text) =>
+      refusals-- > 0
+        ? { sent: [], skipped: [{ id: ids[0] as string, status: 'working' }] }
+        : real(ids, text);
+    inbox.tell(t.mission.id, 'api finished a turn.');
+    expect(t.prompts).toEqual([]);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(t.prompts).toEqual([{ id: dir.id, text: '[FlightDirector] api finished a turn.' }]);
+    inbox.dispose();
   });
 
   it('tells the Director when a member finishes a turn or ends', async () => {

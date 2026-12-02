@@ -1,0 +1,160 @@
+// Landing a mission (docs/SPEC.md, Flight Director, step 6): the Director's branch moves the base
+// forward, fast-forward only, once every member is merged and the work is tested; then the crew's
+// worktrees and branches are cleaned up. Fixed argument arrays, never a push, never a force.
+import { type FlightInfo, landingBranch, memberBranch } from '@fd/shared';
+import { execGit, type GitExec } from './merge.js';
+import { type MissionRecord, missionFlights } from './missions.js';
+import { parseWorktreeList } from './worktrees.js';
+
+/** What landing did, or why it did not. */
+export type LandResult =
+  | { landed: true; commits: number; base: string; how: 'checkout' | 'ref' }
+  | { landed: false; reason: string };
+
+const live = (f: FlightInfo) => f.exit === null;
+const busy = (f: FlightInfo) =>
+  live(f) && (f.status === 'working' || f.status === 'starting' || f.status === 'needs-you');
+
+/** Up to five files from `git status --porcelain`, for a refusal. */
+function someFiles(porcelain: string): string {
+  const files = porcelain
+    .split('\n')
+    .map((l) => l.slice(3).trim())
+    .filter(Boolean);
+  return `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`;
+}
+
+export class LandingService {
+  readonly #git: GitExec;
+
+  constructor(git: GitExec = execGit) {
+    this.#git = git;
+  }
+
+  async #ok(cwd: string, args: string[]): Promise<string> {
+    const r = await this.#git(cwd, args);
+    if (r.code !== 0) throw new Error(r.stderr.trim() || `git ${args[0]} failed`);
+    return r.stdout;
+  }
+
+  async #has(cwd: string, ref: string): Promise<string | null> {
+    const r = await this.#git(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return r.code === 0 ? r.stdout.trim() : null;
+  }
+
+  async #ancestor(cwd: string, a: string, b: string): Promise<boolean> {
+    const r = await this.#git(cwd, ['merge-base', '--is-ancestor', a, b]);
+    if (r.code > 1) throw new Error(r.stderr.trim() || 'git merge-base failed');
+    return r.code === 0;
+  }
+
+  /** The worktree that has `branch` checked out, if any. */
+  async #checkout(repo: string, branch: string): Promise<string | null> {
+    const listed = parseWorktreeList(await this.#ok(repo, ['worktree', 'list', '--porcelain']));
+    return listed.find((w) => w.branch === branch)?.path ?? null;
+  }
+
+  /**
+   * Move the base to the Director's branch, fast-forward only, if everything is ready; otherwise
+   * say what to do first. Nothing is changed unless it lands.
+   */
+  async land(mission: MissionRecord, flights: readonly FlightInfo[]): Promise<LandResult> {
+    const refuse = (reason: string): LandResult => ({ landed: false, reason });
+    const { director, members } = missionFlights(mission.id, flights);
+    const working = members.filter(busy).map((m) => m.name ?? m.id);
+    if (working.length) {
+      return refuse(
+        `${working.join(', ')} ${working.length === 1 ? 'is' : 'are'} still working. Land once every member is done, or stop_member the ones you are leaving out.`,
+      );
+    }
+    const repo = mission.repo;
+    const landing = landingBranch(mission.name);
+    const tip = await this.#has(repo, `refs/heads/${landing}`);
+    if (!tip) return refuse(`Your branch ${landing} is missing.`);
+
+    if (director?.worktree && !director.worktreeRemoved) {
+      const dirty = await this.#ok(director.worktree.path, ['status', '--porcelain']);
+      if (dirty.trim()) {
+        return refuse(
+          `You have uncommitted changes (${someFiles(dirty)}). Commit what belongs in the result, discard the rest, then land again.`,
+        );
+      }
+    }
+
+    // Every member's work must be in the Director's branch, unless the Director stopped it.
+    const unmerged: string[] = [];
+    for (const m of mission.plan?.members ?? []) {
+      const branch = memberBranch(mission.name, m.name);
+      if (!(await this.#has(repo, `refs/heads/${branch}`))) continue;
+      if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) continue;
+      const flight = members
+        .filter((f) => (f.name ?? '').toLowerCase() === m.name.toLowerCase())
+        .at(-1);
+      if (flight?.stopped) continue;
+      unmerged.push(m.name);
+    }
+    if (unmerged.length) {
+      return refuse(
+        `Not merged into your branch yet: ${unmerged.join(', ')}. Merge ${unmerged.length === 1 ? 'it' : 'them'} (git merge <branch>), or stop_member a member you are leaving out, then land again.`,
+      );
+    }
+
+    const baseRef = `refs/heads/${mission.base}`;
+    const baseTip = await this.#has(repo, baseRef);
+    if (!baseTip) return refuse(`The base branch ${mission.base} is missing.`);
+    if (!(await this.#ancestor(repo, baseTip, tip))) {
+      return refuse(
+        `${mission.base} has moved on since you branched. Merge ${mission.base} into your branch (git merge ${mission.base}), test again, then land.`,
+      );
+    }
+    const commits =
+      Number((await this.#ok(repo, ['rev-list', '--count', `${baseTip}..${tip}`])).trim()) || 0;
+    if (commits === 0) return refuse(`Your branch has nothing that is not in ${mission.base} yet.`);
+
+    const checkout = await this.#checkout(repo, mission.base);
+    if (checkout) {
+      const dirty = await this.#ok(checkout, ['status', '--porcelain']);
+      if (dirty.trim()) {
+        return refuse(
+          `The user's checkout of ${mission.base} (${checkout}) has uncommitted changes (${someFiles(dirty)}). FlightDirector only moves it when it is clean: tell the user, and land again once they have committed or stashed them.`,
+        );
+      }
+      const r = await this.#git(checkout, ['merge', '--ff-only', '--no-edit', tip]);
+      if (r.code !== 0)
+        return refuse(
+          `${mission.base} could not be moved: ${r.stderr.trim() || 'git merge failed'}`,
+        );
+      return { landed: true, commits, base: mission.base, how: 'checkout' };
+    }
+    // Checked out nowhere: move the ref, only if it is still where it was.
+    await this.#ok(repo, ['update-ref', baseRef, tip, baseTip]);
+    return { landed: true, commits, base: mission.base, how: 'ref' };
+  }
+
+  /**
+   * After landing: delete the mission's branches that are merged into the base, with `git branch
+   * -d` (which refuses an unmerged one), from the base's checkout when there is one. Resolves to
+   * the branches deleted and the ones kept, with why.
+   */
+  async deleteBranches(
+    mission: MissionRecord,
+    started: readonly string[],
+  ): Promise<{ deleted: string[]; kept: string[] }> {
+    const where = (await this.#checkout(mission.repo, mission.base)) ?? mission.repo;
+    const branches = [
+      ...new Set([
+        ...started.map((n) => memberBranch(mission.name, n)),
+        landingBranch(mission.name),
+      ]),
+    ];
+    const deleted: string[] = [];
+    const kept: string[] = [];
+    for (const b of branches) {
+      if (!(await this.#has(mission.repo, `refs/heads/${b}`))) continue;
+      const r = await this.#git(where, ['branch', '-d', b]);
+      if (r.code === 0) deleted.push(b);
+      else kept.push(`${b} (${r.stderr.trim().split('\n')[0] || 'git would not delete it'})`);
+    }
+    return { deleted, kept };
+  }
+}

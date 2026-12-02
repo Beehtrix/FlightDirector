@@ -17,6 +17,7 @@ import {
 } from '@fd/shared';
 import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.js';
 import type { RunGit } from './git.js';
+import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
 import { type MissionRecord, type MissionService, missionFlights } from './missions.js';
 import type { WorktreeService } from './worktrees.js';
@@ -104,6 +105,16 @@ export const DIRECTOR_TOOLS = [
     },
   },
   {
+    name: 'land',
+    description:
+      'When every member is merged into your branch and the tests pass: move the base branch forward to your branch (fast-forward only, nothing pushed), then FlightDirector stops the crew and you and removes the mission worktrees and branches. Refused with what to do first if anything is not ready.',
+    inputSchema: {
+      type: 'object',
+      properties: { summary: { type: 'string' } },
+      required: ['summary'],
+    },
+  },
+  {
     name: 'log',
     description:
       'Add a line to the mission log the user sees: decisions, merges, conflicts and how they were resolved, test results.',
@@ -125,6 +136,8 @@ export interface DirectorServices {
   runGit: RunGit;
   /** Starts a flight as the API does. */
   create: (cwd: string, options: CreateOptions) => Promise<FlightInfo>;
+  /** Landing and cleanup (step 6). */
+  landing: LandingService;
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -139,8 +152,11 @@ export class DirectorInbox {
   readonly #registry: FlightRegistry;
   readonly #missions: MissionService;
   readonly #queued = new Map<string, string[]>();
+  readonly #retryMs: number;
+  #retry: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(registry: FlightRegistry, missions: MissionService) {
+  constructor(registry: FlightRegistry, missions: MissionService, retryMs = 1000) {
+    this.#retryMs = retryMs;
     this.#registry = registry;
     this.#missions = missions;
     registry.onChange(() => this.flush());
@@ -170,8 +186,23 @@ export class DirectorInbox {
       if (!PROMPTABLE.includes(director.status)) continue;
       const text = notes.map((n) => `[FlightDirector] ${n}`).join('\n');
       const { sent } = this.#registry.promptFlights([director.id], text);
-      if (sent.length > 0) this.#queued.delete(missionId);
+      if (sent.length > 0) {
+        this.#queued.delete(missionId);
+      } else if (this.#retry === undefined) {
+        // Refused although idle or done: a prompt was typed a moment ago and Claude has not
+        // taken it yet. No change in the flight list may follow, so try again shortly.
+        this.#retry = setTimeout(() => {
+          this.#retry = undefined;
+          this.flush();
+        }, this.#retryMs);
+      }
     }
+  }
+
+  /** Stop retrying (daemon shutdown, tests). */
+  dispose(): void {
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
   }
 }
 
@@ -356,6 +387,33 @@ export async function callDirectorTool(
       return ok(`${flightName(f)} stopped. Its branch and worktree stay.`);
     }
 
+    case 'land': {
+      const summary = str('summary');
+      if (mission.landedAt !== null) return error('This mission has already landed.');
+      let landed: Awaited<ReturnType<LandingService['land']>>;
+      try {
+        landed = await s.landing.land(mission, flights);
+      } catch (err) {
+        return error(`Could not land: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      if (!landed.landed) {
+        await s.missions.log(mission.id, {
+          kind: 'landing',
+          text: `Not landed yet: ${landed.reason}`,
+        });
+        return error(landed.reason);
+      }
+      await s.missions.update(mission.id, (r) => ({ ...r, landedAt: Date.now() }));
+      const commits = `${landed.commits} commit${landed.commits === 1 ? '' : 's'}`;
+      await s.missions.log(mission.id, {
+        kind: 'landing',
+        text: `Landed ${commits} on ${landed.base}${summary ? `: ${summary}` : '.'}`,
+      });
+      return ok(
+        `Landed ${commits} on ${landed.base}. Tell the user it is done, in a few lines. When you finish this turn, FlightDirector stops the crew and you and removes the mission's worktrees and branches.`,
+      );
+    }
+
     case 'log': {
       const text = str('text');
       if (!text) return error('log needs text.');
@@ -428,6 +486,74 @@ async function crewStatus(
   };
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * After a mission lands (step 6): stop its flights, remove their worktrees (any with uncommitted
+ * changes is kept), and delete its branches that are merged, then log what was done and kept.
+ */
+export async function cleanupMission(s: DirectorServices, missionId: string): Promise<void> {
+  const mission = s.missions.get(missionId);
+  if (!mission) return;
+  const mine = () => s.registry.list().filter((f) => f.constellation?.id === missionId);
+  for (const f of mine()) if (live(f)) s.registry.stop(f.id);
+  for (let i = 0; i < 50 && mine().some(live); i++) await sleep(200);
+  const removed: string[] = [];
+  const kept: string[] = [];
+  for (const f of mine()) {
+    if (!f.worktree || f.worktreeRemoved || live(f)) continue;
+    const name = flightName(f);
+    try {
+      const changes = await s.worktrees.changes(f.worktree);
+      if (changes > 0) {
+        kept.push(`${name}'s worktree (${changes} uncommitted file${changes === 1 ? '' : 's'})`);
+        continue;
+      }
+      await s.worktrees.remove(f.worktree, false);
+      s.registry.clearWorktree(f.id);
+      removed.push(name);
+    } catch (err) {
+      kept.push(`${name}'s worktree (${err instanceof Error ? err.message : String(err)})`);
+    }
+  }
+  const started = [...new Set(missionFlights(missionId, mine()).members.map((m) => flightName(m)))];
+  const branches = await s.landing.deleteBranches(mission, started).catch((err: unknown) => ({
+    deleted: [] as string[],
+    kept: [`the branches (${err instanceof Error ? err.message : String(err)})`],
+  }));
+  kept.push(...branches.kept);
+  await s.missions.log(missionId, {
+    kind: 'landing',
+    text: `Cleaned up: removed ${removed.length} worktree${removed.length === 1 ? '' : 's'} and deleted ${branches.deleted.length} branch${branches.deleted.length === 1 ? '' : 'es'}.${kept.length ? ` Kept: ${kept.join('; ')}.` : ''}`,
+  });
+}
+
+/**
+ * Cleans up a landed mission once its Director finishes the turn in which it landed (so it can
+ * tell the user first), or after `fallbackMs` if that turn never ends.
+ */
+export function wireMissionCleanup(s: DirectorServices, fallbackMs = 120_000): void {
+  const started = new Set<string>();
+  const run = (missionId: string) => {
+    if (started.has(missionId)) return;
+    started.add(missionId);
+    cleanupMission(s, missionId).catch((err: unknown) =>
+      console.error('daemon: mission cleanup failed:', err),
+    );
+  };
+  s.registry.onHook((flightId, payload) => {
+    if (payload.hook_event_name !== 'Stop') return;
+    const f = s.registry.list().find((x) => x.id === flightId);
+    const missionId = f?.role === 'director' ? f.constellation?.id : undefined;
+    if (missionId && s.missions.get(missionId)?.landedAt != null) run(missionId);
+  });
+  s.missions.onLog((missionId, entry) => {
+    if (entry.kind === 'landing' && entry.text.startsWith('Landed ')) {
+      setTimeout(() => run(missionId), fallbackMs);
+    }
+  });
+}
+
 /**
  * Tells a mission's Director what happens to its crew: a member finishing a turn (with the start
  * of its last message), or ending (exited, stopped, or crashed).
@@ -443,7 +569,8 @@ export function wireDirectorNotes(
       const missionId = f.constellation?.id;
       if (!f.exit || ended.has(f.id) || f.role === 'director' || !missionId) continue;
       ended.add(f.id);
-      if (!missions.get(missionId)) continue;
+      // A landed mission's crew is stopped by its cleanup, which logs that itself.
+      if (!missions.get(missionId) || missions.get(missionId)?.landedAt != null) continue;
       const how = f.stopped ? 'was stopped' : `exited (code ${f.exit.exitCode})`;
       inbox.tell(missionId, `${flightName(f)} ${how}.`);
       void missions.log(missionId, { kind: 'member', member: flightName(f), text: `It ${how}.` });

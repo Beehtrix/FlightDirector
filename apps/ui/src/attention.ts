@@ -1,4 +1,4 @@
-import type { FlightId, FlightInfo, HoustonState } from '@fd/shared';
+import type { FlightId, FlightInfo, HoustonState, MissionInfo } from '@fd/shared';
 import { flightLabel } from './layout';
 
 /**
@@ -38,7 +38,12 @@ export function nextFlight(
  * What Houston tells Electron main: the flights that need the user, the crashes not yet seen, and
  * the finished runs, each without muted flights, plus how many flights are still running.
  */
-export function houstonState(flights: readonly FlightInfo[], toastDone = false): HoustonState {
+export function houstonState(
+  flights: readonly FlightInfo[],
+  toastDone = false,
+  missions: readonly MissionInfo[] = [],
+  now = Date.now(),
+): HoustonState {
   return {
     blocked: flights
       .filter((f) => f.status === 'needs-you' && !f.muted)
@@ -55,5 +60,40 @@ export function houstonState(flights: readonly FlightInfo[], toastDone = false):
       })),
     ...(toastDone ? { toastDone } : {}),
     active: flights.filter((f) => f.exit === null).length,
+    missions: missionNews(missions, now),
   };
+}
+
+/** How long after landing a mission still gets its "landed" toast (so a restart does not repeat old ones). */
+const LANDED_NEWS_MS = 10 * 60_000;
+
+/** Missions with news for Houston: a plan waiting for approval, or a landing in the last minutes. */
+export function missionNews(
+  missions: readonly MissionInfo[],
+  now: number,
+): HoustonState['missions'] {
+  return missions.flatMap((m) => {
+    if (!m.directorId) return [];
+    if (m.phase === 'approval') {
+      return [
+        {
+          key: `${m.id}:plan:${m.plan?.members.map((x) => x.name).join(',') ?? ''}`,
+          directorId: m.directorId,
+          title: `${m.name}: a plan is ready`,
+          body: 'The Flight Director proposed a crew. Approve it, or ask for changes, in the app.',
+        },
+      ];
+    }
+    if (m.phase === 'landed' && m.landedAt !== null && now - m.landedAt < LANDED_NEWS_MS) {
+      return [
+        {
+          key: `${m.id}:landed`,
+          directorId: m.directorId,
+          title: `${m.name} landed`,
+          body: `The crew's work is on ${m.base}.`,
+        },
+      ];
+    }
+    return [];
+  });
 }

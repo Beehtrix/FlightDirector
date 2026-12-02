@@ -1,6 +1,6 @@
-import type { FlightInfo, FlightStatus } from '@fd/shared';
+import type { FlightInfo, FlightStatus, MissionInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { houstonState, nextFlight, unseen } from './attention';
+import { houstonState, missionNews, nextFlight, unseen } from './attention';
 
 const flight = (id: string, status: FlightStatus, statusSince: number): FlightInfo => ({
   id,
@@ -88,6 +88,7 @@ describe('houstonState', () => {
       done: [{ id: 'done', name: 'done' }],
       // Muted flights still run; the two crashes and the exited flight do not.
       active: 4,
+      missions: [],
     });
   });
 
@@ -98,5 +99,38 @@ describe('houstonState', () => {
       toastDone: true,
       done: [{ id: 'done', name: 'done', summary: 'Fixed the tests.' }],
     });
+  });
+});
+
+describe('missionNews', () => {
+  const mission = (over: object) =>
+    ({
+      id: 'm1',
+      name: 'Refunds',
+      base: 'main',
+      directorId: 'd1',
+      phase: 'approval',
+      plan: { summary: '', members: [{ name: 'api', task: 't', owns: [] }] },
+      landedAt: null,
+      ...over,
+    }) as unknown as MissionInfo;
+
+  it('tells of a plan to approve, and of a recent landing only', () => {
+    expect(missionNews([mission({})], 0)).toEqual([
+      {
+        key: 'm1:plan:api',
+        directorId: 'd1',
+        title: 'Refunds: a plan is ready',
+        body: 'The Flight Director proposed a crew. Approve it, or ask for changes, in the app.',
+      },
+    ]);
+    const landed = mission({ phase: 'landed', landedAt: 1_000 });
+    expect(missionNews([landed], 2_000)[0]).toMatchObject({
+      key: 'm1:landed',
+      title: 'Refunds landed',
+    });
+    expect(missionNews([landed], 1_000 + 11 * 60_000)).toEqual([]);
+    expect(missionNews([mission({ phase: 'working' })], 0)).toEqual([]);
+    expect(missionNews([mission({ directorId: null })], 0)).toEqual([]);
   });
 });

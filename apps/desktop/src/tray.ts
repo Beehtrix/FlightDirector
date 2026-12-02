@@ -73,6 +73,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
   let blocked = new Set<string>();
   let crashed = new Set<string>();
   let finished = new Set<string>();
+  let missionNews = new Set<string>();
   // Held so click handlers stay alive, and closed once the flight no longer needs the user.
   const toasts = new Map<string, Notification>();
 
@@ -105,6 +106,11 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
           `Claude exited with code ${flight.exitCode}.`,
         );
       }
+      // A mission's plan waiting for approval, or its landing: one plain toast each.
+      for (const news of parsed.data.missions) {
+        if (missionNews.has(news.key)) continue;
+        toast(news.directorId, news.title, news.body);
+      }
       // Opt-in (Settings): a finished run, while the board is not in front. Never red.
       if (parsed.data.toastDone) {
         for (const flight of newlyBlocked(finished, nowDone)) {
@@ -125,6 +131,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     blocked = new Set(now.map((f) => f.id));
     crashed = new Set(nowCrashed.map((f) => f.id));
     finished = new Set(nowDone.map((f) => f.id));
+    missionNews = new Set(parsed.data.missions.map((m) => m.key));
 
     const count = now.length;
     const { done } = parsed.data;

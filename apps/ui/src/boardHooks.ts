@@ -60,18 +60,20 @@ export function useUnsavedSync(): void {
 
 /**
  * Houston: tell Electron main which flights need the user, which crashed and which finished and
- * are not yet seen, whenever those sets change. Muted flights are left out of all three.
+ * are not yet seen, and which missions have news (a plan to approve, a landing), whenever those
+ * change. Muted flights are left out of the flight lists.
  */
 export function useHoustonSync(flights: FlightInfo[]): void {
   const sent = useRef('');
   const toastDone = useBoard((s) => s.settings.toastOnDone === true);
+  const missions = useBoard((s) => s.missions);
   useEffect(() => {
-    const state = houstonState(flights, toastDone);
+    const state = houstonState(flights, toastDone, missions);
     const key = JSON.stringify(state);
     if (key === sent.current) return;
     sent.current = key;
     window.fd.setHouston(state);
-  }, [flights, toastDone]);
+  }, [flights, toastDone, missions]);
 }
 
 /**

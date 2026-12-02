@@ -56,7 +56,7 @@ export function MissionPanel({
         <p className="mission-goal">{mission.goal}</p>
         <p className={`mission-phase phase-${mission.phase}`}>
           {missionPhaseText(mission)}
-          <span className="muted"> · lands on {mission.base}</span>
+          {mission.phase !== 'landed' && <span className="muted"> · lands on {mission.base}</span>}
         </p>
         {director && (
           <button
