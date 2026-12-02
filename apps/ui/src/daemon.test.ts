@@ -112,7 +112,7 @@ describe('launchApi.removeLaunchWorktree', () => {
 describe('launchApi recent folders', () => {
   it('lists, forgets one by path, and starts a plain flight in one', async () => {
     const folder = 'D:\\My Repo';
-    const calls = stubFetch((url, init) =>
+    const calls = stubFetch((_url, init) =>
       init.method === 'POST'
         ? json(201, flight('f1', folder))
         : json(200, init.method === 'DELETE' ? [] : [{ path: folder, exists: true }]),
