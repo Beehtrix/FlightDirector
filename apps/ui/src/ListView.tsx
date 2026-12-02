@@ -183,6 +183,22 @@ export function ListView({
                   Open
                 </button>
                 <FlightRowActions flight={f} api={api} client={client} {...handlers} />
+                <button
+                  type="button"
+                  className="row-action"
+                  title={`Open ${f.cwd} in Explorer`}
+                  onClick={() => window.fd.openFlightFolder(f.id)}
+                >
+                  Folder
+                </button>
+                <button
+                  type="button"
+                  className="row-action"
+                  title={`Copy ${f.cwd}`}
+                  onClick={() => void navigator.clipboard.writeText(f.cwd).catch(() => {})}
+                >
+                  Copy path
+                </button>
               </td>
             </tr>
           ))}

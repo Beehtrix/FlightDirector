@@ -7,6 +7,7 @@ import {
   allowedExternalUrl,
   devProfileFolder,
   fromWindow,
+  isPopoutId,
   mayGetConnection,
   stopQuestion,
   unsavedCount,
@@ -169,6 +170,13 @@ app
     // The logs folder, from Settings. Main builds the path; the page never sends one.
     ipcMain.on('fd:open-logs', (event) => {
       if (fromWindow(event, win.webContents)) void shell.openPath(logsDir);
+    });
+    // A flight's folder in Explorer. The page sends a flight id, never a path: main opens only
+    // the folder the daemon reports for that flight.
+    ipcMain.on('fd:open-flight-folder', async (event, raw: unknown) => {
+      if (!fromWindow(event, win.webContents) || !isPopoutId(raw)) return;
+      const flight = (await daemonFlights(connection))?.find((f) => f.id === raw);
+      if (flight) void shell.openPath(flight.cwd);
     });
 
     const tray = createTray(win, () => void requestQuit());

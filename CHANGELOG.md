@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The list view has **Folder** (opens the flight's folder or worktree in Explorer) and **Copy path** on each row.
 - A diff tab of a file in the working tree has **Edit file**, which opens that file in the editor, so fixing a line you spotted in a diff takes one click.
 - The font size under **Settings** now applies to diff tabs and the file editor too, not only the terminal tiles.
 - A flight's row buttons (Rename, Pop out, Mute, Stop, and the rest) now sit over its status line instead of its name, so clicking a flight's name in the list always shows it instead of renaming it or popping it out.

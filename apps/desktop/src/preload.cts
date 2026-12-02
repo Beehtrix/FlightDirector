@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('fd', {
   setUnsaved: (count: number): void => ipcRenderer.send('fd:unsaved', count),
   quit: (): void => ipcRenderer.send('fd:quit'),
   openLogs: (): void => ipcRenderer.send('fd:open-logs'),
+  openFlightFolder: (flightId: string): void => ipcRenderer.send('fd:open-flight-folder', flightId),
   setGlobalHotkeys: (bindings: Record<string, string>): Promise<unknown> =>
     ipcRenderer.invoke('fd:set-global-hotkeys', bindings),
   openExternal: (url: string): void => ipcRenderer.send('fd:open-external', url),
