@@ -282,7 +282,7 @@ CHANGELOG.md      what changed in each release
 | M3 | Git panel | Collapsible shared panel, changes, Monaco diff, commits, PR. |
 | M4 | Launches + worktrees | Saved and ad hoc launches in UI, optional worktree creation. |
 | M5 | Lifecycle | Close vs Quit, daemon supervisor, resume after Quit. |
-| v1 | Daily driver | Replaces an eight-editor-window workflow for a full week. |
+| v1 | Daily driver | Replaces an eight-editor-window workflow for a full week. Met on 2026-12-01 and released as 1.0.0. |
 
 ## v2 (not in scope)
 

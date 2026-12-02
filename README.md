@@ -6,7 +6,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Pre-alpha and private.** Windows 10 and 11. Milestones M0 to M5 are done (see [What v1 does](#what-v1-does)); next is a week of daily use. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Version 1.0, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)); next is Constellation. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -241,7 +241,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | Files view | Done | The focused flight's folder as a tree with git colors; files open in a simple editor. |
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |
-| v1 | Daily driver | Planned | Replaces an eight-editor-window workflow for a full week. |
+| v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
 
 **After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.
 

@@ -4,88 +4,106 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
-- Optional toast when a flight finishes: turn on **Toast when a flight finishes** under Settings, and each run that ends while FlightDirector is not in front raises one toast with the start of Claude's last message. Off by default; finished flights are never red.
-- The board reopens where you left it (size, position, and maximized), and a pop-out opens where the last one was, as long as that spot is still on a connected display.
-- GitHub links Claude prints in a tile (a new PR, an issue) are underlined and open in your browser on click. Other links stay plain text, since FlightDirector opens only GitHub links.
-- The list view has **Folder** (opens the flight's folder or worktree in Explorer) and **Copy path** on each row.
-- A diff tab of a file in the working tree has **Edit file**, which opens that file in the editor, so fixing a line you spotted in a diff takes one click.
-- The font size under **Settings** now applies to diff tabs and the file editor too, not only the terminal tiles.
-- A flight's row buttons (Rename, Pop out, Mute, Stop, and the rest) now sit over its status line instead of its name, so clicking a flight's name in the list always shows it instead of renaming it or popping it out.
-- **Recent** in the sidebar shows the 5 newest folders with **More** for the rest, and its heading collapses the section; open or closed is remembered. Flights that need you stay in view instead of being pushed below the fold.
-- Tiles no longer flash blank when you change the layout: each tile shows its last screen at once and swaps in the flight's live screen in the same frame. (Leaving the list view can still show blank tiles for a moment; see #104.)
-- Security hardening: the Git and Files views' git queries ignore a repo's `core.fsmonitor` setting, and flights start `claude` without cmd.exe searching the flight's folder for programs.
-- Settings lists launch worktrees faster with many flights and resume offers: each repo is listed once, a few at a time, instead of two git runs per folder one after another.
-- While the board is closed to the tray, the Git and Files views and open diff and file tabs no longer run git on every repo change; they catch up once when the board is shown again.
-- When a flight's repo holds your home folder (because the home folder is itself a git repo), the Git and Files views no longer rerun a full `git status` every time FlightDirector saves its own data or Claude writes a session file.
-- A hook event with a very long message (for example an MCP request over 4096 characters) still turns the flight red: the message is cut for display instead of the whole event being refused.
-- Quit waits (up to a second) for the daemon's pending saves, so the last change before quitting, such as a flight that just became resumable, is not lost.
-- **Restart to update** quits only once the installer has started. If Windows or antivirus blocks it, FlightDirector stays open with its flights and Settings says why, instead of closing with no update.
-- Clicking Resume or Start again twice (or in the row and the list view at once) starts one flight, not two `claude` processes on the same session.
-- `Ctrl+C` in a tile copies the selected text instead of interrupting Claude, like Windows Terminal; with nothing selected it still goes to Claude. `Ctrl+Shift+V` pastes text, and `Ctrl+V` still goes to Claude for pasting images.
-- **Send first prompt** no longer loses the launch prompt when Claude is still asking whether to trust the folder: the prompt stays pending until Claude takes it, and is typed again once the session starts. The button and the hooks-missing help now say to answer the trust prompt first.
-- A launch worktree whose folder you deleted in Explorer no longer breaks its launch ("cwd is not a directory") or fails to remove in Settings ("spawn git ENOENT"): launching again recreates it on the same branch, and Remove clears git's leftover record.
-- Removing a worktree that two exited flights share (launching again reuses it) now clears both, so the other row no longer offers Resume into a folder that is gone. Removal from a flight's row and from Settings follow the same rules, and both refuse while any running flight is in the worktree.
-- A flight you interrupt with Esc, or whose permission prompt you decline with Esc, no longer stays working or red until its next prompt: it shows done once Claude has waited about a minute (Claude Code's `idle_prompt` notification), since an interrupted turn sends no `Stop`.
-- Quit and **Restart to update** now ask before closing the board when a file in the Files view has unsaved changes, not only when a flight is working. If the daemon stops unexpectedly, its Restart dialog says that unsaved editor changes will be lost.
-- The Files view opens a file that is not UTF-8 text (for example an older ANSI `.bat` or `.ini`) read-only and says why, instead of letting a save replace every accented or special character in it.
+## 1.0.0 (2026-12-01)
+
+The first release for daily use: launch and run many flights, see which one needs you, and review what each one changed, with resume after Quit, a crash, or a reboot.
+
+### New
+
 - **Recent** in the sidebar lists the last 10 folders you started flights in. Click one to start a flight there, or **Launch...** to open the Launch dialog with it filled in. A worktree flight's folder is listed as its repo, and a folder that no longer exists is struck through. The Launch dialog lists recent folders too, one click to add each.
-- Settings now lists a worktree from an ad hoc launch after its flight is closed, even after a restart, so it can still be removed there. FlightDirector remembers the repos it made launch worktrees in (`worktree-repos.json`) and forgets one once it has none left.
-- The board reads more calmly with 4 or 8 tiles. Each tile is a framed screen with a gap between tiles, the focused tile has a brighter frame, and a tile with a flight that needs you is framed in red. Each tile's header shows the flight's status in words, and tiles whose flight is done, idle, or exited dim until you focus or hover them, so working flights and the ones that need you stand out.
-- The Files view has a **Go to file** box: type part of a file's path to list matching files, then Enter or click to open one in the editor, without expanding folders. In a repo it searches the files git tracks plus new ones that are not ignored.
+- **Recent** in the sidebar shows the 5 newest folders with **More** for the rest, and its heading collapses the section; open or closed is remembered. Flights that need you stay in view instead of being pushed below the fold.
+- Saved launches are listed under **Launch** in the sidebar. Click one to start all of its flights, without opening the Launch dialog.
+- One follow-up prompt for several flights: in the list view, tick the flights, write the prompt above the table, and **Send**. Only flights that are idle or done get it; ones that are working, starting, or need you are skipped and named, so a prompt never answers a permission prompt or question. A flight that was just sent a prompt is skipped until Claude takes it, so a double click never types it twice.
 - Flights can be renamed: **Rename** on a flight's row in the flight list or list view. The tab, switcher, pop-out, and toasts use the new name, and a resumed flight keeps it, so two flights in one folder can be told apart. Clear the name to go back to the folder name.
 - The resume banner can dismiss one previous flight: each row has **Dismiss** beside **Resume**, and the banner's own button is now **Dismiss all**.
-- One follow-up prompt for several flights: in the list view, tick the flights, write the prompt above the table, and **Send**. Only flights that are idle or done get it; ones that are working, starting, or need you are skipped and named, so a prompt never answers a permission prompt or question. A flight that was just sent a prompt is skipped until Claude takes it, so a double click never types it twice.
 - An exited flight with no conversation to resume (for example one that exited at sign-in or the trust prompt) offers **Start again**, which starts it in the same tile with the same folder, flags, name, color, and worktree, instead of only Close.
-- The terminal font size can be changed under **Settings**, Terminal (9 to 24 px, 13 by default). It applies to every tile and pop-out right away.
-- Find in a terminal's scrollback: `Ctrl+Alt+F` in a focused tile or pop-out opens a find bar with Next, Previous, and Match case. The hotkey can be changed under **Hotkeys**.
 - List view rows have the same actions as the flight's sidebar row: Pop out and Stop while it runs, and Resume, Close, and Remove worktree once it has exited, not just Open and Mute.
-- The installer and update download are about 55 MB smaller: they no longer carry node-pty's builds for other platforms, its debug symbols, or its sources. `pnpm package` stops if a file node-pty loads on Windows x64 is missing from the build.
-- While the board is closed to the tray, its tiles stop drawing flight output, so long sessions in the tray use less CPU and battery. Opening the board again restores each terminal from the flight's snapshot. The Git view also runs at most one repository summary at a time per repo, and changes in `obj`, `.venv`, and `.gradle` folders no longer refresh it.
-- The side panel and tabs do less work while Claude edits a repo. File and diff tabs that are not shown wait until they are, an unchanged file is not sent to its tab again, diff tabs keep their scroll position when they refresh, and collapsing a folder in the Files view also closes the folders inside it. The Git view lists the first 500 files of each change list and says how many more there are.
-- **Restart to update** now refuses an update folder that other users of the PC can change, and says which users. A builds folder on a second drive usually is, through the drive's default permissions. `pnpm package` now makes `release\dist` private each time it packages and stops if it is still shared; a custom builds folder must be made private by hand (see `docs/SPEC.md`, Updates) or replaced with another folder.
-- The tray icon's menu lists the flights that need you and the ones that finished, and clicking one shows that flight. Its summary and tooltip now count finished flights too, for example "3 flights, 1 needs you, 2 finished".
-- The daemon's messages and errors are now kept in `%APPDATA%\FlightDirector\logs\daemon.log` (up to about 2 MB), and **Open logs folder** in Settings opens it. If the daemon stops unexpectedly, the dialog shows the last lines of that log.
+- The Files view has a **Go to file** box: type part of a file's path to list matching files, then Enter or click to open one in the editor, without expanding folders. In a repo it searches the files git tracks plus new ones that are not ignored.
 - The Git panel has a **Branch changes** section: every file the branch changed since it left its base, each opening a diff of the whole change, so reviewing a worktree flight no longer means opening each commit. A worktree flight now compares against the branch it was launched from (its launch's base, or the branch the repo had checked out) instead of always `main`.
-- Saved launches are listed under **Launch** in the sidebar. Click one to start all of its flights, without opening the Launch dialog.
+- A diff tab of a file in the working tree has **Edit file**, which opens that file in the editor, so fixing a line you spotted in a diff takes one click.
+- The list view has **Folder** (opens the flight's folder or worktree in Explorer) and **Copy path** on each row.
+- GitHub links Claude prints in a tile (a new PR, an issue) are underlined and open in your browser on click. Other links stay plain text, since FlightDirector opens only GitHub links.
+- Optional toast when a flight finishes: turn on **Toast when a flight finishes** under Settings, and each run that ends while FlightDirector is not in front raises one toast with the start of Claude's last message. Off by default; finished flights are never red.
+- The board reopens where you left it (size, position, and maximized), and a pop-out opens where the last one was, as long as that spot is still on a connected display.
+- Find in a terminal's scrollback: `Ctrl+Alt+F` in a focused tile or pop-out opens a find bar with Next, Previous, and Match case. The hotkey can be changed under **Hotkeys**.
+- The terminal font size can be changed under **Settings**, Terminal (9 to 24 px, 13 by default). It applies to every tile and pop-out right away.
+- The font size under **Settings** now applies to diff tabs and the file editor too, not only the terminal tiles.
+- The tray icon's menu lists the flights that need you and the ones that finished, and clicking one shows that flight. Its summary and tooltip now count finished flights too, for example "3 flights, 1 needs you, 2 finished".
+- The tray menu lists at most 10 flights (the ones that need you first) and then says how many more there are, so **Show FlightDirector** and **Quit FlightDirector** stay on screen with many flights.
+- The daemon's messages and errors are now kept in `%APPDATA%\FlightDirector\logs\daemon.log` (up to about 2 MB), and **Open logs folder** in Settings opens it. If the daemon stops unexpectedly, the dialog shows the last lines of that log.
 - A flight that gets no status from Claude within 20 seconds of starting (because its hooks are not reaching FlightDirector, for example with hooks turned off in your Claude settings) now says so in the flight list and list view, with what to check. If it was launched with a first prompt, **Send first prompt** types it by hand.
 - A flight that stops unexpectedly (its `claude` process exits with an error) raises one Windows toast, unless it is muted, and the next-flight hotkey visits it after unseen finished runs until you focus it. Stopping a flight yourself raises nothing.
 - Settings lists the launch worktrees still on disk, including ones left by closed, cleared, or dismissed flights, with their branch and uncommitted file count, and can remove them (the branch is kept). A worktree a running flight is in cannot be removed.
-- The global next-flight hotkey is now `Ctrl+Alt+F12` instead of `Ctrl+Alt+N`, which took AltGr+N (for example `ń` on a Polish keyboard) in every app while FlightDirector ran. If you changed it under **Hotkeys**, your choice is kept.
-- The daemon keeps 1000 lines of scrollback per flight instead of 5000, the same as a tile shows, so long-running flights use less memory and resizing tiles is faster.
-- Resumed flights get the same `claude` flag checks as new ones; a saved flight with other flags is no longer offered.
-- Security hardening: each flight gets its own hook token, accepted only for that flight's hook events, instead of the daemon's API token, which every program Claude ran could read. An update now runs a private copy of the installer that is checked again just before it runs. The installed app ignores `FD_UI_URL` (the dev server address), and the app's IPC handlers answer only its own windows.
-- Fixed: the Git panel's unstaged diff could follow a link out of the repo, and showed no unstaged diffs for a repo at the root of a drive. It now resolves links the same way the Files view does.
-- Fixed: in the Git panel, commit dates older than a week were shown in UTC, so an evening commit could show the next day.
-- Fixed: the Files view could not open a file whose name starts with two dots (such as `..notes.md`), and switching flights quickly could show the previous flight's files.
-- Fixed: a hook event over 1 MB (for example after Claude wrote a large file) was cut off, so the session reported a failed hook and the flight's status could stay stale.
-- Fixed: after the daemon was restarted, pop-out windows kept showing their old flights and ignored typing. They now close with the restart, and a pop-out that loses its connection says so.
-- Fixed: if `flights.json` could not be saved (for example, while antivirus or a backup tool held it open), the daemon stopped and took every flight with it. The save now retries briefly, and a failure is logged instead.
-- Fixed: a previous flight that failed to resume (its folder missing, or `claude` briefly not on PATH) lost its resume offer for good. It now stays offered so you can try again, and **Resume all** still lays out the flights that did start.
-- Fixed: one flight with a malformed Claude session id in `flights.json` made every resume offer disappear. Only that record is skipped now, and such ids are no longer saved.
-- Fixed: a saved file that failed to load (`launches.json`, `layouts.json`, `settings.json`, or `flights.json`, after a hand edit or a stricter release) read as empty and was overwritten by the next save. The original is now kept next to it as `<name>.corrupt-<time>.json`, and the valid launches, layouts, and resume offers in it are kept. The Launch dialog no longer saves if the saved launches failed to load.
-- Fixed: on keyboard layouts with AltGr (German, Polish, and others), AltGr characters such as `[` or the euro sign triggered app hotkeys instead of being typed in the terminal or editor.
-- Fixed: Esc did not close Settings or Hotkeys right after opening them, because neither took focus. Both now take focus when they open and give it back when they close.
-- Fixed: a layout preset, a saved layout, a launch, or **Resume all** closed file tabs with unsaved edits without asking. They now ask first, and you can cancel.
-- Fixed: a worktree launch whose flight failed to start (for example from a folder git does not check out, or with `claude` not on PATH) left the new worktree on disk with no flight to remove it. The worktree is now removed again; its branch stays. A missing `claude` is now reported as a launch error instead of a server error, and leaves no hook settings file behind.
-- Fixed: moving focus to another flight left the previous flight's branch, changes, commits, and pull request in the Git view until the new repo had been read. It now shows that it is reading the repository instead.
-- Fixed: pasting more than 64K characters into a terminal tile did nothing. A long paste is now sent in pieces and reaches Claude whole.
-- Fixed: closing a flight or clearing exited flights closed their file tabs with unsaved edits without asking, and edits typed while a file was saving were marked saved. Both now keep the unsaved mark and ask before closing.
+- Settings now lists a worktree from an ad hoc launch after its flight is closed, even after a restart, so it can still be removed there. FlightDirector remembers the repos it made launch worktrees in (`worktree-repos.json`) and forgets one once it has none left.
 - Launch: **Extra folders** lets every flight in a launch use more folders (`--add-dir`), and saving a launch keeps them.
 - A finished flight shows the start of Claude's last message under its status in the list view, and in its flight row's tooltip, until you send the next prompt.
 - A flight shows needs-you, and Houston alerts you, when Claude asks you a question or an MCP server asks for input, not only on permission prompts.
-- Fixed: if an update failed after you confirmed it (for example, the installer could not be copied), closing the window then quit FlightDirector and stopped every flight. Closing now hides the window again.
-- Fixed: after resuming a stopped flight in place, its file and diff tabs still pointed at the old flight, so saving a file failed with "unknown flight". They now follow the resumed flight and keep unsaved edits.
-- Fixed: saving a file from the Files view removed its UTF-8 BOM. Files that mix line endings open read-only, since saving them would rewrite every line ending, and such files no longer show a false "changed on disk" conflict.
-- Fixed: in a large repo where `git status` is slow, the Files view could miss a change made while a status was running and keep showing old colors until the next change.
-- Fixed: the list view's **Since** column did not advance while no flight changed, so a flight waiting on you for minutes could still say "just now". It now updates every 30 seconds.
-- Fixed: if `layouts.json`, `launches.json`, `settings.json`, or `flights.json` was briefly held by another program (antivirus, an indexer, or a backup tool) when FlightDirector read it, it read as empty and the next save overwrote it. The read is now retried, and a file that still cannot be read is never saved over: the daemon reports the error, or for `flights.json` waits until it can read it.
-- Fixed: on a PC whose port range was widened (common with Hyper-V, WSL, or Docker), the daemon could be given a port that the board is not allowed to connect to. It now picks another port when that happens.
-- Fixed: a diff tab that once failed to load kept showing the error after a later refresh worked, and hid the diff until the tab was closed and opened again.
-- Fixed: after **Remove worktree** on an exited flight, its row still offered **Resume** or **Start again**, which could only fail because the folder was gone. Those actions are now hidden, the daemon says the worktree was removed if asked anyway, and such a flight is not offered for resume after a restart.
-- The tray menu lists at most 10 flights (the ones that need you first) and then says how many more there are, so **Show FlightDirector** and **Quit FlightDirector** stay on screen with many flights.
+- `Ctrl+C` in a tile copies the selected text instead of interrupting Claude, like Windows Terminal; with nothing selected it still goes to Claude. `Ctrl+Shift+V` pastes text, and `Ctrl+V` still goes to Claude for pasting images.
+
+### Changed
+
+- The board reads more calmly with 4 or 8 tiles. Each tile is a framed screen with a gap between tiles, the focused tile has a brighter frame, and a tile with a flight that needs you is framed in red. Each tile's header shows the flight's status in words, and tiles whose flight is done, idle, or exited dim until you focus or hover them, so working flights and the ones that need you stand out.
+- A flight's row buttons (Rename, Pop out, Mute, Stop, and the rest) now sit over its status line instead of its name, so clicking a flight's name in the list always shows it instead of renaming it or popping it out.
+- The global next-flight hotkey is now `Ctrl+Alt+F12` instead of `Ctrl+Alt+N`, which took AltGr+N (for example `ń` on a Polish keyboard) in every app while FlightDirector ran. If you changed it under **Hotkeys**, your choice is kept.
+- The installer and update download are about 55 MB smaller: they no longer carry node-pty's builds for other platforms, its debug symbols, or its sources. `pnpm package` stops if a file node-pty loads on Windows x64 is missing from the build.
+- The daemon keeps 1000 lines of scrollback per flight instead of 5000, the same as a tile shows, so long-running flights use less memory and resizing tiles is faster.
+- Tiles no longer flash blank when you change the layout: each tile shows its last screen at once and swaps in the flight's live screen in the same frame. (Leaving the list view can still show blank tiles for a moment; see #104.)
+- Resumed flights get the same `claude` flag checks as new ones; a saved flight with other flags is no longer offered.
+
+### Fixed
+
+- A flight you interrupt with Esc, or whose permission prompt you decline with Esc, no longer stays working or red until its next prompt: it shows done once Claude has waited about a minute (Claude Code's `idle_prompt` notification), since an interrupted turn sends no `Stop`.
+- The Files view opens a file that is not UTF-8 text (for example an older ANSI `.bat` or `.ini`) read-only and says why, instead of letting a save replace every accented or special character in it.
+- Quit and **Restart to update** now ask before closing the board when a file in the Files view has unsaved changes, not only when a flight is working. If the daemon stops unexpectedly, its Restart dialog says that unsaved editor changes will be lost.
+- **Send first prompt** no longer loses the launch prompt when Claude is still asking whether to trust the folder: the prompt stays pending until Claude takes it, and is typed again once the session starts. The button and the hooks-missing help now say to answer the trust prompt first.
+- Clicking Resume or Start again twice (or in the row and the list view at once) starts one flight, not two `claude` processes on the same session.
+- A launch worktree whose folder you deleted in Explorer no longer breaks its launch ("cwd is not a directory") or fails to remove in Settings ("spawn git ENOENT"): launching again recreates it on the same branch, and Remove clears git's leftover record.
+- Removing a worktree that two exited flights share (launching again reuses it) now clears both, so the other row no longer offers Resume into a folder that is gone. Removal from a flight's row and from Settings follow the same rules, and both refuse while any running flight is in the worktree.
+- A hook event with a very long message (for example an MCP request over 4096 characters) still turns the flight red: the message is cut for display instead of the whole event being refused.
+- Quit waits (up to a second) for the daemon's pending saves, so the last change before quitting, such as a flight that just became resumable, is not lost.
+- **Restart to update** quits only once the installer has started. If Windows or antivirus blocks it, FlightDirector stays open with its flights and Settings says why, instead of closing with no update.
 - If the board cannot start (for example because `layouts.json` or `settings.json` is briefly held by another program), the error now has a **Retry** button, so the window no longer has to be closed and reopened.
-- The Git view starts fewer `git` processes while Claude edits a repo: the daemon reuses a folder's repo root for a few seconds instead of asking git on every summary, diff, pull request, and commit request. The Files view also forgets the listings of folders inside a collapsed folder.
 - If `flights.json` cannot be read (for example while another program holds it), the board now says that flights are not being saved for resume, until the file can be read again. Before, only the daemon log said so.
+- The Git panel's unstaged diff could follow a link out of the repo, and showed no unstaged diffs for a repo at the root of a drive. It now resolves links the same way the Files view does.
+- In the Git panel, commit dates older than a week were shown in UTC, so an evening commit could show the next day.
+- The Files view could not open a file whose name starts with two dots (such as `..notes.md`), and switching flights quickly could show the previous flight's files.
+- A hook event over 1 MB (for example after Claude wrote a large file) was cut off, so the session reported a failed hook and the flight's status could stay stale.
+- After the daemon was restarted, pop-out windows kept showing their old flights and ignored typing. They now close with the restart, and a pop-out that loses its connection says so.
+- If `flights.json` could not be saved (for example, while antivirus or a backup tool held it open), the daemon stopped and took every flight with it. The save now retries briefly, and a failure is logged instead.
+- A previous flight that failed to resume (its folder missing, or `claude` briefly not on PATH) lost its resume offer for good. It now stays offered so you can try again, and **Resume all** still lays out the flights that did start.
+- One flight with a malformed Claude session id in `flights.json` made every resume offer disappear. Only that record is skipped now, and such ids are no longer saved.
+- A saved file that failed to load (`launches.json`, `layouts.json`, `settings.json`, or `flights.json`, after a hand edit or a stricter release) read as empty and was overwritten by the next save. The original is now kept next to it as `<name>.corrupt-<time>.json`, and the valid launches, layouts, and resume offers in it are kept. The Launch dialog no longer saves if the saved launches failed to load.
+- On keyboard layouts with AltGr (German, Polish, and others), AltGr characters such as `[` or the euro sign triggered app hotkeys instead of being typed in the terminal or editor.
+- Esc did not close Settings or Hotkeys right after opening them, because neither took focus. Both now take focus when they open and give it back when they close.
+- A layout preset, a saved layout, a launch, or **Resume all** closed file tabs with unsaved edits without asking. They now ask first, and you can cancel.
+- A worktree launch whose flight failed to start (for example from a folder git does not check out, or with `claude` not on PATH) left the new worktree on disk with no flight to remove it. The worktree is now removed again; its branch stays. A missing `claude` is now reported as a launch error instead of a server error, and leaves no hook settings file behind.
+- Moving focus to another flight left the previous flight's branch, changes, commits, and pull request in the Git view until the new repo had been read. It now shows that it is reading the repository instead.
+- Pasting more than 64K characters into a terminal tile did nothing. A long paste is now sent in pieces and reaches Claude whole.
+- Closing a flight or clearing exited flights closed their file tabs with unsaved edits without asking, and edits typed while a file was saving were marked saved. Both now keep the unsaved mark and ask before closing.
+- If an update failed after you confirmed it (for example, the installer could not be copied), closing the window then quit FlightDirector and stopped every flight. Closing now hides the window again.
+- After resuming a stopped flight in place, its file and diff tabs still pointed at the old flight, so saving a file failed with "unknown flight". They now follow the resumed flight and keep unsaved edits.
+- Saving a file from the Files view removed its UTF-8 BOM. Files that mix line endings open read-only, since saving them would rewrite every line ending, and such files no longer show a false "changed on disk" conflict.
+- In a large repo where `git status` is slow, the Files view could miss a change made while a status was running and keep showing old colors until the next change.
+- The list view's **Since** column did not advance while no flight changed, so a flight waiting on you for minutes could still say "just now". It now updates every 30 seconds.
+- If `layouts.json`, `launches.json`, `settings.json`, or `flights.json` was briefly held by another program (antivirus, an indexer, or a backup tool) when FlightDirector read it, it read as empty and the next save overwrote it. The read is now retried, and a file that still cannot be read is never saved over: the daemon reports the error, or for `flights.json` waits until it can read it.
+- On a PC whose port range was widened (common with Hyper-V, WSL, or Docker), the daemon could be given a port that the board is not allowed to connect to. It now picks another port when that happens.
+- A diff tab that once failed to load kept showing the error after a later refresh worked, and hid the diff until the tab was closed and opened again.
+- After **Remove worktree** on an exited flight, its row still offered **Resume** or **Start again**, which could only fail because the folder was gone. Those actions are now hidden, the daemon says the worktree was removed if asked anyway, and such a flight is not offered for resume after a restart.
+
+### Performance
+
+- While the board is closed to the tray, its tiles stop drawing flight output, so long sessions in the tray use less CPU and battery. Opening the board again restores each terminal from the flight's snapshot. The Git view also runs at most one repository summary at a time per repo, and changes in `obj`, `.venv`, and `.gradle` folders no longer refresh it.
+- The side panel and tabs do less work while Claude edits a repo. File and diff tabs that are not shown wait until they are, an unchanged file is not sent to its tab again, diff tabs keep their scroll position when they refresh, and collapsing a folder in the Files view also closes the folders inside it. The Git view lists the first 500 files of each change list and says how many more there are.
+- While the board is closed to the tray, the Git and Files views and open diff and file tabs no longer run git on every repo change; they catch up once when the board is shown again.
+- When a flight's repo holds your home folder (because the home folder is itself a git repo), the Git and Files views no longer rerun a full `git status` every time FlightDirector saves its own data or Claude writes a session file.
+- Settings lists launch worktrees faster with many flights and resume offers: each repo is listed once, a few at a time, instead of two git runs per folder one after another.
+- The Git view starts fewer `git` processes while Claude edits a repo: the daemon reuses a folder's repo root for a few seconds instead of asking git on every summary, diff, pull request, and commit request. The Files view also forgets the listings of folders inside a collapsed folder.
+
+### Security
+
+- Security hardening: the Git and Files views' git queries ignore a repo's `core.fsmonitor` setting, and flights start `claude` without cmd.exe searching the flight's folder for programs.
+- **Restart to update** now refuses an update folder that other users of the PC can change, and says which users. A builds folder on a second drive usually is, through the drive's default permissions. `pnpm package` now makes `release\dist` private each time it packages and stops if it is still shared; a custom builds folder must be made private by hand (see `docs/SPEC.md`, Updates) or replaced with another folder.
+- Security hardening: each flight gets its own hook token, accepted only for that flight's hook events, instead of the daemon's API token, which every program Claude ran could read. An update now runs a private copy of the installer that is checked again just before it runs. The installed app ignores `FD_UI_URL` (the dev server address), and the app's IPC handlers answer only its own windows.
 
 ## 0.1.9 (2026-11-29)
 
