@@ -107,6 +107,13 @@ export async function startMission(
       'The repo is not on a branch. Check out the branch the work should land on, or set Base branch under Advanced.',
     );
   }
+  // And a local one, spelled as git has it: landing moves refs/heads/<base>, so a tag, a remote
+  // branch, or another case of the name would start a mission that can never land.
+  if (!(await s.worktrees.branches(repo, base)).includes(base)) {
+    throw new RequestError(
+      `${base} is not a branch in this repo. A mission lands on a local branch: check the name, and its capital letters, under Advanced.`,
+    );
+  }
 
   const { worktreeRoot } = await s.settings.get();
   const made = await s.worktrees.ensure(

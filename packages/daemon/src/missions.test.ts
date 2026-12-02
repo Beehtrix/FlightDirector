@@ -269,6 +269,25 @@ describe('startMission', () => {
     expect(out.mission.name).toBe('Leftover 2');
   });
 
+  it('refuses a base that is not a local branch, in its own spelling', async () => {
+    const { s, create, created } = services();
+    git(repo, 'tag', 'v1', 'main');
+    for (const base of ['v1', 'origin/main', 'Main', 'HEAD']) {
+      await expect(
+        startMission(s, { repo, goal: 'x', name: `Base ${base}`, base }, create),
+      ).rejects.toThrow(/is not a branch in this repo/);
+    }
+    expect(created).toHaveLength(0);
+    expect(git(repo, 'branch', '--list', 'constellation/base-*')).toBe('');
+    git(repo, 'branch', 'release/1.x', 'main');
+    const out = await startMission(
+      s,
+      { repo, goal: 'x', name: 'Based', base: 'release/1.x' },
+      create,
+    );
+    expect(out.mission.base).toBe('release/1.x');
+  });
+
   it('refuses a written crew whose members would share a branch', async () => {
     const { s, create, created } = services();
     const crew = {
