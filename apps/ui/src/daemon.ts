@@ -20,6 +20,7 @@ import {
   LayoutsState,
   MissionInfo,
   MissionLogEntry,
+  type MissionPlan,
   type PermissionAnswer,
   type PromptFlightsRequest,
   PromptFlightsResponse,
@@ -88,8 +89,11 @@ export interface FlightActions {
   close(flightId: string): Promise<void>;
   /** Type one prompt into each of these flights that is idle or done; the rest are skipped. */
   prompt(flightIds: string[], prompt: string): Promise<PromptFlightsResponse>;
-  /** Approve a mission's proposed plan, so its Director can start the members. */
-  approvePlan(missionId: string): Promise<void>;
+  /**
+   * Approve a mission's proposed plan, so its Director can start the members. `plan` is the plan
+   * the user read: the daemon refuses if the Director has replaced it since.
+   */
+  approvePlan(missionId: string, plan: MissionPlan): Promise<void>;
   /** Tell a mission's Director what to change in its plan. */
   changePlan(missionId: string, text: string): Promise<void>;
   /** Answer a permission a mission's flight is waiting on. Only the user does this. */
@@ -107,8 +111,8 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     close: async (id) => {
       await request(conn, 'DELETE', path(id));
     },
-    approvePlan: async (id) => {
-      await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/approve`);
+    approvePlan: async (id, plan) => {
+      await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/approve`, { plan });
     },
     changePlan: async (id, text) => {
       await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/change`, { text });

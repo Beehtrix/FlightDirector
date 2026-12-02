@@ -4,6 +4,7 @@ import {
   type CreateMissionRequest,
   MAX_MEMBER_CAP,
   type MissionPlan,
+  planProblem,
   type SavedLaunch,
   type Settings,
 } from '@fd/shared';
@@ -71,6 +72,11 @@ export function missionRequest(f: MissionForm): CreateMissionRequest | string {
   }
   const names = crew.map((m) => m.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) return 'Each member needs its own name.';
+  const problem = planProblem({
+    summary: '',
+    members: crew.map((m) => ({ name: m.name.trim(), task: m.task.trim(), owns: [] })),
+  });
+  if (problem) return problem;
   const goal = f.goal.trim() || (f.writeCrew ? CREW_GOAL : '');
   if (!goal) return 'Say what the crew should do.';
   let cap: number | undefined;

@@ -1,4 +1,4 @@
-import type { MissionLogEntry, PermissionAnswer } from '@fd/shared';
+import type { MissionLogEntry, MissionPlan, PermissionAnswer } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { crewRows, logLabel, missionPhaseText } from './constellation';
 import { PermissionCards } from './PermissionCards';
@@ -10,7 +10,7 @@ import { useBoard } from './store';
 export interface MissionActions {
   /** Fetch a mission's full log into the store (live lines are added as they come). */
   loadLog: (missionId: string) => Promise<void>;
-  approvePlan: (missionId: string) => Promise<void>;
+  approvePlan: (missionId: string, plan: MissionPlan) => Promise<void>;
   changePlan: (missionId: string, text: string) => Promise<void>;
   answerPermission: (missionId: string, cardId: string, answer: PermissionAnswer) => Promise<void>;
   /** Show a flight on the board. */
@@ -77,7 +77,7 @@ export function MissionPanel({
       {mission.phase === 'approval' && (
         <PlanCard
           mission={mission}
-          onApprove={() => actions.approvePlan(mission.id)}
+          onApprove={(plan) => actions.approvePlan(mission.id, plan)}
           onChange={(text) => actions.changePlan(mission.id, text)}
         />
       )}

@@ -10,6 +10,7 @@ import {
   LaunchesState,
   type LaunchWorktree,
   LayoutsState,
+  MissionApproveRequest,
   MissionChangeRequest,
   PermissionAnswer,
   PromptFlightsRequest,
@@ -492,8 +493,17 @@ async function handleHttp(
       return;
     }
     if (planMatch[2] === 'approve') {
+      const body = await readJson(req, res, MissionApproveRequest);
+      if (!body) return;
       if (!mission.plan) {
         sendJson(res, 409, { error: 'the Director has not proposed a plan yet' });
+        return;
+      }
+      // Only the plan the user read is approved, never one proposed since.
+      if (JSON.stringify(body.plan) !== JSON.stringify(mission.plan)) {
+        sendJson(res, 409, {
+          error: 'The Director changed the plan. Read the new one, then approve it.',
+        });
         return;
       }
       if (!mission.approved) {

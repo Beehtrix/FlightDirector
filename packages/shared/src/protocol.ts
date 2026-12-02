@@ -322,6 +322,13 @@ export const CreateMissionRequest = z.object({
 });
 export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
 
+/**
+ * Approving a plan (the plan card's Approve): the plan the user read, so a plan the Director
+ * replaced in the meantime is never approved unseen.
+ */
+export const MissionApproveRequest = z.object({ plan: MissionPlan });
+export type MissionApproveRequest = z.infer<typeof MissionApproveRequest>;
+
 /** What the user wants changed in a Director's plan (the plan card's Change...). */
 export const MissionChangeRequest = z.object({ text: z.string().trim().min(1).max(4000) });
 export type MissionChangeRequest = z.infer<typeof MissionChangeRequest>;

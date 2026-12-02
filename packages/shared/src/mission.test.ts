@@ -8,6 +8,7 @@ import {
   ownerOf,
   ownsPath,
   planOwners,
+  planProblem,
 } from './mission.js';
 import { CreateMissionRequest, MissionPlan, OwnedPath, SavedLaunch } from './protocol.js';
 
@@ -126,5 +127,20 @@ describe('saved missions and mission defaults', () => {
     expect(Settings.safeParse({ missionDefaults: { mode: 'bypassPermissions' } }).success).toBe(
       false,
     );
+  });
+});
+
+describe('planProblem', () => {
+  const plan = (...names: string[]) => ({
+    summary: '',
+    members: names.map((name) => ({ name, task: 'Do it.', owns: [] })),
+  });
+
+  it('wants a branch and a folder of its own for every member', () => {
+    expect(planProblem(plan('api', 'web', 'docs'))).toBeNull();
+    expect(planProblem(plan('api v1', 'API-v1'))).toMatch(/api v1 and API-v1 would share a branch/);
+    // "landing" becomes landing-member, so the two collide.
+    expect(planProblem(plan('landing', 'landing-member'))).toMatch(/share a branch/);
+    expect(planProblem(plan('api', ' Director '))).toMatch(/Flight Director/);
   });
 });

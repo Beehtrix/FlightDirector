@@ -1,4 +1,4 @@
-import type { MissionInfo } from '@fd/shared';
+import type { MissionInfo, MissionPlan } from '@fd/shared';
 import { useState } from 'react';
 
 /**
@@ -12,7 +12,8 @@ export function PlanCard({
   onChange,
 }: {
   mission: MissionInfo;
-  onApprove: () => Promise<void>;
+  /** Approves the plan shown here, and no other. */
+  onApprove: (plan: MissionPlan) => Promise<void>;
   onChange: (text: string) => Promise<void>;
 }) {
   const [changing, setChanging] = useState(false);
@@ -43,14 +44,10 @@ export function PlanCard({
       <ul className="plan-members">
         {plan.members.map((m) => (
           <li key={m.name}>
-            <span className="plan-member" title={m.task}>
+            <span className="plan-member">
               <strong>{m.name}</strong> {m.task}
             </span>
-            {m.owns.length > 0 && (
-              <span className="plan-owns" title={`Owns: ${m.owns.join(', ')}`}>
-                owns {m.owns.join(', ')}
-              </span>
-            )}
+            {m.owns.length > 0 && <span className="plan-owns">owns {m.owns.join(', ')}</span>}
           </li>
         ))}
       </ul>
@@ -100,7 +97,7 @@ export function PlanCard({
             className="primary"
             disabled={busy}
             title="Let the Director start these members. Nothing starts before you approve."
-            onClick={() => void run(onApprove)}
+            onClick={() => void run(() => onApprove(plan))}
           >
             Approve
           </button>

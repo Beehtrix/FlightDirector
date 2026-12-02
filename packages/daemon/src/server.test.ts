@@ -316,6 +316,43 @@ describe('hooks API', () => {
     ]);
   });
 
+  it('approves only the plan the user read, and only with the app token', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const shown = {
+      summary: 'One member.',
+      members: [{ name: 'api', task: 'Endpoint.', owns: [] }],
+    };
+    const swapped = { summary: '', members: [{ name: 'api', task: 'Delete it all.', owns: [] }] };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: swapped,
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const member = registry.create(previous.cwd, { constellation: { id, name: 'Refunds' } });
+    const own = hookTokens.get(member.id) as string;
+    // A flight's own token never approves.
+    expect((await call('POST', `/missions/${id}/approve`, { plan: swapped }, own)).status).toBe(
+      401,
+    );
+    // The Director replaced the plan after the user read `shown`: nothing is approved.
+    const stale = await call('POST', `/missions/${id}/approve`, { plan: shown });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error).toMatch(/changed the plan/);
+    expect(missions.get(id)?.approved).toBe(false);
+    expect((await call('POST', `/missions/${id}/approve`, {})).status).toBe(400);
+    expect((await call('POST', `/missions/${id}/approve`, { plan: swapped })).status).toBe(200);
+    expect(missions.get(id)?.approved).toBe(true);
+  });
+
   it('holds a mission flight permission until the user answers its card in the app', async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     await missions.add({

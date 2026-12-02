@@ -66,6 +66,31 @@ export function planOwners(plan: MissionPlan): { path: string; member: string }[
   return plan.members.flatMap((m) => m.owns.map((p) => ({ path: p, member: m.name })));
 }
 
+/** The folder name the Director's worktree ends with; no member may take it. */
+export const DIRECTOR_SLUG = 'director';
+
+/**
+ * Why a plan cannot be used, or null when it can: every member needs its own branch and worktree
+ * folder, which come from its name with spaces and symbols folded ("api v1" and "api-v1" are the
+ * same), and none may take the Director's folder.
+ */
+export function planProblem(plan: MissionPlan): string | null {
+  const seen = new Map<string, string>();
+  for (const m of plan.members) {
+    const branch = memberBranch('m', m.name);
+    const slug = branch.slice(branch.lastIndexOf('/') + 1);
+    if (slug === DIRECTOR_SLUG) {
+      return `${m.name} cannot be a member's name: it is the Flight Director's. Give it another name.`;
+    }
+    const other = seen.get(slug);
+    if (other !== undefined) {
+      return `${other} and ${m.name} would share a branch (${slug}). Give one of them another name.`;
+    }
+    seen.set(slug, m.name);
+  }
+  return null;
+}
+
 /** A mission's default name: the first few words of its goal. */
 export function missionName(goal: string): string {
   const words = goal

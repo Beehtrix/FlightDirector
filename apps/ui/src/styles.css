@@ -1531,9 +1531,12 @@ body,
   overflow-wrap: anywhere;
 }
 
+/* The whole plan, scrolled when long: what is approved must be readable without hovering. */
 .plan-members {
+  max-height: 40vh;
   margin: 6px 0 8px;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
@@ -1542,12 +1545,9 @@ body,
 }
 
 .plan-member {
-  display: -webkit-box;
-  overflow: hidden;
+  display: block;
   color: var(--text-2);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .plan-member strong {
@@ -1556,12 +1556,10 @@ body,
 
 .plan-owns {
   display: block;
-  overflow: hidden;
   color: var(--text-3);
   font-family: var(--font-mono);
   font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .plan-card .row {

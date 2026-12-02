@@ -12,6 +12,7 @@ import {
   type MissionInfo,
   missionName,
   planOwners,
+  planProblem,
 } from '@fd/shared';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { type GitService, RequestError } from './git.js';
@@ -58,6 +59,8 @@ export async function startMission(
 ): Promise<{ mission: MissionInfo; director: FlightInfo }> {
   const repo = await s.git.root(body.repo);
   if (!repo) throw new RequestError(`not in a git repo: ${body.repo}`);
+  const problem = body.crew ? planProblem(body.crew) : null;
+  if (problem) throw new RequestError(problem);
   const name = body.name ?? missionName(body.goal);
   const slug = branchSlug(name, 'group');
   const flights = s.registry.list();

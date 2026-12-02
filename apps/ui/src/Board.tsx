@@ -4,6 +4,7 @@ import {
   type FlightInfo,
   type GitPanelState,
   type LayoutsState,
+  type MissionPlan,
   resolveHotkeys,
   type Settings,
 } from '@fd/shared';
@@ -266,8 +267,8 @@ export function Board({
 
   // Approving a mission's plan makes room on the board for the Director and its crew; each member
   // takes an empty tile as it starts (below).
-  const approvePlan = async (missionId: string) => {
-    await actions.approvePlan(missionId);
+  const approvePlan = async (missionId: string, plan: MissionPlan) => {
+    await actions.approvePlan(missionId, plan);
     const state = useBoard.getState();
     const mission = state.missions.find((m) => m.id === missionId);
     const director = state.flights.find((f) => f.id === mission?.directorId);
@@ -286,7 +287,7 @@ export function Board({
         const entries = await launches.missionLog(id);
         useBoard.setState((s) => ({ missionLogs: { ...s.missionLogs, [id]: entries } }));
       },
-      approvePlan: (id) => latestMission.current.approvePlan(id),
+      approvePlan: (id, plan) => latestMission.current.approvePlan(id, plan),
       changePlan: (id, text) => actions.changePlan(id, text),
       answerPermission: (id, cardId, answer) => actions.answerPermission(id, cardId, answer),
       showFlight: (flightId) => {

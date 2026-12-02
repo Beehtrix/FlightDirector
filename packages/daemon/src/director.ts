@@ -14,6 +14,7 @@ import {
   OwnedPath,
   ownedKey,
   planOwners,
+  planProblem,
 } from '@fd/shared';
 import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.js';
 import type { RunGit } from './git.js';
@@ -224,6 +225,61 @@ function memberFlight(mission: MissionRecord, flights: readonly FlightInfo[], na
   return members.filter((m) => sameName(flightName(m), name)).find(live) ?? null;
 }
 
+/** Members being started, by mission: their flights do not exist yet. */
+const starting = new Map<string, Set<string>>();
+
+/** start_member, once its checks have passed: the member's worktree, then its flight. */
+async function startMember(
+  s: DirectorServices,
+  mission: MissionRecord,
+  member: MissionPlanType['members'][number],
+): Promise<ToolResult> {
+  const { worktreeRoot } = await s.settings.get();
+  let made: Awaited<ReturnType<WorktreeService['ensure']>>;
+  try {
+    made = await s.worktrees.ensure(
+      mission.repo,
+      `${branchSlug(mission.name, 'group')}-${branchSlug(member.name, 'member')}`,
+      { branch: memberBranch(mission.name, member.name), base: landingBranch(mission.name) },
+      worktreeRoot,
+    );
+  } catch (err) {
+    return error(
+      `Could not make ${member.name}'s worktree: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  // Branched from the Director's branch, which is also what its conflicts and branch changes
+  // are measured against (the worktree's base).
+  const worktree = made.worktree;
+  try {
+    await s.create(made.cwd, {
+      name: member.name,
+      args: mission.args,
+      worktree,
+      constellation: { id: mission.id, name: mission.name },
+      task: member.task,
+      prompt: memberBrief(mission, member),
+    });
+  } catch (err) {
+    if (made.created) {
+      await s.worktrees
+        .remove(made.worktree, false)
+        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+    }
+    return error(
+      `Could not start ${member.name}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  await s.missions.log(mission.id, {
+    kind: 'member',
+    member: member.name,
+    text: `Started on ${worktree.branch}.`,
+  });
+  return ok(
+    `${member.name} started on ${worktree.branch}. FlightDirector will tell you here when it finishes a turn.`,
+  );
+}
+
 /** Runs one Director tool. Unknown tools and wrong arguments are errors the model can read. */
 export async function callDirectorTool(
   s: DirectorServices,
@@ -248,6 +304,8 @@ export async function callDirectorTool(
           `The plan has ${parsed.data.members.length} members; this mission allows at most ${mission.cap}.`,
         );
       }
+      const problem = planProblem(parsed.data);
+      if (problem) return error(`That plan is not valid: ${problem}`);
       await s.missions.update(mission.id, (r) => ({
         ...r,
         plan: parsed.data,
@@ -274,58 +332,27 @@ export async function callDirectorTool(
           `${name || 'That member'} is not in the approved plan (${mission.plan.members.map((m) => m.name).join(', ')}).`,
         );
       }
-      if (memberFlight(mission, flights, member.name))
+      // Members being started count too: a model often sends several start_member calls at once,
+      // and each waits on git before its flight exists.
+      const key = member.name.toLowerCase();
+      const pending = starting.get(mission.id) ?? new Set<string>();
+      if (memberFlight(mission, flights, member.name) || pending.has(key)) {
         return error(`${member.name} is already running.`);
-      const running = missionFlights(mission.id, flights).members.filter(live).length;
+      }
+      const running =
+        missionFlights(mission.id, flights).members.filter(live).length + pending.size;
       if (running >= mission.cap) {
         return error(
           `${running} members are running, the most this mission allows. Stop one first.`,
         );
       }
-      const { worktreeRoot } = await s.settings.get();
-      let made: Awaited<ReturnType<WorktreeService['ensure']>>;
+      starting.set(mission.id, pending.add(key));
       try {
-        made = await s.worktrees.ensure(
-          mission.repo,
-          `${branchSlug(mission.name, 'group')}-${branchSlug(member.name, 'member')}`,
-          { branch: memberBranch(mission.name, member.name), base: landingBranch(mission.name) },
-          worktreeRoot,
-        );
-      } catch (err) {
-        return error(
-          `Could not make ${member.name}'s worktree: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return await startMember(s, mission, member);
+      } finally {
+        pending.delete(key);
+        if (pending.size === 0) starting.delete(mission.id);
       }
-      // Branched from the Director's branch, which is also what its conflicts and branch changes
-      // are measured against (the worktree's base).
-      const worktree = made.worktree;
-      try {
-        await s.create(made.cwd, {
-          name: member.name,
-          args: mission.args,
-          worktree,
-          constellation: { id: mission.id, name: mission.name },
-          task: member.task,
-          prompt: memberBrief(mission, member),
-        });
-      } catch (err) {
-        if (made.created) {
-          await s.worktrees
-            .remove(made.worktree, false)
-            .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
-        }
-        return error(
-          `Could not start ${member.name}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-      await s.missions.log(mission.id, {
-        kind: 'member',
-        member: member.name,
-        text: `Started on ${worktree.branch}.`,
-      });
-      return ok(
-        `${member.name} started on ${worktree.branch}. FlightDirector will tell you here when it finishes a turn.`,
-      );
     }
 
     case 'send_member': {

@@ -196,6 +196,37 @@ describe('Director tools', () => {
     );
   });
 
+  it('starts a member once when asked twice at the same moment, and holds the cap', async () => {
+    const t = await setup('At Once', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true, cap: 2 }));
+    const before = t.created.length;
+    const answers = await Promise.all([
+      t.call('start_member', { name: 'api' }),
+      t.call('start_member', { name: 'api' }),
+      t.call('start_member', { name: 'web' }),
+      t.call('start_member', { name: 'docs' }),
+    ]);
+    expect(answers.map((a) => Boolean(a.isError))).toEqual([false, true, false, true]);
+    expect(answers[1]?.text).toMatch(/already running/);
+    expect(answers[3]?.text).toMatch(/the most this mission allows/);
+    expect(t.created.length - before).toBe(2);
+  });
+
+  it('refuses a plan whose members would share a branch or take the Director folder', async () => {
+    const t = await setup('Names', 3);
+    const two = (a: string, b: string) => ({
+      summary: '',
+      members: [
+        { name: a, task: 'One.', owns: [] },
+        { name: b, task: 'Two.', owns: [] },
+      ],
+    });
+    expect((await t.call('propose_plan', two('api v1', 'api-v1'))).text).toMatch(/share a branch/);
+    expect((await t.call('propose_plan', two('api', 'Director'))).text).toMatch(/Flight Director/);
+    expect(t.missions.get(t.mission.id)?.plan).toBeNull();
+  });
+
   it('sends only to an idle or done member, moves ownership, stops, and logs', async () => {
     const t = await setup('Steer', 3);
     await t.call('propose_plan', plan);

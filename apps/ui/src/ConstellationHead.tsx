@@ -2,6 +2,7 @@ import {
   type ConstellationRef,
   type FlightInfo,
   landingBranch,
+  type MissionPlan,
   type Overlap,
   type PermissionAnswer,
 } from '@fd/shared';
@@ -33,7 +34,7 @@ export function ConstellationHead({
   members: readonly FlightInfo[];
   overlaps: ReadonlyMap<string, readonly Overlap[]>;
   /** A mission's plan card (docs/SPEC.md, Flight Director, step 2). */
-  onApprovePlan: (missionId: string) => Promise<void>;
+  onApprovePlan: (missionId: string, plan: MissionPlan) => Promise<void>;
   onChangePlan: (missionId: string, text: string) => Promise<void>;
   /** A mission's permission cards (step 4). */
   onAnswerPermission: (
@@ -93,7 +94,7 @@ export function ConstellationHead({
       {mission?.phase === 'approval' && (
         <PlanCard
           mission={mission}
-          onApprove={() => onApprovePlan(mission.id)}
+          onApprove={(plan) => onApprovePlan(mission.id, plan)}
           onChange={(text) => onChangePlan(mission.id, text)}
         />
       )}
