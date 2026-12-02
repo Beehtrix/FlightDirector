@@ -1,14 +1,16 @@
-// pnpm update-app: release the next patch version to the installed app.
+// pnpm update-app [x.y.z]: release the next patch version, or the given higher version (for
+// example pnpm update-app 1.0.0), to the installed app.
 //
 // 1. Refuse to run with uncommitted changes, so the release commit holds only the version bump.
 // 2. pnpm verify.
-// 3. Bump apps/desktop's patch version, commit it ("chore(release): x.y.z"), and tag the commit
-//    vx.y.z. Neither is pushed; push with git push --follow-tags.
+// 3. Set apps/desktop's version, commit it ("chore(release): x.y.z"), and tag the commit vx.y.z.
+//    Neither is pushed; push with git push --follow-tags.
 // 4. pnpm package. The installed app watches release/dist and offers the update in Settings.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { releaseVersion } from './release-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -28,6 +30,15 @@ function pnpm(command) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
+const pkgFile = path.join(root, 'apps', 'desktop', 'package.json');
+const pkg = JSON.parse(readFileSync(pkgFile, 'utf8'));
+// Checked before anything runs, so a mistyped version stops at once.
+const next = releaseVersion(pkg.version, process.argv[2]);
+if ('error' in next) {
+  console.error(`Cannot release: ${next.error}.`);
+  process.exit(1);
+}
+
 if (git('status', '--porcelain').trim() !== '') {
   console.error(
     'Commit or stash your changes first: the release commit should hold only the version bump.',
@@ -37,10 +48,7 @@ if (git('status', '--porcelain').trim() !== '') {
 
 pnpm('verify');
 
-const pkgFile = path.join(root, 'apps', 'desktop', 'package.json');
-const pkg = JSON.parse(readFileSync(pkgFile, 'utf8'));
-const [major, minor, patch] = pkg.version.split('.').map(Number);
-pkg.version = `${major}.${minor}.${patch + 1}`;
+pkg.version = next.version;
 writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
 git('add', pkgFile);
 git('commit', '-q', '-m', `chore(release): ${pkg.version}`);

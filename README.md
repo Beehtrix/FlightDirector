@@ -144,7 +144,7 @@ Build the installer with `pnpm package`, then run `release\dist\FlightDirector S
 
 ### Update
 
-First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder.
+First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder.
 
 ### Develop
 
@@ -177,7 +177,7 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. |
 | `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
-| `pnpm update-app` | Verify, bump the patch version, commit and tag it, and package; the installed app then offers the update. Push with `git push --follow-tags`. |
+| `pnpm update-app [x.y.z]` | Verify, bump the patch version (or set the higher version given), commit and tag it, and package; the installed app then offers the update. Push with `git push --follow-tags`. |
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |

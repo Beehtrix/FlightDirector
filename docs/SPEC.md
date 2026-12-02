@@ -229,7 +229,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
   ```powershell
   icacls 'D:\FlightDirector\release\dist' /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
   ```
-- `pnpm update-app` releases the next patch version: it refuses a dirty working tree, runs `pnpm verify`, bumps `apps/desktop`'s version, commits `chore(release): x.y.z` and tags it `vx.y.z` (neither pushed), and runs `pnpm package`.
+- `pnpm update-app` releases the next patch version, or a higher version given on the command line (`pnpm update-app 1.0.0`): it refuses a dirty working tree, runs `pnpm verify`, bumps `apps/desktop`'s version, commits `chore(release): x.y.z` and tags it `vx.y.z` (neither pushed), and runs `pnpm package`.
 - A copy run from the repo (`pnpm dev`, `FlightDirector.cmd`) shows its version but does not install updates.
 - Later, once the repo is public, the same Settings area can take updates from GitHub Releases.
 

@@ -7,7 +7,11 @@ export default defineConfig({
   resolve: { conditions: ['@fd/source'] },
   ssr: { resolve: { conditions: ['@fd/source'] } },
   test: {
-    include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.{ts,tsx}'],
+    include: [
+      'packages/*/src/**/*.test.ts',
+      'apps/*/src/**/*.test.{ts,tsx}',
+      'scripts/**/*.test.mjs',
+    ],
     // Tests that run real git ignore the machine's global and system git config (signing,
     // hooks, templates), so they behave the same everywhere. The global file does not exist.
     env: {
