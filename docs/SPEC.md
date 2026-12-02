@@ -152,7 +152,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 ## Git panel
 - Sections (each collapsible):
   - **Branch**: name, upstream, ahead/behind.
-  - **Changes**: staged and unstaged files as a list, each with its folder beside it. Click opens a read-only Monaco diff as a tab next to the active tile; staged and working tree diffs refresh as the repo changes.
+  - **Changes**: staged and unstaged files as a list, each with its folder beside it. Click opens a read-only Monaco diff as a tab next to the active tile; staged and working tree diffs refresh as the repo changes. A diff of a file in the working tree (unstaged, staged, or branch changes, not an old commit) has **Edit file**, which opens it in the Files view's editor; the Git panel itself stays read-only.
   - **Branch changes**: every file the branch changed since it left its base (`git merge-base` with the base, then `git diff-tree` to `HEAD`, committed changes only), shown when the branch has commits of its own. Click a file for its diff from the merge base to `HEAD`, which refreshes as the branch moves.
   - **Commits**: the branch's commits not on its base, or recent history when there are none. Click a commit to list its files, then a file for its diff.
   - The base is a worktree flight's launch base (see Launches) when it still exists, else origin's default branch, else `main` or `master`.

@@ -24,10 +24,13 @@ export default function DiffPanel({
   git,
   params,
   visible,
+  onEdit,
 }: {
   git: GitApi;
   params: DiffParams;
   visible: boolean;
+  /** Open this file in the editor; only for a file in the working tree. */
+  onEdit?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
@@ -111,6 +114,13 @@ export default function DiffPanel({
   const note = error ?? (diff ? (why(diff.original) ?? why(diff.modified)) : null);
   return (
     <div className="diff">
+      {onEdit && (
+        <div className="editor-bar">
+          <button type="button" onClick={onEdit} title="Open this file in the editor">
+            Edit file
+          </button>
+        </div>
+      )}
       {note && <p className="git-note">{note}</p>}
       <div ref={host} className="diff-editor" hidden={note !== null} />
     </div>

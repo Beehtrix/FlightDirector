@@ -9,7 +9,7 @@ import {
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { unseen } from './attention';
-import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
+import { ClientContext, GitContext, OpenFileContext, TilesHiddenContext } from './boardContext';
 import type { DiffParams } from './DiffPanel';
 import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
 import type { FileParams } from './FilePanel';
@@ -46,11 +46,18 @@ function FileTile({ api, params }: IDockviewPanelProps<FileParams>) {
 
 function DiffTile({ api, params }: IDockviewPanelProps<DiffParams>) {
   const git = useContext(GitContext);
+  const openFile = useContext(OpenFileContext);
   const visible = useVisible(api);
   if (!git) return null;
+  // A file in the working tree can be opened in the editor; an old commit's version cannot.
+  const { spec, flightId } = params;
+  const onEdit =
+    openFile && spec.kind !== 'commit'
+      ? () => openFile(flightId, spec.path, spec.path.slice(spec.path.lastIndexOf('/') + 1))
+      : undefined;
   return (
     <Suspense fallback={<p className="git-note">Loading the diff view...</p>}>
-      <LazyDiffPanel git={git} params={params} visible={visible} />
+      <LazyDiffPanel git={git} params={params} visible={visible} onEdit={onEdit} />
     </Suspense>
   );
 }
