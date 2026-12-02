@@ -72,7 +72,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | `Ctrl+Alt+F` | Find in the focused tile's or pop-out's scrollback: Enter for next, Shift+Enter for previous, Esc to close. |
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
-| `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
+| `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working or a file you are editing has unsaved changes. |
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
 | **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), what new missions start with (members at most, permission mode, model), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
 
