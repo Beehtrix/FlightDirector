@@ -712,6 +712,20 @@ describe('stop, resume, and close', () => {
     expect(spawnedArgs.at(-1)).toEqual(['--model', 'opus']);
     expect(registry.list().map((f) => f.id)).toEqual([next.id]);
   });
+
+  it('starts one flight when Start again is sent twice at once', async () => {
+    const first = registry.create(previous.cwd, { name: 'api' });
+    await call('POST', `/flights/${first.id}/stop`);
+    await exited(first.id);
+    const spawned = spawnedArgs.length;
+    const answers = await Promise.all([
+      call('POST', `/flights/${first.id}/restart`),
+      call('POST', `/flights/${first.id}/restart`),
+    ]);
+    expect(answers.map((r) => r.status).sort()).toEqual([201, 404]);
+    expect(spawnedArgs.length).toBe(spawned + 1);
+    expect(registry.list()).toHaveLength(1);
+  });
 });
 
 describe('worktree removal with a shared worktree', () => {

@@ -184,9 +184,18 @@ async function handleHttp(
     return;
   }
 
-  /** Start a flight and put its folder at the top of Recent. */
-  const create = async (...args: Parameters<FlightRegistry['create']>): Promise<FlightInfo> => {
-    const flight = registry.create(...args);
+  /**
+   * Start a flight and put its folder at the top of Recent. `claim` runs as soon as the flight
+   * has started and before anything is awaited, so a second request for the same resume or
+   * restart finds the old flight or offer already gone instead of starting a second claude.
+   */
+  const create = async (
+    cwd: string,
+    options: Parameters<FlightRegistry['create']>[1],
+    claim?: () => void,
+  ): Promise<FlightInfo> => {
+    const flight = registry.create(cwd, options);
+    claim?.();
     await recent
       .add(recentFolder(flight))
       .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
@@ -267,8 +276,9 @@ async function handleHttp(
       }
       // Take the record only once the flight has started, so a failed start can be retried.
       try {
-        const flight = await create(record.cwd, resumeOptions(record, record.sessionId));
-        resume.take(id);
+        const flight = await create(record.cwd, resumeOptions(record, record.sessionId), () =>
+          resume.take(id),
+        );
         sendJson(res, 201, flight);
       } catch (err) {
         if (!(err instanceof FlightError)) throw err;
@@ -310,8 +320,7 @@ async function handleHttp(
           sendJson(res, 409, { error: worktreeGone(old) });
           return;
         }
-        const next = await create(old.cwd, restartOptions(old));
-        registry.remove(id);
+        const next = await create(old.cwd, restartOptions(old), () => registry.remove(id));
         sendJson(res, 201, next);
       } else {
         const old = registry.info(id);
@@ -324,8 +333,9 @@ async function handleHttp(
           sendJson(res, 409, { error: worktreeGone(old) });
           return;
         }
-        const next = await create(old.cwd, resumeOptions(old, session.data));
-        registry.remove(id);
+        const next = await create(old.cwd, resumeOptions(old, session.data), () =>
+          registry.remove(id),
+        );
         sendJson(res, 201, next);
       }
     } catch (err) {

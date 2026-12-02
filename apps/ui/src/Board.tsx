@@ -266,18 +266,26 @@ export function Board({
   };
 
   // Resume an exited flight in place: the new flight takes the old one's tile.
-  const onResumeExited = (flight: FlightInfo) => {
-    actions.resume(flight.id).then((next) => {
-      if (api) replaceFlightPanel(api, flight.id, next);
-    }, failed('resume the flight'));
+  // Flights with a Resume or Start again request on its way, so a second click starts nothing.
+  const replacing = useRef(new Set<string>());
+  const replaceExited = (
+    flight: FlightInfo,
+    start: (id: string) => Promise<FlightInfo>,
+    what: string,
+  ) => {
+    if (replacing.current.has(flight.id)) return;
+    replacing.current.add(flight.id);
+    start(flight.id)
+      .then((next) => {
+        if (api) replaceFlightPanel(api, flight.id, next);
+      }, failed(what))
+      .finally(() => replacing.current.delete(flight.id));
   };
-
+  const onResumeExited = (flight: FlightInfo) =>
+    replaceExited(flight, actions.resume, 'resume the flight');
   // Start an exited flight with no conversation again in place, as resume does.
-  const onRestartExited = (flight: FlightInfo) => {
-    actions.restart(flight.id).then((next) => {
-      if (api) replaceFlightPanel(api, flight.id, next);
-    }, failed('start the flight again'));
-  };
+  const onRestartExited = (flight: FlightInfo) =>
+    replaceExited(flight, actions.restart, 'start the flight again');
 
   const closeFlight = async (flight: FlightInfo) => {
     await actions.close(flight.id);
