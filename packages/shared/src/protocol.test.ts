@@ -241,6 +241,41 @@ describe('parseMessage', () => {
   });
 });
 
+describe('HookPayload display fields', () => {
+  it('drops a display field that is not text, and keeps the event', () => {
+    const stop = HookPayload.safeParse({
+      hook_event_name: 'Stop',
+      session_id: 42,
+      last_assistant_message: [{ type: 'text', text: 'Done.' }],
+    });
+    expect(stop.success).toBe(true);
+    expect(stop.data?.hook_event_name).toBe('Stop');
+    expect(stop.data?.last_assistant_message).toBeUndefined();
+    expect(stop.data?.session_id).toBeUndefined();
+
+    const notice = HookPayload.safeParse({
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+      message: { text: 'Allow Bash?' },
+    });
+    expect(notice.data?.notification_type).toBe('permission_prompt');
+    expect(notice.data?.message).toBeUndefined();
+  });
+
+  it('cuts an overlong event name instead of refusing the hook', () => {
+    const parsed = HookPayload.safeParse({ hook_event_name: 'E'.repeat(200), session_id: 'abc' });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.hook_event_name).toHaveLength(64);
+    expect(parsed.data?.session_id).toBe('abc');
+  });
+
+  it('still refuses a hook with no event name, or one that is not text', () => {
+    expect(HookPayload.safeParse({ session_id: 'abc' }).success).toBe(false);
+    expect(HookPayload.safeParse({ hook_event_name: 7 }).success).toBe(false);
+    expect(HookPayload.safeParse({ hook_event_name: 'Stop', tool_name: 7 }).success).toBe(false);
+  });
+});
+
 describe('HookPayload tool_input', () => {
   it('keeps an edit tool file path and drops a malformed tool_input without failing', () => {
     const ok = HookPayload.parse({

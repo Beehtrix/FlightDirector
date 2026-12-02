@@ -475,14 +475,18 @@ const clipped = (max: number) =>
     .optional();
 
 export const HookPayload = z.looseObject({
-  hook_event_name: z.string().max(64),
+  // Required, and a string: status is driven by it. One longer than any event's name is cut, not
+  // refused, so the hook still counts as heard (it matches no event, so it changes no status).
+  hook_event_name: z.string().transform((s) => s.slice(0, 64)),
   // A malformed or overlong id is dropped (see SessionId), not the whole event.
   session_id: z
     .string()
     .transform((s) => (s.length <= 256 ? s : undefined))
-    .optional(),
+    .optional()
+    .catch(undefined),
   notification_type: clipped(64),
-  message: clipped(4096),
+  // Display only (the Houston toast): anything but text is dropped, not the whole event.
+  message: clipped(4096).catch(undefined),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
   tool_name: clipped(128),
   /**
@@ -496,8 +500,11 @@ export const HookPayload = z.looseObject({
     })
     .optional()
     .catch(undefined),
-  /** Stop: Claude's last message. Not capped here, so a long one never fails the hook. */
-  last_assistant_message: z.string().optional(),
+  /**
+   * Stop: Claude's last message, display only. Not capped here, so a long one never fails the
+   * hook, and anything but text is dropped, so the flight still becomes done.
+   */
+  last_assistant_message: z.string().optional().catch(undefined),
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 
