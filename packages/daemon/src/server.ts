@@ -372,412 +372,508 @@ function handleClientMessage(
   }
 }
 
+/** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
+type Services = DaemonServices & {
+  notes: NoteBoard;
+  missions: MissionService;
+  permissions: PermissionDesk;
+  landing: LandingService;
+  inbox: DirectorInbox;
+  /** Cleans up a mission that is over (see wireMissionCleanup). */
+  cleanup: (missionId: string) => Promise<void>;
+};
+
+/** One HTTP request, as every route handler gets it. */
+interface Call {
+  req: http.IncomingMessage;
+  res: http.ServerResponse;
+  services: Services;
+  searchParams: URLSearchParams;
+}
+
+/** A route with an id in its path, for requests that carry the app's token. */
+interface Route {
+  pattern: RegExp;
+  /** Whether this route takes the request; if not, the routes after it are tried. */
+  takes: (method: string | undefined, match: RegExpExecArray) => boolean;
+  handle: (call: Call, match: RegExpExecArray) => Promise<void>;
+}
+
+const post = (method: string | undefined) => method === 'POST';
+
+/**
+ * Tried in order, and the first that takes the request answers it. A path that fits two patterns
+ * must have the narrower one first.
+ */
+const ROUTES: Route[] = [
+  {
+    pattern: /^\/flights\/([^/]+)\/worktree$/,
+    takes: (method) => method === 'DELETE',
+    handle: handleWorktree,
+  },
+  { pattern: /^\/missions\/([^/]+)\/(approve|change)$/, takes: post, handle: handlePlan },
+  { pattern: /^\/missions\/([^/]+)\/permissions\/([^/]+)$/, takes: post, handle: handlePermission },
+  { pattern: /^\/missions\/([^/]+)\/abandon$/, takes: post, handle: handleAbandon },
+  {
+    pattern: /^\/missions\/([^/]+)\/log$/,
+    takes: (method) => method === 'GET',
+    handle: handleMissionLog,
+  },
+  {
+    pattern: /^\/flights\/([^/]+)\/git(\/diff|\/pr|\/commits\/([^/]+)\/files)?$/,
+    takes: () => true,
+    handle: handleGit,
+  },
+  {
+    pattern: /^\/flights\/([^/]+)\/(files|file|filenames)$/,
+    takes: (method, match) => method === 'GET' || (method === 'PUT' && match[2] === 'file'),
+    handle: handleFiles,
+  },
+  { pattern: /^\/resumable\/([^/]+)(\/resume)?$/, takes: () => true, handle: handleResumable },
+  {
+    pattern: /^\/flights\/([^/]+)(?:\/(stop|resume|restart))?$/,
+    takes: (method, match) => (method === 'POST' ? !!match[2] : method === 'DELETE' && !match[2]),
+    handle: handleFlightAction,
+  },
+];
+
 async function handleHttp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   token: string,
-  services: DaemonServices & {
-    notes: NoteBoard;
-    missions: MissionService;
-    permissions: PermissionDesk;
-    landing: LandingService;
-    inbox: DirectorInbox;
-    /** Cleans up a mission that is over (see wireMissionCleanup). */
-    cleanup: (missionId: string) => Promise<void>;
-  },
+  services: Services,
 ): Promise<void> {
-  const { registry, layouts, resume, git, settings, files, launches, worktrees, recent } = services;
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS).end();
     return;
   }
   const presented = requestToken(req.headers, undefined);
   const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
-  // Claude Code hook events for one flight, sent with that flight's own hook token (its FD_TOKEN),
-  // which opens nothing else. Always 200 for a valid payload, so a hook never reports an error
-  // the user has to read.
+  const call: Call = { req, res, services, searchParams };
+  // The two routes a flight's own hook token opens come first; the rest need the app's token.
   const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
   if (hookMatch && req.method === 'POST') {
-    const id = decodeURIComponent(hookMatch[1] as string);
-    if (!registry.hookTokenMatches(id, presented) && !tokensMatch(token, presented)) {
-      sendJson(res, 401, { error: 'unauthorized' });
-      return;
-    }
-    const raw = await readBody(req, MAX_HOOK_BODY);
-    // Even an oversized post gets 200, so the hook never reports an error in the session.
-    if (raw === null) {
-      sendJson(res, 200, {});
-      return;
-    }
-    const body = parseJson(res, raw, HookPayload);
-    if (!body) return;
-    registry.hook(id, body);
-    if (body.hook_event_name === 'PermissionRequest') {
-      await answerPermission(services, id, body, res);
-      return;
-    }
-    settlePermissions(services.permissions, id, body);
-    sendJson(res, 200, missionHookAnswer(services, id, body));
+    await handleHook(call, hookMatch, token, presented);
     return;
   }
-
-  // The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
-  // that flight's own hook token only, so every answer is about that member's constellation.
   const mcpMatch = /^\/mcp\/([^/]+)$/.exec(pathname);
   if (mcpMatch) {
-    const id = decodeURIComponent(mcpMatch[1] as string);
-    if (!registry.hookTokenMatches(id, presented)) {
-      sendJson(res, 401, { error: 'unauthorized' });
-      return;
-    }
-    const me = registry.list().find((f) => f.id === id);
-    if (!me?.constellation) {
-      sendJson(res, 404, { error: 'not a constellation member' });
-      return;
-    }
-    // The token is in the environment of everything the flight ran, and a program can outlive
-    // it. Once the flight has ended (Stop, a crash, the mission's cleanup) nothing speaks for it:
-    // an ended Director must not go on starting or steering members.
-    if (me.exit) {
-      sendJson(res, 409, { error: 'this flight has ended' });
-      return;
-    }
-    // No server-to-client stream: everything is a plain JSON answer to a POST.
-    if (req.method !== 'POST') {
-      res.writeHead(405, { Allow: 'POST' }).end();
-      return;
-    }
-    const raw = await readBody(req, MAX_HOOK_BODY);
-    let message: unknown;
-    try {
-      message = raw === null ? undefined : JSON.parse(raw);
-    } catch {
-      message = undefined;
-    }
-    if (message === undefined) {
-      sendJson(res, 400, {
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32700, message: 'Parse error' },
-      });
-      return;
-    }
-    const answer = await handleMcp(message, {
-      me,
-      flights: registry.list(),
-      notes: services.notes,
-      now: Date.now(),
-      // A mission's Director also runs its crew (docs/SPEC.md, Flight Director, step 2).
-      ...(me.role === 'director'
-        ? {
-            // A tool that throws is that call's error, which the Director can read and act on.
-            // An HTTP 500 would look to it like the whole board had broken.
-            director: async (tool: string, args: Record<string, unknown>) => {
-              try {
-                return await callDirectorTool(directorServices(services), me, tool, args);
-              } catch (err) {
-                console.error(`daemon: the Director's ${tool} failed:`, err);
-                const why = err instanceof Error ? err.message : String(err);
-                return { text: `${tool} failed: ${why}`, isError: true };
-              }
-            },
-          }
-        : {}),
-    });
-    if (answer === null) res.writeHead(202).end();
-    else sendJson(res, 200, answer);
+    await handleBoard(call, mcpMatch, presented);
     return;
   }
-
   if (!tokensMatch(token, presented)) {
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
-
-  /**
-   * Start a flight and put its folder at the top of Recent. `claim` runs as soon as the flight
-   * has started and before anything is awaited, so a second request for the same resume or
-   * restart finds the old flight or offer already gone instead of starting a second claude.
-   */
-  const create = async (
-    cwd: string,
-    options: Parameters<FlightRegistry['create']>[1],
-    claim?: () => void,
-  ): Promise<FlightInfo> => {
-    const flight = registry.create(cwd, options);
-    claim?.();
-    await recent
-      .add(recentFolder(flight))
-      .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
-    return flight;
-  };
-
-  // Remove a flight's worktree once it has exited. Without ?force=1, a worktree with uncommitted
-  // changes is kept and the answer says how many (docs/SPEC.md, Launches).
-  const worktreeMatch = /^\/flights\/([^/]+)\/worktree$/.exec(pathname);
-  if (worktreeMatch && req.method === 'DELETE') {
-    const id = decodeURIComponent(worktreeMatch[1] as string);
-    const info = flightOr404(res, registry, id);
-    if (!info) return;
-    if (!info.worktree) {
-      sendJson(res, 404, { error: 'this flight has no worktree' });
+  for (const route of ROUTES) {
+    const match = route.pattern.exec(pathname);
+    if (match && route.takes(req.method, match)) {
+      await route.handle(call, match);
       return;
     }
-    if (!info.exit) {
-      sendJson(res, 409, { error: 'the flight is still running' });
-      return;
-    }
-    await removeWorktree(res, services, info.worktree, searchParams.get('force') === '1');
+  }
+  await handleFixedRoute(call, pathname);
+}
+
+/**
+ * Claude Code hook events for one flight, sent with that flight's own hook token (its FD_TOKEN),
+ * which opens nothing else. Always 200 for a valid payload, so a hook never reports an error the
+ * user has to read.
+ */
+async function handleHook(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+  token: string,
+  presented: string | null,
+): Promise<void> {
+  const { registry } = services;
+  const id = decodeURIComponent(match[1] as string);
+  if (!registry.hookTokenMatches(id, presented) && !tokensMatch(token, presented)) {
+    sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
-
-  // The plan card: approve the Director's plan, or ask for changes (docs/SPEC.md, Flight
-  // Director, step 2). Only the app can approve; no flight token reaches here.
-  const planMatch = /^\/missions\/([^/]+)\/(approve|change)$/.exec(pathname);
-  if (planMatch && req.method === 'POST') {
-    const id = decodeURIComponent(planMatch[1] as string);
-    if (!services.missions.get(id)) {
-      sendJson(res, 404, { error: `no mission with id ${id}` });
-      return;
-    }
-    if (planMatch[2] === 'approve') {
-      const body = await readJson(req, res, MissionApproveRequest);
-      if (!body) return;
-      // Read only now: the Director may have proposed a new plan while the body was arriving.
-      // Nothing is awaited between this read and the update below, which changes the record
-      // before its first await, so the plan compared here is the plan that gets approved.
-      const mission = services.missions.get(id);
-      if (!mission) {
-        sendJson(res, 404, { error: `no mission with id ${id}` });
-        return;
-      }
-      if (!mission.plan) {
-        sendJson(res, 409, { error: 'the Director has not proposed a plan yet' });
-        return;
-      }
-      // Only the plan the user read is approved, never one proposed since.
-      if (JSON.stringify(body.plan) !== JSON.stringify(mission.plan)) {
-        sendJson(res, 409, {
-          error: 'The Director changed the plan. Read the new one, then approve it.',
-        });
-        return;
-      }
-      if (!mission.approved) {
-        await services.missions.update(id, (r) => ({ ...r, approved: true }));
-        await services.missions.log(id, { kind: 'plan', text: 'You approved the plan.' });
-        services.inbox.tell(id, 'The user approved the plan. Start its members with start_member.');
-      }
-    } else {
-      const body = await readJson(req, res, MissionChangeRequest);
-      if (!body) return;
-      await services.missions.log(id, {
-        kind: 'plan',
-        text: `You asked for changes: ${body.text}`,
-      });
-      services.inbox.tell(
-        id,
-        `The user wants changes to the plan: ${body.text}\nPropose the changed plan with propose_plan.`,
-      );
-    }
-    sendJson(
-      res,
-      200,
-      missionList(services).find((m) => m.id === id),
-    );
-    return;
-  }
-
-  // A permission card's answer (docs/SPEC.md, Flight Director, step 4). The app's token only: no
-  // flight, and so no agent, can answer a permission.
-  const permissionMatch = /^\/missions\/([^/]+)\/permissions\/([^/]+)$/.exec(pathname);
-  if (permissionMatch && req.method === 'POST') {
-    const body = await readJson(req, res, PermissionAnswer);
-    if (!body) return;
-    const done = services.permissions.answer(
-      decodeURIComponent(permissionMatch[2] as string),
-      body,
-    );
-    if (!done) {
-      sendJson(res, 404, { error: 'that permission was already answered, or is no longer asked' });
-      return;
-    }
-    const how =
-      body.decision === 'deny'
-        ? `You denied${body.reason ? ` (${body.reason})` : ''}`
-        : body.decision === 'allow-mission'
-          ? 'You allowed this and calls like it for the mission'
-          : 'You allowed';
-    await services.missions.log(done.missionId, {
-      kind: 'permission',
-      member: done.card.member,
-      text: `${how}: ${done.card.tool} ${done.card.summary}`,
-    });
+  const raw = await readBody(req, MAX_HOOK_BODY);
+  // Even an oversized post gets 200, so the hook never reports an error in the session.
+  if (raw === null) {
     sendJson(res, 200, {});
     return;
   }
+  const body = parseJson(res, raw, HookPayload);
+  if (!body) return;
+  registry.hook(id, body);
+  if (body.hook_event_name === 'PermissionRequest') {
+    await answerPermission(services, id, body, res);
+    return;
+  }
+  settlePermissions(services.permissions, id, body);
+  sendJson(res, 200, missionHookAnswer(services, id, body));
+}
 
-  // Abandon a mission that has not landed (docs/SPEC.md, Flight Director, step 6): the app's
-  // token only, so no flight can end a mission. Its flights stop and its clean worktrees and
-  // merged branches go; unmerged work stays on its branch.
-  const abandonMatch = /^\/missions\/([^/]+)\/abandon$/.exec(pathname);
-  if (abandonMatch && req.method === 'POST') {
-    const id = decodeURIComponent(abandonMatch[1] as string);
+/**
+ * The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
+ * that flight's own hook token only, so every answer is about that member's constellation.
+ */
+async function handleBoard(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+  presented: string | null,
+): Promise<void> {
+  const { registry } = services;
+  const id = decodeURIComponent(match[1] as string);
+  if (!registry.hookTokenMatches(id, presented)) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return;
+  }
+  const me = registry.list().find((f) => f.id === id);
+  if (!me?.constellation) {
+    sendJson(res, 404, { error: 'not a constellation member' });
+    return;
+  }
+  // The token is in the environment of everything the flight ran, and a program can outlive
+  // it. Once the flight has ended (Stop, a crash, the mission's cleanup) nothing speaks for it:
+  // an ended Director must not go on starting or steering members.
+  if (me.exit) {
+    sendJson(res, 409, { error: 'this flight has ended' });
+    return;
+  }
+  // No server-to-client stream: everything is a plain JSON answer to a POST.
+  if (req.method !== 'POST') {
+    res.writeHead(405, { Allow: 'POST' }).end();
+    return;
+  }
+  const raw = await readBody(req, MAX_HOOK_BODY);
+  let message: unknown;
+  try {
+    message = raw === null ? undefined : JSON.parse(raw);
+  } catch {
+    message = undefined;
+  }
+  if (message === undefined) {
+    sendJson(res, 400, {
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32700, message: 'Parse error' },
+    });
+    return;
+  }
+  const answer = await handleMcp(message, {
+    me,
+    flights: registry.list(),
+    notes: services.notes,
+    now: Date.now(),
+    // A mission's Director also runs its crew (docs/SPEC.md, Flight Director, step 2).
+    ...(me.role === 'director'
+      ? {
+          // A tool that throws is that call's error, which the Director can read and act on.
+          // An HTTP 500 would look to it like the whole board had broken.
+          director: async (tool: string, args: Record<string, unknown>) => {
+            try {
+              return await callDirectorTool(directorServices(services), me, tool, args);
+            } catch (err) {
+              console.error(`daemon: the Director's ${tool} failed:`, err);
+              const why = err instanceof Error ? err.message : String(err);
+              return { text: `${tool} failed: ${why}`, isError: true };
+            }
+          },
+        }
+      : {}),
+  });
+  if (answer === null) res.writeHead(202).end();
+  else sendJson(res, 200, answer);
+}
+
+/**
+ * Start a flight and put its folder at the top of Recent. `claim` runs as soon as the flight
+ * has started and before anything is awaited, so a second request for the same resume or
+ * restart finds the old flight or offer already gone instead of starting a second claude.
+ */
+async function startFlight(
+  { registry, recent }: Services,
+  cwd: string,
+  options: Parameters<FlightRegistry['create']>[1],
+  claim?: () => void,
+): Promise<FlightInfo> {
+  const flight = registry.create(cwd, options);
+  claim?.();
+  await recent
+    .add(recentFolder(flight))
+    .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
+  return flight;
+}
+
+/**
+ * Remove a flight's worktree once it has exited. Without ?force=1, a worktree with uncommitted
+ * changes is kept and the answer says how many (docs/SPEC.md, Launches).
+ */
+async function handleWorktree(
+  { res, services, searchParams }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  const info = flightOr404(res, services.registry, id);
+  if (!info) return;
+  if (!info.worktree) {
+    sendJson(res, 404, { error: 'this flight has no worktree' });
+    return;
+  }
+  if (!info.exit) {
+    sendJson(res, 409, { error: 'the flight is still running' });
+    return;
+  }
+  await removeWorktree(res, services, info.worktree, searchParams.get('force') === '1');
+}
+
+/**
+ * The plan card: approve the Director's plan, or ask for changes (docs/SPEC.md, Flight Director,
+ * step 2). Only the app can approve; no flight token reaches here.
+ */
+async function handlePlan({ req, res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  if (!services.missions.get(id)) {
+    sendJson(res, 404, { error: `no mission with id ${id}` });
+    return;
+  }
+  if (match[2] === 'approve') {
+    const body = await readJson(req, res, MissionApproveRequest);
+    if (!body) return;
+    // Read only now: the Director may have proposed a new plan while the body was arriving.
+    // Nothing is awaited between this read and the update below, which changes the record
+    // before its first await, so the plan compared here is the plan that gets approved.
     const mission = services.missions.get(id);
     if (!mission) {
       sendJson(res, 404, { error: `no mission with id ${id}` });
       return;
     }
-    if (mission.landedAt !== null) {
-      sendJson(res, 409, { error: 'This mission has already landed.' });
+    if (!mission.plan) {
+      sendJson(res, 409, { error: 'the Director has not proposed a plan yet' });
       return;
     }
-    await abandonMission(directorServices(services), id, services.cleanup);
+    // Only the plan the user read is approved, never one proposed since.
+    if (JSON.stringify(body.plan) !== JSON.stringify(mission.plan)) {
+      sendJson(res, 409, {
+        error: 'The Director changed the plan. Read the new one, then approve it.',
+      });
+      return;
+    }
+    if (!mission.approved) {
+      await services.missions.update(id, (r) => ({ ...r, approved: true }));
+      await services.missions.log(id, { kind: 'plan', text: 'You approved the plan.' });
+      services.inbox.tell(id, 'The user approved the plan. Start its members with start_member.');
+    }
+  } else {
+    const body = await readJson(req, res, MissionChangeRequest);
+    if (!body) return;
+    await services.missions.log(id, {
+      kind: 'plan',
+      text: `You asked for changes: ${body.text}`,
+    });
+    services.inbox.tell(
+      id,
+      `The user wants changes to the plan: ${body.text}\nPropose the changed plan with propose_plan.`,
+    );
+  }
+  sendJson(
+    res,
+    200,
+    missionList(services).find((m) => m.id === id),
+  );
+}
+
+/**
+ * A permission card's answer (docs/SPEC.md, Flight Director, step 4). The app's token only: no
+ * flight, and so no agent, can answer a permission.
+ */
+async function handlePermission(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const body = await readJson(req, res, PermissionAnswer);
+  if (!body) return;
+  const done = services.permissions.answer(decodeURIComponent(match[2] as string), body);
+  if (!done) {
+    sendJson(res, 404, { error: 'that permission was already answered, or is no longer asked' });
+    return;
+  }
+  const how =
+    body.decision === 'deny'
+      ? `You denied${body.reason ? ` (${body.reason})` : ''}`
+      : body.decision === 'allow-mission'
+        ? 'You allowed this and calls like it for the mission'
+        : 'You allowed';
+  await services.missions.log(done.missionId, {
+    kind: 'permission',
+    member: done.card.member,
+    text: `${how}: ${done.card.tool} ${done.card.summary}`,
+  });
+  sendJson(res, 200, {});
+}
+
+/**
+ * Abandon a mission that has not landed (docs/SPEC.md, Flight Director, step 6): the app's token
+ * only, so no flight can end a mission. Its flights stop and its clean worktrees and merged
+ * branches go; unmerged work stays on its branch.
+ */
+async function handleAbandon({ res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  const mission = services.missions.get(id);
+  if (!mission) {
+    sendJson(res, 404, { error: `no mission with id ${id}` });
+    return;
+  }
+  if (mission.landedAt !== null) {
+    sendJson(res, 409, { error: 'This mission has already landed.' });
+    return;
+  }
+  await abandonMission(directorServices(services), id, services.cleanup);
+  sendJson(
+    res,
+    200,
+    missionList(services).find((m) => m.id === id),
+  );
+}
+
+/** A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5). */
+async function handleMissionLog({ res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  if (!services.missions.get(id)) {
+    sendJson(res, 404, { error: `no mission with id ${id}` });
+    return;
+  }
+  sendJson(res, 200, await services.missions.readLog(id));
+}
+
+/**
+ * Files view: one folder, one file's text, or every file's name, under a flight's root
+ * (docs/SPEC.md, Files view).
+ */
+async function handleFiles(
+  { req, res, services, searchParams }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { registry, files } = services;
+  const saving = match[2] === 'file' && req.method === 'PUT';
+  const flight = flightOr404(res, registry, decodeURIComponent(match[1] as string));
+  if (!flight) return;
+  const { cwd } = flight;
+  const rel = searchParams.get('path') ?? '';
+  try {
+    if (saving) {
+      // A saved file can be up to 2 MB of text, more than other requests carry.
+      const body = await readJson(req, res, SaveFileRequest, MAX_SAVE_BODY);
+      if (!body) return;
+      const saved = await files.write(cwd, rel, body.text, body.baseHash);
+      sendJson(res, 'conflict' in saved ? 409 : 200, saved);
+      return;
+    }
     sendJson(
       res,
       200,
-      missionList(services).find((m) => m.id === id),
+      match[2] === 'filenames'
+        ? await files.names(cwd)
+        : match[2] === 'files'
+          ? await files.list(cwd, rel)
+          : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
     );
-    return;
+  } catch (err) {
+    if (!(err instanceof RequestError)) throw err;
+    sendJson(res, 400, { error: err.message });
   }
+}
 
-  // A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5).
-  const missionLogMatch = /^\/missions\/([^/]+)\/log$/.exec(pathname);
-  if (missionLogMatch && req.method === 'GET') {
-    const id = decodeURIComponent(missionLogMatch[1] as string);
-    if (!services.missions.get(id)) {
-      sendJson(res, 404, { error: `no mission with id ${id}` });
+/** Resume: previous flights waiting to be resumed or dismissed (docs/SPEC.md, Lifecycle). */
+async function handleResumable(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { resume } = services;
+  const id = decodeURIComponent(match[1] as string);
+  if (match[2] && req.method === 'POST') {
+    const record = resume.pending().find((r) => r.id === id);
+    if (!record) {
+      sendJson(res, 404, { error: `nothing to resume with id ${id}` });
       return;
     }
-    sendJson(res, 200, await services.missions.readLog(id));
-    return;
-  }
-
-  // Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel).
-  const gitMatch = /^\/flights\/([^/]+)\/git(\/diff|\/pr|\/commits\/([^/]+)\/files)?$/.exec(
-    pathname,
-  );
-  if (gitMatch) {
-    await handleGit(req, res, registry, git, gitMatch);
-    return;
-  }
-
-  // Files view: one folder, one file's text, or every file's name, under a flight's root
-  // (docs/SPEC.md, Files view).
-  const filesMatch = /^\/flights\/([^/]+)\/(files|file|filenames)$/.exec(pathname);
-  const saving = filesMatch?.[2] === 'file' && req.method === 'PUT';
-  if (filesMatch && (req.method === 'GET' || saving)) {
-    const flight = flightOr404(res, registry, decodeURIComponent(filesMatch[1] as string));
-    if (!flight) return;
-    const { cwd } = flight;
-    const rel = searchParams.get('path') ?? '';
+    // Take the record only once the flight has started, so a failed start can be retried.
     try {
-      if (saving) {
-        // A saved file can be up to 2 MB of text, more than other requests carry.
-        const body = await readJson(req, res, SaveFileRequest, MAX_SAVE_BODY);
-        if (!body) return;
-        const saved = await files.write(cwd, rel, body.text, body.baseHash);
-        sendJson(res, 'conflict' in saved ? 409 : 200, saved);
-        return;
-      }
-      sendJson(
-        res,
-        200,
-        filesMatch[2] === 'filenames'
-          ? await files.names(cwd)
-          : filesMatch[2] === 'files'
-            ? await files.list(cwd, rel)
-            : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
+      const flight = await startFlight(
+        services,
+        record.cwd,
+        resumeOptions(record, record.sessionId),
+        () => resume.take(id),
       );
+      sendJson(res, 201, flight);
     } catch (err) {
-      if (!(err instanceof RequestError)) throw err;
+      if (!(err instanceof FlightError)) throw err;
       sendJson(res, 400, { error: err.message });
     }
     return;
   }
+  if (!match[2] && req.method === 'DELETE') {
+    await resume.dismiss(id);
+    sendJson(res, 200, resume.pending());
+    return;
+  }
+  sendJson(res, 405, { error: 'method not allowed' });
+}
 
-  // Resume: previous flights waiting to be resumed or dismissed (docs/SPEC.md, Lifecycle).
-  const resumeMatch = /^\/resumable\/([^/]+)(\/resume)?$/.exec(pathname);
-  if (resumeMatch) {
-    const id = decodeURIComponent(resumeMatch[1] as string);
-    if (resumeMatch[2] && req.method === 'POST') {
-      const record = resume.pending().find((r) => r.id === id);
-      if (!record) {
-        sendJson(res, 404, { error: `nothing to resume with id ${id}` });
+/** One flight: stop it, resume or restart it in place once it has exited, or close (forget) it. */
+async function handleFlightAction(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { registry } = services;
+  const id = decodeURIComponent(match[1] as string);
+  try {
+    if (req.method === 'DELETE') {
+      registry.remove(id);
+      sendJson(res, 200, {});
+    } else if (match[2] === 'stop') {
+      registry.stop(id);
+      sendJson(res, 200, registry.info(id));
+    } else if (match[2] === 'restart') {
+      // A new conversation with the same settings, for a flight that has none to resume.
+      const old = registry.info(id);
+      if (!old.exit) {
+        sendJson(res, 409, { error: 'only an exited flight can start again' });
         return;
       }
-      // Take the record only once the flight has started, so a failed start can be retried.
-      try {
-        const flight = await create(record.cwd, resumeOptions(record, record.sessionId), () =>
-          resume.take(id),
-        );
-        sendJson(res, 201, flight);
-      } catch (err) {
-        if (!(err instanceof FlightError)) throw err;
-        sendJson(res, 400, { error: err.message });
+      if (old.worktreeRemoved) {
+        sendJson(res, 409, { error: worktreeGone(old) });
+        return;
       }
-      return;
-    }
-    if (!resumeMatch[2] && req.method === 'DELETE') {
-      await resume.dismiss(id);
-      sendJson(res, 200, resume.pending());
-      return;
-    }
-    sendJson(res, 405, { error: 'method not allowed' });
-    return;
-  }
-
-  // One flight: stop it, resume or restart it in place once it has exited, or close (forget) it.
-  const flightMatch = /^\/flights\/([^/]+)(?:\/(stop|resume|restart))?$/.exec(pathname);
-  if (
-    flightMatch &&
-    (req.method === 'POST' ? flightMatch[2] : req.method === 'DELETE' && !flightMatch[2])
-  ) {
-    const id = decodeURIComponent(flightMatch[1] as string);
-    try {
-      if (req.method === 'DELETE') {
-        registry.remove(id);
-        sendJson(res, 200, {});
-      } else if (flightMatch[2] === 'stop') {
-        registry.stop(id);
-        sendJson(res, 200, registry.info(id));
-      } else if (flightMatch[2] === 'restart') {
-        // A new conversation with the same settings, for a flight that has none to resume.
-        const old = registry.info(id);
-        if (!old.exit) {
-          sendJson(res, 409, { error: 'only an exited flight can start again' });
-          return;
-        }
-        if (old.worktreeRemoved) {
-          sendJson(res, 409, { error: worktreeGone(old) });
-          return;
-        }
-        const next = await create(old.cwd, restartOptions(old), () => registry.remove(id));
-        sendJson(res, 201, next);
-      } else {
-        const old = registry.info(id);
-        const session = SessionId.safeParse(old.sessionId);
-        if (!old.exit || !old.hasConversation || !session.success) {
-          sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
-          return;
-        }
-        if (old.worktreeRemoved) {
-          sendJson(res, 409, { error: worktreeGone(old) });
-          return;
-        }
-        const next = await create(old.cwd, resumeOptions(old, session.data), () =>
-          registry.remove(id),
-        );
-        sendJson(res, 201, next);
+      const next = await startFlight(services, old.cwd, restartOptions(old), () =>
+        registry.remove(id),
+      );
+      sendJson(res, 201, next);
+    } else {
+      const old = registry.info(id);
+      const session = SessionId.safeParse(old.sessionId);
+      if (!old.exit || !old.hasConversation || !session.success) {
+        sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
+        return;
       }
-    } catch (err) {
-      if (!(err instanceof FlightError)) throw err;
-      sendJson(res, err instanceof UnknownFlightError ? 404 : 409, { error: err.message });
+      if (old.worktreeRemoved) {
+        sendJson(res, 409, { error: worktreeGone(old) });
+        return;
+      }
+      const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), () =>
+        registry.remove(id),
+      );
+      sendJson(res, 201, next);
     }
-    return;
+  } catch (err) {
+    if (!(err instanceof FlightError)) throw err;
+    sendJson(res, err instanceof UnknownFlightError ? 404 : 409, { error: err.message });
   }
+}
 
-  const route = `${req.method} ${pathname}`;
-  switch (route) {
+/** The routes with a fixed path, and the 405 or 404 for a request no route took. */
+async function handleFixedRoute(
+  { req, res, services, searchParams }: Call,
+  pathname: string,
+): Promise<void> {
+  const { registry, layouts, resume, git, settings, launches, recent } = services;
+  switch (`${req.method} ${pathname}`) {
     case 'GET /flights':
       sendJson(res, 200, registry.list());
       return;
@@ -791,51 +887,12 @@ async function handleHttp(
       sendJson(res, 200, root ? repoMissionDefaults(services.missions.list(), root, samePath) : {});
       return;
     }
-    case 'POST /missions': {
-      // A Flight Director mission (docs/SPEC.md, Flight Director, step 1).
-      const body = await readJson(req, res, CreateMissionRequest);
-      if (!body) return;
-      try {
-        sendJson(res, 201, await startMission(services, body, create));
-      } catch (err) {
-        if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
-        sendJson(res, err instanceof MissionConflict ? 409 : 400, { error: err.message });
-      }
+    case 'POST /missions':
+      await handleCreateMission(req, res, services);
       return;
-    }
-    case 'POST /flights': {
-      const body = await readJson(req, res, CreateFlightRequest);
-      if (!body) return;
-      try {
-        const { cwd, worktree: spec, ...options } = body;
-        if (!spec) {
-          sendJson(res, 201, await create(cwd, options));
-          return;
-        }
-        const { worktreeRoot } = await settings.get();
-        const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
-        // So Settings still lists it once nothing else points at the repo.
-        await services.worktreeRepos
-          .add(made.worktree.repo)
-          .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
-        try {
-          sendJson(res, 201, await create(made.cwd, { ...options, worktree: made.worktree }));
-        } catch (err) {
-          // No flight owns a worktree made for a flight that did not start, so take it back out.
-          // The branch stays: the daemon's only git writes are worktree add and remove.
-          if (made.created) {
-            await worktrees
-              .remove(made.worktree, false)
-              .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
-          }
-          throw err;
-        }
-      } catch (err) {
-        if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
-        sendJson(res, 400, { error: err.message });
-      }
+    case 'POST /flights':
+      await handleCreateFlight(req, res, services);
       return;
-    }
     case 'POST /prompt': {
       // One follow-up prompt for several flights; only idle and done ones get it.
       const body = await readJson(req, res, PromptFlightsRequest);
@@ -924,6 +981,65 @@ async function handleHttp(
     sendJson(res, 405, { error: 'method not allowed' });
   } else {
     sendJson(res, 404, { error: 'not found' });
+  }
+}
+
+/** Start a Flight Director mission (docs/SPEC.md, Flight Director, step 1). */
+async function handleCreateMission(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  services: Services,
+): Promise<void> {
+  const body = await readJson(req, res, CreateMissionRequest);
+  if (!body) return;
+  try {
+    const mission = await startMission(services, body, (cwd, options) =>
+      startFlight(services, cwd, options),
+    );
+    sendJson(res, 201, mission);
+  } catch (err) {
+    if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
+    sendJson(res, err instanceof MissionConflict ? 409 : 400, { error: err.message });
+  }
+}
+
+/** Start a flight, in a launch worktree made for it when the request asks for one. */
+async function handleCreateFlight(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  services: Services,
+): Promise<void> {
+  const { settings, worktrees } = services;
+  const body = await readJson(req, res, CreateFlightRequest);
+  if (!body) return;
+  try {
+    const { cwd, worktree: spec, ...options } = body;
+    if (!spec) {
+      sendJson(res, 201, await startFlight(services, cwd, options));
+      return;
+    }
+    const { worktreeRoot } = await settings.get();
+    const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
+    // So Settings still lists it once nothing else points at the repo.
+    await services.worktreeRepos
+      .add(made.worktree.repo)
+      .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+    try {
+      const flight = await startFlight(services, made.cwd, { ...options, worktree: made.worktree });
+      sendJson(res, 201, flight);
+    } catch (err) {
+      // No flight owns a worktree made for a flight that did not start, so take it back out.
+      // The branch stays: the daemon's only git writes are worktree add and remove.
+      if (made.created) {
+        await worktrees
+          .remove(made.worktree, false)
+          .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+      }
+      throw err;
+    }
+  } catch (err) {
+    if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
+    sendJson(res, 400, { error: err.message });
   }
 }
 
@@ -1037,13 +1153,9 @@ async function removeWorktree(
   sendJson(res, 200, {});
 }
 
-async function handleGit(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  registry: FlightRegistry,
-  git: GitService,
-  match: RegExpExecArray,
-): Promise<void> {
+/** Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel). */
+async function handleGit({ req, res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const { registry, git } = services;
   const [, rawId, sub, sha] = match;
   const flight = flightOr404(res, registry, decodeURIComponent(rawId as string));
   if (!flight) return;
