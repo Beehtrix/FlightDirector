@@ -425,6 +425,13 @@ async function handleHttp(
       sendJson(res, 404, { error: 'not a constellation member' });
       return;
     }
+    // The token is in the environment of everything the flight ran, and a program can outlive
+    // it. Once the flight has ended (Stop, a crash, the mission's cleanup) nothing speaks for it:
+    // an ended Director must not go on starting or steering members.
+    if (me.exit) {
+      sendJson(res, 409, { error: 'this flight has ended' });
+      return;
+    }
     // No server-to-client stream: everything is a plain JSON answer to a POST.
     if (req.method !== 'POST') {
       res.writeHead(405, { Allow: 'POST' }).end();

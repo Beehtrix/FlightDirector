@@ -446,6 +446,26 @@ describe('hooks API', () => {
     });
     expect(bad.status).toBe(400);
   });
+
+  it('stops serving the board to a flight that has ended', async () => {
+    // Its token is in the environment of everything the flight ran, and a program can outlive
+    // it. Stop means stop: an ended Director must not go on running its crew.
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+    const member = registry.create(previous.cwd, { constellation, name: 'api' });
+    const own = hookTokens.get(member.id) as string;
+    const post = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'post_note', arguments: { text: 'still here' } },
+    };
+    expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
+    expect((await call('POST', `/flights/${member.id}/stop`)).status).toBe(200);
+    await vi.waitFor(() => expect(registry.info(member.id).exit).not.toBeNull());
+    const res = await call('POST', `/mcp/${member.id}`, post, own);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'this flight has ended' });
+  });
 });
 
 describe('resume API', () => {
