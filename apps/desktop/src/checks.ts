@@ -71,6 +71,28 @@ export function isPopoutId(raw: unknown): raw is string {
   return typeof raw === 'string' && /^[\w-]{1,64}$/.test(raw);
 }
 
+/** The most pop-out windows open at once. Each is a whole renderer process. */
+export const MAX_POPOUTS = 12;
+
+/** Whether one more pop-out may open when `open` already are. */
+export function mayOpenPopout(open: number): boolean {
+  return open < MAX_POPOUTS;
+}
+
+/** The most board reloads after a renderer crash within `CRASH_WINDOW_MS`. */
+export const MAX_CRASH_RELOADS = 3;
+export const CRASH_WINDOW_MS = 60_000;
+
+/**
+ * Whether to reload the board after its renderer process is gone. `reason` is Electron's
+ * (`render-process-gone`); a clean exit is not a crash. `reloads` holds the times of earlier crash
+ * reloads: a board that crashes again on every load is not reloaded forever.
+ */
+export function shouldReloadAfterCrash(reason: string, reloads: number[], now: number): boolean {
+  if (reason === 'clean-exit') return false;
+  return reloads.filter((t) => now - t < CRASH_WINDOW_MS).length < MAX_CRASH_RELOADS;
+}
+
 /**
  * The dev server to load instead of the built UI (FD_UI_URL, set by pnpm dev), or null. Never in
  * the installed app, and only an http URL on this machine.

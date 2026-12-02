@@ -2,7 +2,7 @@
 // update.json (version, file, sha512, size) to release/dist; the installed app reads that folder.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { UpdateManifest } from '@fd/shared';
 import { sharedFolderReason } from './acl.js';
@@ -77,6 +77,28 @@ export async function verifyInstaller(
   return { exe };
 }
 
+/** What the folder for a verified installer copy is named, before mkdtemp's six characters. */
+const COPY_PREFIX = 'FlightDirector update ';
+
+/**
+ * Remove the installer copies earlier updates left under `tempRoot` (about 100 MB each: the copy
+ * has to outlive the app that started it). Only real folders with the copy's name, never a link.
+ * One that cannot be removed, such as an installer still running, is left for the next start.
+ * Returns how many were removed.
+ */
+export async function removeOldInstallerCopies(tempRoot: string): Promise<number> {
+  const entries = await readdir(tempRoot, { withFileTypes: true }).catch(() => []);
+  let removed = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith(COPY_PREFIX)) continue;
+    await rm(path.join(tempRoot, entry.name), { recursive: true }).then(
+      () => removed++,
+      () => {},
+    );
+  }
+  return removed;
+}
+
 /**
  * Copy the installer into a new folder under `tempRoot` and verify the copy, so the file that
  * runs is the file that was checked: the builds folder (possibly shared) can change afterwards
@@ -89,7 +111,7 @@ export async function copyVerifiedInstaller(
 ): Promise<{ exe: string } | { error: string }> {
   const source = installerPath(dir, update.file);
   if (!source) return { error: 'The update names an installer outside its folder.' };
-  const copyDir = await mkdtemp(path.join(tempRoot, 'FlightDirector update '));
+  const copyDir = await mkdtemp(path.join(tempRoot, COPY_PREFIX));
   let copied: { exe: string } | { error: string };
   try {
     await copyFile(source, path.join(copyDir, update.file));

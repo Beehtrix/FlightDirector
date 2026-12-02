@@ -1,7 +1,8 @@
 // pnpm update-app [x.y.z]: release the next patch version, or the given higher version (for
 // example pnpm update-app 1.0.0), to the installed app.
 //
-// 1. Refuse to run with uncommitted changes, so the release commit holds only the version bump.
+// 1. Refuse to run on a branch other than main, or with uncommitted changes, so the release commit
+//    is on main and holds only the version bump.
 // 2. pnpm verify.
 // 3. Set apps/desktop's version, commit it ("chore(release): x.y.z"), and tag the commit vx.y.z.
 //    Neither is pushed; push with git push --follow-tags.
@@ -36,6 +37,16 @@ const pkg = JSON.parse(readFileSync(pkgFile, 'utf8'));
 const next = releaseVersion(pkg.version, process.argv[2]);
 if ('error' in next) {
   console.error(`Cannot release: ${next.error}.`);
+  process.exit(1);
+}
+
+// Releases are cut from main only: a release commit and tag on another branch (a mission's
+// worktree, say) would package work that is not on main.
+const branch = git('branch', '--show-current').trim();
+if (branch !== 'main') {
+  console.error(
+    `Cannot release: releases are made from main, and this checkout is on ${branch || 'no branch (detached HEAD)'}.`,
+  );
   process.exit(1);
 }
 

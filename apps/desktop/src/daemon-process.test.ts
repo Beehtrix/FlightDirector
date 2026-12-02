@@ -1,11 +1,14 @@
+import { EventEmitter } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReadyChild } from './daemon-process.js';
 
-// daemon-process.ts starts the daemon with Electron's app; only daemonFlights is tested here.
+// daemon-process.ts starts the daemon with Electron's app; startDaemon itself is not tested here.
 vi.mock('electron', () => ({ app: {} }));
 
-const { daemonFlights } = await import('./daemon-process.js');
+const { daemonFlights, daemonReady } = await import('./daemon-process.js');
 
 let server: Server | undefined;
 afterEach(() => {
@@ -20,6 +23,55 @@ async function listen(answer: Parameters<typeof createServer>[1]) {
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
   return { port: (server.address() as AddressInfo).port, token: 't'.repeat(32), devCwds: [] };
 }
+
+describe('daemonReady', () => {
+  /** A daemon process stand-in: only its stdout, its events, and kill. */
+  const fakeChild = () => {
+    const events = new EventEmitter();
+    const kill = vi.fn(() => true);
+    const child: ReadyChild = {
+      stdout: new PassThrough(),
+      once: (event, listener) => events.once(event, listener),
+      on: (event, listener) => events.on(event, listener),
+      kill,
+    };
+    return { child, events, kill };
+  };
+  const ready = { type: 'ready', port: 4321, token: 't'.repeat(32) };
+
+  it('resolves with the ready line, and leaves the daemon running', async () => {
+    const { child, kill } = fakeChild();
+    const waiting = daemonReady(child, () => '', 50);
+    (child.stdout as PassThrough).write(`${JSON.stringify(ready)}\n`);
+    expect(await waiting).toEqual(ready);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a daemon that never prints it: kills it and shows the end of its log', async () => {
+    const { child, kill } = fakeChild();
+    const waiting = daemonReady(child, () => 'store: reading flights.json', 30);
+    await expect(waiting).rejects.toThrow(/not ready after .*\nstore: reading flights\.json$/);
+    expect(kill).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an invalid line, an early exit, and a process that cannot start', async () => {
+    const invalid = fakeChild();
+    const badLine = daemonReady(invalid.child, () => '', 1000);
+    (invalid.child.stdout as PassThrough).write('{"type":"ready"}\n');
+    await expect(badLine).rejects.toThrow(/invalid ready line/);
+
+    const gone = fakeChild();
+    const exited = daemonReady(gone.child, () => '', 1000);
+    gone.events.emit('exit', 1);
+    await expect(exited).rejects.toThrow('daemon exited before ready (code 1)');
+
+    const missing = fakeChild();
+    const unstarted = daemonReady(missing.child, () => '', 1000);
+    missing.events.emit('error', new Error('spawn ENOENT'));
+    await expect(unstarted).rejects.toThrow(/could not be started: .*ENOENT/);
+  });
+});
 
 describe('daemonFlights', () => {
   it('reads the flight list with the token', async () => {

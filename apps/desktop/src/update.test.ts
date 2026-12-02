@@ -10,6 +10,7 @@ import {
   installRefusal,
   installUpdate,
   parseManifest,
+  removeOldInstallerCopies,
   updateFrom,
   verifyInstaller,
   verifyUpdate,
@@ -148,6 +149,27 @@ describe('verifyInstaller', () => {
     });
     // The refused copy is removed; only the first, good one is left.
     expect(await readdir(temp)).toHaveLength(1);
+  });
+
+  it('removes the copies earlier updates left in temp, and nothing else there', async () => {
+    const temp = path.join(dir, 'temp');
+    await mkdir(temp);
+    for (let i = 0; i < 2; i++) {
+      const copied = await copyVerifiedInstaller(dir, good(), temp);
+      if (!('exe' in copied)) throw new Error(copied.error);
+    }
+    await mkdir(path.join(temp, 'FlightDirector acl x'));
+    await mkdir(path.join(temp, 'Other update'));
+    // A file with the copy's name is not a copy folder.
+    await writeFile(path.join(temp, 'FlightDirector update notes.txt'), 'keep');
+    expect(await removeOldInstallerCopies(temp)).toBe(2);
+    expect((await readdir(temp)).sort()).toEqual([
+      'FlightDirector acl x',
+      'FlightDirector update notes.txt',
+      'Other update',
+    ]);
+    // A temp folder that is missing is not an error.
+    expect(await removeOldInstallerCopies(path.join(temp, 'missing'))).toBe(0);
   });
 
   it('refuses a missing installer, and one outside the folder before reading it', async () => {

@@ -10,6 +10,7 @@ import {
   fromWindow,
   isPopoutId,
   mayGetConnection,
+  shouldReloadAfterCrash,
   stopQuestion,
   unsavedCount,
 } from './checks.js';
@@ -140,6 +141,22 @@ app
     });
     const unsavedNote = () => (unsaved > 0 ? `\n\nUnsaved changes in the editor are lost.` : '');
 
+    // A board whose renderer crashed is a blank window with the flights still running behind it.
+    // Reload it: it reconnects and reattaches from the daemon's state. Its unsaved edits are gone.
+    const crashReloads: number[] = [];
+    win.webContents.on('render-process-gone', (_event, details) => {
+      if (quitting || win.isDestroyed()) return;
+      const now = Date.now();
+      const reload = shouldReloadAfterCrash(details.reason, crashReloads, now);
+      log.write(
+        `board renderer gone (${details.reason}); ${reload ? 'reloading' : 'not reloading'}\n`,
+      );
+      if (!reload) return;
+      crashReloads.push(now);
+      unsaved = 0;
+      win.reload();
+    });
+
     let asking = false;
     /**
      * True unless a flight is working or a file has unsaved edits and the user cancels. `action`
@@ -150,6 +167,9 @@ app
       const working = flights?.filter((f) => f.status === 'working').length ?? 0;
       const message = stopQuestion(working, unsaved);
       if (!message) return true;
+      // Quit from the tray can come while the board is hidden, and a dialog on a hidden window
+      // may never be seen. Show the board first, as the daemon restart dialog does.
+      showWindow(win);
       const { response } = await dialog.showMessageBox(win, {
         type: 'question',
         buttons: [action, 'Cancel'],

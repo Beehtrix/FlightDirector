@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedExternalUrl,
+  CRASH_WINDOW_MS,
   devProfileFolder,
   devUiUrl,
   fromWindow,
   isPopoutId,
+  MAX_CRASH_RELOADS,
+  MAX_POPOUTS,
   mayGetConnection,
+  mayOpenPopout,
+  shouldReloadAfterCrash,
   stopQuestion,
   unsavedCount,
 } from './checks.js';
@@ -18,6 +23,30 @@ describe('devProfileFolder', () => {
     for (const bad of ['', '..\\x', 'a/b', 'x'.repeat(40)]) {
       expect(devProfileFolder(bad, false)).toBeNull();
     }
+  });
+});
+
+describe('mayOpenPopout', () => {
+  it('allows pop-outs up to the cap and no further', () => {
+    expect(mayOpenPopout(0)).toBe(true);
+    expect(mayOpenPopout(MAX_POPOUTS - 1)).toBe(true);
+    expect(mayOpenPopout(MAX_POPOUTS)).toBe(false);
+  });
+});
+
+describe('shouldReloadAfterCrash', () => {
+  it('reloads after a crash, but not after a clean exit', () => {
+    expect(shouldReloadAfterCrash('crashed', [], 1000)).toBe(true);
+    expect(shouldReloadAfterCrash('oom', [], 1000)).toBe(true);
+    expect(shouldReloadAfterCrash('clean-exit', [], 1000)).toBe(false);
+  });
+
+  it('stops reloading a board that keeps crashing, until the crashes are old', () => {
+    const now = 10 * CRASH_WINDOW_MS;
+    const recent = Array.from({ length: MAX_CRASH_RELOADS }, (_, i) => now - 1000 * (i + 1));
+    expect(shouldReloadAfterCrash('crashed', recent.slice(1), now)).toBe(true);
+    expect(shouldReloadAfterCrash('crashed', recent, now)).toBe(false);
+    expect(shouldReloadAfterCrash('crashed', recent, now + CRASH_WINDOW_MS)).toBe(true);
   });
 });
 
