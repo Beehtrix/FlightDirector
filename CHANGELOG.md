@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The board reopens where you left it (size, position, and maximized), and a pop-out opens where the last one was, as long as that spot is still on a connected display.
 - GitHub links Claude prints in a tile (a new PR, an issue) are underlined and open in your browser on click. Other links stay plain text, since FlightDirector opens only GitHub links.
 - The list view has **Folder** (opens the flight's folder or worktree in Explorer) and **Copy path** on each row.
 - A diff tab of a file in the working tree has **Edit file**, which opens that file in the editor, so fixing a line you spotted in a diff takes one click.

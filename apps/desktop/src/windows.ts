@@ -54,10 +54,10 @@ function uiIndex(): string {
  */
 export function createWindow(
   hash = '',
-  size: { width: number; height: number } = { width: 1200, height: 800 },
+  bounds: { width: number; height: number; x?: number; y?: number } = { width: 1200, height: 800 },
 ): BrowserWindow {
   const win = new BrowserWindow({
-    ...size,
+    ...bounds,
     backgroundColor: '#1e1e1e',
     title: 'FlightDirector',
     icon: path.join(assets, 'icon.ico'),

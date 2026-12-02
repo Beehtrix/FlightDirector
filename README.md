@@ -198,6 +198,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `recent.json` | The last 10 folders flights were started in, newest first, for **Recent** in the sidebar. |
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
+| `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
 | `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs. Removed when the flight exits. |
 | `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. |

@@ -2,7 +2,7 @@
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
 import path from 'node:path';
 import type { DaemonConnection } from '@fd/shared';
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
 import {
   allowedExternalUrl,
   devProfileFolder,
@@ -20,6 +20,7 @@ import { startPopouts } from './popouts.js';
 import { onDaemonClosed } from './supervise.js';
 import { createTray, startHouston } from './tray.js';
 import { startUpdates } from './updater.js';
+import { onScreen, readWindowState, writeWindowState } from './window-state.js';
 import { createWindow, installMenu, showWindow } from './windows.js';
 
 // Toasts need an app identity on Windows. Unpackaged, Electron's own exe stands in for it.
@@ -66,7 +67,25 @@ app
     app.on('will-quit', () => daemon.child.stdin.end());
 
     installMenu();
-    const win = createWindow();
+    // The board and pop-outs reopen where they were, if that is still on a display.
+    const stateFile = path.join(app.getPath('userData'), 'window-state.json');
+    const windowState = readWindowState(stateFile);
+    const workAreas = () => screen.getAllDisplays().map((d) => d.workArea);
+    const boardBounds = onScreen(windowState.board?.bounds, workAreas());
+    const win = createWindow('', boardBounds);
+    if (boardBounds && windowState.board?.maximized) win.maximize();
+    let boardTimer: ReturnType<typeof setTimeout> | undefined;
+    const rememberBoard = () => {
+      clearTimeout(boardTimer);
+      boardTimer = setTimeout(() => {
+        windowState.board = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
+        writeWindowState(stateFile, windowState);
+      }, 500);
+    };
+    win.on('resize', rememberBoard);
+    win.on('move', rememberBoard);
+    win.on('maximize', rememberBoard);
+    win.on('unmaximize', rememberBoard);
     // The folder for a new flight, asked for by the board only. Only the path the user picked
     // goes back to the renderer.
     ipcMain.handle('fd:pick-folder', async (event) => {
@@ -182,7 +201,13 @@ app
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
     startHouston(win, tray);
-    const popouts = startPopouts(win);
+    const popouts = startPopouts(win, {
+      bounds: () => onScreen(windowState.popout, workAreas()),
+      remember: (bounds) => {
+        windowState.popout = bounds;
+        writeWindowState(stateFile, windowState);
+      },
+    });
     startUpdates(
       win,
       async () => {

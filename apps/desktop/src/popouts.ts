@@ -1,12 +1,16 @@
 import { type BrowserWindow, ipcMain } from 'electron';
 import { fromWindow, isPopoutId } from './checks.js';
+import type { Rect } from './window-state.js';
 import { createWindow, showWindow } from './windows.js';
 
 /**
  * Pop-out windows: one flight each, for another monitor. The board learns which flights are
  * popped out, so it never shows one twice. Closing a pop-out returns its flight to the list.
  */
-export function startPopouts(board: BrowserWindow): { closeAll(): void } {
+export function startPopouts(
+  board: BrowserWindow,
+  place: { bounds(): Rect | undefined; remember(bounds: Rect): void },
+): { closeAll(): void } {
   const popouts = new Map<string, BrowserWindow>();
   const announce = () => {
     if (!board.isDestroyed()) board.webContents.send('fd:popouts', [...popouts.keys()]);
@@ -19,7 +23,12 @@ export function startPopouts(board: BrowserWindow): { closeAll(): void } {
       showWindow(open);
       return;
     }
-    const win = createWindow(`popout=${encodeURIComponent(flightId)}`, { width: 900, height: 600 });
+    // Where the last pop-out was (another monitor, usually), else a default size.
+    const win = createWindow(
+      `popout=${encodeURIComponent(flightId)}`,
+      place.bounds() ?? { width: 900, height: 600 },
+    );
+    win.on('close', () => place.remember(win.getNormalBounds()));
     if (typeof title === 'string') win.setTitle(`${title.slice(0, 200)} - FlightDirector`);
     popouts.set(flightId, win);
     win.on('closed', () => {
