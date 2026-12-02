@@ -1,39 +1,54 @@
 <p align="center"><img src="docs/brand/banner.png" alt="FlightDirector" width="860"></p>
 
-<p align="center">Run many Claude Code sessions side by side on Windows. See at a glance which one needs you, jump to it, and review what each one changed.</p>
+<p align="center">Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight Director and let it run a crew of them for you.</p>
 
-<p align="center"><a href="#everyday-use">Everyday use</a> · <a href="#getting-started-development">Getting started</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a> · <a href="docs/BRAND.md">Brand</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#security-model">Security</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a></p>
+
+![A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main.](docs/images/mission.gif)
+
+*One goal in, tested work on your branch out. You approve the plan and answer the permissions; the Flight Director does the rest. (Demo projects, with a stand-in for Claude so the wait is short.)*
+
+> **Version 1.5.** Windows 10 and 11. The project is private for now. What changed in each release is in the [changelog](CHANGELOG.md).
+
+## Why
+
+Running eight Claude Code sessions today means eight editor windows. Each one costs memory and screen space, and you keep checking them all to find the one that stopped to ask for permission. Most of your time goes on finding the window that needs you, not on the work.
+
+FlightDirector puts them on one **board**. Each session is a **flight**: the real `claude` CLI in its own folder, with everything it normally has (slash commands, skills, your sign-in, permission modes). The board shows what every flight is doing, tells you the moment one needs you, and takes you there with one keystroke.
+
+And when you would rather not run the sessions yourself, start a **mission**: say what you want done, and a Flight Director plans the work, runs a crew, and lands the result.
+
+## Missions: hand over a goal
+
+1. **Say what you want.** Pick a repo and write the goal, or start from a template (a full audit, the open issues, a new feature, more tests, a check before going public).
+2. **Approve the plan.** The Flight Director reads the repo and proposes a crew: as few members as the goal needs, each with a task and the files it owns. Nothing starts until you approve, and only the plan you read is approved.
+3. **Watch, or do something else.** Each member works in its own git worktree on its own branch. A member cannot edit a file another member owns. When one needs a permission, a card asks you, with the whole command in view.
+4. **It lands.** The Director merges the crew's work, runs the tests, and moves your branch forward: fast-forward only, never pushed, and only when your checkout has no uncommitted changes. Then the crew's worktrees and branches are removed.
+5. **Ask it anything.** The Director stays after landing, and every step is in the mission's log.
+
+| | |
+| --- | --- |
+| ![The plan card under a mission in the sidebar: three members, each with its task and the files it owns, and Approve and Change buttons](docs/images/mission-plan.png) | ![A permission card: the member api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny, while its tile shows Claude's own prompt](docs/images/mission-permission.png) |
+| **The plan.** Each member, its task, and its files. Approve it, or tell the Director what to change. | **A permission.** Who wants to run what. Only you can answer; no agent can. |
+
+![The mission view after landing: the goal, the crew and what each did, and the log from the first plan to the landing and cleanup](docs/images/mission-view.png)
+
+**The mission view**: the goal, the crew, and a log of every step, kept after the mission ends. If a mission gets stuck, it says why, and you can resume its Director or abandon it.
+
+## Flights: your own sessions side by side
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Version 1.5, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)). 1.1 added Constellation (several flights on one repo at once), 1.2 added tooltips and a guide to the app (`F1`), 1.3 a clearer Launch dialog and flight row actions, 1.4 missions, led by a Flight Director, and 1.5 goal templates and per-repo starting values for missions. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+- **One board for every session.** 1, 2, 4, or 8 terminal tiles, or your own layout. Drag, split, and tab them, or pop one out to another monitor.
+- **You always know who needs you.** A flight that stops to ask turns red and raises a Windows toast. `Ctrl+Alt+F12` jumps to the next one from any app.
+- **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch.
+- **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs, commits, and pull request checks.
+- **Close the window, keep the work.** Flights keep running in the tray. Quit stops them cleanly and offers to resume each one next time.
 
-## The problem
-
-Running eight Claude Code sessions today means eight editor windows. Each one costs memory and screen space, and you have to keep checking them all to find the one that stopped to ask for permission. Most of your time goes on finding the window that needs you, not on the work itself.
-
-FlightDirector replaces those windows with one **board**. Each session is a **flight**: the real `claude` CLI running in its own folder, with full fidelity (slash commands, skills, auth, permission modes). The board shows every flight's status, raises a **Houston** alert when a flight is blocked on you, and takes you to the next one with a single keystroke.
+<details>
+<summary><b>See the board in motion, and more screenshots</b></summary>
 
 ![Demo: one flight from Recent, then two side by side, a saved launch of four where one turns red and is answered in its tile, and eight flights on one board.](docs/images/demo.gif)
-
-*Approve a flight that needs you, watch it work, then browse its files and review the diff, without leaving the board. (The wait while Claude works is sped up.)*
-
-## What v1 does
-
-| Feature | What you get |
-| --- | --- |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt (shared, or one per flight), permission mode, model, and extra folders Claude may use. Saved launches are also one-click buttons in the sidebar, and **Recent** lists the last 10 folders you started flights in, each one click to start again. Each flight gets a name (which you can change later) and an accent color on its tab, and can run in its own git worktree on its own branch. |
-| **Board** | Live status for every flight: starting, working, needs you, done (finished, not yet seen), idle, exited, error (crashed). A compact list view for scanning many at once, which can also send one follow-up prompt to several idle or finished flights. A flight whose hooks never reach FlightDirector says so. |
-| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, and a toast when one crashes. The tray menu lists the flights that need you or finished. `Ctrl+Alt+F12` jumps to the next one from anywhere. |
-| **Layouts** | 1, 2, 4, or 8 terminal tiles, or your own saved layouts. Drag, split, and tab tiles, or pop a flight out into its own window on another monitor. Find in a tile's scrollback, and pick the font size for tiles, diffs, and the editor. |
-| **Side panel** | **Files**: the focused flight's folder as a tree with git colors and a **Go to file** box; click a file to open it in a simple editor. **Git**: read-only branch, changes, the branch's whole change since its base, Monaco diffs, commits, and PR checks. |
-| **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time, all at once or one by one. |
-| **Missions** (1.4) | Give a Flight Director a repo and a goal. It plans a crew, starts each member in its own worktree once you approve the plan, keeps members out of each other's files, brings every permission to you as a card, merges and tests the work, and lands it on your base branch, fast-forward only and never pushed. |
-| **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself from Settings, after checking the installer and that no other user can change its folder. |
-
-FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude does that inside each flight. The app is for watching, approving, and reviewing, with a simple editor for quick fixes of your own.
-
-### Screenshots
 
 | | |
 | --- | --- |
@@ -44,10 +59,112 @@ FlightDirector is not an IDE, and it does not stage, commit, or open PRs. Claude
 
 **List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked and the start of Claude's last message when a run has finished.
 
-The screenshots use demo projects. Claude Code's account line (plan and organization) is removed from them.
+The screenshots and demos use demo projects. Claude Code's account line (plan and organization) is removed from them.
 
+</details>
+
+## What you get
+
+| Feature | What you get |
+| --- | --- |
+| **Missions** | A Flight Director plans a crew, starts it once you approve, keeps members out of each other's files, brings every permission to you, merges and tests the work, and lands it on your branch. Goal templates, saved missions, and per-repo starting values make the next one a click or two. |
+| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, model, and extra folders. **Recent** lists the last 10 folders, each one click to start again. A flight can run in its own git worktree on its own branch. |
+| **Board** | Live status for every flight: starting, working, needs you, done, idle, exited, error. A compact list view for scanning many at once, which can also send one prompt to several flights. |
+| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls. |
+| **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
+| **Side panel** | **Files**: a tree with git colors, **Go to file**, and a simple editor. **Git**: read-only branch, changes, diffs, commits, and pull request checks. |
+| **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
+| **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself after checking the installer. |
+
+FlightDirector is not an IDE, and it does not stage, commit, or open pull requests. Claude does that inside each flight. The app is for directing, approving, and reviewing, with a simple editor for quick fixes of your own.
+
+## Quick start
+
+You need Windows 10 or 11, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in with `claude` on your `PATH`, [Git for Windows](https://git-scm.com/download/win), Node.js 22.12 or later (an even release), and pnpm 10 (`corepack enable`).
+
+```powershell
+git clone https://github.com/TMHSDigital/FlightDirector.git
+cd FlightDirector
+.\FlightDirector.cmd
+```
+
+`FlightDirector.cmd` installs dependencies on first run, builds, and opens the app. Then:
+
+- **Your first flight:** click **+ Flight** and pick a folder.
+- **Your first mission:** click **Launch**, switch to **Mission**, pick a repo, write a goal (or click a template), and **Start mission**. Read the plan, then **Approve**.
+- **Lost?** Press `F1` for the guide, or rest the pointer on any control for a tooltip.
+
+<details>
+<summary><b>All requirements</b></summary>
+
+- Windows 10 or 11
+- Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
+- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9)
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
+- [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section.
+- The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
+
+</details>
+
+<details>
+<summary><b>Running from the repo, and a desktop shortcut</b></summary>
+
+Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. After pulling changes that add dependencies, run `pnpm install` once if the build fails. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
+
+</details>
+
+<details>
+<summary><b>Install it like an app</b></summary>
+
+Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The app, installer, taskbar, and tray use the FlightDirector mark (a wall of screens, one flagged red; see [`docs/BRAND.md`](docs/BRAND.md)). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+
+</details>
+
+<details>
+<summary><b>Update the installed app</b></summary>
+
+First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder. That folder must be one no other user of the PC can change, or the update is refused; a folder on a second drive usually is shared through the drive's default permissions. Make it private once in PowerShell (see [`docs/SPEC.md`](docs/SPEC.md), Updates):
+
+```powershell
+icacls 'D:\builds' /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+```
+
+</details>
+
+## Security model
+
+FlightDirector runs agents on your machine, so what it will and will not do is fixed, and short:
+
+- **Local only.** The daemon listens on `127.0.0.1`, with a random token for each run that is never written to disk.
+- **No arbitrary commands.** The app only starts `claude`, types into existing terminals, and runs fixed read-only `git` and `gh` queries.
+- **Only you approve.** A plan and every permission are answered by you, in the app. No agent can approve either.
+- **Git writes are few and safe.** Worktrees for launches and missions, and for a mission you approved, a fast-forward of your branch. Never a push, never a force.
+- **Your Claude settings are never touched.** Hooks are passed per flight, and no token is written into any generated file.
+- **No telemetry.**
+
+<details>
+<summary><b>The full security model</b></summary>
+
+- The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP and WebSocket request. Each flight gets its own random hook token instead, which opens only that flight's hook endpoint.
+- The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches and missions, and, when a Flight Director lands a mission you started and approved, moving your base branch forward fast-forward only (your checkout of it only when it has no uncommitted changes) and deleting that mission's own merged branches. Never a push, never a force, with branch names checked so they can never be read as options. Only you answer a permission prompt, in the app or the flight's tile; no agent can.
+- A mission's board is an MCP server in the daemon that answers only each flight's own token, which Claude Code reads from the flight's environment, so the generated config holds no token. The Director's tools are only for the Director, and none of them can approve a plan or a permission: those are yours, in the app.
+- Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
+- Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
+- Flights do not inherit environment variables from a parent Claude Code session.
+- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512, and only if no other user of the PC can change that folder. It runs a private copy of the installer, checked again just before it starts. `pnpm package` makes `release\dist` private each time.
+- No telemetry.
+
+</details>
 
 ## Everyday use
+
+Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; grey means starting, and a dimmer grey that it has exited; amber means the flight's `claude` process crashed, which raises one toast.
+
+Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
+
+<details>
+<summary><b>Every key and action</b></summary>
 
 | Keys or action | What it does |
 | --- | --- |
@@ -76,9 +193,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
 | **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), what new missions start with (members at most, permission mode, model), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
 
-Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; grey means starting, and a dimmer grey that it has exited; amber means the flight's `claude` process crashed, which raises one toast.
-
-Change any of these under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
+</details>
 
 ## How it works
 
@@ -115,46 +230,10 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 | PTY exits 0 / non-zero | `exited` / `error` |
 | **Stop** in the flight list | `exited` (shown as stopped, and resumable) |
 
-## Security model
+## For developers
 
-- The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP and WebSocket request. Each flight gets its own random hook token instead, which opens only that flight's hook endpoint.
-- The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches and missions, and, when a Flight Director lands a mission you started and approved, moving your base branch forward fast-forward only (your checkout of it only when it has no uncommitted changes) and deleting that mission's own merged branches. Never a push, never a force, with branch names checked so they can never be read as options. Only you answer a permission prompt, in the app or the flight's tile; no agent can.
-- A mission's board is an MCP server in the daemon that answers only each flight's own token, which Claude Code reads from the flight's environment, so the generated config holds no token. The Director's tools are only for the Director, and none of them can approve a plan or a permission: those are yours, in the app.
-- Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
-- Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
-- Flights do not inherit environment variables from a parent Claude Code session.
-- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512, and only if no other user of the PC can change that folder. It runs a private copy of the installer, checked again just before it starts. `pnpm package` makes `release\dist` private each time.
-- No telemetry.
-
-## Getting started (development)
-
-### Requirements
-
-- Windows 10 or 11
-- Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
-- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9)
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
-- [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
-- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section.
-- The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
-
-### Run it
-
-Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. After pulling changes that add dependencies, run `pnpm install` once if the build fails. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
-
-### Install
-
-Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The app, installer, taskbar, and tray use the FlightDirector mark (a wall of screens, one flagged red; see [`docs/BRAND.md`](docs/BRAND.md)). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
-
-### Update
-
-First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder. That folder must be one no other user of the PC can change, or the update is refused; a folder on a second drive usually is shared through the drive's default permissions. Make it private once in PowerShell (see [`docs/SPEC.md`](docs/SPEC.md), Updates):
-
-```powershell
-icacls 'D:\builds' /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
-```
-
-### Develop
+<details>
+<summary><b>Develop</b></summary>
 
 ```powershell
 git clone https://github.com/TMHSDigital/FlightDirector.git
@@ -175,7 +254,10 @@ pnpm dev
 
 The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PROFILE` is set, so without it a dev build exits while the installed app is running (it says so in the console) and the installed window comes forward.
 
-### Commands
+</details>
+
+<details>
+<summary><b>Commands</b></summary>
 
 | Command | What it does |
 | --- | --- |
@@ -190,7 +272,10 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 
-## Where data lives
+</details>
+
+<details>
+<summary><b>Where data lives</b></summary>
 
 Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 
@@ -211,7 +296,10 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 
 A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
 
-## Repo layout
+</details>
+
+<details>
+<summary><b>Repo layout</b></summary>
 
 ```
 apps/
@@ -231,7 +319,10 @@ CHANGELOG.md         What changed in each release
 FlightDirector.cmd   Double-click launcher for running from the repo
 ```
 
-## Roadmap
+</details>
+
+<details>
+<summary><b>Roadmap</b></summary>
 
 | # | Milestone | State | Done when |
 | --- | --- | --- | --- |
@@ -252,6 +343,8 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | v3 | Flight Director | Done (1.4.0) | One flight leads a mission: plans the crew, starts members once you approve, enforces who owns which file, brings every permission to you, merges and tests the work, and lands it on your base branch. |
 
 **Next:** phone access over Tailscale.
+
+</details>
 
 ## Contributing
 
