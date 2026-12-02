@@ -1,11 +1,24 @@
 import { matchesBinding, resolveHotkeys, TILE_SCROLLBACK, terminalFontSize } from '@fd/shared';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
+import { SerializeAddon } from '@xterm/addon-serialize';
 import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { useBoard } from './store';
 import { clipboardAction } from './terminalKeys';
+
+/** How many flights' last screens are kept for remounting tiles. */
+const MAX_LAST_SCREENS = 32;
+/** Each flight's screen as its tile last showed it, oldest first. */
+const lastScreens = new Map<string, string>();
+
+function rememberScreen(flightId: string, screen: string): void {
+  lastScreens.delete(flightId);
+  lastScreens.set(flightId, screen);
+  const oldest = lastScreens.keys().next().value;
+  if (lastScreens.size > MAX_LAST_SCREENS && oldest !== undefined) lastScreens.delete(oldest);
+}
 
 export function Tile({
   client,
@@ -39,9 +52,15 @@ export function Tile({
     const find = new SearchAddon();
     t.loadAddon(find);
     search.current = find;
+    const serializer = new SerializeAddon();
+    t.loadAddon(serializer);
     t.open(el);
     fit.fit();
     term.current = t;
+    // Show the tile's last screen at once, so a remounted tile (a layout change, the list view,
+    // the board shown from the tray) is never empty while the daemon's snapshot is on its way.
+    const last = lastScreens.get(flightId);
+    if (last !== undefined) t.write(last);
     // Ctrl+C with text selected copies it instead of interrupting Claude; Ctrl+Shift+V pastes text.
     t.attachCustomKeyEventHandler((e) => {
       const action = clipboardAction(e, t.hasSelection());
@@ -62,8 +81,9 @@ export function Tile({
     const detach = client.attach(flightId, t.cols, t.rows, (msg) => {
       switch (msg.type) {
         case 'snapshot':
-          t.reset();
-          t.write(msg.data);
+          // A full reset (ESC c) in the same write as the snapshot, so the last screen is
+          // replaced in one frame, never cleared to an empty one first.
+          t.write(`\u001bc${msg.data}`);
           break;
         case 'output':
           t.write(msg.data);
@@ -80,6 +100,7 @@ export function Tile({
     observer.observe(el);
 
     return () => {
+      rememberScreen(flightId, serializer.serialize({ scrollback: TILE_SCROLLBACK }));
       observer.disconnect();
       input.dispose();
       resize.dispose();
