@@ -11,6 +11,7 @@ import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
 import { GitService, type RunGit } from './git.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import type { MergeService, MergeTarget } from './merge.js';
+import { MissionService } from './missions.js';
 import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
@@ -111,9 +112,11 @@ function killablePty() {
 let ptys: ReturnType<typeof killablePty>[];
 
 let mergeTargets: (MergeTarget & { how: string })[];
+let missions: MissionService;
 
 beforeEach(async () => {
   mergeTargets = [];
+  missions = new MissionService(null, null);
   spawnedArgs = [];
   hookTokens = new Map();
   ptys = [];
@@ -145,6 +148,7 @@ beforeEach(async () => {
     worktrees: new WorktreeService(new GitService()),
     worktreeRepos: new WorktreeRepoStore(path.join(dataDir, 'worktree-repos.json')),
     recent: new RecentStore(path.join(dataDir, 'recent.json')),
+    missions,
     merges: {
       preview: async (t: MergeTarget) => {
         mergeTargets.push({ ...t, how: 'preview' });
@@ -315,6 +319,60 @@ describe('hooks API', () => {
     // A member's own hook token cannot merge: only the app can.
     const own = hookTokens.get(member.id) as string;
     expect((await call('POST', `/flights/${member.id}/merge`, undefined, own)).status).toBe(401);
+  });
+
+  it('refuses a member edit to a file another member owns, and only that', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const constellation = { id, name: 'Refunds' };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [{ path: 'src/routes/**', member: 'api' }],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const wt = (name: string) => ({
+      repo: previous.cwd,
+      path: path.join(previous.cwd, '..', `refunds-${name}`),
+      branch: `constellation/refunds/${name}`,
+      base: 'constellation/refunds/landing',
+    });
+    const web = registry.create(previous.cwd, { constellation, name: 'web', worktree: wt('web') });
+    const api = registry.create(previous.cwd, { constellation, name: 'api', worktree: wt('api') });
+    const edit = (f: typeof web, file: string, tool = 'Edit') =>
+      call(
+        'POST',
+        `/hooks/${f.id}`,
+        {
+          hook_event_name: 'PreToolUse',
+          tool_name: tool,
+          tool_input: { file_path: path.join(wt(f.name ?? '').path, file) },
+        },
+        hookTokens.get(f.id),
+      ).then((r) => r.json());
+    expect(await edit(web, path.join('src', 'Routes', 'login.ts'))).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringMatching(/^api owns src\/Routes\/login\.ts/),
+      },
+    });
+    expect(await edit(web, path.join('web', 'Form.tsx'), 'Write')).toEqual({});
+    expect(await edit(api, path.join('src', 'routes', 'login.ts'))).toEqual({});
+    expect(await missions.readLog(id)).toMatchObject([
+      {
+        kind: 'refused',
+        member: 'web',
+        text: 'Refused an edit to src/Routes/login.ts, which api owns.',
+      },
+    ]);
   });
 
   it('serves the constellation board only to a member, with its own hook token', async () => {

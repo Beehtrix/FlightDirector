@@ -7,19 +7,23 @@ import { type HookPayload, MAX_TOUCHED } from '@fd/shared';
 export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
 /**
- * The file an edit tool wrote, relative to `root` (the flight's worktree, or its folder) and
- * '/'-separated, or null when the event is not an edit or the file is outside `root`.
+ * The file an edit tool call writes (any hook event that carries the call: PreToolUse before it,
+ * PostToolUse after), relative to `root` (the flight's worktree, or its folder) and '/'-separated,
+ * or null when the call is not an edit or the file is outside `root`.
  */
-export function touchedFile(root: string, payload: HookPayload): string | null {
-  if (payload.hook_event_name !== 'PostToolUse' || !EDIT_TOOLS.has(payload.tool_name ?? '')) {
-    return null;
-  }
+export function editTarget(root: string, payload: HookPayload): string | null {
+  if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
   const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
   if (!reported) return null;
   const rel = path.relative(root, path.resolve(root, reported));
   const outside = rel === '..' || rel.startsWith(`..${path.sep}`);
   if (!rel || outside || path.isAbsolute(rel)) return null;
   return rel.split(path.sep).join('/');
+}
+
+/** The file an edit tool wrote, from its PostToolUse hook (see editTarget). */
+export function touchedFile(root: string, payload: HookPayload): string | null {
+  return payload.hook_event_name === 'PostToolUse' ? editTarget(root, payload) : null;
 }
 
 /**

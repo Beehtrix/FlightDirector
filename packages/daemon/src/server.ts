@@ -44,6 +44,7 @@ import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MergeService } from './merge.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
+import { denyAnswer, refusedEdit } from './ownership.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import {
@@ -88,6 +89,39 @@ export interface DaemonServices {
   conflictWatch?: { schedule(constellationId: string): void };
   /** Flight Director missions; in memory when omitted. */
   missions?: MissionService;
+}
+
+/**
+ * A hook's answer for a mission member (docs/SPEC.md, Flight Director, step 3): a PreToolUse edit
+ * to a file another member owns is refused, logged, and told to the Director. Anything else, or
+ * any failure here, lets the call through: a hook must never break a session.
+ */
+function missionHookAnswer(
+  services: { registry: FlightRegistry; missions: MissionService; inbox: DirectorInbox },
+  flightId: string,
+  payload: HookPayload,
+): object {
+  if (payload.hook_event_name !== 'PreToolUse') return {};
+  try {
+    const me = services.registry.list().find((f) => f.id === flightId);
+    const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
+    const refused = me && mission ? refusedEdit(me, payload, mission) : null;
+    if (!me || !mission || !refused) return {};
+    const who = me.name ?? flightId;
+    void services.missions.log(mission.id, {
+      kind: 'refused',
+      member: who,
+      text: `Refused an edit to ${refused.file}, which ${refused.owner} owns.`,
+    });
+    services.inbox.tell(
+      mission.id,
+      `${who} was refused an edit to ${refused.file}, which ${refused.owner} owns.`,
+    );
+    return denyAnswer(refused.reason);
+  } catch (err) {
+    console.error('daemon: ownership check failed (the edit goes ahead):', err);
+    return {};
+  }
 }
 
 /** What a Director's tools run with: the app's services, and starting a flight as the API does. */
@@ -262,7 +296,7 @@ async function handleHttp(
     const body = parseJson(res, raw, HookPayload);
     if (!body) return;
     registry.hook(id, body);
-    sendJson(res, 200, {});
+    sendJson(res, 200, missionHookAnswer(services, id, body));
     return;
   }
 

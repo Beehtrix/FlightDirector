@@ -357,7 +357,7 @@ The Director gets the members' four board tools plus its own, on the same MCP se
 
 ### 3. File ownership
 
-- Every member gets a `PreToolUse` `http` hook for `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. An edit to a file another member owns is refused with `permissionDecision: deny` and a reason the agent reads ("web owns src/routes/login.ts; ask the Flight Director"). Files no member owns are open to all, and still show as overlaps when two members edit one. The Director owns nothing and edits anything in its own worktree, since that is where it merges.
+- Every member already sends its `PreToolUse` hooks to the daemon (Hook wiring); the hook's answer now carries the decision. For `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`, the file the call writes (relative to the member's worktree) is matched against the mission's owners (`ownerOf`: paths, folders, and globs, any case, either slash, the most specific wins), and an edit to a file another member owns is refused with `permissionDecision: deny` and a reason the agent reads ("api owns src/routes/login.ts in this mission, so you cannot edit it. Ask the Flight Director with post_note..."). The refusal is logged and noted to the Director. Any failure in the check lets the edit through: a hook never breaks a session. Files no member owns are open to all, and still show as overlaps when two members edit one. The Director owns nothing and edits anything in its own worktree, since that is where it merges.
 - Shell commands that write files (`sed -i`, `echo >`) bypass the hook. The member brief asks for the edit tools; overlaps and conflict prediction still catch the rest.
 
 ### 4. Permissions through the mission
