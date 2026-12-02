@@ -1,0 +1,139 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { FlightConflict, FlightInfo } from '@fd/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConflictWatch, parseMergeTree, revParseWith, runMergeTree } from './conflicts.js';
+import { runGit } from './git.js';
+
+describe('parseMergeTree', () => {
+  it('reads the conflicted files after the tree id, once each', () => {
+    expect(parseMergeTree('abc123\0src/a b.ts\0README.md\0src/a b.ts\0')).toEqual([
+      'src/a b.ts',
+      'README.md',
+    ]);
+    expect(parseMergeTree('abc123\0')).toEqual([]);
+  });
+});
+
+// A real repo: main, and branches api, web, and docs from it. api and web both change shared.txt
+// differently; docs adds its own file. main then moves on and changes docs.txt.
+let repo: string;
+const git = (...args: string[]) =>
+  execFileSync('git', args, {
+    cwd: repo,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 't',
+      GIT_AUTHOR_EMAIL: 't@t',
+      GIT_COMMITTER_NAME: 't',
+      GIT_COMMITTER_EMAIL: 't@t',
+    },
+    encoding: 'utf8',
+  });
+const commit = (file: string, text: string, message: string) => {
+  writeFileSync(path.join(repo, file), text);
+  git('add', '-A');
+  git('commit', '-q', '-m', message);
+};
+
+beforeAll(() => {
+  repo = mkdtempSync(path.join(os.tmpdir(), 'fd conflicts '));
+  git('init', '-q', '-b', 'main');
+  commit('shared.txt', 'one\n', 'base');
+  for (const b of ['api', 'web', 'docs']) git('branch', `constellation/x/${b}`);
+  git('checkout', '-q', 'constellation/x/api');
+  commit('shared.txt', 'api\n', 'api');
+  git('checkout', '-q', 'constellation/x/web');
+  commit('shared.txt', 'web\n', 'web');
+  git('checkout', '-q', 'constellation/x/docs');
+  commit('docs.txt', 'docs\n', 'docs');
+  git('checkout', '-q', 'main');
+  commit('docs.txt', 'main\n', 'main moves on');
+});
+
+afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
+describe('runMergeTree', () => {
+  it('names the conflicted files, and none for a clean merge, without touching the repo', async () => {
+    expect(await runMergeTree(repo, 'constellation/x/api', 'constellation/x/web')).toEqual([
+      'shared.txt',
+    ]);
+    expect(await runMergeTree(repo, 'constellation/x/api', 'constellation/x/docs')).toEqual([]);
+    expect(git('status', '--porcelain')).toBe('');
+    expect(git('branch', '--show-current').trim()).toBe('main');
+  });
+});
+
+const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'x' };
+const member = (id: string, base = 'main'): FlightInfo => ({
+  id,
+  cwd: path.join(repo, '..', id),
+  args: [],
+  pid: 1,
+  exit: null,
+  status: 'idle',
+  statusSince: 0,
+  sessionId: null,
+  hasConversation: false,
+  muted: false,
+  notice: null,
+  name: id,
+  color: '#4e94ce',
+  worktree: { repo, path: path.join(repo, '..', id), branch: `constellation/x/${id}`, base },
+  constellation,
+  stopped: false,
+  crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
+});
+
+describe('ConflictWatch', () => {
+  it('finds member pairs and members against the base, and reruns nothing unchanged', async () => {
+    const flights = [member('api'), member('web'), member('docs')];
+    const published = new Map<string, FlightConflict[]>();
+    let runs = 0;
+    const watch = new ConflictWatch({
+      flights: () => flights,
+      publish: (id, c) => published.set(id, c),
+      mergeTree: (r, a, b) => {
+        runs++;
+        return runMergeTree(r, a, b);
+      },
+      revParse: revParseWith(runGit),
+    });
+    await watch.check(constellation.id);
+    expect(published.get('api')).toEqual([{ with: 'web', files: ['shared.txt'] }]);
+    expect(published.get('web')).toEqual([{ with: 'api', files: ['shared.txt'] }]);
+    // docs added docs.txt; main added a different docs.txt since docs branched.
+    expect(published.get('docs')).toEqual([{ with: null, files: ['docs.txt'] }]);
+    const first = runs;
+    expect(first).toBeGreaterThan(0);
+
+    await watch.check(constellation.id);
+    expect(runs).toBe(first);
+
+    // web moves on: only the pairs with web run again.
+    git('checkout', '-q', 'constellation/x/web');
+    commit('shared.txt', 'api\n', 'web takes api');
+    git('checkout', '-q', 'main');
+    await watch.check(constellation.id);
+    expect(runs).toBe(first + 3);
+    expect(published.get('api')).toEqual([]);
+  });
+
+  it('skips members of other constellations and branches that do not exist', async () => {
+    const other = { ...member('api'), id: 'other', constellation: { ...constellation, id: 'x' } };
+    const ghost = { ...member('ghost') };
+    const published = new Map<string, FlightConflict[]>();
+    const watch = new ConflictWatch({
+      flights: () => [ghost, other],
+      publish: (id, c) => published.set(id, c),
+      revParse: revParseWith(runGit),
+    });
+    await watch.check(constellation.id);
+    expect([...published.keys()]).toEqual(['ghost']);
+    expect(published.get('ghost')).toEqual([]);
+  });
+});

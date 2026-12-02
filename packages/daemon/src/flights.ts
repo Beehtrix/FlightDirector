@@ -5,6 +5,7 @@ import {
   type ConstellationRef,
   claudeArgsError,
   FLIGHT_COLORS,
+  type FlightConflict,
   type FlightExit,
   type FlightInfo,
   type FlightStatus,
@@ -404,6 +405,17 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.name === name) return;
     flight.info.name = name;
+    this.#pushList();
+  }
+
+  /** A constellation member's predicted conflicts (conflicts.ts). Unknown flights are ignored. */
+  setConflicts(flightId: string, conflicts: FlightConflict[]): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight) return;
+    const before = JSON.stringify(flight.info.conflicts ?? []);
+    if (before === JSON.stringify(conflicts)) return;
+    if (conflicts.length > 0) flight.info.conflicts = conflicts;
+    else delete flight.info.conflicts;
     this.#pushList();
   }
 

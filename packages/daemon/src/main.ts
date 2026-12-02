@@ -2,9 +2,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
+import { ConflictWatch, revParseWith, wireConflictWatch } from './conflicts.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
-import { GitService } from './git.js';
+import { GitService, runGit } from './git.js';
 import { GitWatch, wireGitWatch } from './git-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { listenLocal } from './port.js';
@@ -44,6 +45,13 @@ const gitWatch = new GitWatch(
   [...(dataDir ? [dataDir] : []), path.join(os.homedir(), '.claude')],
 );
 wireGitWatch(registry, gitWatch);
+// Constellations: predicted merge conflicts between members, after each member's turn.
+const conflictWatch = new ConflictWatch({
+  flights: () => registry.list(),
+  publish: (flightId, conflicts) => registry.setConflicts(flightId, conflicts),
+  revParse: revParseWith(runGit),
+});
+wireConflictWatch(registry, conflictWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
 const launches = new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null);
 const worktreeRepos = new WorktreeRepoStore(
@@ -79,6 +87,7 @@ let stopping = false;
 function shutdown(): void {
   if (stopping) return;
   stopping = true;
+  conflictWatch.dispose();
   // Pending JSON writes finish first (bounded), so the last change before Quit is kept.
   void shutdownDaemon(resume, registry, server, [
     layouts,

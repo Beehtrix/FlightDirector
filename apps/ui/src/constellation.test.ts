@@ -1,6 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { groupByConstellation, overlapCount, overlapNote } from './constellation';
+import { conflictNote, groupByConstellation, overlapCount, overlapNote } from './constellation';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -79,6 +79,24 @@ describe('overlapNote and overlapCount', () => {
     );
     expect(overlapNote([], nameOf)).toBeNull();
     expect(overlapNote(undefined, nameOf)).toBeNull();
+  });
+
+  it('says which branch a member would conflict with, base by name', () => {
+    const api = flight('api', {
+      worktree: wt('c/api', 'develop'),
+      conflicts: [
+        { with: 'web', files: ['src/refund.ts'] },
+        { with: null, files: ['a.ts', 'b.ts'] },
+      ],
+    });
+    expect(conflictNote(api, nameOf)).toEqual({
+      text: 'Would conflict with web: src/refund.ts +1 more',
+      title:
+        'Committed work that would conflict if merged today:\nweb: src/refund.ts\ndevelop: a.ts, b.ts',
+    });
+    const onlyBase = flight('api', { conflicts: [{ with: null, files: ['a.ts', 'b.ts'] }] });
+    expect(conflictNote(onlyBase, nameOf)?.text).toBe('Would conflict with the base: 2 files');
+    expect(conflictNote(flight('api'), nameOf)).toBeNull();
   });
 
   it('counts each shared file once across the constellation', () => {

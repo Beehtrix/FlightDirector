@@ -33,7 +33,7 @@ import {
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
-import { groupByConstellation, overlapCount, overlapNote } from './constellation';
+import { conflictNote, groupByConstellation, overlapCount, overlapNote } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import {
   applyPreset,
@@ -436,10 +436,12 @@ export function Board({
                         onRestart={onRestartExited}
                         onClose={onCloseFlight}
                         overlap={overlapNote(overlaps.get(f.id), nameOf)}
+                        conflict={conflictNote(f, nameOf)}
                       />
                     ));
                     if (!g.constellation) return rows;
                     const shared = overlapCount(g.flights, overlaps);
+                    const conflicted = g.flights.filter((f) => f.conflicts?.length).length;
                     return (
                       <li key={g.constellation.id} className="constellation">
                         <div
@@ -448,16 +450,22 @@ export function Board({
                         >
                           <span className="constellation-name">{g.constellation.name}</span>
                           {g.base && <span className="constellation-base">from {g.base}</span>}
-                          {shared > 0 && (
-                            <span
-                              className="overlap-count"
-                              title="Files more than one member edited. Merging them may conflict."
-                            >
-                              {shared} overlap{shared === 1 ? '' : 's'}
-                            </span>
-                          )}
                           <span className="count">{g.flights.length}</span>
                         </div>
+                        {(shared > 0 || conflicted > 0) && (
+                          <div className="constellation-warnings">
+                            {shared > 0 && (
+                              <span title="Files more than one member edited. Merging them may conflict.">
+                                {shared} overlap{shared === 1 ? '' : 's'}
+                              </span>
+                            )}
+                            {conflicted > 0 && (
+                              <span title="Members whose committed work would conflict if merged today.">
+                                {conflicted} would conflict
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <ul>{rows}</ul>
                       </li>
                     );

@@ -66,3 +66,26 @@ export function overlapCount(
   }
   return files.size;
 }
+
+/**
+ * What a member's row says about predicted merge conflicts (docs/SPEC.md, Constellation, step 3):
+ * the first branch it would conflict with and how many files, with every file in the title.
+ */
+export function conflictNote(
+  flight: FlightInfo,
+  nameOf: (flightId: string) => string,
+): { text: string; title: string } | null {
+  const conflicts = flight.conflicts ?? [];
+  const first = conflicts[0];
+  if (!first) return null;
+  const base = flight.worktree?.base ?? 'the base';
+  const who = (withId: string | null) => (withId === null ? base : nameOf(withId));
+  const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`;
+  const more = conflicts.length - 1;
+  return {
+    text: `Would conflict with ${who(first.with)}: ${first.files.length === 1 ? first.files[0] : files(first.files.length)}${more > 0 ? ` +${more} more` : ''}`,
+    title: `Committed work that would conflict if merged today:\n${conflicts
+      .map((c) => `${who(c.with)}: ${c.files.join(', ')}`)
+      .join('\n')}`,
+  };
+}

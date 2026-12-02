@@ -164,6 +164,13 @@ export const MAX_TOUCHED = 500;
 const MAX_PATH_LENGTH = 1024;
 export const TouchedFiles = z.array(z.string().min(1).max(MAX_PATH_LENGTH)).max(MAX_TOUCHED);
 
+/** A predicted merge conflict (docs/SPEC.md, Constellation, step 3). */
+export const FlightConflict = z.object({
+  with: FlightId.nullable(),
+  files: TouchedFiles,
+});
+export type FlightConflict = z.infer<typeof FlightConflict>;
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
@@ -227,6 +234,11 @@ export const FlightInfo = z.object({
   constellation: ConstellationRef.optional(),
   /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
   touched: TouchedFiles.optional(),
+  /**
+   * For a constellation member: files its committed work would conflict on if merged with
+   * another member's branch (`with` is that flight's id) or with the base (`with` is null).
+   */
+  conflicts: z.array(FlightConflict).max(64).optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
   /**

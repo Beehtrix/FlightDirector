@@ -304,7 +304,7 @@ Several flights working on one repo at once without tripping over each other. Bu
 
 ### 3. Conflict prediction
 
-- After a member's `Stop`, debounced per constellation, the daemon runs a read-only `git merge-tree --write-tree --name-only --no-messages <a> <b>` between that member's branch and each other member's branch, and against the base, with fixed argument arrays. Exit code 1 means a conflict, and the output names the files.
+- After a member's `Stop`, debounced per constellation (2 seconds), the daemon runs `git merge-tree --write-tree --name-only --no-messages -z <a> <b>` between every pair of members' branches, and between each member's branch and its base, with fixed argument arrays, one at a time per constellation. Exit code 1 means a conflict, and the output names the files. merge-tree changes no ref, index, or working tree; it only adds unreachable objects to the repo's object store, which git's own garbage collection removes. Each member's results are `FlightInfo.conflicts` (`with` is the other member's flight id, or null for the base). They are not saved: after a restart they come back at the next `Stop`.
 - Only committed work is compared (the brief asks members to commit); uncommitted edits are covered by step 2's overlaps. Results are kept per pair until either branch moves, and shown in amber like overlaps.
 
 ### 4. Shared board for the members (MCP)

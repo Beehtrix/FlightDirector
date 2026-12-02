@@ -1326,9 +1326,13 @@ body,
   white-space: nowrap;
 }
 
-.constellation-head .overlap-count {
+.constellation-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 0 14px 2px;
   color: var(--amber);
-  white-space: nowrap;
+  font-size: 11px;
 }
 
 /* What a finished flight's last message began with. Not red: red is only for needs-you. */

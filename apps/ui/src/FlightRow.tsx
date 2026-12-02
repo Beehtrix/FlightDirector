@@ -23,6 +23,7 @@ export function FlightRow({
   api,
   client,
   overlap,
+  conflict,
   ...handlers
 }: {
   flight: FlightInfo;
@@ -30,6 +31,8 @@ export function FlightRow({
   client: DaemonClient;
   /** For a constellation member: files another member also edited (docs/SPEC.md). */
   overlap?: { text: string; title: string } | null;
+  /** For a constellation member: branches its committed work would conflict with. */
+  conflict?: { text: string; title: string } | null;
 } & RowHandlers) {
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
@@ -78,6 +81,11 @@ export function FlightRow({
         {overlap && (
           <span className="overlap" title={overlap.title}>
             {overlap.text}
+          </span>
+        )}
+        {conflict && (
+          <span className="overlap" title={conflict.title}>
+            {conflict.text}
           </span>
         )}
       </button>

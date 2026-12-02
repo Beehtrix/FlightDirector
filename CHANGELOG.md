@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Constellation**, the first step of swarm mode: turn on **Constellation** in the Launch dialog to run several flights on one repo at once. Add the repo, then **Add member** for each task. Every member gets its own worktree on its own branch (`constellation/<name>/<member>`, editable), all cut from one base branch, and its first prompt is a shared brief followed by its own task. The sidebar groups members under the constellation's name and base, the list view names each member's constellation, and membership survives Resume, Start again, and a restart. A constellation can be saved like any launch, so it is one click from the sidebar.
 - Constellation overlaps: when two members edit the same file, both rows say so in amber ("Also edited by web: src/routes/login.ts"), with every shared file in the tooltip, and the constellation's heading counts the overlaps. Nothing is blocked; it is a heads-up before the branches are merged.
+- Constellation conflict prediction: after a member finishes a turn, FlightDirector checks whether its committed work would conflict with each other member's branch, or with the base, if merged today. A member that would conflict says so in amber ("Would conflict with web: src/routes/login.ts"), and the constellation's heading counts them. The check runs only when a branch has moved, and never changes the repo's branches or files.
 
 ## 1.0.0 (2026-12-01)
 
