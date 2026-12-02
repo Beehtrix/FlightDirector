@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type pty from 'node-pty';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { hookSettings } from './hook-settings.js';
+import { boardMcpConfig, hookSettings } from './hook-settings.js';
 import { createClaudeSpawner } from './pty.js';
 
 const TOKEN = 'secret-token-0123456789abcdef';
@@ -75,6 +75,38 @@ describe('createClaudeSpawner', () => {
 
     fake.exit();
     expect(existsSync(file)).toBe(false);
+  });
+
+  it('connects a constellation member to its board without the token on disk', () => {
+    const fake = fakeSpawn();
+    const spawnClaude = createClaudeSpawner({
+      daemonUrl: () => URL,
+      hooksDir,
+      spawn: fake.spawn,
+      resolve: (args) => ({ file: 'claude.exe', args }),
+    });
+    spawnClaude({
+      flightId: 'f-2',
+      cwd: base,
+      args: [],
+      cols: 80,
+      rows: 24,
+      hookToken: TOKEN,
+      board: true,
+    });
+    const settingsFile = path.join(hooksDir, 'f-2.json');
+    const mcpFile = path.join(hooksDir, 'f-2.mcp.json');
+    const mcp = readFileSync(mcpFile, 'utf8');
+    expect(JSON.parse(mcp)).toEqual(boardMcpConfig(`${URL}/mcp/f-2`));
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal text Claude Code expands
+    expect(mcp).toContain('Bearer ${FD_TOKEN}');
+    expect(mcp).not.toContain(TOKEN);
+    expect(JSON.parse(readFileSync(settingsFile, 'utf8')).permissions).toEqual({
+      allow: ['mcp__flightdirector'],
+    });
+    expect(fake.calls[0]?.args).toEqual(['--settings', settingsFile, '--mcp-config', mcpFile]);
+    fake.exit();
+    expect(existsSync(mcpFile)).toBe(false);
   });
 
   it('writes no settings file when claude is not found', () => {

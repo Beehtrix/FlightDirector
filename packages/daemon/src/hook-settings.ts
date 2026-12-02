@@ -23,6 +23,28 @@ type HookHandler =
 
 export interface HookSettings {
   hooks: Record<string, { hooks: HookHandler[] }[]>;
+  permissions?: { allow: string[] };
+}
+
+/** The constellation board's MCP server name, so its tools are mcp__flightdirector__*. */
+export const BOARD_SERVER = 'flightdirector';
+
+/**
+ * The MCP config for a constellation member's board (docs/SPEC.md, Constellation, step 4). `url`
+ * is the member's own board endpoint. The token is not in it: Claude Code expands ${FD_TOKEN}
+ * from the flight's environment when it connects.
+ */
+export function boardMcpConfig(url: string) {
+  return {
+    mcpServers: {
+      [BOARD_SERVER]: {
+        type: 'http',
+        url,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code expands it, not JS
+        headers: { Authorization: 'Bearer ${FD_TOKEN}' },
+      },
+    },
+  };
 }
 
 // Seconds. The daemon answers at once; this only bounds a hung daemon.
@@ -40,7 +62,7 @@ const SESSION_START_COMMAND =
  * Hook settings for one flight. `url` is the flight's hook endpoint. The token is not in it:
  * Claude Code reads $FD_TOKEN from the flight's environment when it sends each request.
  */
-export function hookSettings(url: string): HookSettings {
+export function hookSettings(url: string, board = false): HookSettings {
   const http: HookHandler = {
     type: 'http',
     url,
@@ -52,5 +74,6 @@ export function hookSettings(url: string): HookSettings {
     SessionStart: [{ hooks: [{ type: 'command', command: SESSION_START_COMMAND }] }],
   };
   for (const event of HTTP_HOOK_EVENTS) hooks[event] = [{ hooks: [http] }];
-  return { hooks };
+  // A member reads and posts to its own constellation's board without a prompt each time.
+  return board ? { hooks, permissions: { allow: [`mcp__${BOARD_SERVER}`] } } : { hooks };
 }

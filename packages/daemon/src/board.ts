@@ -1,0 +1,221 @@
+// The constellation board (docs/SPEC.md, Constellation, step 4): a small MCP server, hosted by the
+// daemon, that lets each member of a constellation see what the others are doing and leave notes.
+// Requests come from one member, authenticated by that flight's own hook token, so every answer
+// is about that member's constellation only. Plain JSON-RPC over HTTP POST, no streaming.
+import { constellationOverlaps, type FlightInfo } from '@fd/shared';
+
+/** MCP protocol versions this server speaks; the newest is offered when a client asks for another. */
+const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+/** Notes kept per constellation; the oldest go first. */
+export const MAX_NOTES = 200;
+/** The longest note, in characters. */
+export const MAX_NOTE = 2000;
+
+export interface Note {
+  /** Increasing per constellation, so a member can read only what is new. */
+  id: number;
+  /** The flight that posted it, and its name then. */
+  from: string;
+  name: string;
+  text: string;
+  at: number;
+}
+
+/** Notes per constellation, kept in memory for the daemon's run. */
+export class NoteBoard {
+  readonly #notes = new Map<string, Note[]>();
+  #nextId = 1;
+
+  post(constellationId: string, from: string, name: string, text: string, at: number): Note {
+    const note = { id: this.#nextId++, from, name, text, at };
+    const list = [...(this.#notes.get(constellationId) ?? []), note].slice(-MAX_NOTES);
+    this.#notes.set(constellationId, list);
+    return note;
+  }
+
+  read(constellationId: string, after = 0): Note[] {
+    return (this.#notes.get(constellationId) ?? []).filter((n) => n.id > after);
+  }
+}
+
+const TOOLS = [
+  {
+    name: 'list_flights',
+    description:
+      'List the members of your constellation (the agents working on this repo with you): name, branch, and status. Yours is marked.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'what_is_everyone_doing',
+    description:
+      'What each member of your constellation is doing: its task, branch, status, the start of its last message, the files it has edited, files another member also edited, and files whose committed changes would conflict if merged. Check this before editing a file another member may own.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'post_note',
+    description: `Leave a short note for the other members of your constellation (at most ${MAX_NOTE} characters), for example which files you are about to change or an interface you changed.`,
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string', maxLength: MAX_NOTE } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'read_notes',
+    description:
+      'Read the notes members of your constellation have posted, oldest first. Pass after (a note id) to get only newer ones.',
+    inputSchema: {
+      type: 'object',
+      properties: { after: { type: 'integer', minimum: 0 } },
+      additionalProperties: false,
+    },
+  },
+] as const;
+
+interface Context {
+  /** The member asking. */
+  me: FlightInfo;
+  flights: readonly FlightInfo[];
+  notes: NoteBoard;
+  now: number;
+}
+
+type Json = Record<string, unknown>;
+
+const name = (f: FlightInfo) => f.name ?? f.worktree?.branch ?? f.id;
+
+function members(ctx: Context): FlightInfo[] {
+  const c = ctx.me.constellation?.id;
+  return c ? ctx.flights.filter((f) => f.constellation?.id === c) : [];
+}
+
+function callTool(tool: string, args: Json, ctx: Context): { text: string; isError?: boolean } {
+  const c = ctx.me.constellation;
+  if (!c) return { text: 'This flight is not in a constellation.', isError: true };
+  const list = members(ctx);
+  const nameOf = (id: string | null) =>
+    id === null
+      ? (ctx.me.worktree?.base ?? 'the base')
+      : name(list.find((f) => f.id === id) ?? ({ id } as FlightInfo));
+  switch (tool) {
+    case 'list_flights':
+      return {
+        text: JSON.stringify({
+          constellation: c.name,
+          members: list.map((f) => ({
+            name: name(f),
+            you: f.id === ctx.me.id,
+            branch: f.worktree?.branch ?? null,
+            status: f.status,
+          })),
+        }),
+      };
+    case 'what_is_everyone_doing': {
+      const overlaps = constellationOverlaps(list);
+      return {
+        text: JSON.stringify({
+          constellation: c.name,
+          base: ctx.me.worktree?.base ?? null,
+          members: list.map((f) => ({
+            name: name(f),
+            you: f.id === ctx.me.id,
+            task: f.task ?? null,
+            branch: f.worktree?.branch ?? null,
+            status: f.status,
+            lastMessage: f.summary ?? null,
+            filesEdited: f.touched ?? [],
+            alsoEditedByOthers: (overlaps.get(f.id) ?? []).map((o) => ({
+              file: o.file,
+              by: o.with.map(nameOf),
+            })),
+            wouldConflictIfMerged: (f.conflicts ?? []).map((x) => ({
+              with: nameOf(x.with),
+              files: x.files,
+            })),
+          })),
+        }),
+      };
+    }
+    case 'post_note': {
+      const text = typeof args.text === 'string' ? args.text.trim() : '';
+      if (!text) return { text: 'A note needs text.', isError: true };
+      if (text.length > MAX_NOTE) {
+        return { text: `A note is at most ${MAX_NOTE} characters.`, isError: true };
+      }
+      const note = ctx.notes.post(c.id, ctx.me.id, name(ctx.me), text, ctx.now);
+      return { text: JSON.stringify({ posted: note.id }) };
+    }
+    case 'read_notes': {
+      const after = Number.isInteger(args.after) ? (args.after as number) : 0;
+      return {
+        text: JSON.stringify({
+          notes: ctx.notes.read(c.id, after).map((n) => ({
+            id: n.id,
+            from: n.name,
+            you: n.from === ctx.me.id,
+            text: n.text,
+            at: new Date(n.at).toISOString(),
+          })),
+        }),
+      };
+    }
+    default:
+      return { text: `Unknown tool: ${tool}`, isError: true };
+  }
+}
+
+const rpcError = (id: unknown, code: number, message: string) => ({
+  jsonrpc: '2.0',
+  id: id ?? null,
+  error: { code, message },
+});
+
+/**
+ * Answer one JSON-RPC message from a member, or null for a notification (which gets 202 and no
+ * body). Batches are refused, as MCP over HTTP no longer allows them.
+ */
+export function handleMcp(message: unknown, ctx: Context): Json | null {
+  if (typeof message !== 'object' || message === null || Array.isArray(message)) {
+    return rpcError(null, -32600, 'Invalid request');
+  }
+  const msg = message as Json;
+  const { id, method } = msg;
+  if (typeof method !== 'string') return rpcError(id, -32600, 'Invalid request');
+  // A notification (no id), such as notifications/initialized, needs no answer.
+  if (id === undefined) return null;
+  const params = (typeof msg.params === 'object' && msg.params !== null ? msg.params : {}) as Json;
+  const result = (value: unknown) => ({ jsonrpc: '2.0', id, result: value });
+  switch (method) {
+    case 'initialize': {
+      const asked = params.protocolVersion;
+      return result({
+        protocolVersion:
+          typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked)
+            ? asked
+            : PROTOCOL_VERSIONS[0],
+        capabilities: { tools: {} },
+        serverInfo: { name: 'flightdirector', version: '1' },
+        instructions:
+          'You are one of several agents working on this repo at once (a FlightDirector constellation). Use what_is_everyone_doing before editing shared files, and post_note to tell the others about changes that affect them.',
+      });
+    }
+    case 'ping':
+      return result({});
+    case 'tools/list':
+      return result({ tools: TOOLS });
+    case 'tools/call': {
+      const tool = typeof params.name === 'string' ? params.name : '';
+      const args = (
+        typeof params.arguments === 'object' && params.arguments !== null ? params.arguments : {}
+      ) as Json;
+      const out = callTool(tool, args, ctx);
+      return result({
+        content: [{ type: 'text', text: out.text }],
+        ...(out.isError ? { isError: true } : {}),
+      });
+    }
+    default:
+      return rpcError(id, -32601, `Method not found: ${method}`);
+  }
+}

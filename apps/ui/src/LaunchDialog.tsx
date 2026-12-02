@@ -14,7 +14,6 @@ import {
   templatesFrom,
   toggleOwnPrompt,
   uniqueName,
-  withBrief,
 } from './launchForm';
 import { flightTitle } from './layout';
 
@@ -224,9 +223,9 @@ export function LaunchDialog({
       if (constellation) constellationId.current ??= crypto.randomUUID();
       const { started, failed } =
         constellation && constellationId.current
-          ? await launches.start(withBrief(t, constellation.brief), {
-              id: constellationId.current,
-              name: constellation.name.trim(),
+          ? await launches.start(t, {
+              ref: { id: constellationId.current, name: constellation.name.trim() },
+              brief: constellation.brief,
             })
           : await launches.start(t);
       onLaunched(started);

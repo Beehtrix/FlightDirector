@@ -171,6 +171,9 @@ export const FlightConflict = z.object({
 });
 export type FlightConflict = z.infer<typeof FlightConflict>;
 
+/** A constellation member's task, as the other members see it on the board. */
+export const MemberTask = z.string().trim().min(1).max(4000);
+
 export const CreateFlightRequest = z.object({
   cwd: z.string().min(1).max(1024),
   name: FlightName.optional(),
@@ -179,6 +182,8 @@ export const CreateFlightRequest = z.object({
   args: ClaudeArgs.optional(),
   worktree: WorktreeSpec.optional(),
   constellation: ConstellationRef.optional(),
+  /** A constellation member's own task (its first prompt is the brief, then this). */
+  task: MemberTask.optional(),
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
@@ -234,6 +239,8 @@ export const FlightInfo = z.object({
   constellation: ConstellationRef.optional(),
   /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
   touched: TouchedFiles.optional(),
+  /** A constellation member's task; kept through Resume and Start again. */
+  task: MemberTask.optional(),
   /**
    * For a constellation member: files its committed work would conflict on if merged with
    * another member's branch (`with` is that flight's id) or with the base (`with` is null).
@@ -323,6 +330,7 @@ export const FlightRecord = z.object({
   constellation: ConstellationRef.optional(),
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
+  task: MemberTask.optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 

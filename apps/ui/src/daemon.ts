@@ -1,5 +1,4 @@
 import {
-  type ConstellationRef,
   type CreateFlightRequest,
   DaemonConnection,
   DiffResponse,
@@ -29,6 +28,7 @@ import {
   WorktreeChanges,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
+import { type ConstellationStart, memberFields } from './launchForm';
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
@@ -123,9 +123,10 @@ export interface LaunchApi {
    * Start one flight per template, in order. One failure (a worktree folder in the way, a folder
    * gone) does not stop the rest; it is reported by flight name.
    */
+  /** For a constellation, each template's prompt is its task; the brief goes before it. */
   start(
     templates: readonly FlightTemplate[],
-    constellation?: ConstellationRef,
+    constellation?: ConstellationStart,
   ): Promise<LaunchResult>;
   /**
    * Remove an exited flight's worktree. Without `force`, resolves to the number of files with
@@ -163,11 +164,15 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
         const body: CreateFlightRequest = {
           cwd: t.repoPath,
           name: t.name,
-          ...(t.prompt ? { prompt: t.prompt } : {}),
+          ...(constellation
+            ? memberFields(t.prompt, constellation.brief)
+            : t.prompt
+              ? { prompt: t.prompt }
+              : {}),
           ...(t.color ? { color: t.color } : {}),
           ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
           ...(t.worktree ? { worktree: t.worktree } : {}),
-          ...(constellation ? { constellation } : {}),
+          ...(constellation ? { constellation: constellation.ref } : {}),
         };
         try {
           result.started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));

@@ -3,7 +3,7 @@ import path from 'node:path';
 import pty from 'node-pty';
 import { flightEnv } from './flight-env.js';
 import type { SpawnPty } from './flights.js';
-import { hookSettings } from './hook-settings.js';
+import { boardMcpConfig, hookSettings } from './hook-settings.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 
 export interface ClaudeSpawnerOptions {
@@ -31,12 +31,24 @@ export function createClaudeSpawner({
   rmSync(hooksDir, { recursive: true, force: true });
   mkdirSync(hooksDir, { recursive: true });
 
-  return ({ flightId, cwd, args, cols, rows, hookToken }) => {
+  return ({ flightId, cwd, args, cols, rows, hookToken, board }) => {
     const base = daemonUrl();
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
+    const mcpFile = path.join(hooksDir, `${flightId}.mcp.json`);
     // Find claude first, so a missing one leaves no settings file behind.
-    const { file, args: spawnArgs } = resolve(['--settings', settingsFile, ...args]);
-    writeFileSync(settingsFile, JSON.stringify(hookSettings(`${base}/hooks/${flightId}`), null, 2));
+    const { file, args: spawnArgs } = resolve([
+      '--settings',
+      settingsFile,
+      ...(board ? ['--mcp-config', mcpFile] : []),
+      ...args,
+    ]);
+    writeFileSync(
+      settingsFile,
+      JSON.stringify(hookSettings(`${base}/hooks/${flightId}`, board), null, 2),
+    );
+    if (board) {
+      writeFileSync(mcpFile, JSON.stringify(boardMcpConfig(`${base}/mcp/${flightId}`), null, 2));
+    }
     const child = spawn(file, spawnArgs, {
       name: 'xterm-256color',
       cols,
@@ -54,7 +66,10 @@ export function createClaudeSpawner({
         FD_TOKEN: hookToken,
       },
     });
-    child.onExit(() => rmSync(settingsFile, { force: true }));
+    child.onExit(() => {
+      rmSync(settingsFile, { force: true });
+      rmSync(mcpFile, { force: true });
+    });
     return child;
   };
 }

@@ -21,6 +21,7 @@ import {
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
+import { handleMcp, NoteBoard } from './board.js';
 import type { FileService } from './files.js';
 import {
   FlightError,
@@ -66,9 +67,12 @@ export interface DaemonServices {
   worktrees: WorktreeService;
   worktreeRepos: WorktreeRepoStore;
   recent: RecentStore;
+  /** Constellation notes for the board (MCP); a fresh one when omitted. */
+  notes?: NoteBoard;
 }
 
-export function createDaemonServer(token: string, services: DaemonServices): http.Server {
+export function createDaemonServer(token: string, given: DaemonServices): http.Server {
+  const services = { ...given, notes: given.notes ?? new NoteBoard() };
   const { registry, resume } = services;
   resume.onSaved(() => registry.announce({ type: 'resume-unsaved', unsaved: false }));
   const server = http.createServer((req, res) => {
@@ -153,7 +157,7 @@ async function handleHttp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   token: string,
-  services: DaemonServices,
+  services: DaemonServices & { notes: NoteBoard },
 ): Promise<void> {
   const { registry, layouts, resume, git, settings, files, launches, worktrees, recent } = services;
   if (req.method === 'OPTIONS') {
@@ -182,6 +186,51 @@ async function handleHttp(
     if (!body) return;
     registry.hook(id, body);
     sendJson(res, 200, {});
+    return;
+  }
+
+  // The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
+  // that flight's own hook token only, so every answer is about that member's constellation.
+  const mcpMatch = /^\/mcp\/([^/]+)$/.exec(pathname);
+  if (mcpMatch) {
+    const id = decodeURIComponent(mcpMatch[1] as string);
+    if (!registry.hookTokenMatches(id, presented)) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return;
+    }
+    const me = registry.list().find((f) => f.id === id);
+    if (!me?.constellation) {
+      sendJson(res, 404, { error: 'not a constellation member' });
+      return;
+    }
+    // No server-to-client stream: everything is a plain JSON answer to a POST.
+    if (req.method !== 'POST') {
+      res.writeHead(405, { Allow: 'POST' }).end();
+      return;
+    }
+    const raw = await readBody(req, MAX_HOOK_BODY);
+    let message: unknown;
+    try {
+      message = raw === null ? undefined : JSON.parse(raw);
+    } catch {
+      message = undefined;
+    }
+    if (message === undefined) {
+      sendJson(res, 400, {
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error' },
+      });
+      return;
+    }
+    const answer = handleMcp(message, {
+      me,
+      flights: registry.list(),
+      notes: services.notes,
+      now: Date.now(),
+    });
+    if (answer === null) res.writeHead(202).end();
+    else sendJson(res, 200, answer);
     return;
   }
 

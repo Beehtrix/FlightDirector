@@ -34,6 +34,8 @@ export interface SpawnOptions {
   rows: number;
   /** This flight's own token for its hook endpoint, given to claude as FD_TOKEN. */
   hookToken: string;
+  /** A constellation member: also connect it to its constellation's board (MCP). */
+  board?: boolean;
 }
 export type SpawnPty = (options: SpawnOptions) => PtyLike;
 
@@ -87,6 +89,8 @@ export interface CreateOptions {
   constellation?: ConstellationRef;
   /** Files it edited before, when resumed or started again in the same worktree. */
   touched?: string[];
+  /** A constellation member's own task, shown to the other members. */
+  task?: string;
 }
 
 /**
@@ -191,6 +195,7 @@ export class FlightRegistry {
         cols: DEFAULT_COLS,
         rows: DEFAULT_ROWS,
         hookToken,
+        ...(options.constellation ? { board: true } : {}),
       });
     } catch (err) {
       // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
@@ -226,6 +231,7 @@ export class FlightRegistry {
         worktree: options.worktree ?? null,
         ...(options.constellation ? { constellation: options.constellation } : {}),
         ...(options.touched?.length ? { touched: options.touched } : {}),
+        ...(options.task ? { task: options.task } : {}),
         stopped: false,
         crashSeen: false,
         hooksMissing: false,

@@ -77,34 +77,44 @@ export function memberPrompt(brief: string, task: string): string {
   return [brief.trim(), task.trim()].filter(Boolean).join('\n\n');
 }
 
-/** Saved member templates (whose prompt is the task) as templates to start, brief included. */
-export function withBrief(templates: readonly FlightTemplate[], brief: string): FlightTemplate[] {
-  return templates.map(({ prompt, ...t }) => {
-    const full = memberPrompt(brief, prompt ?? '');
-    return full ? { ...t, prompt: full } : t;
-  });
+/** Starting a constellation: which one the members join, and the brief their prompts start with. */
+export interface ConstellationStart {
+  ref: ConstellationRef;
+  brief: string;
 }
 
 /**
- * What starting a saved launch sends: its templates, and for a saved constellation, the brief
- * added to each task and a new constellation (`newId` makes its id, a UUID).
+ * A member's first prompt and task, from its template's prompt (which is its task): the prompt is
+ * the brief then the task, and the task alone is kept for the other members to see.
+ */
+export function memberFields(
+  task: string | undefined,
+  brief: string,
+): { prompt?: string; task?: string } {
+  const prompt = memberPrompt(brief, task ?? '');
+  return { ...(prompt ? { prompt } : {}), ...(task?.trim() ? { task: task.trim() } : {}) };
+}
+
+/**
+ * What starting a saved launch sends: its templates, and for a saved constellation, a new
+ * constellation (`newId` makes its id, a UUID) and its brief.
  */
 export function startPlan(
   launch: SavedLaunch,
   newId: () => string,
-): { templates: FlightTemplate[]; constellation?: ConstellationRef } {
+): { templates: FlightTemplate[]; constellation?: ConstellationStart } {
   const c = launch.constellation;
   if (!c) return { templates: launch.flights };
   return {
-    templates: withBrief(launch.flights, c.brief ?? ''),
-    constellation: { id: newId(), name: c.name },
+    templates: launch.flights,
+    constellation: { ref: { id: newId(), name: c.name }, brief: c.brief ?? '' },
   };
 }
 
 /**
  * A constellation's rows as member templates, or a message saying what to fix: one repo, a name,
  * every member in a worktree (its branch, or memberBranch by default) from the base, and each
- * row's own prompt as its task. The brief is added at start (withBrief), not saved in each.
+ * row's own prompt as its task. The brief is added at start (memberFields), not saved in each.
  */
 export function memberTemplatesFrom(
   rows: readonly Row[],

@@ -256,6 +256,33 @@ describe('hooks API', () => {
     const ws = await upgradeStatus(`${base.replace('http', 'ws')}/ws?token=${own}`);
     expect(ws).toBe(401);
   });
+
+  it('serves the constellation board only to a member, with its own hook token', async () => {
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+    const member = registry.create(previous.cwd, { constellation, task: 'Add refunds.' });
+    const loose = registry.create(previous.cwd);
+    const own = hookTokens.get(member.id) as string;
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_flights' } };
+    const res = await call('POST', `/mcp/${member.id}`, list, own);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(JSON.parse(body.result.content[0].text).constellation).toBe('Refunds');
+    // The daemon's API token, another flight's token, and a non-member are all refused.
+    expect((await call('POST', `/mcp/${member.id}`, list)).status).toBe(401);
+    const theirs = hookTokens.get(loose.id) as string;
+    expect((await call('POST', `/mcp/${member.id}`, list, theirs)).status).toBe(401);
+    expect((await call('POST', `/mcp/${loose.id}`, list, theirs)).status).toBe(404);
+    // A notification gets 202 with no body, a GET (no event stream) 405, bad JSON a parse error.
+    const note = { jsonrpc: '2.0', method: 'notifications/initialized' };
+    expect((await call('POST', `/mcp/${member.id}`, note, own)).status).toBe(202);
+    expect((await call('GET', `/mcp/${member.id}`, undefined, own)).status).toBe(405);
+    const bad = await fetch(`${base}/mcp/${member.id}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${own}` },
+      body: '{nope',
+    });
+    expect(bad.status).toBe(400);
+  });
 });
 
 describe('resume API', () => {

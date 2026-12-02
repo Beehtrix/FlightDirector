@@ -6,6 +6,7 @@ import {
   DEFAULT_BRIEF,
   flagValue,
   memberBranch,
+  memberFields,
   memberPrompt,
   memberTemplatesFrom,
   notStartedNote,
@@ -16,7 +17,6 @@ import {
   templatesFrom,
   toggleOwnPrompt,
   uniqueName,
-  withBrief,
 } from './launchForm';
 
 describe('samePath', () => {
@@ -210,15 +210,23 @@ describe('constellation', () => {
     expect(memberPrompt(' ', ' ')).toBe('');
     const t = memberTemplatesFrom(members, shared, c);
     if (typeof t === 'string') throw new Error(t);
-    expect(withBrief(t, c.brief)[1]?.prompt).toBe('Stay in your lane.\n\nBuild the form.');
+    expect(memberFields(t[1]?.prompt, c.brief)).toEqual({
+      prompt: 'Stay in your lane.\n\nBuild the form.',
+      task: 'Build the form.',
+    });
+    expect(memberFields(undefined, ' ')).toEqual({});
+    expect(memberFields(undefined, 'Brief.')).toEqual({ prompt: 'Brief.' });
     const saved: SavedLaunch = { name: 'Checkout', flights: t, constellation: c };
     const loaded = rowsFromLaunch(saved, nextKey);
     expect(loaded.constellation).toEqual(c);
     expect(loaded.rows.map((r) => r.prompt)).toEqual(['Add the endpoint.', 'Build the form.']);
     expect(loaded.shared.prompt).toBe('');
     const plan = startPlan(saved, () => 'id-1');
-    expect(plan.constellation).toEqual({ id: 'id-1', name: 'Checkout rework' });
-    expect(plan.templates[0]?.prompt).toBe('Stay in your lane.\n\nAdd the endpoint.');
+    expect(plan.constellation).toEqual({
+      ref: { id: 'id-1', name: 'Checkout rework' },
+      brief: 'Stay in your lane.',
+    });
+    expect(plan.templates).toBe(t);
     expect(startPlan({ name: 'plain', flights: t }, () => 'unused')).toEqual({ templates: t });
   });
 });
