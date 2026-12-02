@@ -34,6 +34,11 @@ export interface ClientEvents {
   onMissions?: (missions: MissionInfo[]) => void;
   /** A new line in a mission's log. */
   onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
+  /**
+   * An `error` message: the answer to a bad request from this window, or the daemon saying it hit
+   * an unexpected error and carried on. Always written to the console as well.
+   */
+  onError?: (message: string) => void;
 }
 type TileHandler = (msg: TileMessage) => void;
 
@@ -104,8 +109,10 @@ export class DaemonClient {
       else if (msg.type === 'board-notes') events.onBoardNotes?.(msg.constellationId, msg.notes);
       else if (msg.type === 'missions') events.onMissions?.(msg.missions);
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
-      else if (msg.type === 'error') console.error('daemon:', msg.message);
-      else this.#tiles.get(msg.flightId)?.handler(msg);
+      else if (msg.type === 'error') {
+        console.error('daemon:', msg.message);
+        events.onError?.(msg.message);
+      } else this.#tiles.get(msg.flightId)?.handler(msg);
     };
   }
 

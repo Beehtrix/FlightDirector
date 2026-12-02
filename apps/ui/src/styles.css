@@ -574,14 +574,41 @@ body,
   border-bottom: 1px solid var(--line);
 }
 
-.board-disconnected {
+.board-disconnected,
+.board-daemon-error {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.board-disconnected span {
+.board-disconnected > span,
+.board-daemon-error > span {
   flex: 1;
+  min-width: 0;
+}
+
+/* A warning, so amber; red is only for a flight that needs you. */
+.board-daemon-error {
+  border-left: 3px solid var(--amber);
+}
+
+.board-daemon-error .reason {
+  display: block;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-daemon-error button {
+  padding: 3px 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
 }
 
 .board-disconnected button {

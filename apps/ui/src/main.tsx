@@ -33,6 +33,7 @@ import {
   putSettings,
   resumeFlight,
 } from './daemon';
+import { withDaemonError } from './daemonError';
 import type { GitApi } from './GitPanel';
 import { saveQueue } from './inOrder';
 import { Popout } from './Popout';
@@ -149,6 +150,9 @@ function App() {
                 ? { missionLogs: { ...s.missionLogs, [id]: appendLog(s.missionLogs[id], entry) } }
                 : {},
             ),
+          // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
+          onError: (message) =>
+            useBoard.setState((s) => ({ daemonError: withDaemonError(s.daemonError, message) })),
         },
       );
       setState({

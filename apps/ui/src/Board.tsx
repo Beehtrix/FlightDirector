@@ -44,6 +44,7 @@ import {
   overlapsBesideConflicts,
 } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
+import { daemonErrorNotice } from './daemonError';
 import {
   applyPreset,
   FLIGHT_MIME,
@@ -122,6 +123,7 @@ export function Board({
   const poppedOut = useBoard((s) => s.poppedOut);
   const resumeUnsaved = useBoard((s) => s.resumeUnsaved);
   const disconnected = useBoard((s) => s.disconnected);
+  const daemonError = useBoard((s) => s.daemonError);
   const update = useBoard((s) => s.update);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
@@ -650,6 +652,21 @@ export function Board({
                         }}
                       >
                         Reconnect
+                      </button>
+                    </p>
+                  )}
+                  {daemonError && (
+                    <p className="board-notice board-daemon-error" role="status">
+                      <span>
+                        {daemonErrorNotice(daemonError)}
+                        <span className="reason">Last error: {daemonError.reason}</span>
+                      </span>
+                      <button
+                        type="button"
+                        title="Hide this notice. It comes back if the daemon hits another error."
+                        onClick={() => useBoard.setState({ daemonError: null })}
+                      >
+                        Dismiss
                       </button>
                     </p>
                   )}
