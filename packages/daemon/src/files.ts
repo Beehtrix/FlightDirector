@@ -102,6 +102,12 @@ export const MAX_FILE_NAMES = 20_000;
 /** The most folders a walk outside a repo reads, so a huge tree cannot keep it busy. */
 const MAX_WALK_DIRS = 5_000;
 
+/**
+ * The most characters of paths one `git check-ignore` run is given. Windows refuses a command line
+ * over 32,767 characters, so a fixed count of paths fails in a folder of long names.
+ */
+const MAX_ARG_CHARS = 16_000;
+
 /** Folders a walk outside a repo never enters. */
 const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
 
@@ -351,9 +357,20 @@ export class FileService {
     }
     const out = new Set<string>();
     const asked = entries.map((e) => (e.kind === 'dir' ? `${e.path}/` : e.path));
-    for (let i = 0; i < asked.length; i += 200) {
-      for (const p of await check(asked.slice(i, i + 200))) out.add(p.replace(/\/$/, ''));
+    let chunk: string[] = [];
+    let chars = 0;
+    const flush = async () => {
+      for (const p of await check(chunk)) out.add(p.replace(/\/$/, ''));
+      chunk = [];
+      chars = 0;
+    };
+    for (const p of asked) {
+      // Each path costs its length, its quotes, and a space on the command line.
+      if (chunk.length > 0 && chars + p.length + 3 > MAX_ARG_CHARS) await flush();
+      chunk.push(p);
+      chars += p.length + 3;
     }
+    if (chunk.length > 0) await flush();
     return out;
   }
 }

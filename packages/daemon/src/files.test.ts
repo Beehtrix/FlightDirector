@@ -112,6 +112,25 @@ describe('FileService', () => {
     expect(drafts.entries[0]).toMatchObject({ name: 'idea.md', status: 'untracked' });
   });
 
+  it('dims ignored files in a folder whose names add up past one command line', async () => {
+    // 210 names of 170 characters: 200 of them at once is over the 32,767 Windows allows.
+    const long = path.join(repo, 'long');
+    mkdirSync(long);
+    try {
+      writeFileSync(path.join(long, '.gitignore'), '*.tmp\n');
+      for (let i = 0; i < 210; i++) {
+        writeFileSync(path.join(long, `${'x'.repeat(162)}${String(i).padStart(4, '0')}.tmp`), '');
+      }
+      const listed = await files.list(repo, 'long');
+      const tmp = listed.entries.filter((e) => e.name.endsWith('.tmp'));
+      expect(tmp).toHaveLength(210);
+      expect(tmp.filter((e) => !e.ignored)).toEqual([]);
+      expect(listed.entries.find((e) => e.name === '.gitignore')).toMatchObject({ ignored: false });
+    } finally {
+      rmSync(long, { recursive: true, force: true });
+    }
+  });
+
   it('reads files as text, flags binaries, and refuses anything outside the root', async () => {
     expect(await files.read(repo, 'src/app.ts')).toEqual({
       text: 'export const a = 2;\n',
