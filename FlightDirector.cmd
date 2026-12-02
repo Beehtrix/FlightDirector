@@ -1,12 +1,12 @@
 @echo off
 rem Double-click to start FlightDirector from this repo: builds it, then opens the app.
-rem Needs Node 22+ and pnpm on PATH. See README.md.
+rem Needs Node.js 22.12 or later (an even release) and pnpm on PATH. See README.md.
 setlocal
 cd /d "%~dp0"
 
 where pnpm >nul 2>nul
 if errorlevel 1 (
-  echo pnpm was not found on PATH. Install Node.js 22 or later, then run: corepack enable
+  echo pnpm was not found on PATH. Install Node.js 22.12 or later (an even release), then run: corepack enable
   pause
   exit /b 1
 )
