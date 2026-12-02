@@ -1,6 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { capFiles, constellationOverlaps } from './constellation.js';
-import { MAX_TOUCHED } from './protocol.js';
+import {
+  branchSlug,
+  capFiles,
+  constellationOverlaps,
+  landingBranch,
+  memberBranch,
+} from './constellation.js';
+import { BranchName, FlightWorktree, MAX_TOUCHED } from './protocol.js';
+
+describe('branch names', () => {
+  it('makes a branch git accepts from any member or mission name', () => {
+    expect(branchSlug('API v1', 'member')).toBe('api-v1');
+    expect(branchSlug('...', 'member')).toBe('member');
+    // git refuses a branch whose name, or a part of it between slashes, ends in ".lock".
+    expect(memberBranch('Refunds', 'notes.lock')).toBe('constellation/refunds/notes-lock');
+    expect(landingBranch('Fix yarn.lock')).toBe('constellation/fix-yarn-lock/landing');
+    for (const name of ['notes.lock', 'a.LOCK', '.lock', 'x..lock', 'landing', 'ok']) {
+      expect(BranchName.safeParse(memberBranch(name, name)).success, name).toBe(true);
+      expect(BranchName.safeParse(landingBranch(name)).success, name).toBe(true);
+    }
+  });
+
+  it('refuses what git refuses in a part of a branch name', () => {
+    for (const ok of ['main', 'feature/login', 'constellation/a.b/landing', 'v1.2', 'a/b.locked']) {
+      expect(BranchName.safeParse(ok).success, ok).toBe(true);
+    }
+    for (const bad of [
+      '-x',
+      'a..b',
+      'a//b',
+      'a/',
+      'a.',
+      'a.lock',
+      'a.lock/b',
+      'a/.b',
+      '.a',
+      'a b',
+      'a@{1}',
+    ]) {
+      expect(BranchName.safeParse(bad).success, bad).toBe(false);
+    }
+  });
+
+  it("keeps a flight's worktree branch to a branch name, since it is read back from disk", () => {
+    const worktree = { repo: 'C:\\r', path: 'C:\\.flights\\r\\a', branch: 'feature/a' };
+    expect(FlightWorktree.safeParse(worktree).success).toBe(true);
+    expect(FlightWorktree.safeParse({ ...worktree, branch: '--upload-pack=x' }).success).toBe(
+      false,
+    );
+  });
+});
 
 describe('capFiles', () => {
   it('cuts a file list to what the protocol carries', () => {

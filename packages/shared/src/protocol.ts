@@ -84,14 +84,15 @@ export const ClaudeArgs = z
 /**
  * A branch or base ref for a worktree. Stricter than git (which the daemon also asks, through
  * check-ref-format): letters, digits, and . _ / - only, never starting with - (so it can never be
- * read as an option), no "..", "//", "@{", or a trailing "/", ".", or ".lock".
+ * read as an option), no "..", "//", "@{", or a trailing "/" or ".", and no part between slashes
+ * that starts with "." or ends with ".lock" (git refuses both).
  */
 export const BranchName = z
   .string()
   .min(1)
   .max(200)
   .regex(
-    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*[/.]$)(?!.*\.lock$)[A-Za-z0-9._/-]+$/,
+    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*\/\.)(?!.*[/.]$)(?!.*\.lock(?:\/|$))[A-Za-z0-9._/-]+$/,
     'not a valid branch name',
   );
 
@@ -108,7 +109,8 @@ export const FlightWorktree = z.object({
   repo: z.string(),
   /** The worktree folder. */
   path: z.string(),
-  branch: z.string(),
+  // Always a launch's branch (WorktreeSpec), and read back from flights.json on resume.
+  branch: BranchName,
   /**
    * What the branch was launched from (the launch's base, or the branch the repo had checked out),
    * so the Git panel compares against it. Missing for worktrees made before it was kept.
