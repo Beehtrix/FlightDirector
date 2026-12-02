@@ -84,7 +84,9 @@ export class JsonFileWriter {
 /**
  * Renames a file that failed to load to `<name>.corrupt-<time><ext>` next to it, so the next save
  * cannot destroy what the user had, and logs it. False if it could not be renamed: then the caller
- * must not save over the file either.
+ * must not save over the file either. A file that is no longer there was kept aside by another
+ * reader of the same file a moment ago (several requests read settings.json as the app opens),
+ * so there is nothing left to save over and it counts as kept.
  */
 export async function keepAside(file: string, reason: string): Promise<boolean> {
   const { dir, name, ext, base } = path.parse(file);
@@ -94,6 +96,7 @@ export async function keepAside(file: string, reason: string): Promise<boolean> 
     console.error(`daemon: ${base} could not be loaded (${reason}); kept it as ${aside}`);
     return true;
   } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return true;
     console.error(`daemon: ${base} could not be loaded (${reason}) or kept aside:`, err);
     return false;
   }

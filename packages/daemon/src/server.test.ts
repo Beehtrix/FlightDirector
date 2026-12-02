@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { ServerMessage } from '@fd/shared';
@@ -444,6 +445,26 @@ describe('hooks API', () => {
       body: '{nope',
     });
     expect(bad.status).toBe(400);
+  });
+
+  it('stops serving the board to a flight that has ended', async () => {
+    // Its token is in the environment of everything the flight ran, and a program can outlive
+    // it. Stop means stop: an ended Director must not go on running its crew.
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+    const member = registry.create(previous.cwd, { constellation, name: 'api' });
+    const own = hookTokens.get(member.id) as string;
+    const post = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'post_note', arguments: { text: 'still here' } },
+    };
+    expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
+    expect((await call('POST', `/flights/${member.id}/stop`)).status).toBe(200);
+    await vi.waitFor(() => expect(registry.info(member.id).exit).not.toBeNull());
+    const res = await call('POST', `/mcp/${member.id}`, post, own);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'this flight has ended' });
   });
 });
 
@@ -1001,6 +1022,24 @@ function upgradeStatus(url: string): Promise<number | 'open'> {
   });
 }
 
+/** The status line an upgrade request for `target`, sent as written, is answered with. */
+function rawUpgrade(target: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(new URL(base).port), '127.0.0.1', () => {
+      socket.write(
+        `GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+      );
+    });
+    let answer = '';
+    socket.on('data', (chunk) => {
+      answer += chunk.toString();
+    });
+    socket.on('close', () => resolve(answer.split('\r\n')[0] ?? ''));
+    socket.on('error', reject);
+  });
+}
+
 describe('websocket', () => {
   it('refuses an upgrade without the token, with a wrong one, or on another path', async () => {
     const ws = base.replace('http', 'ws');
@@ -1008,6 +1047,23 @@ describe('websocket', () => {
     expect(await upgradeStatus(`${ws}/ws?token=${'x'.repeat(64)}`)).toBe(401);
     expect(await upgradeStatus(`${ws}/other?token=${TOKEN}`)).toBe(401);
     expect(await upgradeStatus(`${ws}/ws?token=${TOKEN}`)).toBe('open');
+  });
+
+  it('refuses an upgrade whose target is not a URL, and keeps serving', async () => {
+    // Any local program can send this without the token; it must never stop the daemon.
+    for (const target of ['//', '/\\', '//[']) {
+      expect(await rawUpgrade(target)).toMatch(/^HTTP\/1\.1 401 /);
+    }
+    expect((await call('GET', '/flights')).status).toBe(200);
+  });
+
+  it('closes a socket that sends a frame over the limit, and keeps serving', async () => {
+    const socket = await openSocket();
+    const closed = new Promise<number>((resolve) => socket.ws.once('close', resolve));
+    socket.ws.on('error', () => {});
+    socket.send('x'.repeat(2 * 1024 * 1024));
+    expect(await closed).toBe(1009);
+    expect((await call('GET', '/flights')).status).toBe(200);
   });
 
   it('sends the flight list to a subscriber', async () => {
@@ -1256,6 +1312,19 @@ describe('HTTP limits', () => {
       );
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('answers a path that cannot be decoded with 400, never 500', async () => {
+    // Nothing went wrong in the daemon. A flight route checks the token first, so without it
+    // the answer there is still 401.
+    expect((await call('DELETE', '/flights/%zz')).status).toBe(400);
+    expect((await call('DELETE', '/flights/%zz', undefined, 'x'.repeat(64))).status).toBe(401);
+    for (const target of ['/hooks/%zz', '/mcp/%zz', '//']) {
+      for (const token of [TOKEN, 'x'.repeat(64)]) {
+        const res = await call('POST', target, {}, token);
+        expect([target, res.status]).toEqual([target, 400]);
+      }
     }
   });
 

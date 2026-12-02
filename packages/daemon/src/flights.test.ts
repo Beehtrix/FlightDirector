@@ -306,6 +306,36 @@ describe('FlightRegistry', () => {
     expect(sub.msgs).toHaveLength(2);
   });
 
+  it('keeps its own state and its subscribers when a listener throws', async () => {
+    // Listeners run inside hook requests and PTY exit events. One that throws must not lose the
+    // status change, fail the hook, or escape from the exit event, where nothing would catch it.
+    const { registry, ptys } = setup();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const later: string[] = [];
+    registry.onChange(() => {
+      throw new Error('change listener');
+    });
+    registry.onChange(() => later.push('change'));
+    registry.onHook(() => {
+      throw new Error('hook listener');
+    });
+    registry.onHook((_, payload) => later.push(payload.hook_event_name));
+    const sub = collector();
+    registry.subscribeFlights(sub);
+
+    const { id } = registry.create(CWD);
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ id, status: 'starting' }] });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).status).toBe('working');
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ status: 'working' }] });
+    ptys[0]?.emitExit(0);
+    await vi.waitFor(() => expect(registry.info(id).status).toBe('exited'));
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ status: 'exited' }] });
+    expect(later).toEqual(['change', 'UserPromptSubmit', 'change', 'change']);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
   it('moves to exited or error on PTY exit and ignores later hooks', async () => {
     const { registry, ptys } = setup();
     const a = registry.create(CWD);
@@ -488,6 +518,21 @@ describe('launch options', () => {
     registry.hook(id, { hook_event_name: 'SessionStart' });
     expect(pty.writes).toHaveLength(2);
     expect(registry.create(CWD).promptPending).toBe(false);
+  });
+
+  it('stops saying a first prompt is waiting once the user sent a prompt of their own', () => {
+    // SessionStart is the one hook that needs curl, so it can be the only one missing. The first
+    // prompt is then never typed, and the user's own prompt drops it: nothing is waiting any more
+    // (a Director's notes are held back for as long as the flag says one is).
+    const { pty, registry } = promptRegistry();
+    const { id } = registry.create(CWD, { prompt: 'fix it' });
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id)).toMatchObject({ promptPending: false, status: 'working' });
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ promptPending: false }] });
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(pty.writes).toEqual([]);
   });
 
   it('types a hand-sent first prompt again at SessionStart if Claude never took it', () => {

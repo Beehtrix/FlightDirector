@@ -292,7 +292,7 @@ export class FlightRegistry {
   hook(flightId: string, payload: HookPayload): void {
     const flight = this.#flights.get(flightId);
     if (!flight) return;
-    for (const listener of this.#hookListeners) listener(flightId, payload);
+    for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
     let changed = false;
     flight.hooked = true;
     if (flight.info.hooksMissing) {
@@ -309,8 +309,14 @@ export class FlightRegistry {
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;
-      // Whatever Claude took, a first prompt typed by hand is no longer waiting.
+      // Whatever Claude took, a first prompt typed by hand is no longer waiting. Nor is one that
+      // was never typed (SessionStart did not arrive): it is dropped here, so the flag must not
+      // go on saying it waits.
       flight.prompt = null;
+      if (flight.info.promptPending) {
+        flight.info.promptPending = false;
+        changed = true;
+      }
     }
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;
@@ -574,7 +580,7 @@ export class FlightRegistry {
   }
 
   #pushList(): void {
-    for (const listener of this.#changeListeners) listener();
+    for (const listener of this.#changeListeners) guarded(listener);
     const msg: ServerMessage = { type: 'flights', flights: this.list() };
     for (const sub of this.#listSubscribers) sub.send(msg);
   }
@@ -595,6 +601,20 @@ function ignoreIfExited(action: () => void): void {
     action();
   } catch (err) {
     if (!(err instanceof Error && /exited/i.test(err.message))) throw err;
+  }
+}
+
+/**
+ * Runs a listener and logs what it throws. Listeners (missions, the git panel, saving for resume)
+ * run inside hook requests and PTY exit events: one that throws must not lose the flight's own
+ * state change, fail the hook, or escape from an exit event, where nothing would catch it and the
+ * daemon would end with every flight.
+ */
+function guarded(run: () => void): void {
+  try {
+    run();
+  } catch (err) {
+    console.error('daemon: a flight listener failed:', err);
   }
 }
 
