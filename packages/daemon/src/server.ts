@@ -32,7 +32,13 @@ import { type GitService, RequestError } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
-import { insidePath, type WorktreeRepoStore, type WorktreeService } from './worktrees.js';
+import {
+  GIT_CONCURRENCY,
+  insidePath,
+  mapLimit,
+  type WorktreeRepoStore,
+  type WorktreeService,
+} from './worktrees.js';
 
 // Saved layouts are the largest bodies: up to 50 dockview layouts of a few KB each.
 const MAX_BODY = 1024 * 1024;
@@ -480,12 +486,11 @@ async function handleHttp(
  * repos it made launch worktrees in.
  */
 async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree[]> {
-  return Promise.all(
-    (await listLaunchWorktrees(services)).map(async (w) => ({
-      ...w,
-      changes: await services.worktrees.changes(w).catch(() => null),
-    })),
-  );
+  // A full git status in each, so a few at a time.
+  return mapLimit(await listLaunchWorktrees(services), GIT_CONCURRENCY, async (w) => ({
+    ...w,
+    changes: await services.worktrees.changes(w).catch(() => null),
+  }));
 }
 
 /** launchWorktrees without the uncommitted change counts, which cost a git status in each one. */

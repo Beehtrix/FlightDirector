@@ -169,26 +169,30 @@ export class WorktreeService {
    * worktree. A folder that is not in a repo is skipped.
    */
   async list(folders: readonly string[], root?: string): Promise<ListedLaunchWorktree[]> {
-    const found: ListedLaunchWorktree[] = [];
+    // Many folders share a repo (flights, resume offers, saved launches): find each folder's top
+    // (cached), then list each top once, a few at a time.
+    const tops = new Map<string, string>();
+    const found = await mapLimit([...new Set(folders)], GIT_CONCURRENCY, (f) =>
+      this.#git.cachedRoot(f),
+    );
+    for (const top of found) if (top) tops.set(pathKey(top), top);
+    const listings = await mapLimit([...tops.values()], GIT_CONCURRENCY, (top) =>
+      this.#run(top, ['worktree', 'list', '--porcelain']).then(parseWorktreeList, () => []),
+    );
+    // A linked worktree's top lists the same repo as its main one: keep each repo once.
     const repos = new Set<string>();
-    for (const folder of new Set(folders)) {
-      const top = await this.#git.root(folder);
-      if (!top) continue;
-      const listed = await this.#run(top, ['worktree', 'list', '--porcelain']).then(
-        parseWorktreeList,
-        () => [],
-      );
+    const out: ListedLaunchWorktree[] = [];
+    for (const listed of listings) {
       const main = listed[0];
-      const key = process.platform === 'win32' ? main?.path.toLowerCase() : main?.path;
-      if (!main || !key || repos.has(key)) continue;
-      repos.add(key);
+      if (!main || repos.has(pathKey(main.path))) continue;
+      repos.add(pathKey(main.path));
       for (const w of listed.slice(1)) {
         if (inWorktreeFolder(w.path, main.path, root)) {
-          found.push({ repo: main.path, path: w.path, branch: w.branch });
+          out.push({ repo: main.path, path: w.path, branch: w.branch });
         }
       }
     }
-    return found;
+    return out;
   }
 
   /**
@@ -225,6 +229,27 @@ export class WorktreeService {
       worktree.path,
     ]);
   }
+}
+
+/** How many git processes the worktree list runs at once. */
+export const GIT_CONCURRENCY = 4;
+
+/** `fn` over `items`, at most `limit` at a time, with results in the items' order. */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
 const MAX_WORKTREE_REPOS = 200;

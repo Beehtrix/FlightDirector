@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Settings lists launch worktrees faster with many flights and resume offers: each repo is listed once, a few at a time, instead of two git runs per folder one after another.
 - While the board is closed to the tray, the Git and Files views and open diff and file tabs no longer run git on every repo change; they catch up once when the board is shown again.
 - When a flight's repo holds your home folder (because the home folder is itself a git repo), the Git and Files views no longer rerun a full `git status` every time FlightDirector saves its own data or Claude writes a session file.
 - A hook event with a very long message (for example an MCP request over 4096 characters) still turns the flight red: the message is cut for display instead of the whole event being refused.
