@@ -46,8 +46,7 @@ describe('shutdownDaemon', () => {
     await resume.settled();
 
     let closed = false;
-    shutdownDaemon(resume, registry, { close: () => (closed = true) } as never);
-    await resume.settled();
+    await shutdownDaemon(resume, registry, { close: () => (closed = true) } as never);
 
     expect(closed).toBe(true);
     const saved = JSON.parse(await readFile(file, 'utf8')) as { id: string; sessionId: string }[];
@@ -57,11 +56,34 @@ describe('shutdownDaemon', () => {
   it('stops recording before it stops the flights', () => {
     // A killed PTY's exit can arrive at any time after kill; it must find flights.json frozen.
     const calls: string[] = [];
-    shutdownDaemon(
-      { freeze: () => calls.push('freeze') },
+    void shutdownDaemon(
+      { freeze: () => calls.push('freeze'), settled: async () => {} },
       { shutdown: () => calls.push('shutdown') },
       { close: () => calls.push('close') } as never,
     );
     expect(calls).toEqual(['freeze', 'shutdown', 'close']);
+  });
+
+  it('waits for pending store writes before it resolves, but not forever', async () => {
+    const resume = { freeze: () => {}, settled: async () => {} };
+    const registry = { shutdown: () => {} };
+    const server = { close: () => {} } as never;
+    let written = false;
+    const slow = {
+      settled: () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            written = true;
+            resolve();
+          }, 30),
+        ),
+    };
+    await shutdownDaemon(resume, registry, server, [slow], 1000);
+    expect(written).toBe(true);
+
+    const stuck = { settled: () => new Promise<void>(() => {}) };
+    const started = Date.now();
+    await shutdownDaemon(resume, registry, server, [stuck], 50);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });

@@ -80,6 +80,11 @@ export class JsonStore<T> {
     return salvaged.data;
   }
 
+  /** Resolves once every queued write has finished (at once for an in-memory store). */
+  settled(): Promise<void> {
+    return this.#writer?.settled() ?? Promise.resolve();
+  }
+
   put(value: T): Promise<void> {
     if (!this.#writer) {
       this.#memory = value;

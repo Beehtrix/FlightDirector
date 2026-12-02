@@ -42,6 +42,11 @@ const gitWatch = new GitWatch(
 );
 wireGitWatch(registry, gitWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
+const launches = new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null);
+const worktreeRepos = new WorktreeRepoStore(
+  dataDir ? path.join(dataDir, 'worktree-repos.json') : null,
+);
+const recent = new RecentStore(dataDir ? path.join(dataDir, 'recent.json') : null);
 const server = createDaemonServer(token, {
   registry,
   layouts,
@@ -49,10 +54,10 @@ const server = createDaemonServer(token, {
   git,
   settings,
   files: new FileService(git),
-  launches: new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null),
+  launches,
   worktrees: new WorktreeService(git),
-  worktreeRepos: new WorktreeRepoStore(dataDir ? path.join(dataDir, 'worktree-repos.json') : null),
-  recent: new RecentStore(dataDir ? path.join(dataDir, 'recent.json') : null),
+  worktreeRepos,
+  recent,
 });
 
 listenLocal(server).then(
@@ -71,8 +76,14 @@ let stopping = false;
 function shutdown(): void {
   if (stopping) return;
   stopping = true;
-  shutdownDaemon(resume, registry, server);
-  process.exit(0);
+  // Pending JSON writes finish first (bounded), so the last change before Quit is kept.
+  void shutdownDaemon(resume, registry, server, [
+    layouts,
+    settings,
+    launches,
+    worktreeRepos,
+    recent,
+  ]).finally(() => process.exit(0));
 }
 
 // The parent holds our stdin open. When it closes (parent quit or crashed), stop all flights.
