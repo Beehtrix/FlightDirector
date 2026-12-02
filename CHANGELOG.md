@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Removing a worktree that two exited flights share (launching again reuses it) now clears both, so the other row no longer offers Resume into a folder that is gone. Removal from a flight's row and from Settings follow the same rules, and both refuse while any running flight is in the worktree.
 - A flight you interrupt with Esc, or whose permission prompt you decline with Esc, no longer stays working or red until its next prompt: it shows done once Claude has waited about a minute (Claude Code's `idle_prompt` notification), since an interrupted turn sends no `Stop`.
 - Quit and **Restart to update** now ask before closing the board when a file in the Files view has unsaved changes, not only when a flight is working. If the daemon stops unexpectedly, its Restart dialog says that unsaved editor changes will be lost.
 - The Files view opens a file that is not UTF-8 text (for example an older ANSI `.bat` or `.ini`) read-only and says why, instead of letting a save replace every accented or special character in it.

@@ -4,6 +4,7 @@ import {
   CreateFlightRequest,
   DiffSpec,
   type FlightInfo,
+  type FlightWorktree,
   HookPayload,
   LaunchesState,
   type LaunchWorktree,
@@ -207,30 +208,7 @@ async function handleHttp(
       sendJson(res, 409, { error: 'the flight is still running' });
       return;
     }
-    // Launching again reuses a worktree, so another flight may be running in this one.
-    const sharing = registry
-      .list()
-      .find((f) => f.id !== id && f.exit === null && f.worktree?.path === info.worktree?.path);
-    if (sharing) {
-      sendJson(res, 409, {
-        error: `${sharing.name ?? 'another flight'} is running in this worktree`,
-      });
-      return;
-    }
-    try {
-      const force = searchParams.get('force') === '1';
-      const changes = force ? 0 : await worktrees.changes(info.worktree);
-      if (changes > 0) {
-        sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
-        return;
-      }
-      await worktrees.remove(info.worktree, force);
-      registry.clearWorktree(id);
-      sendJson(res, 200, {});
-    } catch (err) {
-      if (!(err instanceof RequestError)) throw err;
-      sendJson(res, 400, { error: err.message });
-    }
+    await removeWorktree(res, services, info.worktree, searchParams.get('force') === '1');
     return;
   }
 
@@ -545,8 +523,7 @@ async function removeLaunchWorktree(
   services: DaemonServices,
   body: RemoveWorktreeRequest,
 ): Promise<void> {
-  const { registry, worktrees } = services;
-  // Only the target's changes are counted, below.
+  // Only the target's changes are counted, in removeWorktree.
   const target = (await listLaunchWorktrees(services)).find(
     (w) => w.repo === body.repo && w.path === body.path,
   );
@@ -554,25 +531,46 @@ async function removeLaunchWorktree(
     sendJson(res, 404, { error: `not a launch worktree: ${body.path}` });
     return;
   }
-  if (target.inUse) {
-    sendJson(res, 409, { error: 'a running flight is in this worktree' });
+  await removeWorktree(res, services, target, body.force ?? false);
+}
+
+/**
+ * Remove a worktree, for a flight's Remove worktree and for Settings. Refused while a running
+ * flight is in it (launching again reuses a worktree, and a plain flight can be started in one).
+ * Without `force`, one with uncommitted changes is kept and the answer says how many. Every flight
+ * that had it is cleared, since several exited flights can share one. The branch is always kept.
+ */
+async function removeWorktree(
+  res: http.ServerResponse,
+  services: DaemonServices,
+  target: Pick<FlightWorktree, 'repo' | 'path'>,
+  force: boolean,
+): Promise<void> {
+  const { registry, worktrees } = services;
+  const within = (p: string | undefined) => p !== undefined && insidePath(p, target.path);
+  const running = registry
+    .list()
+    .find((f) => f.exit === null && (within(f.cwd) || within(f.worktree?.path)));
+  if (running) {
+    sendJson(res, 409, {
+      error: `${running.name ?? 'a running flight'} is running in this worktree`,
+    });
     return;
   }
   try {
-    const changes = body.force ? 0 : await worktrees.changes(target);
+    const changes = force ? 0 : await worktrees.changes(target);
     if (changes > 0) {
       sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
       return;
     }
-    await worktrees.remove(target, body.force ?? false);
+    await worktrees.remove(target, force);
   } catch (err) {
     if (!(err instanceof RequestError)) throw err;
     sendJson(res, 400, { error: err.message });
     return;
   }
-  // Exited flights that had it no longer do.
   for (const f of registry.list()) {
-    if (f.worktree && insidePath(f.worktree.path, target.path)) registry.clearWorktree(f.id);
+    if (within(f.worktree?.path)) registry.clearWorktree(f.id);
   }
   sendJson(res, 200, {});
 }

@@ -509,6 +509,30 @@ describe('worktree launch and removal', () => {
     expect(existsSync(tree)).toBe(true);
   });
 
+  it('clears every exited flight that shared a removed worktree', async () => {
+    const first = await launch('api');
+    await stop(first.id);
+    const again = await launch('api');
+    expect(again.cwd).toBe(first.cwd);
+    await stop(again.id);
+    expect((await call('DELETE', `/flights/${first.id}/worktree`)).status).toBe(200);
+    expect(registry.info(first.id).worktreeRemoved).toBe(true);
+    expect(registry.info(again.id).worktreeRemoved).toBe(true);
+  });
+
+  it('refuses to remove a worktree a plain running flight is in, from either route', async () => {
+    const flight = await launch('api');
+    await stop(flight.id);
+    const plain = await call('POST', '/flights', { cwd: flight.cwd, name: 'plain' });
+    expect(plain.status).toBe(201);
+    const fromRow = await call('DELETE', `/flights/${flight.id}/worktree`);
+    expect(fromRow.status).toBe(409);
+    expect((await fromRow.json()).error).toMatch(/plain is running/);
+    const fromSettings = await call('POST', '/worktrees/remove', { repo, path: flight.cwd });
+    expect(fromSettings.status).toBe(409);
+    expect(existsSync(flight.cwd)).toBe(true);
+  });
+
   it('removes a clean worktree without force', async () => {
     const flight = await launch('api');
     await stop(flight.id);
