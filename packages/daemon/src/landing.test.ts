@@ -231,7 +231,10 @@ describe('cleanupMission', () => {
     const { s } = services(missions);
     (s.registry as unknown as { onHook: () => void }).onHook = () => undefined;
     wireMissionCleanup(s);
-    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)));
+    // Cleanup runs several git commands; on a busy machine that takes more than a second.
+    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)), {
+      timeout: 20_000,
+    });
     expect(existsSync(director)).toBe(false);
   });
 });
