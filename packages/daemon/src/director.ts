@@ -92,8 +92,18 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'crew_status',
     description:
-      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and its last message. Also the notes members posted since your last crew_status (read_notes reads them all).",
+      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and the start of its last message (member_report has all of it). Also the notes members posted since your last crew_status (read_notes reads them all).",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'member_report',
+    description:
+      "A member's last message in full, as it ended its latest turn. Use it when the turn report FlightDirector typed to you was cut, or before merging a member whose caveats you have not read.",
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+    },
   },
   {
     name: 'set_owner',
@@ -154,6 +164,8 @@ export interface DirectorServices {
   notes: NoteBoard;
   /** Edits refused so far, so set_owner can tell a member a file is open to it now. */
   refusals: RefusedEdits;
+  /** Each member's last message in full, for member_report. */
+  reports: MemberReports;
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -439,7 +451,9 @@ export async function callDirectorTool(
   const found = missionOf(s, me);
   if (isResult(found)) return found;
   const mission = found;
-  if (missionEnded(mission) && tool !== 'crew_status' && tool !== 'log') {
+  // Reading and logging go on after the end, while the Director answers the user's questions.
+  const afterEnd = ['crew_status', 'member_report', 'log'];
+  if (missionEnded(mission) && !afterEnd.includes(tool)) {
     return error(
       mission.landedAt !== null
         ? 'This mission has already landed, so it is over. For more work, the user starts a new mission.'
@@ -538,6 +552,27 @@ export async function callDirectorTool(
 
     case 'crew_status':
       return ok(await crewStatus(s, mission, flights, me));
+
+    case 'member_report': {
+      const name = str('name');
+      const mine = missionFlights(mission.id, flights).members.filter((m) =>
+        sameName(flightName(m), name),
+      );
+      if (mine.length === 0) {
+        return error(
+          mission.plan?.members.some((m) => sameName(m.name, name))
+            ? `${name} has not been started, so it has no report.`
+            : `${name || 'That member'} is not a member of this mission.`,
+        );
+      }
+      // A member stopped and started again has a flight for each start: the newest report.
+      const report = mine.map((m) => s.reports.get(m.id)).findLast((r) => r !== undefined);
+      return report === undefined
+        ? error(
+            `${name} has not finished a turn since FlightDirector started, so there is no report to read. Ask it with send_member.`,
+          )
+        : ok(report);
+    }
 
     case 'set_owner': {
       const parsed = OwnedPath.safeParse(str('path'));
@@ -907,19 +942,45 @@ export async function abandonMission(
   await cleanup(missionId);
 }
 
+/** How much of a member's last message the Director is typed when its turn ends, in characters. */
+export const MAX_TURN_REPORT = 4000;
+/** How much of it the mission log line the user sees carries. */
+export const MAX_LOGGED_REPORT = 300;
+/** How much of it is kept for member_report. */
+export const MAX_KEPT_REPORT = 100_000;
+
+/** Each member flight's last message, by flight id, kept in memory for member_report. */
+export type MemberReports = Map<string, string>;
+
 /**
- * Tells a mission's Director what happens to its crew: a member finishing a turn (with the start
- * of its last message), or ending (exited, stopped, or crashed).
+ * A member's last message as the Director is typed it: on one line, at most `max` characters,
+ * and when it is cut, how much is missing and where to read it all.
+ */
+export function turnReport(message: string, member: string, max = MAX_TURN_REPORT): string {
+  const line = message.trim().replace(/\s+/g, ' ');
+  if (line.length <= max) return line;
+  return `${line.slice(0, max)} [cut here: ${line.length - max} more characters; member_report("${member}") returns it all]`;
+}
+
+/**
+ * Tells a mission's Director what happens to its crew: a member finishing a turn (with its last
+ * message, cut only when it is very long), or ending (exited, stopped, or crashed).
  */
 export function wireDirectorNotes(
   registry: FlightRegistry,
   missions: MissionService,
   inbox: DirectorInbox,
   outbox: MemberOutbox,
+  reports: MemberReports,
 ): void {
   const ended = new Set<string>();
   registry.onChange(() => {
-    for (const f of registry.list()) {
+    const flights = registry.list();
+    // A closed flight's report goes with it.
+    for (const id of reports.keys()) {
+      if (!flights.some((f) => f.id === id)) reports.delete(id);
+    }
+    for (const f of flights) {
       const missionId = f.constellation?.id;
       if (!f.exit || ended.has(f.id) || f.role === 'director' || !missionId) continue;
       ended.add(f.id);
@@ -936,7 +997,10 @@ export function wireDirectorNotes(
     const f = registry.list().find((x) => x.id === flightId);
     const missionId = f?.constellation?.id;
     if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
-    const said = payload.last_assistant_message?.trim().replace(/\s+/g, ' ').slice(0, 300);
+    const message = payload.last_assistant_message?.trim() ?? '';
+    if (message) reports.set(f.id, message.slice(0, MAX_KEPT_REPORT));
+    const said = turnReport(message, flightName(f));
+    const short = message.replace(/\s+/g, ' ').slice(0, MAX_LOGGED_REPORT);
     // A note held for it is typed first (once this Stop has made it done), so the Director
     // hears of the turn knowing the member is already on the next one.
     outbox.after(f.id, (typed) => {
@@ -950,7 +1014,7 @@ export function wireDirectorNotes(
     void missions.log(missionId, {
       kind: 'member',
       member: flightName(f),
-      text: `Finished a turn${said ? `: ${said}` : '.'}`,
+      text: `Finished a turn${short ? `: ${short}` : '.'}`,
     });
   });
 }

@@ -33,6 +33,7 @@ import {
   DirectorInbox,
   type DirectorServices,
   MemberOutbox,
+  type MemberReports,
   wireDirectorNotes,
   wireMissionCleanup,
 } from './director.js';
@@ -222,6 +223,7 @@ function directorServices(
     outbox: MemberOutbox;
     notes: NoteBoard;
     refusals: RefusedEdits;
+    reports: MemberReports;
   },
 ): DirectorServices {
   const { registry, recent } = services;
@@ -235,6 +237,7 @@ function directorServices(
     outbox: services.outbox,
     notes: services.notes,
     refusals: services.refusals,
+    reports: services.reports,
     create: async (cwd, options) => {
       const flight = registry.create(cwd, options);
       await recent
@@ -255,10 +258,12 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   };
   const inbox = new DirectorInbox(given.registry, services.missions);
   const outbox = new MemberOutbox(given.registry, services.missions, inbox);
-  wireDirectorNotes(given.registry, services.missions, inbox, outbox);
+  const reports: MemberReports = new Map();
+  wireDirectorNotes(given.registry, services.missions, inbox, outbox, reports);
   const refusals = new RefusedEdits();
-  const { cleanup } = wireMissionCleanup(directorServices({ ...services, outbox, refusals }));
-  const full = { ...services, inbox, outbox, refusals, cleanup };
+  const stores = { outbox, refusals, reports };
+  const { cleanup } = wireMissionCleanup(directorServices({ ...services, ...stores }));
+  const full = { ...services, ...stores, inbox, cleanup };
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -411,6 +416,7 @@ type Services = DaemonServices & {
   inbox: DirectorInbox;
   outbox: MemberOutbox;
   refusals: RefusedEdits;
+  reports: MemberReports;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
 };

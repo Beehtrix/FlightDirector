@@ -11,7 +11,10 @@ import {
   type DirectorServices,
   MAX_HELD_NOTE,
   MAX_QUEUED_NOTES,
+  MAX_TURN_REPORT,
   MemberOutbox,
+  type MemberReports,
+  turnReport,
   wireDirectorNotes,
 } from './director.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
@@ -125,6 +128,7 @@ async function setup(name: string, cap = 2) {
   const outbox = new MemberOutbox(fake.registry, missions, inbox, 10);
   const notes = new NoteBoard();
   const refusals = new RefusedEdits();
+  const reports: MemberReports = new Map();
   const s: DirectorServices = {
     registry: fake.registry,
     missions,
@@ -136,6 +140,7 @@ async function setup(name: string, cap = 2) {
     outbox,
     notes,
     refusals,
+    reports,
   };
   const { mission, director } = await startMission(
     { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
@@ -145,7 +150,20 @@ async function setup(name: string, cap = 2) {
   const me = fake.flights.find((f) => f.id === director.id) as FlightInfo;
   const call = (tool: string, args: Record<string, unknown> = {}) =>
     callDirectorTool(s, me, tool, args);
-  return { ...fake, s, missions, mission, me, call, inbox, outbox, notes, refusals, created };
+  return {
+    ...fake,
+    s,
+    missions,
+    mission,
+    me,
+    call,
+    inbox,
+    outbox,
+    notes,
+    refusals,
+    reports,
+    created,
+  };
 }
 
 const plan = {
@@ -397,7 +415,7 @@ describe('Director tools', () => {
 describe('MemberOutbox', () => {
   const crewOf = async (name: string) => {
     const t = await setup(name, 3);
-    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox, t.reports);
     await t.call('propose_plan', plan);
     await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
     await t.call('start_member', { name: 'api' });
@@ -480,7 +498,7 @@ describe('MemberOutbox', () => {
 describe('DirectorInbox', () => {
   it('holds notes until the Director is idle or done, then sends them together', async () => {
     const t = await setup('Inbox', 3);
-    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox, t.reports);
     t.inbox.tell(t.mission.id, 'One.');
     expect(t.prompts).toEqual([]);
     t.me.status = 'done';
@@ -529,7 +547,7 @@ describe('DirectorInbox', () => {
 
   it('tells the Director when a member finishes a turn or ends', async () => {
     const t = await setup('Notes', 3);
-    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox, t.reports);
     await t.call('propose_plan', plan);
     await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
     await t.call('start_member', { name: 'web' });
@@ -539,5 +557,60 @@ describe('DirectorInbox', () => {
     Object.assign(web, { exit: { exitCode: 1 }, status: 'error' });
     t.change();
     expect(t.inbox.queued(t.mission.id)).toContain('web exited (code 1).');
+  });
+
+  it('cuts a turn report only when it is very long, and says how much is missing', () => {
+    expect(turnReport('  Built\n\nthe   form. ', 'web')).toBe('Built the form.');
+    expect(turnReport('a'.repeat(MAX_TURN_REPORT), 'web')).toHaveLength(MAX_TURN_REPORT);
+    expect(turnReport(`${'a'.repeat(MAX_TURN_REPORT)}bcd`, 'web')).toBe(
+      `${'a'.repeat(MAX_TURN_REPORT)} [cut here: 3 more characters; member_report("web") returns it all]`,
+    );
+    expect(turnReport('', 'web')).toBe('');
+  });
+
+  it('types the Director the whole report, logs a short form, and keeps it all for member_report (#220)', async () => {
+    const t = await setup('Reports', 3);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox, t.reports);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    expect((await t.call('member_report', { name: 'web' })).text).toMatch(/has not been started/);
+    expect((await t.call('member_report', { name: 'nobody' })).text).toMatch(/not a member/);
+    await t.call('start_member', { name: 'web' });
+    const web = t.flights.at(-1) as FlightInfo;
+    expect(await t.call('member_report', { name: 'web' })).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/has not finished a turn/),
+    });
+    // Caveats come last in a report: the end must reach the Director.
+    const report = `Done.\n\n${'Detail. '.repeat(100)}\nThings to know: the hookup in server.ts is missing.`;
+    t.hook(web.id, { hook_event_name: 'Stop', last_assistant_message: report });
+    const [typed] = t.inbox.queued(t.mission.id);
+    expect(typed).toMatch(/^web finished a turn: Done\. Detail\./);
+    expect(typed).toMatch(/Things to know: the hookup in server\.ts is missing\.$/);
+    const logged = (await t.missions.readLog(t.mission.id)).at(-1);
+    expect(logged?.text).toHaveLength('Finished a turn: '.length + 300);
+    expect((await t.call('member_report', { name: 'WEB' })).text).toBe(report);
+    // A very long one is cut for the prompt, with what is missing; the tool still has it all.
+    const long = `${'x'.repeat(MAX_TURN_REPORT + 50)} The end.`;
+    t.hook(web.id, { hook_event_name: 'Stop', last_assistant_message: long });
+    expect(t.inbox.queued(t.mission.id).at(-1)).toMatch(
+      /x \[cut here: 59 more characters; member_report\("web"\) returns it all\]$/,
+    );
+    expect((await t.call('member_report', { name: 'web' })).text).toBe(long);
+    // Still readable once the mission is over, and gone with the flight's row.
+    await t.missions.update(t.mission.id, (r) => ({ ...r, landedAt: 1 }));
+    expect((await t.call('member_report', { name: 'web' })).isError).toBeFalsy();
+    t.flights.splice(t.flights.indexOf(web), 1);
+    t.change();
+    expect(t.reports.size).toBe(0);
+  });
+
+  it('refuses member_report to a member', async () => {
+    const t = await setup('Report Guard', 3);
+    const member = { ...t.me, role: undefined, id: 'member' } as FlightInfo;
+    expect(await callDirectorTool(t.s, member, 'member_report', { name: 'web' })).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/Only a mission's Flight Director/),
+    });
   });
 });

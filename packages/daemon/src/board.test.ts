@@ -202,6 +202,12 @@ describe('board tools', () => {
       ).result.tools.map((t) => t.name);
     expect(await tools(director)).toContain('propose_plan');
     expect(await tools(api)).not.toContain('start_member');
+    expect(await tools(director)).toContain('member_report');
+    expect(await tools(api)).not.toContain('member_report');
+    expect(await call(api, new NoteBoard(), 'member_report', { name: 'web' }, run)).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/Only the mission's Flight Director/),
+    });
     expect((await call(director, new NoteBoard(), 'crew_status', {}, run)).text).toBe('ran');
     const refused = await call(api, new NoteBoard(), 'start_member', { name: 'x' }, run);
     expect(refused).toMatchObject({ isError: true });
