@@ -39,6 +39,7 @@ export function MissionPanel({
   actions: MissionActions;
 }) {
   const mission = useBoard((s) => s.missions.find((m) => m.id === missionId));
+  const missionsKnown = useBoard((s) => s.missionsKnown);
   const flights = useBoard((s) => s.flights);
   const log = useBoard((s) => s.missionLogs[missionId] ?? NO_LOG);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,8 @@ export function MissionPanel({
       );
   }, [actions, missionId]);
 
+  // Until the daemon's list arrives, a restored tab cannot tell a gone mission from one not sent yet.
+  if (!mission && !missionsKnown) return null;
   if (!mission) return <p className="empty">This mission is no longer known to FlightDirector.</p>;
   const director = flights.find((f) => f.id === mission.directorId);
   const crew = crewRows(mission, flights);

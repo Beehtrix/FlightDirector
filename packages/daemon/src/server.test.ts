@@ -1320,6 +1320,8 @@ describe('websocket', () => {
     const socket = await openSocket();
     socket.send({ type: 'subscribe-flights' });
     await socket.next();
+    // The missions list arrives even when empty, so a window knows it has been sent.
+    expect(await socket.next()).toEqual({ type: 'missions', missions: [] });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -1341,7 +1343,7 @@ describe('websocket', () => {
     };
     expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
     let msg = await socket.next();
-    while (msg.type === 'flights') msg = await socket.next();
+    while (msg.type === 'flights' || msg.type === 'missions') msg = await socket.next();
     expect(msg).toMatchObject({
       type: 'board-notes',
       constellationId: constellation.id,

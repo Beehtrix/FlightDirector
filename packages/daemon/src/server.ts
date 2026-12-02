@@ -317,9 +317,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
             for (const [constellationId, list] of notes.all()) {
               sub.send({ type: 'board-notes', constellationId, notes: list });
             }
-            // The board starts with no missions, so an empty list need not be sent.
-            const list = missionList(services);
-            if (list.length > 0) sub.send({ type: 'missions', missions: list });
+            // Sent even when empty, so a window knows the list has arrived (a restored mission
+            // tab waits for it before saying its mission is gone).
+            sub.send({ type: 'missions', missions: missionList(services) });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.

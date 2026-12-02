@@ -39,6 +39,8 @@ interface BoardState {
   boardNotes: Record<string, BoardNote[]>;
   /** Flight Director missions, as last pushed by the daemon. */
   missions: MissionInfo[];
+  /** Whether the daemon has sent its missions yet; until then a mission not in the list may still exist. */
+  missionsKnown: boolean;
   /** Mission logs read so far, by mission id; live lines are added as they are written. */
   missionLogs: Record<string, MissionLogEntry[]>;
   /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
@@ -61,6 +63,7 @@ export const useBoard = create<BoardState>()(() => ({
   unsavedFiles: [],
   boardNotes: {},
   missions: [],
+  missionsKnown: false,
   missionLogs: {},
   disconnected: false,
   daemonError: null,

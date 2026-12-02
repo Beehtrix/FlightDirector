@@ -36,7 +36,8 @@ export function LayoutPicker({
     const trimmed = name.trim();
     if (!api || !trimmed) return;
     const entry = { name: trimmed, layout: saveLayout(api) };
-    const others = layouts.saved.filter((l) => l.name !== trimmed);
+    // Names that differ only in case are one layout, so saving "Review" replaces "review".
+    const others = layouts.saved.filter((l) => l.name.toLowerCase() !== trimmed.toLowerCase());
     saveLayouts({ ...layouts, saved: [...others, entry] });
     setSelected(trimmed);
     setName('');
