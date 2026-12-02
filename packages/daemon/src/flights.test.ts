@@ -306,6 +306,36 @@ describe('FlightRegistry', () => {
     expect(sub.msgs).toHaveLength(2);
   });
 
+  it('keeps its own state and its subscribers when a listener throws', async () => {
+    // Listeners run inside hook requests and PTY exit events. One that throws must not lose the
+    // status change, fail the hook, or escape from the exit event, where nothing would catch it.
+    const { registry, ptys } = setup();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const later: string[] = [];
+    registry.onChange(() => {
+      throw new Error('change listener');
+    });
+    registry.onChange(() => later.push('change'));
+    registry.onHook(() => {
+      throw new Error('hook listener');
+    });
+    registry.onHook((_, payload) => later.push(payload.hook_event_name));
+    const sub = collector();
+    registry.subscribeFlights(sub);
+
+    const { id } = registry.create(CWD);
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ id, status: 'starting' }] });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).status).toBe('working');
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ status: 'working' }] });
+    ptys[0]?.emitExit(0);
+    await vi.waitFor(() => expect(registry.info(id).status).toBe('exited'));
+    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ status: 'exited' }] });
+    expect(later).toEqual(['change', 'UserPromptSubmit', 'change', 'change']);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
   it('moves to exited or error on PTY exit and ignores later hooks', async () => {
     const { registry, ptys } = setup();
     const a = registry.create(CWD);
