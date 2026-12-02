@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedExternalUrl,
+  devProfileFolder,
   devUiUrl,
   fromWindow,
   isPopoutId,
@@ -8,6 +9,17 @@ import {
   stopQuestion,
   unsavedCount,
 } from './checks.js';
+
+describe('devProfileFolder', () => {
+  it('names a separate data folder for a dev build only, from a short plain name', () => {
+    expect(devProfileFolder('dev', false)).toBe('FlightDirector-dev');
+    expect(devProfileFolder('dev', true)).toBeNull();
+    expect(devProfileFolder(undefined, false)).toBeNull();
+    for (const bad of ['', '..\\x', 'a/b', 'x'.repeat(40)]) {
+      expect(devProfileFolder(bad, false)).toBeNull();
+    }
+  });
+});
 
 describe('stopQuestion and unsavedCount', () => {
   it('asks when flights are working or files are unsaved, and only then', () => {

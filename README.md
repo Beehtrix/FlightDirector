@@ -159,7 +159,13 @@ pnpm dev                    # daemon + UI (Vite, hot reload) + Electron
 # Optional: start flights in these folders on launch (separate with ;)
 $env:FD_DEV_CWD = 'C:\path\to\repo-a;D:\path\to\repo-b'
 pnpm dev
+
+# Optional: run beside the installed app, with its own data in %APPDATA%\FlightDirector-dev
+$env:FD_PROFILE = 'dev'
+pnpm dev
 ```
+
+The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PROFILE` is set, so without it a dev build exits while the installed app is running (it says so in the console) and the installed window comes forward.
 
 ### Commands
 

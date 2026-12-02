@@ -16,6 +16,16 @@ export function allowedExternalUrl(raw: unknown): string | null {
   return url.protocol === 'https:' && url.hostname === 'github.com' ? url.href : null;
 }
 
+/**
+ * The opt-in data folder name for a dev build (FD_PROFILE=dev gives FlightDirector-dev), or null.
+ * A separate folder means a separate single-instance lock, daemon, and data, so the dev app runs
+ * beside the installed one. Never in the installed app, and only a short plain name.
+ */
+export function devProfileFolder(profile: string | undefined, isPackaged: boolean): string | null {
+  if (isPackaged || !profile || !/^[a-z0-9-]{1,32}$/i.test(profile)) return null;
+  return `FlightDirector-${profile}`;
+}
+
 /** The number of file tabs with unsaved edits, as the board reports it, or null if invalid. */
 export function unsavedCount(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < 10_000 ? raw : null;

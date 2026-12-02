@@ -30,7 +30,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 ```powershell
 pnpm install
 pnpm hooks:install   # once per clone: pre-push runs pnpm verify
-pnpm dev             # daemon + ui (vite) + electron; FD_DEV_CWD='C:\a;D:\b' optionally starts flights
+pnpm dev             # daemon + ui (vite) + electron; FD_DEV_CWD='C:\a;D:\b' optionally starts flights; $env:FD_PROFILE='dev' runs it beside the installed app with its own data
 .\FlightDirector.cmd # what users double-click: build, then run the built app without vite
 pnpm test            # vitest run
 pnpm lint            # biome check
@@ -49,7 +49,7 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
 - Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
 
 ## Git
 

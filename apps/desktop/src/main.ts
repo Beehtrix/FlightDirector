@@ -5,6 +5,7 @@ import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import {
   allowedExternalUrl,
+  devProfileFolder,
   fromWindow,
   mayGetConnection,
   stopQuestion,
@@ -25,7 +26,18 @@ import { createWindow, installMenu, showWindow } from './windows.js';
 // to the Start menu shortcut.
 app.setAppUserModelId(app.isPackaged ? 'com.flightdirector.app' : process.execPath);
 
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// FD_PROFILE=dev (dev builds only): its own data folder, so it runs beside the installed app.
+const profile = devProfileFolder(process.env.FD_PROFILE, app.isPackaged);
+if (profile) app.setPath('userData', path.join(app.getPath('appData'), profile));
+
+if (!app.requestSingleInstanceLock()) {
+  if (!app.isPackaged) {
+    console.error(
+      'Another FlightDirector with the same data folder is running (the installed app?), so this one exits and shows that one. Set FD_PROFILE=dev to run beside it.',
+    );
+  }
+  app.exit(0);
+}
 
 app
   .whenReady()
