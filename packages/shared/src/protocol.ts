@@ -559,6 +559,8 @@ export const LayoutsState = z.object({
   last: DockLayout.nullable(),
   /** The git panel's open state and width; missing means the defaults. */
   gitPanel: GitPanelState.optional(),
+  /** Whether the sidebar's Recent section is open; missing means open. */
+  recentOpen: z.boolean().optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(MAX_SAVED_LAYOUTS)

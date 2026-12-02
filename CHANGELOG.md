@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- **Recent** in the sidebar shows the 5 newest folders with **More** for the rest, and its heading collapses the section; open or closed is remembered. Flights that need you stay in view instead of being pushed below the fold.
 - Tiles no longer flash blank when you change the layout, leave the list view, or show the board from the tray: each tile shows its last screen at once and swaps in the flight's live screen in the same frame.
 - Security hardening: the Git and Files views' git queries ignore a repo's `core.fsmonitor` setting, and flights start `claude` without cmd.exe searching the flight's folder for programs.
 - Settings lists launch worktrees faster with many flights and resume offers: each repo is listed once, a few at a time, instead of two git runs per folder one after another.

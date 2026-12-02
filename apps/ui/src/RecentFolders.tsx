@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { flightTitle } from './layout';
 
+/** How many recent folders show before More. */
+const RECENT_SHOWN = 5;
+
 /**
  * Folders flights were started in, newest first (docs/SPEC.md, Launches). A click starts a plain
  * flight there, as + Flight does; Launch... opens the Launch dialog with the folder filled in.
@@ -11,15 +14,21 @@ import { flightTitle } from './layout';
 export function RecentFolders({
   launches,
   reload,
+  open,
+  onToggle,
   onStarted,
   onLaunchIn,
 }: {
   launches: LaunchApi;
   reload: unknown;
+  /** Whether the section is expanded; collapsed, only its heading shows. */
+  open: boolean;
+  onToggle: () => void;
   onStarted: (flight: FlightInfo) => void;
   onLaunchIn: (folder: string) => void;
 }) {
   const [recent, setRecent] = useState<RecentFolder[]>([]);
+  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,11 +72,20 @@ export function RecentFolders({
   const forget = (folder: string) =>
     run(folder, async () => setRecent(await launches.forgetRecent(folder)));
 
+  const shown = !open ? [] : all ? recent : recent.slice(0, RECENT_SHOWN);
   return (
     <div className="recent-folders">
-      <span className="control-label">Recent</span>
+      <button
+        type="button"
+        className="control-label section-toggle"
+        aria-expanded={open}
+        title={open ? 'Hide recent folders' : 'Show recent folders'}
+        onClick={onToggle}
+      >
+        Recent <span className="count">{recent.length}</span>
+      </button>
       <ul>
-        {recent.map((f) => {
+        {shown.map((f) => {
           const name = flightTitle(f.path);
           return (
             <li key={f.path} className={f.exists ? undefined : 'gone'}>
@@ -104,6 +122,11 @@ export function RecentFolders({
           );
         })}
       </ul>
+      {open && recent.length > RECENT_SHOWN && (
+        <button type="button" className="sidebar-link" onClick={() => setAll((a) => !a)}>
+          {all ? 'Fewer' : `More (${recent.length - RECENT_SHOWN})`}
+        </button>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   );

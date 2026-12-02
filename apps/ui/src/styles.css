@@ -365,6 +365,30 @@ body,
   border-bottom: 1px solid var(--line);
 }
 
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.section-toggle::before {
+  content: "\25BE";
+  font-size: 10px;
+}
+
+.section-toggle[aria-expanded="false"]::before {
+  content: "\25B8";
+}
+
+.recent-folders .sidebar-link {
+  margin: 2px 0 0;
+}
+
 .recent-folders ul {
   margin: 4px 0 0;
   padding: 0;

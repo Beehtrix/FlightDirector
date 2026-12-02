@@ -95,6 +95,7 @@ export function Board({
   const resumeUnsaved = useBoard((s) => s.resumeUnsaved);
   const update = useBoard((s) => s.update);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
+  const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
 
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
@@ -393,6 +394,10 @@ export function Board({
               <RecentFolders
                 launches={launches}
                 reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
+                open={recentOpen}
+                onToggle={() =>
+                  saveLayouts({ ...useBoard.getState().layouts, recentOpen: !recentOpen })
+                }
                 onStarted={onFlightStarted}
                 onLaunchIn={(folder) => {
                   setLaunchFolder(folder);

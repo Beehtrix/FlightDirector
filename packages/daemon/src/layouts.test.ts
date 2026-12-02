@@ -94,6 +94,11 @@ describe('salvage', () => {
     expect(LayoutsState.safeParse(out).success).toBe(true);
   });
 
+  it("keeps the Recent section's open state, and drops one that is not a boolean", () => {
+    expect(salvageLayouts({ saved: 'x', recentOpen: false }).recentOpen).toBe(false);
+    expect(salvageLayouts({ saved: 'x', recentOpen: 'no' })).not.toHaveProperty('recentOpen');
+  });
+
   it('keeps at most the schema cap of launches, the first of each name ignoring case', () => {
     const launch = (name: string) => ({ name, flights: [{ name: 'api', repoPath: 'C:\\a' }] });
     const launches = [

@@ -115,6 +115,7 @@ export function salvageLayouts(json: unknown): LayoutsState {
   return {
     last: last.success ? last.data : null,
     ...(gitPanel.success ? { gitPanel: gitPanel.data } : {}),
+    ...(typeof o.recentOpen === 'boolean' ? { recentOpen: o.recentOpen } : {}),
     saved,
   };
 }
