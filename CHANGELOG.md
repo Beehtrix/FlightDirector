@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- A launch worktree whose folder you deleted in Explorer no longer breaks its launch ("cwd is not a directory") or fails to remove in Settings ("spawn git ENOENT"): launching again recreates it on the same branch, and Remove clears git's leftover record.
 - Removing a worktree that two exited flights share (launching again reuses it) now clears both, so the other row no longer offers Resume into a folder that is gone. Removal from a flight's row and from Settings follow the same rules, and both refuse while any running flight is in the worktree.
 - A flight you interrupt with Esc, or whose permission prompt you decline with Esc, no longer stays working or red until its next prompt: it shows done once Claude has waited about a minute (Claude Code's `idle_prompt` notification), since an interrupted turn sends no `Stop`.
 - Quit and **Restart to update** now ask before closing the board when a file in the Files view has unsaved changes, not only when a flight is working. If the daemon stops unexpectedly, its Restart dialog says that unsaved editor changes will be lost.

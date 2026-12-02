@@ -113,7 +113,13 @@ export class WorktreeService {
     });
 
     const listed = parseWorktreeList(await this.#run(repo, ['worktree', 'list', '--porcelain']));
-    const existing = listed.find((w) => samePath(w.path, target));
+    let existing = listed.find((w) => samePath(w.path, target));
+    if (existing && !(await exists(target))) {
+      // Its folder was deleted by hand. git lists it until the record is dropped, so drop the
+      // record (nothing is left to lose; the branch stays) and add the worktree again.
+      await this.#run(repo, ['worktree', 'remove', '--force', target]);
+      existing = undefined;
+    }
     if (existing) {
       if (existing.branch !== spec.branch) {
         throw new GitError(
@@ -185,8 +191,12 @@ export class WorktreeService {
     return found;
   }
 
-  /** How many files in the worktree have uncommitted changes (untracked files included). */
+  /**
+   * How many files in the worktree have uncommitted changes (untracked files included). None for
+   * a worktree whose folder was deleted by hand: nothing in it can be lost.
+   */
   async changes(worktree: Pick<FlightWorktree, 'path'>): Promise<number> {
+    if (!(await exists(worktree.path))) return 0;
     const out = await this.#run(worktree.path, [
       'status',
       '--porcelain',
@@ -206,10 +216,12 @@ export class WorktreeService {
     // Only a path git lists as a worktree of this repo (never the main worktree) is removed.
     const known = listed.slice(1).some((w) => samePath(w.path, worktree.path));
     if (!known) throw new GitError(`not a worktree of ${worktree.repo}: ${worktree.path}`);
+    // A folder deleted by hand leaves only git's record of it, which git drops only when forced.
+    const gone = !(await exists(worktree.path));
     await this.#run(worktree.repo, [
       'worktree',
       'remove',
-      ...(force ? ['--force'] : []),
+      ...(force || gone ? ['--force'] : []),
       worktree.path,
     ]);
   }

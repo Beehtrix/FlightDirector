@@ -181,6 +181,21 @@ describe('WorktreeService', () => {
     expect(git(repo, 'branch', '--list', 'flight/docs').trim()).toContain('flight/docs');
   });
 
+  it('recovers a worktree whose folder was deleted by hand', async () => {
+    const first = await trees.ensure(repo, 'gone', { branch: 'flight/gone' });
+    rmSync(first.worktree.path, { recursive: true, force: true });
+    // Nothing in a missing folder can be lost, so removal needs no force.
+    expect(await trees.changes(first.worktree)).toBe(0);
+    const again = await trees.ensure(repo, 'gone', { branch: 'flight/gone' });
+    expect(again.created).toBe(true);
+    expect(existsSync(path.join(again.worktree.path, 'packages', 'api', 'index.ts'))).toBe(true);
+
+    rmSync(again.worktree.path, { recursive: true, force: true });
+    await trees.remove(again.worktree, false);
+    expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain('gone');
+    expect(git(repo, 'branch', '--list', 'flight/gone')).toContain('flight/gone');
+  });
+
   it('never removes the main worktree or an unknown folder', async () => {
     await expect(trees.remove({ repo, path: repo }, true)).rejects.toThrow(/not a worktree/);
     await expect(trees.remove({ repo, path: path.join(base, 'elsewhere') }, true)).rejects.toThrow(
