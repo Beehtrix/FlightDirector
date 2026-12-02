@@ -625,8 +625,14 @@ body,
   padding: 2px 0;
 }
 
+/* A long flight name gives way before it pushes Resume and Dismiss out of the banner. */
 .resume li .name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .resume li .path {
@@ -1241,9 +1247,14 @@ body,
   box-shadow: inset 2px 0 0 var(--fd-select);
 }
 
+/* A long flight name gives way before it pushes the status off the row. */
 .switcher .name {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .switcher .path {

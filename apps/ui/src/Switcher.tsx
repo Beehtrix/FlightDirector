@@ -25,6 +25,13 @@ export function Switcher({
   const dialog = useDialogFocus<HTMLDivElement>();
   useEffect(() => input.current?.focus(), []);
 
+  // Arrowing through a long list keeps the picked flight in view.
+  const selected = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: index only says when to look
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: 'nearest' });
+  }, [index]);
+
   const pick = (flight: FlightInfo | undefined) => {
     if (!flight) return;
     onClose();
@@ -76,6 +83,7 @@ export function Switcher({
           {results.map((f, i) => (
             <li key={f.id}>
               <button
+                ref={i === index ? selected : undefined}
                 type="button"
                 className={i === index ? 'selected' : ''}
                 onMouseEnter={() => setIndex(i)}

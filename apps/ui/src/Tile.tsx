@@ -170,13 +170,13 @@ function FindBar({
   useEffect(() => input.current?.focus(), []);
 
   // Typing searches as you go (incremental keeps the current match while it still matches).
-  const find = (forward: boolean, text = query, incremental = false) => {
+  const find = (forward: boolean, text = query, incremental = false, matchCase = caseSensitive) => {
     const addon = search.current;
     if (!addon || text === '') {
       setMissed(false);
       return;
     }
-    const options = { caseSensitive, incremental };
+    const options = { caseSensitive: matchCase, incremental };
     setMissed(!(forward ? addon.findNext(text, options) : addon.findPrevious(text, options)));
   };
 
@@ -204,7 +204,11 @@ function FindBar({
         <input
           type="checkbox"
           checked={caseSensitive}
-          onChange={(e) => setCaseSensitive(e.target.checked)}
+          onChange={(e) => {
+            // Search again at once, so "No matches" and the selection follow the box.
+            setCaseSensitive(e.target.checked);
+            find(true, query, true, e.target.checked);
+          }}
         />
         Aa
       </label>
