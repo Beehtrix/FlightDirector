@@ -89,6 +89,15 @@ describe('ResumeLog', () => {
     expect(await onDisk()).toEqual([]);
   });
 
+  it('does not rewrite flights.json when only savedAt changed', async () => {
+    const log = await ResumeLog.open(file);
+    await log.saveLive([rec('a')]);
+    await log.saveLive([{ ...rec('a'), savedAt: 99 }]);
+    expect((await onDisk()).map((r) => r.savedAt)).toEqual([1]);
+    await log.saveLive([{ ...rec('a'), savedAt: 99, name: 'api' }]);
+    expect(await onDisk()).toMatchObject([{ savedAt: 99, name: 'api' }]);
+  });
+
   it('stops writing once frozen, so flights stopped by Quit stay resumable', async () => {
     const log = await ResumeLog.open(file);
     await log.saveLive([rec('a')]);

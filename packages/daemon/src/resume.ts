@@ -9,6 +9,11 @@ export const MAX_PENDING = 20;
  * The previous flights worth offering: one record per Claude session (the newest), and only
  * the newest MAX_PENDING, in their saved order.
  */
+/** What decides whether live records changed: everything but when they were saved. */
+function recordsKey(records: readonly FlightRecord[]): string {
+  return JSON.stringify(records.map(({ savedAt: _, ...rest }) => rest));
+}
+
 export function carryOver(records: readonly FlightRecord[]): FlightRecord[] {
   const newest = new Map<string, FlightRecord>();
   for (const r of records) {
@@ -44,6 +49,8 @@ export class ResumeLog {
   readonly #writer: JsonFileWriter | null;
   #pending: FlightRecord[] = [];
   #live: FlightRecord[] = [];
+  /** The live records last saved, without savedAt, or null when they must be written again. */
+  #liveKey: string | null = null;
   #frozen = false;
   /** True while flights.json exists but has not been read, so it must not be written. */
   #unread = false;
@@ -140,8 +147,16 @@ export class ResumeLog {
 
   /** The current run's resumable flights (live, with a session id). */
   saveLive(live: FlightRecord[]): Promise<void> {
+    // Every flight-list change (each status change) lands here; only a change to what is saved
+    // is written, so the same records with a new savedAt do not rewrite the file.
+    const key = recordsKey(live);
+    if (key === this.#liveKey && !this.#unread) return Promise.resolve();
     this.#live = live;
-    return this.#save();
+    this.#liveKey = key;
+    return this.#save().catch((err: unknown) => {
+      this.#liveKey = null;
+      throw err;
+    });
   }
 
   /** Stop writing. Called before Quit stops the PTYs, so those flights stay resumable. */
