@@ -283,9 +283,10 @@ export class FlightRegistry {
     pty.onData((data) => {
       term.write(data, () => broadcast(flight, { type: 'output', flightId: id, data }));
     });
-    pty.onExit(({ exitCode, signal }) => {
-      const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
+    pty.onExit(({ exitCode: code, signal }) => {
       term.write('', () => {
+        const exitCode = exitCodeOr(code, flight.info.stopped);
+        const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
         flight.info.exit = exit;
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
@@ -701,31 +702,54 @@ export function hasPrintable(data: string): boolean {
 /** How long unsent typing counts as a draft (see FlightRegistry.hasDraft). */
 export const DRAFT_MS = 60_000;
 
+/**
+ * The exit code to keep for a flight. node-pty on Windows can report none: after a kill, the
+ * PTY's socket often closes before the process's exit code is known. The board needs a number, so
+ * a flight FlightDirector stopped counts as a clean exit and any other as a failed one.
+ */
+export function exitCodeOr(code: unknown, stopped: boolean): number {
+  if (typeof code === 'number' && Number.isInteger(code)) return code;
+  return stopped ? 0 : 1;
+}
+
 const reported = new Set<string>();
 
 /**
  * The flight list as the board can read it. The board drops a message that fails the shared
- * schema, which would leave it showing old state for every flight; so a flight whose info does
- * not pass has the fields at fault left out (they are all optional extras), and the fault is
- * logged once.
+ * schema, which would leave it showing old state for every flight. So a flight whose info does
+ * not pass is sent without the fields at fault when they are optional extras; with a made-up exit
+ * code when its exit is at fault; and is left out of the list when neither makes it pass. Which
+ * of the three is logged, once per fault.
  */
 export function readable(flights: FlightInfo[]): FlightInfo[] {
-  return flights.map((info) => {
+  const sent: FlightInfo[] = [];
+  for (const info of flights) {
     const parsed = FlightInfoSchema.safeParse(info);
-    if (parsed.success) return info;
-    const keys = [...new Set(parsed.error.issues.map((i) => String(i.path[0])))];
-    const what = `${info.id}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
-    if (!reported.has(what) && reported.size < 200) {
-      reported.add(what);
-      console.error(
-        'daemon: a flight did not pass the board schema, sent without the fields at fault:',
-        what,
-      );
+    if (parsed.success) {
+      sent.push(info);
+      continue;
     }
+    const keys = [...new Set(parsed.error.issues.map((i) => String(i.path[0])))];
     const copy = { ...info } as Record<string, unknown>;
     for (const key of keys) delete copy[key];
-    return FlightInfoSchema.safeParse(copy).success ? (copy as FlightInfo) : info;
-  });
+    let outcome = 'sent without the fields at fault';
+    if (!FlightInfoSchema.safeParse(copy).success) {
+      // A required field is at fault. An exit can be repaired; anything else cannot be guessed.
+      if (keys.includes('exit')) {
+        copy.exit = { exitCode: exitCodeOr(info.exit?.exitCode, info.stopped === true) };
+        outcome = 'sent with its exit code repaired';
+      }
+      if (!FlightInfoSchema.safeParse(copy).success) outcome = 'left out of the list';
+    }
+    const name = typeof info.name === 'string' ? info.name : path.basename(String(info.cwd));
+    const what = `${name} (${info.id}): ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
+    if (!reported.has(what) && reported.size < 200) {
+      reported.add(what);
+      console.error(`daemon: a flight did not pass the board schema, ${outcome}:`, what);
+    }
+    if (outcome !== 'left out of the list') sent.push(copy as FlightInfo);
+  }
+  return sent;
 }
 
 /**

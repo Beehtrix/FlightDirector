@@ -9,6 +9,13 @@ const STRAY_TAIL = ' (details in daemon.log)';
 /** The most of an error's own text the notice shows. */
 const REASON_MAX = 200;
 
+/**
+ * What the board's own client reports when the daemon sent a flight list that fails the schema.
+ * The list is dropped, and a list that no longer updates looks like a working one, so this is
+ * worded as a stray error and becomes the same notice.
+ */
+export const DROPPED_LIST_ERROR = `${STRAY_HEAD}it sent a flight list the board could not read, so the flights shown may be out of date${STRAY_TAIL}`;
+
 /** Stray daemon errors since the notice was last dismissed. */
 export interface DaemonError {
   /** The latest error's own text, shortened. */

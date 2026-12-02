@@ -1,6 +1,11 @@
 import os from 'node:os';
 import path from 'node:path';
-import { FLIGHT_COLORS, type ServerMessage, TILE_SCROLLBACK } from '@fd/shared';
+import {
+  FLIGHT_COLORS,
+  type ServerMessage,
+  ServerMessage as ServerMessageSchema,
+  TILE_SCROLLBACK,
+} from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DRAFT_MS,
@@ -46,8 +51,9 @@ class FakePty implements PtyLike {
   emitData(d: string) {
     for (const fn of this.#data) fn(d);
   }
-  emitExit(exitCode: number) {
-    for (const fn of this.#exit) fn({ exitCode });
+  /** No code is what node-pty on Windows gives when the socket closes before the exit is known. */
+  emitExit(exitCode?: number) {
+    for (const fn of this.#exit) fn({ exitCode: exitCode as number });
   }
 }
 
@@ -224,6 +230,64 @@ describe('FlightRegistry', () => {
     registry.attach(id, late);
     expect(late.msgs.map((m) => m.type)).toEqual(['snapshot', 'exited']);
     expect(registry.list()[0]?.exit).toEqual({ exitCode: 2 });
+  });
+
+  it('gives a flight that exits with no exit code one the board can read', async () => {
+    const { registry, ptys } = setup();
+    const stopped = registry.create(CWD);
+    const crashed = registry.create(CWD);
+    const list = collector();
+    registry.subscribeFlights(list);
+    const tile = collector();
+    registry.attach(stopped.id, tile);
+
+    registry.stop(stopped.id);
+    ptys[0]?.emitExit(undefined);
+    ptys[1]?.emitExit(undefined);
+    await vi.waitFor(() => expect(registry.list().every((f) => f.exit)).toBe(true));
+
+    // Stopped by FlightDirector: a clean exit. Gone on its own with no code: a crash.
+    expect(registry.list().map((f) => [f.exit, f.status])).toEqual([
+      [{ exitCode: 0 }, 'exited'],
+      [{ exitCode: 1 }, 'error'],
+    ]);
+    expect(tile.msgs.at(-1)).toEqual({
+      type: 'exited',
+      flightId: stopped.id,
+      exit: { exitCode: 0 },
+    });
+    // What the board gets passes its schema, after the trip over the socket as JSON.
+    const sent = JSON.parse(JSON.stringify(list.msgs.at(-1)));
+    expect(ServerMessageSchema.safeParse(sent).success).toBe(true);
+    expect(sent.flights.map((f: { id: string }) => f.id)).toEqual([stopped.id, crashed.id]);
+  });
+
+  it('repairs a bad exit, or leaves one flight out, so the rest of the list arrives', () => {
+    const { registry } = setup();
+    registry.create(CWD, { name: 'api' });
+    registry.create(CWD);
+    const [first, second] = registry.list();
+    if (!first || !second) throw new Error('two flights expected');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    // A required field at fault that can be repaired: an exit with no code.
+    const noCode = { ...first, exit: {}, stopped: true } as unknown as typeof first;
+    expect(readable([noCode, second])).toEqual([{ ...noCode, exit: { exitCode: 0 } }, second]);
+    expect(errors).toHaveBeenLastCalledWith(
+      expect.stringMatching(/sent with its exit code repaired/),
+      expect.stringMatching(new RegExp(`^api \\(${first.id}\\): exit\\.exitCode`)),
+    );
+
+    // One that cannot: the flight is left out, and the other still arrives.
+    const noPid = { ...first, pid: 'none' } as unknown as typeof first;
+    const sent = readable([noPid, second]);
+    expect(sent).toEqual([second]);
+    expect(ServerMessageSchema.safeParse({ type: 'flights', flights: sent }).success).toBe(true);
+    expect(errors).toHaveBeenLastCalledWith(
+      expect.stringMatching(/left out of the list/),
+      expect.stringMatching(new RegExp(`^api \\(${first.id}\\): pid`)),
+    );
+    errors.mockRestore();
   });
 
   it('stops sending after detach', async () => {

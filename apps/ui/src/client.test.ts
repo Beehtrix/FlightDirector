@@ -2,6 +2,7 @@ import type { ClientMessage, FlightInfo, ServerMessage } from '@fd/shared';
 import { ClientMessage as ClientSchema, INPUT_MAX } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DaemonClient, inputChunks, type SocketLike, type TileMessage } from './client';
+import { DROPPED_LIST_ERROR, withDaemonError } from './daemonError';
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -134,6 +135,37 @@ describe('DaemonClient', () => {
     } as MessageEvent);
     expect(seen).toEqual(['invalid message']);
     expect(logged).toHaveBeenCalledWith('daemon:', 'invalid message');
+    logged.mockRestore();
+  });
+
+  it('raises the daemon error notice once when it drops a flight list it cannot read', () => {
+    const socket = new FakeSocket();
+    const seen: string[] = [];
+    const lists: FlightInfo[][] = [];
+    new DaemonClient(socket, (f) => lists.push(f), undefined, undefined, undefined, undefined, {
+      onError: (message) => seen.push(message),
+    });
+    socket.open();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = { data: JSON.stringify({ type: 'flights', flights: [{ id: 'a', exit: {} }] }) };
+    socket.onmessage?.(bad as MessageEvent);
+    socket.onmessage?.(bad as MessageEvent);
+    // Another dropped message, or one that is not JSON, is no reason for the notice.
+    socket.onmessage?.({ data: JSON.stringify({ type: 'output', flightId: 'a' }) } as MessageEvent);
+    socket.onmessage?.({ data: 'not json' } as MessageEvent);
+    expect(lists).toEqual([]);
+    expect(seen).toEqual([DROPPED_LIST_ERROR]);
+    expect(withDaemonError(null, DROPPED_LIST_ERROR)).toEqual({
+      reason:
+        'it sent a flight list the board could not read, so the flights shown may be out of date',
+      count: 1,
+    });
+
+    // A list that can be read ends it, so a later dropped one is told again.
+    socket.receive({ type: 'flights', flights: [] });
+    socket.onmessage?.(bad as MessageEvent);
+    expect(lists).toEqual([[]]);
+    expect(seen).toEqual([DROPPED_LIST_ERROR, DROPPED_LIST_ERROR]);
     logged.mockRestore();
   });
 

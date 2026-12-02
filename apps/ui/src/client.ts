@@ -10,6 +10,7 @@ import {
   ServerMessage,
   type Settings,
 } from '@fd/shared';
+import { DROPPED_LIST_ERROR } from './daemonError';
 
 /** The part of a browser WebSocket the client uses, so tests can pass a fake. */
 export interface SocketLike {
@@ -64,6 +65,15 @@ export function inputChunks(data: string, max = INPUT_MAX): string[] {
   return chunks;
 }
 
+/** The `type` of a message that did not pass the schema, if it has one. */
+function messageType(raw: string): unknown {
+  try {
+    return (JSON.parse(raw) as { type?: unknown } | null)?.type;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * One WebSocket per window, shared by every tile. Messages carry a flightId, so each is routed to
  * the tile attached to that flight. A flight is shown in at most one tile, so a new attach for a
@@ -73,6 +83,8 @@ export class DaemonClient {
   readonly #socket: SocketLike;
   readonly #tiles = new Map<FlightId, { handler: TileHandler; cols: number; rows: number }>();
   readonly #resizes = new Map<FlightId, ReturnType<typeof setTimeout>>();
+  /** Whether the last flight list from the daemon failed the schema and was dropped. */
+  #listDropped = false;
 
   constructor(
     socket: SocketLike,
@@ -100,10 +112,18 @@ export class DaemonClient {
           'board: a message from the daemon did not pass the schema:',
           String(event.data).slice(0, 300),
         );
+        // A dropped flight list leaves every row as it was, which looks like a working board:
+        // raise the daemon error notice, once until a list arrives that can be read.
+        if (!this.#listDropped && messageType(String(event.data)) === 'flights') {
+          this.#listDropped = true;
+          events.onError?.(DROPPED_LIST_ERROR);
+        }
         return;
       }
-      if (msg.type === 'flights') onFlights(msg.flights);
-      else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
+      if (msg.type === 'flights') {
+        this.#listDropped = false;
+        onFlights(msg.flights);
+      } else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
       else if (msg.type === 'settings') onSettings(msg.settings);
       else if (msg.type === 'resume-unsaved') onResumeUnsaved(msg.unsaved);
       else if (msg.type === 'board-notes') events.onBoardNotes?.(msg.constellationId, msg.notes);
