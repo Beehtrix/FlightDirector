@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, MissionInfo } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
@@ -91,6 +91,30 @@ describe('missionPhase', () => {
     expect(missionInfo(record(), [director, flight('api'), other]).started).toEqual([
       { name: 'api', flightId: 'api' },
     ]);
+  });
+
+  it('lists a member started many times once, by its running flight or else its newest', () => {
+    // api was stopped and started 60 times: 61 flights, far more than the board accepts.
+    const stops = Array.from({ length: 60 }, (_, i) =>
+      flight(`api-${i}`, { name: 'api', exit: { exitCode: 0 }, status: 'exited', stopped: true }),
+    );
+    const running = flight('api-live', { name: 'API' });
+    const web = [
+      flight('web-1', { name: 'web', exit: { exitCode: 0 }, status: 'exited' }),
+      flight('web-2', { name: 'web', exit: { exitCode: 1 }, status: 'error' }),
+    ];
+    const info = missionInfo(record(), [
+      director,
+      ...stops.slice(0, 30),
+      running,
+      ...web,
+      ...stops.slice(30),
+    ]);
+    expect(info.started).toEqual([
+      { name: 'API', flightId: 'api-live' },
+      { name: 'web', flightId: 'web-2' },
+    ]);
+    expect(MissionInfo.safeParse(info).success).toBe(true);
   });
 });
 

@@ -83,6 +83,24 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
   return 'integrating';
 }
 
+/**
+ * The members started so far, one entry per name: a member stopped and started again has a
+ * flight for each start, and the running one (else the newest) stands for it. Listing every
+ * flight would pass what MissionInfo.started carries (MAX_MEMBER_CAP * 4) after enough restarts,
+ * and the board would then drop every mission.
+ */
+export function startedMembers(members: readonly FlightInfo[]): MissionInfo['started'] {
+  const byName = new Map<string, FlightInfo>();
+  for (const m of members) {
+    const key = (m.name ?? m.id).toLowerCase();
+    const known = byName.get(key);
+    if (!known || live(m) || !live(known)) byName.set(key, m);
+  }
+  return [...byName.values()]
+    .slice(-MAX_MEMBER_CAP * 4)
+    .map((m) => ({ name: m.name ?? m.id, flightId: m.id }));
+}
+
 /** A mission as the board shows it. */
 export function missionInfo(
   r: MissionRecord,
@@ -101,7 +119,7 @@ export function missionInfo(
     phase: missionPhase(r, flights),
     plan: r.plan,
     approved: r.approved,
-    started: members.map((m) => ({ name: m.name ?? m.id, flightId: m.id })),
+    started: startedMembers(members),
     owners: r.owners,
     permissions: [...permissions],
     createdAt: r.createdAt,
