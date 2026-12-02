@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { type FlightInfo, MissionInfo } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CreateOptions, FlightRegistry } from './flights.js';
+import { type CreateOptions, FlightError, type FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
+import { LandingService } from './landing.js';
 import { SettingsStore } from './layouts.js';
 import { DIRECTOR_NAME, MissionConflict, missionList, startMission } from './mission-start.js';
 import {
@@ -281,6 +282,7 @@ describe('startMission', () => {
       settings: new SettingsStore(null),
       worktrees: new WorktreeService(git),
       worktreeRepos: new WorktreeRepoStore(null),
+      landing: new LandingService(),
     };
     const create = async (cwd: string, options: CreateOptions) => {
       created.push({ cwd, options });
@@ -323,6 +325,21 @@ describe('startMission', () => {
     ]);
     expect(missionList(s)).toHaveLength(1);
     expect(readFileSync(path.join(repo, 'README.md'), 'utf8')).toBe('shop\n');
+  });
+
+  it('takes back the worktree and landing branch when the Director fails to start (#179)', async () => {
+    const { s, create } = services();
+    const failing = async () => {
+      throw new FlightError('claude was not found on PATH');
+    };
+    await expect(startMission(s, { repo, goal: 'x', name: 'Stalled' }, failing)).rejects.toThrow(
+      /claude was not found/,
+    );
+    expect(git(repo, 'branch', '--list', 'constellation/stalled/*')).toBe('');
+    expect(git(repo, 'worktree', 'list')).not.toMatch(/stalled/);
+    // So a retry keeps the name instead of becoming "Stalled 2".
+    const out = await startMission(s, { repo, goal: 'x', name: 'Stalled' }, create);
+    expect(out.mission.name).toBe('Stalled');
   });
 
   it('refuses a second running mission under the same name, and a repo not on a branch', async () => {

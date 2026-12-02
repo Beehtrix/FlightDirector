@@ -17,6 +17,7 @@ import {
 } from '@fd/shared';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { type GitService, RequestError } from './git.js';
+import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
 import {
   type MissionRecord,
@@ -40,6 +41,8 @@ export interface MissionServices {
   settings: SettingsStore;
   worktrees: WorktreeService;
   worktreeRepos: WorktreeRepoStore;
+  /** Takes back the landing branch of a mission whose Director did not start. */
+  landing: LandingService;
 }
 
 /** The Director flight's name on the board. */
@@ -159,10 +162,14 @@ export async function startMission(
       }),
     });
   } catch (err) {
-    // Nothing owns a worktree made for a Director that did not start, so take it back out.
+    // Nothing owns a worktree made for a Director that did not start, so take it back out, and
+    // the landing branch made with it: left behind, it would turn a retry into "Name 2". The name
+    // was free of branches before this start, so the branch is this start's own, with no work on
+    // it, and git branch -d refuses one that has any.
     if (made.created) {
       await s.worktrees
         .remove(made.worktree, false)
+        .then(() => s.landing.deleteBranches(record, []))
         .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
     }
     throw err;
