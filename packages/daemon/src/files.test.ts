@@ -320,6 +320,40 @@ describe('FileService.write', () => {
     }
   });
 
+  it('never writes into .git for a flight whose own folder is inside it', async () => {
+    const gitDir = path.join(repo, '.git');
+    const description = path.join(gitDir, 'description');
+    const before = readFileSync(description, 'utf8');
+    const read = await files.read(gitDir, 'description');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    await expect(files.write(gitDir, 'description', 'x', read.hash)).rejects.toThrow(/inside .git/);
+    const hooks = path.join(gitDir, 'hooks');
+    writeFileSync(path.join(hooks, 'pre-commit'), '#!/bin/sh\n');
+    try {
+      const hook = await files.read(hooks, 'pre-commit');
+      if (!('text' in hook) || !hook.hash) throw new Error('expected text with a hash');
+      await expect(files.write(hooks, 'pre-commit', 'x', hook.hash)).rejects.toThrow(/inside .git/);
+      expect(readFileSync(path.join(hooks, 'pre-commit'), 'utf8')).toBe('#!/bin/sh\n');
+    } finally {
+      rmSync(path.join(hooks, 'pre-commit'));
+    }
+    expect(readFileSync(description, 'utf8')).toBe(before);
+  });
+
+  // NTFS reaches a folder by its stream name too, the trick behind CVE-2019-1352 in git itself.
+  it.runIf(process.platform === 'win32')(
+    'never writes into .git through an NTFS stream name',
+    async () => {
+      const config = path.join(repo, '.git', 'config');
+      const before = readFileSync(config, 'utf8');
+      const rel = '.git::$INDEX_ALLOCATION/config';
+      const read = await files.read(repo, rel);
+      if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+      await expect(files.write(repo, rel, 'x', read.hash)).rejects.toThrow(/inside .git/);
+      expect(readFileSync(config, 'utf8')).toBe(before);
+    },
+  );
+
   it('opens and saves a file whose name starts with two dots', async () => {
     const file = path.join(repo, '..notes.md');
     writeFileSync(file, 'draft\n');
