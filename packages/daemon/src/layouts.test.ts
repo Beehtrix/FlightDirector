@@ -1,10 +1,25 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { LaunchesState, LayoutsState, MAX_SAVED_LAUNCHES, MAX_SAVED_LAYOUTS } from '@fd/shared';
+import {
+  LaunchesState,
+  LayoutsState,
+  MAX_MISSION_TEMPLATES,
+  MAX_SAVED_LAUNCHES,
+  MAX_SAVED_LAYOUTS,
+  Settings,
+} from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ReadText } from './json-file.js';
-import { JsonStore, LaunchStore, LayoutStore, salvageLaunches, salvageLayouts } from './layouts.js';
+import {
+  JsonStore,
+  LaunchStore,
+  LayoutStore,
+  SettingsStore,
+  salvageLaunches,
+  salvageLayouts,
+  salvageSettings,
+} from './layouts.js';
 
 const layout = { grid: { root: {} }, panels: {} };
 let dir: string;
@@ -97,7 +112,68 @@ describe('LaunchStore', () => {
   });
 });
 
+describe('SettingsStore', () => {
+  it('keeps the valid settings when one is invalid, and the original aside', async () => {
+    const file = path.join(dir, 'settings.json');
+    const original = JSON.stringify({
+      hotkeys: { nextFlight: 'Ctrl+Alt+N' },
+      worktreeRoot: 'D:\\My Flights',
+      toastOnDone: true,
+      terminalFontSize: 400,
+      directorInstructions: 'Run the tests before landing.',
+    });
+    await writeFile(file, original);
+    const expected = {
+      hotkeys: { nextFlight: 'Ctrl+Alt+N' },
+      worktreeRoot: 'D:\\My Flights',
+      toastOnDone: true,
+      directorInstructions: 'Run the tests before landing.',
+    };
+    expect(await new SettingsStore(file).get()).toEqual(expected);
+    // What was recovered is saved in its place, so the next read finds a valid file.
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(expected);
+    const aside = (await readdir(dir)).filter((f) => f.startsWith('settings.corrupt-'));
+    expect(aside).toHaveLength(1);
+    expect(await readFile(path.join(dir, aside[0] as string), 'utf8')).toBe(original);
+  });
+});
+
 describe('salvage', () => {
+  it('keeps the valid entries of a setting that holds several', () => {
+    const template = (name: string) => ({ name, goal: 'Do it.' });
+    const out = salvageSettings({
+      hotkeys: { nextFlight: 'Ctrl+Alt+N', quit: 'not a binding!', noSuchAction: 'F2' },
+      worktreeRoot: 'relative\\path',
+      toastOnDone: 'yes',
+      terminalFontSize: 14,
+      missionDefaults: { cap: 99, mode: 'auto', model: 7 },
+      missionTemplates: [
+        template('Audit'),
+        { name: '', goal: 'x' },
+        'nope',
+        ...Array.from({ length: MAX_MISSION_TEMPLATES + 5 }, (_, i) => template(`T${i}`)),
+      ],
+      hiddenMissionTemplates: 'all',
+      somethingElse: 1,
+    });
+    expect(out).toEqual({
+      hotkeys: { nextFlight: 'Ctrl+Alt+N' },
+      terminalFontSize: 14,
+      missionDefaults: { mode: 'auto' },
+      missionTemplates: [
+        template('Audit'),
+        ...Array.from({ length: MAX_MISSION_TEMPLATES - 1 }, (_, i) => template(`T${i}`)),
+      ],
+    });
+    expect(Settings.safeParse(out).success).toBe(true);
+  });
+
+  it('reads settings that are not an object, or hold nothing valid, as unset', () => {
+    expect(salvageSettings([1, 2])).toEqual({});
+    expect(salvageSettings('x')).toEqual({});
+    expect(salvageSettings({ hotkeys: { quit: 5 }, missionTemplates: [3] })).toEqual({});
+  });
+
   it('keeps at most the schema cap of layouts, the first of each name, case kept apart', () => {
     const saved = [
       { name: 'Work', layout },

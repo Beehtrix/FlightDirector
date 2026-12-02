@@ -101,6 +101,12 @@ const crew = () => [
   flight('api', {}),
 ];
 
+/** Start a rebase in the main folder that stops at its exec step (git says so on stderr). */
+const stopRebase = () =>
+  expect(() =>
+    execFileSync('git', ['rebase', '-q', '-x', 'exit 1', 'HEAD~1'], { cwd: repo, stdio: 'pipe' }),
+  ).toThrow();
+
 describe('LandingService', () => {
   it('fast-forwards a clean checkout of the base to the Director branch', async () => {
     const out = await new LandingService().land(m(), crew());
@@ -159,19 +165,28 @@ describe('LandingService', () => {
     expect(await svc.land(m(), crew())).toMatchObject({
       reason: expect.stringMatching(/^Not merged into your branch yet: web/),
     });
-    // A member the Director stopped on purpose does not hold landing back.
+    // A member the user stopped still holds landing back: its work was not left out on purpose.
     const stopped = [...crew(), flight('web', { stopped: true })];
+    expect(await svc.land(m(), stopped)).toMatchObject({
+      reason: expect.stringMatching(/^Not merged into your branch yet: web/),
+    });
+    // Nor does a flight of it the Director stopped earlier count for the one stopped since.
+    expect(await svc.land({ ...m(), directorStopped: ['web-1'] }, stopped)).toMatchObject({
+      reason: expect.stringMatching(/^Not merged into your branch yet: web/),
+    });
+    // A member the Director stopped on purpose (stop_member) does not.
+    const left = { ...m(), directorStopped: ['web'] };
     expect(
-      await svc.land(m(), [...stopped, flight('x', { exit: null, status: 'working' })]),
+      await svc.land(left, [...stopped, flight('x', { exit: null, status: 'working' })]),
     ).toMatchObject({
       reason: expect.stringMatching(/still working/),
     });
     writeFileSync(path.join(director, 'wip.txt'), 'wip\n');
-    expect(await svc.land(m(), stopped)).toMatchObject({
+    expect(await svc.land(left, stopped)).toMatchObject({
       reason: expect.stringMatching(/^You have uncommitted changes \(wip\.txt\)/),
     });
     rmSync(path.join(director, 'wip.txt'));
-    expect(await svc.land(m(), stopped)).toMatchObject({ landed: true, commits: 3 });
+    expect(await svc.land(left, stopped)).toMatchObject({ landed: true, commits: 3 });
   });
 
   it('holds back for a started member the plan no longer names', async () => {
@@ -187,9 +202,12 @@ describe('LandingService', () => {
       reason: expect.stringMatching(/^Not merged into your branch yet: docs/),
     });
     expect(git(repo, 'rev-parse', 'main')).toBe(before);
-    expect(await svc.land(m(), [...crew(), flight('docs', { stopped: true })])).toMatchObject({
-      landed: true,
-    });
+    expect(
+      await svc.land({ ...m(), directorStopped: ['docs'] }, [
+        ...crew(),
+        flight('docs', { stopped: true }),
+      ]),
+    ).toMatchObject({ landed: true });
   });
 
   it('moves the base ref when it is checked out nowhere', async () => {
@@ -200,6 +218,89 @@ describe('LandingService', () => {
       git(repo, 'rev-parse', 'constellation/refunds/landing'),
     );
     expect(git(repo, 'branch', '--show-current')).toBe('elsewhere');
+    // No checkout of main: the branches are judged against main, not the main folder's HEAD
+    // (elsewhere, which has none of the work), and deleted from the Director's worktree.
+    const branches = await new LandingService().deleteBranches(m(), ['api']);
+    expect(branches.deleted).toEqual(['constellation/refunds/api']);
+    expect(branches.kept).toHaveLength(1);
+    expect(branches.kept[0]).toMatch(/^constellation\/refunds\/landing/);
+  });
+
+  it('with the base checked out nowhere, keeps a branch that is not in the base', async () => {
+    // The main folder is on a branch that has the work; main, the base, never got it.
+    git(repo, 'checkout', '-q', '-b', 'elsewhere', 'constellation/refunds/landing');
+    const svc = new LandingService();
+    expect(await svc.deleteBranches(m(), ['api'], false)).toEqual({
+      deleted: [],
+      kept: ['constellation/refunds/api (not fully merged into main)'],
+    });
+    // Once it is in main, git still only deletes it where it is in HEAD: here, the main folder.
+    git(repo, 'update-ref', 'refs/heads/main', 'constellation/refunds/landing');
+    expect(await svc.deleteBranches(m(), ['api'], false)).toEqual({
+      deleted: ['constellation/refunds/api'],
+      kept: [],
+    });
+  });
+
+  it('with the base checked out nowhere and no folder at its commit, says why a branch is kept', async () => {
+    git(repo, 'checkout', '-q', '-b', 'elsewhere');
+    expect(await new LandingService().land(m(), crew())).toMatchObject({ landed: true });
+    git(repo, 'worktree', 'remove', director);
+    const out = await new LandingService().deleteBranches(m(), ['api'], false);
+    expect(out.deleted).toEqual([]);
+    expect(out.kept).toEqual([
+      expect.stringMatching(/^constellation\/refunds\/api \(it is in main, but/),
+    ]);
+    expect(git(repo, 'branch', '--list', 'constellation/refunds/api')).toContain('api');
+  });
+
+  describe('a checkout of the base in the middle of a rebase or a bisect', () => {
+    // main gets two more commits, merged into the Director's branch, so only the checkout's
+    // state stands between the mission and its landing.
+    beforeEach(() => {
+      commit(repo, 'b.txt', 'second');
+      commit(repo, 'c.txt', 'third');
+      git(director, 'merge', '-q', '-m', 'Merge main', 'main');
+    });
+
+    it('refuses while a rebase is in progress, and lands once it is over', async () => {
+      // The rebase stops at its exec step: HEAD is detached, main is still the branch it writes.
+      stopRebase();
+      expect(git(repo, 'branch', '--show-current')).toBe('');
+      const before = git(repo, 'rev-parse', 'main');
+      const svc = new LandingService();
+      expect(await svc.land(m(), crew())).toEqual({
+        landed: false,
+        reason: expect.stringMatching(
+          /^The user's checkout of main \(.*shop\) is in the middle of a rebase\./,
+        ),
+      });
+      expect(git(repo, 'rev-parse', 'main')).toBe(before);
+      git(repo, 'rebase', '--abort');
+      expect(await svc.land(m(), crew())).toMatchObject({ landed: true, how: 'checkout' });
+    });
+
+    it('refuses while a bisect is in progress', async () => {
+      git(repo, 'bisect', 'start', 'HEAD', 'HEAD~2');
+      expect(git(repo, 'branch', '--show-current')).toBe('');
+      const before = git(repo, 'rev-parse', 'main');
+      expect(await new LandingService().land(m(), crew())).toEqual({
+        landed: false,
+        reason: expect.stringMatching(/is in the middle of a bisect\./),
+      });
+      expect(git(repo, 'rev-parse', 'main')).toBe(before);
+    });
+
+    it('is not held back by a rebase or a detached HEAD that is not of the base', async () => {
+      git(repo, 'checkout', '-q', '-b', 'elsewhere');
+      stopRebase();
+      const detached = path.join(base, 'detached');
+      git(repo, 'worktree', 'add', '-q', '--detach', detached, 'main');
+      expect(await new LandingService().land(m(), crew())).toMatchObject({
+        landed: true,
+        how: 'ref',
+      });
+    });
   });
 });
 

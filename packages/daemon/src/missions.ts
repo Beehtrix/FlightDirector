@@ -48,6 +48,8 @@ export const MissionRecord = z.object({
   abandonedAt: z.number().optional(),
   /** Why the last `land` was refused, until one succeeds. */
   landRefused: z.string().max(2000).optional(),
+  /** The member flights (ids) the Director stopped with stop_member: landing may leave them out. */
+  directorStopped: z.array(z.string().max(80)).max(200).optional(),
 });
 export type MissionRecord = z.infer<typeof MissionRecord>;
 

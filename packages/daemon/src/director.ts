@@ -437,6 +437,11 @@ export async function callDirectorTool(
       const name = str('name');
       const f = memberFlight(mission, flights, name);
       if (!f) return error(`${name || 'That member'} is not running.`);
+      // Landing leaves out only a member stopped here, never one the user stopped (landing.ts).
+      await s.missions.update(mission.id, (r) => ({
+        ...r,
+        directorStopped: [...(r.directorStopped ?? []), f.id].slice(-200),
+      }));
       s.registry.stop(f.id);
       await s.missions.log(mission.id, {
         kind: 'member',
