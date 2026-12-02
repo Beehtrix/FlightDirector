@@ -1,6 +1,6 @@
 import { type FileText, terminalFontSize } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Base, onDiskRead, saveHash } from './editorSync';
+import { type Base, onDiskRead, readFailurePlace, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
 import { lockReason } from './lineEndings';
 import { useLiveTick } from './liveTick';
@@ -16,6 +16,9 @@ export interface FileParams {
 function textOf(ed: monaco.editor.ICodeEditor): string | undefined {
   return ed.getModel()?.getValue(undefined, true);
 }
+
+/** How the bar says a later read of an open file failed; cleared by the next read that works. */
+const READ_FAILED = 'Could not read the file again';
 
 /** Why the file cannot be edited, or null. */
 function why(file: FileText): string | null {
@@ -112,11 +115,16 @@ export default function FilePanel({
       (file) => {
         if (cancelled) return;
         readAt.current = tick;
+        setStatus((s) => (s?.startsWith(READ_FAILED) ? null : s));
         if ('unchanged' in file) {
           setNote(null);
           return;
         }
         const reason = why(file);
+        if (reason && readFailurePlace(base.current) === 'bar') {
+          setStatus(`${READ_FAILED}: ${reason}`);
+          return;
+        }
         setNote(reason);
         if (reason || !('text' in file)) return;
         const hash = file.hash ?? '';
@@ -136,7 +144,12 @@ export default function FilePanel({
           setConflict('changed');
         }
       },
-      (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : String(err);
+        if (readFailurePlace(base.current) === 'bar') setStatus(`${READ_FAILED}: ${message}`);
+        else setNote(message);
+      },
     );
     return () => {
       cancelled = true;

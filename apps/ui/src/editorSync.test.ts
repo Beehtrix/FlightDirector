@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onDiskRead, saveHash } from './editorSync';
+import { onDiskRead, readFailurePlace, saveHash } from './editorSync';
 
 const base = { text: 'one\n', hash: 'a'.repeat(64) };
 const changed = 'b'.repeat(64);
@@ -17,6 +17,16 @@ describe('onDiskRead', () => {
   it('follows the disk with no unsaved changes, and keeps unsaved changes as a conflict', () => {
     expect(onDiskRead(base, 'one\n', changed)).toBe('follow');
     expect(onDiskRead(base, 'mine\n', changed)).toBe('conflict');
+  });
+});
+
+describe('readFailurePlace', () => {
+  it('takes the place of the editor only before the file was ever read', () => {
+    expect(readFailurePlace(null)).toBe('instead');
+  });
+
+  it('goes in the bar once the file is open, so unsaved changes stay on screen', () => {
+    expect(readFailurePlace(base)).toBe('bar');
   });
 });
 
