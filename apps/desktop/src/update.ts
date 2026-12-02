@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import { copyFile, mkdtemp, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { UpdateManifest } from '@fd/shared';
+import { sharedFolderReason } from './acl.js';
 
 /** Negative, zero, or positive as `a` is older than, the same as, or newer than `b`. */
 export function compareVersions(a: string, b: string): number {
@@ -90,6 +91,35 @@ export async function copyVerifiedInstaller(
     return { error: `Could not read the installer: ${String(err)}` };
   }
   return verifyInstaller(copyDir, update);
+}
+
+/**
+ * Why Restart to update must refuse before reading anything, or null: only the installed app
+ * installs updates, never a copy run from the repo.
+ */
+export function installRefusal(canInstall: boolean): string | null {
+  return canInstall
+    ? null
+    : 'Updates install into the installed app, not a copy run from the repo.';
+}
+
+/**
+ * The check before an install: the installer's size and SHA-512 match update.json, and then no
+ * other user can change the builds folder (or those files). Either failing refuses the install.
+ */
+export async function verifyUpdate(
+  dir: string,
+  update: UpdateManifest,
+  checks: {
+    verify?: typeof verifyInstaller;
+    shared?: (dir: string, files: string[]) => Promise<string | null>;
+  } = {},
+): Promise<{ exe: string } | { error: string }> {
+  const { verify = verifyInstaller, shared = sharedFolderReason } = checks;
+  const checked = await verify(dir, update);
+  if ('error' in checked) return checked;
+  const reason = await shared(dir, ['update.json', update.file]);
+  return reason ? { error: reason } : checked;
 }
 
 /**

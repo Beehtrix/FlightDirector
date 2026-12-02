@@ -7,11 +7,42 @@ import {
   compareVersions,
   copyVerifiedInstaller,
   installerPath,
+  installRefusal,
   installUpdate,
   parseManifest,
   updateFrom,
   verifyInstaller,
+  verifyUpdate,
 } from './update.js';
+
+describe('the install trust gate', () => {
+  it('refuses a copy run from the repo before anything is read', () => {
+    expect(installRefusal(false)).toMatch(/installed app/);
+    expect(installRefusal(true)).toBeNull();
+  });
+
+  it('refuses a builds folder other users can change, even with a good checksum', async () => {
+    const verify = vi.fn(async () => ({ exe: 'C:\\builds\\setup.exe' }));
+    const shared = vi.fn(async () => 'Other users can change C:\\builds.');
+    expect(await verifyUpdate('C:\\builds', manifest, { verify, shared })).toEqual({
+      error: 'Other users can change C:\\builds.',
+    });
+    expect(shared).toHaveBeenCalledWith('C:\\builds', ['update.json', manifest.file]);
+  });
+
+  it('never looks at the folder when the checksum fails, and passes a good private one', async () => {
+    const shared = vi.fn(async () => null);
+    const bad = vi.fn(async () => ({ error: 'size does not match' }));
+    expect(await verifyUpdate('C:\\builds', manifest, { verify: bad, shared })).toEqual({
+      error: 'size does not match',
+    });
+    expect(shared).not.toHaveBeenCalled();
+    const good = vi.fn(async () => ({ exe: 'C:\\builds\\setup.exe' }));
+    expect(await verifyUpdate('C:\\builds', manifest, { verify: good, shared })).toEqual({
+      exe: 'C:\\builds\\setup.exe',
+    });
+  });
+});
 
 const manifest = {
   version: '0.1.2',

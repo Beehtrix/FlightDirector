@@ -4,14 +4,14 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
-import { sharedFolderReason } from './acl.js';
 import { fromWindow } from './checks.js';
 import {
   copyVerifiedInstaller,
+  installRefusal,
   installUpdate,
   parseManifest,
   updateFrom,
-  verifyInstaller,
+  verifyUpdate,
 } from './update.js';
 import { here } from './windows.js';
 
@@ -119,18 +119,13 @@ export function startUpdates(
   ipcMain.handle('fd:install-update', async (event) => {
     if (!fromBoard(event)) return 'not allowed';
     // Before check(), so a copy run from the repo never reads update.json to install.
-    if (!status.canInstall)
-      return 'Updates install into the installed app, not a copy run from the repo.';
+    const refused = installRefusal(status.canInstall);
+    if (refused) return refused;
     const update = (await check()).available;
     if (!update || !source) return 'No update is available.';
     const src = source;
     return installUpdate({
-      verify: async () => {
-        const checked = await verifyInstaller(src, update);
-        if ('error' in checked) return checked;
-        const shared = await sharedFolderReason(src, ['update.json', update.file]);
-        return shared ? { error: shared } : checked;
-      },
+      verify: () => verifyUpdate(src, update),
       confirm: confirmUpdate,
       copy: () => copyVerifiedInstaller(src, update, app.getPath('temp')),
       // Silent install, then the installer reopens the app (--force-run). Detached, so it
