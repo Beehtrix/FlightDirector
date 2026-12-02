@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.2.0 (2026-12-02)
+
 ### New
 
 - Tooltips on the controls that need explaining: every Launch and Constellation field (task, branch, base branch, brief, permission mode, model, extra folders), the Git panel's sections, Settings actions, the resume banner, saved layouts, and more. They are the app's own: dark like the board, shown after a short rest instead of the slow Windows ones, by keyboard focus too, and placed so they do not cover the field below.
