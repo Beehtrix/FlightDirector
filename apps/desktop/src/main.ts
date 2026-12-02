@@ -79,6 +79,8 @@ app
     const rememberBoard = () => {
       clearTimeout(boardTimer);
       boardTimer = setTimeout(() => {
+        // Quit can destroy the window before this runs, and a destroyed window throws.
+        if (win.isDestroyed()) return;
         windowState.board = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
         writeWindowState(stateFile, windowState);
       }, 500);
