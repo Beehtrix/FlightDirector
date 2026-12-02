@@ -256,6 +256,12 @@ describe('missions', () => {
     expect(brief).toContain('never push (step 7 has the one exception)');
   });
 
+  it('tells the Director that worktrees start with nothing installed', () => {
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toContain('a fresh checkout with nothing installed or built in it');
+    expect(brief).toContain("name that command in each member's task");
+  });
+
   it('tells the Director to ask the user with the question prompt', () => {
     const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
     expect(brief).toContain('ask with the AskUserQuestion tool');
