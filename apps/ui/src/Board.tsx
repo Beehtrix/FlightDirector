@@ -220,19 +220,22 @@ export function Board({
   };
   const panelView = gitPanel.view ?? 'git';
 
-  useInAppHotkeys({
-    switcher: () => setSwitcherOpen(true),
-    listView: () => setListView((v) => !v),
-    launch: () => setLaunchOpen(true),
-    help: () => setHelp({}),
-    gitPanel: togglePanel,
-    filesPanel: () => showView('files'),
-    quit: () => window.fd.quit(),
-    preset1: () => preset(1),
-    preset2: () => preset(2),
-    preset4: () => preset(4),
-    preset8: () => preset(8),
-  });
+  useInAppHotkeys(
+    {
+      switcher: () => setSwitcherOpen(true),
+      listView: () => setListView((v) => !v),
+      launch: () => setLaunchOpen(true),
+      help: () => setHelp({}),
+      gitPanel: togglePanel,
+      filesPanel: () => showView('files'),
+      quit: () => window.fd.quit(),
+      preset1: () => preset(1),
+      preset2: () => preset(2),
+      preset4: () => preset(4),
+      preset8: () => preset(8),
+    },
+    launchOpen || settingsOpen || hotkeysOpen || switcherOpen || help !== null,
+  );
 
   const onOpenDiff = useCallback(
     (flightId: string, spec: DiffSpec, title: string) => {

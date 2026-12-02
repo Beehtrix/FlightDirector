@@ -10,12 +10,13 @@ import {
 } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
-import { MODES } from './launchForm';
+import { losesTypedText, MODES, typedText } from './launchForm';
 import { flightTitle } from './layout';
 import {
   type CrewRow,
   type MissionForm as Form,
   missionRequest,
+  missionTexts,
   withRepoDefaults,
   withTemplate,
 } from './missionRequest';
@@ -37,12 +38,13 @@ export function MissionForm({
   onSaveSettings,
   recent,
   onStarted,
+  onUnsavedText,
 }: {
   launches: LaunchApi;
   initial: Form;
   /** The saved launch it was opened from, if any: the name to save under again. */
   savedAs?: string;
-  /** Save the mission under a name; resolves to what to tell the user. */
+  /** Save the mission under a name; resolves to what to tell the user, and rejects if not saved. */
   onSave: (name: string, mission: CreateMissionRequest) => Promise<string>;
   /** Saves Settings, for "Save as template". */
   onSaveSettings: (settings: Settings) => Promise<void> | void;
@@ -50,6 +52,8 @@ export function MissionForm({
   recent: readonly string[];
   /** The mission started; its Director flight is shown. */
   onStarted: (director: FlightInfo) => void;
+  /** Whether closing now would lose a typed goal, instructions, or task. Must be a stable function. */
+  onUnsavedText: (unsaved: boolean) => void;
 }) {
   const [f, setF] = useState<Form>(initial);
   const [busy, setBusy] = useState(false);
@@ -64,6 +68,19 @@ export function MissionForm({
   const [templateName, setTemplateName] = useState<string | null>(null);
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
 
+  // Text that closing would not lose: what the form opened with, what the repo's last mission
+  // filled in, and what was saved. A goal that is still a template is not typed either.
+  const kept = useRef(missionTexts(initial));
+  const unsavedText = losesTypedText(missionTexts(f), [
+    ...kept.current,
+    ...typedText(templates.map((t) => t.goal)),
+  ]);
+  useEffect(() => {
+    onUnsavedText(unsavedText);
+  }, [unsavedText, onUnsavedText]);
+  // Switching to Flights drops this form and its text with it.
+  useEffect(() => () => onUnsavedText(false), [onUnsavedText]);
+
   // A new mission starts from what the last one in its repo used. A saved mission keeps its own.
   const repo = f.repo;
   const fresh = !savedAs;
@@ -73,6 +90,7 @@ export function MissionForm({
     launches.missionRepoDefaults(repo).then(
       (found) => {
         if (!live) return;
+        kept.current = [...kept.current, ...typedText([found.instructions])];
         setF((old) => {
           if (old.repo !== repo) return old;
           const next = withRepoDefaults(old, found, useBoard.getState().settings.missionDefaults);
@@ -180,7 +198,9 @@ export function MissionForm({
       return;
     }
     try {
-      setNote(await onSave(saveName.trim(), body));
+      const saved = await onSave(saveName.trim(), body);
+      kept.current = [...kept.current, ...missionTexts(f)];
+      setNote(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }

@@ -7,6 +7,7 @@ import {
   type MissionForm,
   missionFromSavedConstellation,
   missionRequest,
+  missionTexts,
   parseOwns,
   withDefaults,
   withRepoDefaults,
@@ -18,6 +19,23 @@ const form = (over: Partial<MissionForm> = {}): MissionForm => ({
   repo: 'D:\\My Work\\shop',
   goal: 'Add refunds.',
   ...over,
+});
+
+describe('missionTexts', () => {
+  it('lists the goal, the instructions, and the tasks that have text', () => {
+    expect(missionTexts(EMPTY_MISSION)).toEqual([]);
+    expect(
+      missionTexts(
+        form({
+          instructions: ' Keep the API. ',
+          crew: [
+            { key: 1, name: 'api', task: 'Add the endpoint', owns: 'src/api/**' },
+            { key: 2, name: 'docs', task: '  ', owns: 'docs' },
+          ],
+        }),
+      ),
+    ).toEqual(['Add refunds.', 'Keep the API.', 'Add the endpoint']);
+  });
 });
 
 describe('missionRequest', () => {

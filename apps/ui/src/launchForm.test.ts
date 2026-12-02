@@ -5,14 +5,48 @@ import {
   branchFor,
   flagValue,
   launchTip,
+  losesTypedText,
   notStartedNote,
   type Row,
   rowsFromLaunch,
   samePath,
   templatesFrom,
   toggleOwnPrompt,
+  typedText,
   uniqueName,
 } from './launchForm';
+
+describe('typedText', () => {
+  it('keeps the boxes with text, trimmed', () => {
+    expect(typedText(['  Fix the tests \n', '', '   ', null, undefined, 'docs'])).toEqual([
+      'Fix the tests',
+      'docs',
+    ]);
+  });
+});
+
+describe('losesTypedText', () => {
+  it('is false for an empty form', () => {
+    expect(losesTypedText([], [])).toBe(false);
+  });
+
+  it('is true once a prompt or goal is typed', () => {
+    expect(losesTypedText(['Add refunds'], [])).toBe(true);
+  });
+
+  it('is false for text that was loaded, saved, or filled in by a template', () => {
+    expect(losesTypedText(['Run the tests'], ['Run the tests', 'Audit the repo'])).toBe(false);
+  });
+
+  it('is true when loaded text was changed, or more was typed beside it', () => {
+    expect(losesTypedText(['Run the tests and fix them'], ['Run the tests'])).toBe(true);
+    expect(losesTypedText(['Run the tests', 'api only'], ['Run the tests'])).toBe(true);
+  });
+
+  it('is false when loaded text was only cleared', () => {
+    expect(losesTypedText([], ['Run the tests'])).toBe(false);
+  });
+});
 
 describe('samePath', () => {
   it('ignores case, slash direction, and a trailing slash', () => {

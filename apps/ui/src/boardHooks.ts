@@ -12,6 +12,7 @@ import type { DockviewApi } from 'dockview-react';
 import { useEffect, useRef, useState } from 'react';
 import { houstonState, nextFlight } from './attention';
 import { FLIGHT } from './dock';
+import { hotkeyStandsDown } from './hotkeyScope';
 import { revealFlight } from './reveal';
 import { useBoard } from './store';
 
@@ -102,11 +103,17 @@ export function useFlightJumps(api: DockviewApi | null): void {
 /**
  * In-app hotkeys (the user's bindings), caught before the focused terminal sees the keys. The
  * global ones (next flight, show/hide) are registered by Electron main instead. The listener is
- * registered once and always runs the latest actions.
+ * registered once and always runs the latest actions. While a modal dialog is open, the ones that
+ * would act on the board behind it stand down (hotkeyStandsDown).
  */
-export function useInAppHotkeys(actions: Partial<Record<HotkeyAction, () => void>>): void {
+export function useInAppHotkeys(
+  actions: Partial<Record<HotkeyAction, () => void>>,
+  modalOpen: boolean,
+): void {
   const latest = useRef(actions);
   latest.current = actions;
+  const modal = useRef(modalOpen);
+  modal.current = modalOpen;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { recordingHotkey, settings } = useBoard.getState();
@@ -122,7 +129,7 @@ export function useInAppHotkeys(actions: Partial<Record<HotkeyAction, () => void
         return;
       }
       const run = action && latest.current[action];
-      if (!run) return;
+      if (!run || hotkeyStandsDown(action, modal.current)) return;
       e.preventDefault();
       e.stopPropagation();
       run();
