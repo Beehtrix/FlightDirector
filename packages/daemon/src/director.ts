@@ -423,6 +423,15 @@ export async function callDirectorTool(
     case 'land': {
       const summary = str('summary');
       if (mission.landedAt !== null) return error('This mission has already landed.');
+      // The base moves only for a mission the user approved: never for work no plan covered,
+      // and never while a plan they have not read yet waits on its card.
+      if (!mission.plan || !mission.approved) {
+        const reason = mission.plan
+          ? 'The plan is waiting for the user to approve it in the app. Land once they have.'
+          : 'The user has not approved a plan for this mission, so nothing can land. Propose one with propose_plan and wait for them to approve it in the app.';
+        await s.missions.log(mission.id, { kind: 'landing', text: `Not landed yet: ${reason}` });
+        return error(reason);
+      }
       let landed: Awaited<ReturnType<LandingService['land']>>;
       try {
         landed = await s.landing.land(mission, flights);

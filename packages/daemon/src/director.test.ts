@@ -271,6 +271,27 @@ describe('Director tools', () => {
     expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
   });
 
+  it('lands only a mission whose plan the user approved', async () => {
+    const t = await setup('Land It', 3);
+    const dir = t.me.worktree?.path as string;
+    writeFileSync(path.join(dir, 'refunds.txt'), 'refunds\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'refunds');
+    const before = git(repo, 'rev-parse', 'main');
+    // No plan at all, then a plan the user has not approved: the base stays where it is.
+    expect((await t.call('land', { summary: 'Done.' })).text).toMatch(/has not approved a plan/);
+    await t.call('propose_plan', plan);
+    expect((await t.call('land', { summary: 'Done.' })).text).toMatch(/waiting for the user/);
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+    expect(t.missions.get(t.mission.id)?.landedAt).toBeNull();
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const landed = await t.call('land', { summary: 'Done.' });
+    expect(landed.isError).toBeFalsy();
+    expect(landed.text).toMatch(/^Landed 1 commit on main/);
+    expect(git(repo, 'rev-parse', 'main')).toBe(git(dir, 'rev-parse', 'HEAD'));
+    expect((await t.call('land', { summary: 'Again.' })).text).toMatch(/already landed/);
+  });
+
   it('refuses a member using a Director tool', async () => {
     const t = await setup('Guard', 3);
     const member = { ...t.me, role: undefined, id: 'member' } as FlightInfo;
