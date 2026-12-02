@@ -38,7 +38,7 @@ export function nextFlight(
  * What Houston tells Electron main: the flights that need the user, the crashes not yet seen, and
  * the finished runs, each without muted flights, plus how many flights are still running.
  */
-export function houstonState(flights: readonly FlightInfo[]): HoustonState {
+export function houstonState(flights: readonly FlightInfo[], toastDone = false): HoustonState {
   return {
     blocked: flights
       .filter((f) => f.status === 'needs-you' && !f.muted)
@@ -48,7 +48,12 @@ export function houstonState(flights: readonly FlightInfo[]): HoustonState {
       .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),
     done: flights
       .filter((f) => f.status === 'done' && !f.muted)
-      .map((f) => ({ id: f.id, name: flightLabel(f) })),
+      .map((f) => ({
+        id: f.id,
+        name: flightLabel(f),
+        ...(f.summary ? { summary: f.summary } : {}),
+      })),
+    ...(toastDone ? { toastDone } : {}),
     active: flights.filter((f) => f.exit === null).length,
   };
 }

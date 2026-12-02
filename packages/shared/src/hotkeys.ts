@@ -77,6 +77,8 @@ export const Settings = z.object({
     .max(1024)
     .regex(/^(?:[A-Za-z]:[\\/]|\\\\|\/)/, 'must be an absolute path')
     .optional(),
+  /** Opt-in: a toast when a flight finishes while the board is not in front. */
+  toastOnDone: z.boolean().optional(),
   terminalFontSize: z
     .number()
     .int()

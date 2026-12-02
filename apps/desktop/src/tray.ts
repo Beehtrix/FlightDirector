@@ -72,6 +72,7 @@ export function createTray(win: BrowserWindow, requestQuit: () => void): AppTray
 export function startHouston(win: BrowserWindow, tray: AppTray): void {
   let blocked = new Set<string>();
   let crashed = new Set<string>();
+  let finished = new Set<string>();
   // Held so click handlers stay alive, and closed once the flight no longer needs the user.
   const toasts = new Map<string, Notification>();
 
@@ -91,6 +92,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     if (!parsed.success) return;
     const now = parsed.data.blocked;
     const nowCrashed = parsed.data.crashed;
+    const nowDone = parsed.data.done;
 
     if (!win.isFocused() && Notification.isSupported()) {
       for (const flight of newlyBlocked(blocked, now)) {
@@ -103,15 +105,26 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
           `Claude exited with code ${flight.exitCode}.`,
         );
       }
+      // Opt-in (Settings): a finished run, while the board is not in front. Never red.
+      if (parsed.data.toastDone) {
+        for (const flight of newlyBlocked(finished, nowDone)) {
+          toast(
+            flight.id,
+            `${flight.name} finished`,
+            flight.summary ?? 'Claude finished its turn.',
+          );
+        }
+      }
     }
     for (const [id, note] of toasts) {
-      if (!now.some((f) => f.id === id) && !nowCrashed.some((f) => f.id === id)) {
+      if (![...now, ...nowCrashed, ...nowDone].some((f) => f.id === id)) {
         note.close();
         toasts.delete(id);
       }
     }
     blocked = new Set(now.map((f) => f.id));
     crashed = new Set(nowCrashed.map((f) => f.id));
+    finished = new Set(nowDone.map((f) => f.id));
 
     const count = now.length;
     const { done } = parsed.data;

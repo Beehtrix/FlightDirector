@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- Optional toast when a flight finishes: turn on **Toast when a flight finishes** under Settings, and each run that ends while FlightDirector is not in front raises one toast with the start of Claude's last message. Off by default; finished flights are never red.
 - The board reopens where you left it (size, position, and maximized), and a pop-out opens where the last one was, as long as that spot is still on a connected display.
 - GitHub links Claude prints in a tile (a new PR, an issue) are underlined and open in your browser on click. Other links stay plain text, since FlightDirector opens only GitHub links.
 - The list view has **Folder** (opens the flight's folder or worktree in Explorer) and **Copy path** on each row.

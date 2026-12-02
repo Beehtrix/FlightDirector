@@ -64,13 +64,14 @@ export function useUnsavedSync(): void {
  */
 export function useHoustonSync(flights: FlightInfo[]): void {
   const sent = useRef('');
+  const toastDone = useBoard((s) => s.settings.toastOnDone === true);
   useEffect(() => {
-    const state = houstonState(flights);
+    const state = houstonState(flights, toastDone);
     const key = JSON.stringify(state);
     if (key === sent.current) return;
     sent.current = key;
     window.fd.setHouston(state);
-  }, [flights]);
+  }, [flights, toastDone]);
 }
 
 /**

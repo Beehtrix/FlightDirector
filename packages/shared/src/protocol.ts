@@ -519,15 +519,20 @@ export const HoustonState = z.object({
       }),
     )
     .max(256),
-  /** Finished flights not yet seen, listed in the tray menu only (no toast, no red). */
+  /**
+   * Finished flights not yet seen, listed in the tray menu (no red). A toast too only when
+   * toastDone is set (Settings, opt-in), with the start of Claude's last message as its body.
+   */
   done: z
     .array(
       z.object({
         id: FlightId,
         name: z.string().max(256),
+        summary: z.string().max(4096).optional(),
       }),
     )
     .max(256),
+  toastDone: z.boolean().optional(),
   /** Flights still running, for the tray. */
   active: z.number().int().min(0),
 });

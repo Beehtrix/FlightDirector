@@ -90,4 +90,13 @@ describe('houstonState', () => {
       active: 4,
     });
   });
+
+  it('asks for done toasts only when the setting is on, with the run summary', () => {
+    const done = { ...flight('done', 'done', 5), summary: 'Fixed the tests.' };
+    expect(houstonState([done])).not.toHaveProperty('toastDone');
+    expect(houstonState([done], true)).toMatchObject({
+      toastDone: true,
+      done: [{ id: 'done', name: 'done', summary: 'Fixed the tests.' }],
+    });
+  });
 });

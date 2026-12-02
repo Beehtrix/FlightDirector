@@ -167,6 +167,24 @@ export function SettingsDialog({
         </section>
 
         <section>
+          <h3>Notifications</h3>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={settings.toastOnDone === true}
+              onChange={(e) => {
+                const { toastOnDone: _old, ...rest } = settings;
+                void onSaveSettings(e.target.checked ? { ...rest, toastOnDone: true } : rest);
+              }}
+            />
+            Toast when a flight finishes while FlightDirector is not in front
+          </label>
+          <p className="muted">
+            A flight that needs you always raises a toast. This adds one for each finished run.
+          </p>
+        </section>
+
+        <section>
           <h3>Font size</h3>
           <p className="muted">
             Font size in every tile, pop-out, diff, and file editor: {fontSize} px
