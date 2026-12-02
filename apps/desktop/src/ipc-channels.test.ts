@@ -2,9 +2,12 @@
 // differs on one side is dropped silently by Electron, so check that both sides use the same set.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+// fileURLToPath, not the URL's pathname, which keeps a space as %20 and so finds no folder when
+// the repo's path has one.
+const dir = path.dirname(fileURLToPath(import.meta.url));
 const channels = (text: string) => new Set(text.match(/'fd:[a-z-]+'/g) ?? []);
 
 describe('IPC channel names', () => {
