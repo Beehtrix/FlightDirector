@@ -22,6 +22,11 @@ const defaultWatch: WatchFn = (dir, listener) =>
   );
 
 const DEBOUNCE_MS = 500;
+/**
+ * The longest a refresh is put off while changes keep coming. Without it a repo that never goes
+ * quiet for DEBOUNCE_MS (a dev server writing a log, a long build) would never refresh.
+ */
+const MAX_WAIT_MS = 2000;
 
 // Folders whose changes never matter to the panel: git's object store and logs, dependencies,
 // and common build output.
@@ -52,6 +57,8 @@ interface Repo {
   watcher: WatcherLike | null;
   flights: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
+  /** When the first change of the refresh now waiting arrived. */
+  since: number;
 }
 
 export class GitWatch {
@@ -110,13 +117,20 @@ export class GitWatch {
     this.#flightRoot.set(flightId, root);
     let repo = this.#repos.get(root);
     if (!repo) {
-      repo = { watcher: null, flights: new Set(), timer: null };
+      repo = { watcher: null, flights: new Set(), timer: null, since: 0 };
       this.#repos.set(root, repo);
       const current = repo;
       try {
         current.watcher = this.#watch(root, (_event, filename) => {
           if (filename !== null && this.#skipped(root, filename)) return;
-          if (current.timer) clearTimeout(current.timer);
+          const now = Date.now();
+          if (current.timer) {
+            // Put off long enough: let the refresh that is waiting go ahead.
+            if (now - current.since >= MAX_WAIT_MS) return;
+            clearTimeout(current.timer);
+          } else {
+            current.since = now;
+          }
           current.timer = setTimeout(() => {
             current.timer = null;
             for (const id of current.flights) this.#announce(id);
