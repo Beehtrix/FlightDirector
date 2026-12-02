@@ -139,16 +139,27 @@ describe('installUpdate', () => {
         order.push('copy');
         return { exe: 'copy.exe' };
       },
-      runAndQuit: vi.fn((exe: string) => void order.push(`run ${exe}`)),
+      run: vi.fn(async (exe: string) => void order.push(`run ${exe}`)),
+      quit: vi.fn(() => void order.push('quit')),
       ...over,
     };
     return { all, order };
   };
 
-  it('checks, asks, copies, then runs the copy and quits', async () => {
+  it('checks, asks, copies, then runs the copy and quits once it has started', async () => {
     const { all, order } = steps();
     expect(await installUpdate(all)).toBeNull();
-    expect(order).toEqual(['verify', 'confirm', 'copy', 'run copy.exe']);
+    expect(order).toEqual(['verify', 'confirm', 'copy', 'run copy.exe', 'quit']);
+  });
+
+  it('stays open and says why when the installer cannot be started', async () => {
+    const blocked = steps({
+      run: vi.fn(async () => {
+        throw new Error('spawn EACCES');
+      }),
+    });
+    expect(await installUpdate(blocked.all)).toMatch(/^Could not start the installer: .*EACCES/);
+    expect(blocked.all.quit).not.toHaveBeenCalled();
   });
 
   it('never quits when the check fails, the user cancels, or the copy fails or throws', async () => {
@@ -164,6 +175,9 @@ describe('installUpdate', () => {
       },
     });
     expect(await installUpdate(threw.all)).toMatch(/^Could not copy the installer: .*disk full/);
-    for (const s of [bad, cancel, failed, threw]) expect(s.all.runAndQuit).not.toHaveBeenCalled();
+    for (const s of [bad, cancel, failed, threw]) {
+      expect(s.all.run).not.toHaveBeenCalled();
+      expect(s.all.quit).not.toHaveBeenCalled();
+    }
   });
 });

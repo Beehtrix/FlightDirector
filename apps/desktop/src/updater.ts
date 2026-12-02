@@ -133,16 +133,22 @@ export function startUpdates(
       },
       confirm: confirmUpdate,
       copy: () => copyVerifiedInstaller(src, update, app.getPath('temp')),
-      runAndQuit: (exe) => {
-        // Silent install, then the installer reopens the app (--force-run). Detached, so it
-        // outlives us.
-        spawn(exe, ['/S', '--force-run'], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        }).unref();
-        quit();
-      },
+      // Silent install, then the installer reopens the app (--force-run). Detached, so it
+      // outlives us. Resolves once the process has started; a failure to start rejects.
+      run: (exe) =>
+        new Promise<void>((resolve, reject) => {
+          const child = spawn(exe, ['/S', '--force-run'], {
+            detached: true,
+            stdio: 'ignore',
+            windowsHide: true,
+          });
+          child.once('error', reject);
+          child.once('spawn', () => {
+            child.unref();
+            resolve();
+          });
+        }),
+      quit,
     });
   });
 }

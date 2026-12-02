@@ -93,15 +93,17 @@ export async function copyVerifiedInstaller(
 }
 
 /**
- * The order of an install: check the installer, ask, copy and check the copy, then run it and
- * quit. Only `runAndQuit` commits to quitting, so a cancel or a failed (or throwing) copy leaves
- * the app running as before. Returns the error to show, 'cancelled', or null once it quits.
+ * The order of an install: check the installer, ask, copy and check the copy, run it, then quit
+ * once it has started. A cancel, a failed (or throwing) copy, or an installer that cannot start
+ * leaves the app running as before. Returns the error to show, 'cancelled', or null once it quits.
  */
 export async function installUpdate(steps: {
   verify: () => Promise<{ exe: string } | { error: string }>;
   confirm: () => Promise<boolean>;
   copy: () => Promise<{ exe: string } | { error: string }>;
-  runAndQuit: (exe: string) => void;
+  /** Start the installer; resolves once its process has started, rejects if it cannot start. */
+  run: (exe: string) => Promise<void>;
+  quit: () => void;
 }): Promise<string | null> {
   // Check before asking, so a bad installer is reported without stopping anything.
   const checked = await steps.verify();
@@ -115,6 +117,13 @@ export async function installUpdate(steps: {
     return `Could not copy the installer: ${String(err)}`;
   }
   if ('error' in verified) return verified.error;
-  steps.runAndQuit(verified.exe);
+  // Quit only once the installer is running: if it cannot start (blocked or quarantined), the
+  // app stays open with its flights and says why.
+  try {
+    await steps.run(verified.exe);
+  } catch (err) {
+    return `Could not start the installer: ${String(err)}`;
+  }
+  steps.quit();
   return null;
 }

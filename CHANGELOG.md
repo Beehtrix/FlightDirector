@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- **Restart to update** quits only once the installer has started. If Windows or antivirus blocks it, FlightDirector stays open with its flights and Settings says why, instead of closing with no update.
 - Clicking Resume or Start again twice (or in the row and the list view at once) starts one flight, not two `claude` processes on the same session.
 - `Ctrl+C` in a tile copies the selected text instead of interrupting Claude, like Windows Terminal; with nothing selected it still goes to Claude. `Ctrl+Shift+V` pastes text, and `Ctrl+V` still goes to Claude for pasting images.
 - **Send first prompt** no longer loses the launch prompt when Claude is still asking whether to trust the folder: the prompt stays pending until Claude takes it, and is typed again once the session starts. The button and the hooks-missing help now say to answer the trust prompt first.
