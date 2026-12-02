@@ -158,11 +158,50 @@ describe('ownership', () => {
 });
 
 describe('missions', () => {
-  it('names a mission from the first words of its goal', () => {
-    expect(missionName('Add refunds: the API, the form, and the docs.')).toBe(
-      'Add refunds the API the',
+  it('names a mission from the first clause of its goal, when that is short', () => {
+    expect(missionName('Add refunds: the API, the form, and the docs.')).toBe('Add refunds');
+    expect(missionName('Add dark mode.')).toBe('Add dark mode');
+    expect(missionName('Move to v1.2 of the API\nand update the docs')).toBe(
+      'Move to v1 2 of the API',
     );
     expect(missionName('!!!')).toBe('Mission');
+    expect(missionName('(urgent) fix the build')).toBe('urgent fix the build');
+  });
+
+  it('falls back to the first five words of a long first clause', () => {
+    expect(
+      missionName('Fix the login bug where users are logged out after five minutes of use.'),
+    ).toBe('Fix the login bug');
+    expect(missionName(`${'x'.repeat(60)} and more`).length).toBe(48);
+  });
+
+  it('keeps a word with an apostrophe whole', () => {
+    expect(missionName("Work through this repo's open GitHub issues")).toBe(
+      'Work through this repos open GitHub issues',
+    );
+    expect(missionName('Fix the user’s profile page')).toBe('Fix the users profile page');
+    expect(missionName("Don't break the build - ever")).toBe('Dont break the build ever');
+  });
+
+  it('never ends a name on a one-letter word or a word like "this", "the", "a"', () => {
+    expect(missionName('Work through this')).toBe('Work through');
+    expect(missionName("Tidy up this repo's")).toBe('Tidy up this repos');
+    expect(missionName('Tidy up this repo s')).toBe('Tidy up this repo');
+    expect(missionName('Move everything over to the: new API')).toBe('Move everything over');
+    // A name of one word keeps it, whatever it is.
+    expect(missionName('This.')).toBe('This');
+  });
+
+  it('gives every built-in template a name that reads well', () => {
+    const names = Object.fromEntries(MISSION_TEMPLATES.map((t) => [t.id, missionName(t.goal)]));
+    expect(names).toEqual({
+      audit: 'Audit this repo for real reproducible problems',
+      issues: 'Work through this repos open GitHub issues',
+      feature: 'Add this feature',
+      tests: 'Raise test coverage where it matters most',
+      public: 'Check this repo',
+      docs: 'Bring the docs in line with the code',
+    });
   });
 
   it('validates a mission request', () => {

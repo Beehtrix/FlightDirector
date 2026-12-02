@@ -186,14 +186,37 @@ export function planProblem(plan: MissionPlan): string | null {
   return null;
 }
 
-/** A mission's default name: the first few words of its goal. */
-export function missionName(goal: string): string {
-  const words = goal
+/** The longest default name, in characters. */
+const NAME_MAX = 48;
+
+/** Words a name should not end on ("Work through this", "Raise test coverage where it"). */
+const WEAK_ENDINGS = new Set(
+  'a an the this that these those and or but so if of to for in on at by with from into as is are be it its where when which who before after my our your their'.split(
+    ' ',
+  ),
+);
+
+/** The words of `text` as a name keeps them: "repo's" is "repos", other symbols part words. */
+function nameWords(text: string): string[] {
+  return text
+    .replace(/['‘’ʼ]/g, '')
     .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
     .split(/\s+/)
-    .filter(Boolean);
-  const name = words.slice(0, 5).join(' ').slice(0, 48).trim();
-  return name || 'Mission';
+    .filter((w) => /[\p{L}\p{N}]/u.test(w));
+}
+
+/**
+ * A mission's default name: the goal's first clause (up to its first full stop, colon, bracket or
+ * line break) when that is short enough, otherwise its first five words. It never ends on a
+ * one-letter word or one like "this", "the", "a".
+ */
+export function missionName(goal: string): string {
+  const clause = nameWords(goal.trim().split(/[:;!?()\n]|\.(?=\s|$)/)[0] ?? '');
+  const words =
+    clause.length > 0 && clause.join(' ').length <= NAME_MAX ? clause : nameWords(goal).slice(0, 5);
+  const weak = (w: string) => /^\p{L}$/u.test(w) || WEAK_ENDINGS.has(w.toLowerCase());
+  while (words.length > 1 && weak(words.at(-1) as string)) words.pop();
+  return words.join(' ').slice(0, NAME_MAX).trim() || 'Mission';
 }
 
 /** A goal template: the chip's name and the goal it fills in. */
