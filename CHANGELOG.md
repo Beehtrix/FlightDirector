@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- The Files view opens a file that is not UTF-8 text (for example an older ANSI `.bat` or `.ini`) read-only and says why, instead of letting a save replace every accented or special character in it.
 - **Recent** in the sidebar lists the last 10 folders you started flights in. Click one to start a flight there, or **Launch...** to open the Launch dialog with it filled in. A worktree flight's folder is listed as its repo, and a folder that no longer exists is struck through. The Launch dialog lists recent folders too, one click to add each.
 - Settings now lists a worktree from an ad hoc launch after its flight is closed, even after a restart, so it can still be removed there. FlightDirector remembers the repos it made launch worktrees in (`worktree-repos.json`) and forgets one once it has none left.
 - The board reads more calmly with 4 or 8 tiles. Each tile is a framed screen with a gap between tiles, the focused tile has a brighter frame, and a tile with a flight that needs you is framed in red. Each tile's header shows the flight's status in words, and tiles whose flight is done, idle, or exited dim until you focus or hover them, so working flights and the ones that need you stand out.

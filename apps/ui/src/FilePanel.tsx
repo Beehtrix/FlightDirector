@@ -2,7 +2,7 @@ import type { FileText } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Base, onDiskRead, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
-import { mixedLineEndings } from './lineEndings';
+import { lockReason } from './lineEndings';
 import { languageFor, monaco } from './monaco';
 import { useBoard } from './store';
 
@@ -65,14 +65,14 @@ export default function FilePanel({
   /** The file changed on disk while there were unsaved changes, or a save was refused for it. */
   const [conflict, setConflict] = useState<'changed' | 'refused' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  /** The file mixes line endings, so it is read-only: a save would rewrite them all. */
-  const [mixed, setMixed] = useState(false);
+  /** Why the file is read-only (a save would change bytes the user did not edit), or null. */
+  const [locked, setLocked] = useState<string | null>(null);
 
-  /** Make the editor read-only while the file on disk mixes line endings. */
-  const checkEndings = useCallback((text: string) => {
-    const value = mixedLineEndings(text);
-    editor.current?.updateOptions({ readOnly: value });
-    setMixed(value);
+  /** Make the editor read-only while the file on disk is not UTF-8 or mixes line endings. */
+  const checkEndings = useCallback((text: string, notUtf8?: boolean) => {
+    const reason = lockReason(text, notUtf8);
+    editor.current?.updateOptions({ readOnly: reason !== null });
+    setLocked(reason);
   }, []);
 
   const markDirty = useCallback(
@@ -85,7 +85,7 @@ export default function FilePanel({
 
   /** Put the disk's version in the editor and make it the new base. Keeps the scroll position. */
   const showFromDisk = useCallback(
-    (text: string, hash: string) => {
+    (text: string, hash: string, notUtf8?: boolean) => {
       const ed = editor.current;
       if (!ed) return;
       const model = ed.getModel();
@@ -95,7 +95,7 @@ export default function FilePanel({
         if (view) ed.restoreViewState(view);
       }
       base.current = { text: textOf(ed) ?? text, hash };
-      checkEndings(text);
+      checkEndings(text, notUtf8);
       markDirty(false);
       setConflict(null);
     },
@@ -128,8 +128,8 @@ export default function FilePanel({
         if (action === 'init') {
           ed.setModel(monaco.editor.createModel(file.text, languageFor(params.path)));
           base.current = { text: textOf(ed) ?? file.text, hash };
-          checkEndings(file.text);
-        } else if (action === 'follow') showFromDisk(file.text, hash);
+          checkEndings(file.text, file.notUtf8);
+        } else if (action === 'follow') showFromDisk(file.text, hash, file.notUtf8);
         else if (action === 'conflict') setConflict('changed');
       },
       (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
@@ -143,7 +143,7 @@ export default function FilePanel({
     async (overwrite = false) => {
       const ed = editor.current;
       const text = ed ? textOf(ed) : undefined;
-      if (text === undefined || !base.current || mixed) return;
+      if (text === undefined || !base.current || locked) return;
       setStatus('Saving...');
       try {
         const from = base.current;
@@ -167,12 +167,12 @@ export default function FilePanel({
         setStatus(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
-    [git, params.flightId, params.path, markDirty, mixed],
+    [git, params.flightId, params.path, markDirty, locked],
   );
 
   const reload = useCallback(async () => {
     const file = await git.readFile(params.flightId, params.path);
-    if ('text' in file) showFromDisk(file.text, file.hash ?? '');
+    if ('text' in file) showFromDisk(file.text, file.hash ?? '', file.notUtf8);
   }, [git, params.flightId, params.path, showFromDisk]);
 
   // The latest save, for the editor's Ctrl+S command, which is registered once.
@@ -211,9 +211,9 @@ export default function FilePanel({
   return (
     <div className="diff editor">
       {note && <p className="git-note">{note}</p>}
-      {!note && mixed && (
+      {!note && locked && (
         <div className="editor-bar" role="status">
-          <span>Read-only: this file mixes line endings, and saving would rewrite them all.</span>
+          <span>{locked}</span>
         </div>
       )}
       {!note && (conflict || dirty || status) && (

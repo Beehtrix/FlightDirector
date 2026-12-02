@@ -263,6 +263,20 @@ describe('FileService.write', () => {
     });
   });
 
+  it('marks a file that is not UTF-8 and refuses to save over it', async () => {
+    const ansi = path.join(repo, 'ansi.txt');
+    const bytes = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0d, 0x0a]); // "café" in Windows-1252
+    writeFileSync(ansi, bytes);
+    const read = await files.read(repo, 'ansi.txt');
+    expect(read).toMatchObject({ notUtf8: true });
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    await expect(files.write(repo, 'ansi.txt', `${read.text} `, read.hash)).rejects.toThrow(
+      /not UTF-8/,
+    );
+    expect(readFileSync(ansi)).toEqual(bytes);
+    rmSync(ansi);
+  });
+
   it('refuses with a conflict when the file changed on disk since it was read', async () => {
     const read = await files.read(repo, 'src/app.ts');
     if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');

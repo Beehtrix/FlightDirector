@@ -347,7 +347,13 @@ export const GitSummaryResponse = GitSummary.nullable();
 export const FileText = z.union([
   // hash: SHA-256 of the file's bytes, set by the Files view's reads so a save can tell whether
   // the file changed on disk since it was opened. Diff sides leave it out.
-  z.object({ text: z.string(), hash: z.string().optional() }),
+  // notUtf8: the Files view's read found bytes that are not valid UTF-8, so the text is a lossy
+  // decode and the editor opens it read-only (a save would replace those characters).
+  z.object({
+    text: z.string(),
+    hash: z.string().optional(),
+    notUtf8: z.literal(true).optional(),
+  }),
   z.object({ binary: z.literal(true) }),
   z.object({ tooLarge: z.literal(true) }),
 ]);

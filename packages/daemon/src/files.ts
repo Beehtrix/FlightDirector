@@ -3,6 +3,7 @@
 // repo. Every path is checked to stay inside that root after links are resolved, so a symlink or
 // junction can never lead the panel elsewhere.
 
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
@@ -311,7 +312,7 @@ export class FileService {
       const oldest = this.#hashes.keys().next().value;
       if (this.#hashes.size > MAX_HASHES && oldest !== undefined) this.#hashes.delete(oldest);
     }
-    return { ...text, hash };
+    return isUtf8(bytes) ? { ...text, hash } : { ...text, hash, notUtf8: true };
   }
 
   /**
@@ -341,7 +342,10 @@ export class FileService {
     }
     const info = await refused(stat(real));
     if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
-    if (sha256(await refused(readFile(real))) !== baseHash) return { conflict: true };
+    const current = await refused(readFile(real));
+    if (sha256(current) !== baseHash) return { conflict: true };
+    // Saving is UTF-8 text, so it would replace every byte of another encoding.
+    if (!isUtf8(current)) throw new RequestError(`cannot save a file that is not UTF-8: ${rel}`);
     await refused(writeFile(real, bytes));
     this.#statuses.delete(root);
     return { hash: sha256(bytes) };
