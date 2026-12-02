@@ -124,7 +124,7 @@ Build the installer with `pnpm package`, then run `release\dist\FlightDirector S
 <details>
 <summary><b>Update the installed app</b></summary>
 
-First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` with a clean working tree. It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder. That folder must be one no other user of the PC can change, or the update is refused; a folder on a second drive usually is shared through the drive's default permissions. Make it private once in PowerShell (see [`docs/SPEC.md`](docs/SPEC.md), Updates):
+First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder. That folder must be one no other user of the PC can change, or the update is refused; a folder on a second drive usually is shared through the drive's default permissions. Make it private once in PowerShell (see [`docs/SPEC.md`](docs/SPEC.md), Updates):
 
 ```powershell
 icacls 'D:\builds' /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
@@ -222,10 +222,11 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | PTY spawned | `starting` |
 | First `SessionStart` | `idle` (later ones, after `/clear`, a resume, or compaction, change nothing) |
 | `UserPromptSubmit` | `working` |
+| `PermissionRequest` (Claude is about to show a permission prompt for a call) | `needs-you` (raises Houston) |
 | `Notification` (permission prompt, or an MCP server asking for input) | `needs-you` (raises Houston) |
 | `Notification` (`idle_prompt`, Claude's prompt has waited about a minute) | `done`, if the flight was still working or needed you (a turn you interrupted with Esc sends no `Stop`) |
 | `PreToolUse` for `AskUserQuestion` (Claude asks you a question) | `needs-you` (raises Houston) |
-| Tool use after a prompt or question | `working` |
+| The call that waited runs or fails, or its batch of calls ends | `working`, once no call of the flight still waits on you |
 | `Stop` | `done` until you look at it, then `idle` |
 | PTY exits 0 / non-zero | `exited` / `error` |
 | **Stop** in the flight list | `exited` (shown as stopped, and resumable) |
@@ -294,7 +295,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights one MCP config naming the board. Neither holds a token. Removed when the flight exits. |
 | `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. |
 
-A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
+A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten, and what is still valid in it (settings, launches, layouts, resume offers) is kept. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
 
 </details>
 
