@@ -42,7 +42,7 @@ Rules:
 
 - Flat color only: no gradients, glows, or shadows in brand artwork.
 - Red appears once, for one thing. If something else wants to be red, it is a different signal and needs a different treatment.
-- In the app, primary actions are Live on dark, selection is neutral, and the status colors (working blue, done green, needs-you red) keep their meaning.
+- In the app, primary actions are Live on dark, selection is neutral, and the status colors (working blue, done green, needs-you red) keep their meaning. Amber is for a crashed flight and for warnings such as overlaps and predicted conflicts, never red.
 
 ## Files
 
