@@ -70,10 +70,24 @@ export function replaceFlightPanel(api: DockviewApi, oldId: string, flight: Flig
   }
   const old = api.getPanel(oldId);
   if (!old) return;
-  api.addPanel({
-    ...flightPanelOptions(flight),
-    position: { referenceGroup: old.group, direction: 'within' },
-  });
+  // The flight list push can get here first and put the new flight in an empty tile. Adding a
+  // second panel with its id would throw, so move that one to the old tile and give the tile it
+  // took its placeholder back.
+  const early = api.getPanel(flight.id);
+  if (!early) {
+    api.addPanel({
+      ...flightPanelOptions(flight),
+      position: { referenceGroup: old.group, direction: 'within' },
+    });
+  } else if (early.group !== old.group) {
+    if (early.group.panels.length === 1) {
+      api.addPanel({
+        ...emptyPanelOptions(),
+        position: { referenceGroup: early.group, direction: 'within' },
+      });
+    }
+    early.api.moveTo({ group: old.group, position: 'center' });
+  }
   api.removePanel(old);
 }
 
