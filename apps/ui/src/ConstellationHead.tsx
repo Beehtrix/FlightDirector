@@ -61,7 +61,8 @@ export function ConstellationHead({
         title={
           mission
             ? `Mission ${mission.name}: ${mission.goal}\nThe work lands on ${mission.base}`
-            : `Constellation ${constellation.name}${base ? `, from ${base}` : ''}\nFinished members merge into ${landing}`
+            : // With no mission there is no Flight Director to merge the members' work anywhere.
+              `Constellation ${constellation.name}${base ? `, from ${base}` : ''}`
         }
       >
         {mission ? (

@@ -299,10 +299,20 @@ function CommitRow({
 }) {
   const [files, setFiles] = useState<FileChange[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const toggle = async () => {
+  const loadFiles = async () => {
+    setError(null);
+    try {
+      setFiles(await git.commitFiles(flightId, commit.sha));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  // A list that failed to load is asked for again the next time the row opens.
+  const toggle = () => {
     setOpen(!open);
-    if (!files) setFiles(await git.commitFiles(flightId, commit.sha).catch(() => []));
+    if (!open && !files) void loadFiles();
   };
 
   return (
@@ -319,6 +329,19 @@ function CommitRow({
           {commit.short} · {commit.author} · {relativeTime(commit.time)}
         </span>
       </button>
+      {open && error && (
+        <p className="git-note error">
+          Could not list this commit's files: {error}{' '}
+          <button
+            type="button"
+            className="link-button"
+            title="List this commit's files again"
+            onClick={() => void loadFiles()}
+          >
+            Try again
+          </button>
+        </p>
+      )}
       {open && files && (
         <ul className="git-files nested">
           {files.map((f) => (

@@ -1,10 +1,12 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  appendLog,
   conflictNote,
   crewRows,
   groupByConstellation,
   logLabel,
+  MISSION_LOG_KEEP,
   mergeLog,
   overlapCount,
   overlapNote,
@@ -164,6 +166,27 @@ describe('the mission view', () => {
   it('names each kind of log line', () => {
     expect(logLabel('refused')).toBe('Refused');
     expect(logLabel('git')).toBe('Branch');
+  });
+});
+
+describe('appendLog', () => {
+  const line = (at: number) => ({ at, kind: 'director' as const, text: `line ${at}` });
+
+  it('adds the new line at the end', () => {
+    expect(appendLog([line(1)], line(2))).toEqual([line(1), line(2)]);
+    expect(appendLog([], line(1))).toEqual([line(1)]);
+  });
+
+  it('drops the oldest lines once the log is full', () => {
+    expect(appendLog([line(1), line(2), line(3)], line(4), 3)).toEqual([line(2), line(3), line(4)]);
+  });
+
+  it('keeps as many lines as the daemon reads back', () => {
+    const full = Array.from({ length: MISSION_LOG_KEEP }, (_, i) => line(i));
+    const next = appendLog(full, line(MISSION_LOG_KEEP));
+    expect(next).toHaveLength(MISSION_LOG_KEEP);
+    expect(next[0]).toEqual(line(1));
+    expect(next.at(-1)).toEqual(line(MISSION_LOG_KEEP));
   });
 });
 

@@ -6,13 +6,14 @@ import {
   SavedLaunch,
   type Settings,
 } from '@fd/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import type { HelpTopic } from './HelpDialog';
 import {
   branchFor,
   launchTip,
+  losesTypedText,
   MODES,
   notStartedNote,
   type Row,
@@ -20,6 +21,7 @@ import {
   samePath,
   templatesFrom,
   toggleOwnPrompt,
+  typedText,
   uniqueName,
 } from './launchForm';
 import { flightTitle } from './layout';
@@ -53,7 +55,7 @@ export function LaunchDialog({
   onSaveSettings: (settings: Settings) => Promise<void> | void;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
-  onLaunched: (flights: FlightInfo[], adding: boolean) => void;
+  onLaunched: (flights: FlightInfo[]) => void;
   /** Open the guide at a topic, over this dialog. */
   onHelp: (topic: HelpTopic) => void;
   onClose: () => void;
@@ -78,6 +80,22 @@ export function LaunchDialog({
   const [mission, setMission] = useState<MissionFormState>(EMPTY_MISSION);
   const [missionKey, setMissionKey] = useState(0);
   const dialog = useDialogFocus<HTMLDivElement>();
+  // Prompts that closing would not lose: the ones a saved launch was loaded with or saved with.
+  const keptText = useRef<string[]>([]);
+  // Whether the mission form holds a typed goal, instructions, or task (it keeps its own state).
+  const missionUnsaved = useRef(false);
+  const setMissionUnsaved = useCallback((unsaved: boolean) => {
+    missionUnsaved.current = unsaved;
+  }, []);
+  const promptTexts = (which: readonly Row[]) => typedText([prompt, ...which.map((r) => r.prompt)]);
+
+  // Esc and a click on the backdrop are easy to do by accident, so they ask before a typed goal
+  // or prompt is lost. The Close button is deliberate and closes at once.
+  const dismiss = () => {
+    const unsaved = missionUnsaved.current || losesTypedText(promptTexts(rows), keptText.current);
+    if (unsaved && !window.confirm('Close Launch and discard what you typed?')) return;
+    onClose();
+  };
 
   useEffect(() => {
     launches.get().then(
@@ -149,6 +167,7 @@ export function LaunchDialog({
     setNote(null);
     const launch = saved.launches.find((l) => l.name === name);
     if (!launch) {
+      keptText.current = [];
       setRows([]);
       setPrompt('');
       setMode('');
@@ -171,6 +190,7 @@ export function LaunchDialog({
     // A saved launch of flights shows on Flights, whichever side was open.
     setKind('flights');
     const loaded = rowsFromLaunch(launch, () => nextKey++);
+    keptText.current = typedText([loaded.shared.prompt, ...loaded.rows.map((r) => r.prompt)]);
     setRows(loaded.rows);
     setPrompt(loaded.shared.prompt);
     setMode(loaded.shared.mode);
@@ -222,7 +242,7 @@ export function LaunchDialog({
     setBusy(true);
     try {
       const { started, failed } = await launches.start(t);
-      onLaunched(started, false);
+      onLaunched(started);
       if (failed.length === 0) {
         onClose();
         return;
@@ -246,9 +266,12 @@ export function LaunchDialog({
   // Save a mission under a name, replacing a saved launch of that name (step 7).
   const saveMission = async (name: string, mission: CreateMissionRequest): Promise<string> => {
     const parsed = SavedLaunch.safeParse({ name, flights: [], mission });
-    if (!parsed.success) return parsed.error.issues[0]?.message ?? 'invalid mission';
-    if (!loaded)
-      return 'Saved launches did not load, so saving now would replace them. Reopen Launch.';
+    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'invalid mission');
+    if (!loaded) {
+      throw new Error(
+        'Saved launches did not load, so saving now would replace them. Reopen Launch.',
+      );
+    }
     const others = saved.launches.filter(
       (l) => l.name.toLowerCase() !== parsed.data.name.toLowerCase(),
     );
@@ -292,6 +315,7 @@ export function LaunchDialog({
       await launches.put(next);
       setSaved(next);
       setCurrent(parsed.data.name);
+      keptText.current = promptTexts(rows);
       setNote(`Saved "${parsed.data.name}".`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -318,7 +342,7 @@ export function LaunchDialog({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the dimmed backdrop closes the dialog; the Close button does the same
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button is the keyboard path
-    <div className="switcher-backdrop" onClick={onClose}>
+    <div className="switcher-backdrop" onClick={dismiss}>
       <div
         ref={dialog}
         tabIndex={-1}
@@ -328,7 +352,7 @@ export function LaunchDialog({
         aria-label="Launch"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose();
+          if (e.key === 'Escape') dismiss();
           if (e.key === 'Enter' && e.ctrlKey && !busy && !onMission) void launch();
         }}
       >
@@ -531,8 +555,9 @@ export function LaunchDialog({
             onSave={saveMission}
             onSaveSettings={onSaveSettings}
             recent={recent}
+            onUnsavedText={setMissionUnsaved}
             onStarted={(director) => {
-              onLaunched([director], false);
+              onLaunched([director]);
               onClose();
             }}
           />

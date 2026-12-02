@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, type Resume } from './Board';
 import { DaemonClient } from './client';
+import { appendLog } from './constellation';
 import {
   addFlight,
   dismissOneResumable,
@@ -33,6 +34,7 @@ import {
   resumeFlight,
 } from './daemon';
 import type { GitApi } from './GitPanel';
+import { saveQueue } from './inOrder';
 import { Popout } from './Popout';
 import { useBoard } from './store';
 import { Tooltips } from './Tooltips';
@@ -70,7 +72,7 @@ function App() {
         ensureDevFlights(conn),
       ]);
       if (cancelled) return;
-      useBoard.setState({ layouts, resumable, settings });
+      useBoard.setState({ layouts, resumable, settings, disconnected: false });
 
       // Global hotkeys are registered by Electron main; it reports the ones another app holds.
       const applyGlobal = async (s: Settings) => {
@@ -84,10 +86,13 @@ function App() {
         useBoard.setState({ unavailableHotkeys: unavailable });
       };
       void applyGlobal(settings);
+      // Saves go one at a time, in the order they were made, so the daemon ends with the latest.
+      const settingsSaves = saveQueue();
+      const layoutSaves = saveQueue();
       const saveSettings = (next: Settings) => {
         useBoard.setState({ settings: next });
         void applyGlobal(next);
-        return putSettings(conn, next).catch((err: unknown) =>
+        return settingsSaves(() => putSettings(conn, next)).catch((err: unknown) =>
           console.error('could not save settings:', err),
         );
       };
@@ -116,7 +121,7 @@ function App() {
       };
       const saveLayouts = (next: LayoutsState) => {
         useBoard.setState({ layouts: next });
-        putLayouts(conn, next).catch((err: unknown) =>
+        layoutSaves(() => putLayouts(conn, next)).catch((err: unknown) =>
           console.error('could not save layouts:', err),
         );
       };
@@ -127,7 +132,10 @@ function App() {
           useBoard.setState((s) => ({
             gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },
           })),
-        undefined,
+        // Closing the socket on the way out (a reconnect, a reload) is not a dropped connection.
+        () => {
+          if (!cancelled) useBoard.setState({ disconnected: true });
+        },
         undefined,
         (resumeUnsaved) => useBoard.setState({ resumeUnsaved }),
         {
@@ -138,7 +146,7 @@ function App() {
           onMissionLog: (id, entry) =>
             useBoard.setState((s) =>
               s.missionLogs[id]
-                ? { missionLogs: { ...s.missionLogs, [id]: [...s.missionLogs[id], entry] } }
+                ? { missionLogs: { ...s.missionLogs, [id]: appendLog(s.missionLogs[id], entry) } }
                 : {},
             ),
         },
@@ -191,6 +199,10 @@ function App() {
       resume={state.resume}
       git={state.git}
       saveSettings={state.saveSettings}
+      onReconnect={() => {
+        setState({ kind: 'loading' });
+        setAttempt((n) => n + 1);
+      }}
     />
   );
 }

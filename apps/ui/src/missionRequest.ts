@@ -12,7 +12,7 @@ import {
   type SavedLaunch,
   type Settings,
 } from '@fd/shared';
-import { argsFor, flagValue, MODES } from './launchForm';
+import { argsFor, flagValue, MODES, typedText } from './launchForm';
 
 /** One member of a crew the user writes (Advanced, Write the crew yourself). */
 export interface CrewRow {
@@ -167,6 +167,11 @@ export function formFromRequest(req: CreateMissionRequest, nextKey: () => number
       owns: m.owns.join(', '),
     })),
   };
+}
+
+/** What the user writes out in a mission form: the goal, the instructions, and each member's task. */
+export function missionTexts(f: MissionForm): string[] {
+  return typedText([f.goal, f.instructions, ...f.crew.map((m) => m.task)]);
 }
 
 /** A new mission's form with the user's defaults from Settings in the fields still empty. */

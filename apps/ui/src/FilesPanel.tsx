@@ -2,6 +2,7 @@ import type { ChangeKind, DirEntry, DirListing, FileNames } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { rankPaths } from './fuzzy';
 import type { GitApi } from './GitPanel';
+import { latestOnly } from './inOrder';
 import { useLiveTick } from './liveTick';
 
 const LETTER: Record<ChangeKind, string> = {
@@ -44,18 +45,23 @@ export function FilesPanel({
   const shown = useRef(flightId);
   shown.current = flightId;
 
+  // A folder can be listed again before its first listing is back (expanded, then the repo
+  // changes); only the answer to the latest request for it is shown.
+  const [begin] = useState(() => latestOnly<string>());
+
   const load = useCallback(
     async (id: string, path: string) => {
+      const isLatest = begin(path);
       let loaded: Loaded;
       try {
         loaded = await git.listDir(id, path);
       } catch (err) {
         loaded = { error: err instanceof Error ? err.message : String(err) };
       }
-      if (shown.current !== id) return;
+      if (shown.current !== id || !isLatest()) return;
       setDirs((m) => new Map(m).set(path, loaded));
     },
-    [git],
+    [git, begin],
   );
 
   // A different flight starts from its root, collapsed, with no query.

@@ -44,6 +44,7 @@ export function LayoutPicker({
   };
 
   const remove = () => {
+    if (!window.confirm(`Delete the saved layout "${selected}"?`)) return;
     saveLayouts({ ...layouts, saved: layouts.saved.filter((l) => l.name !== selected) });
     setSelected('');
   };

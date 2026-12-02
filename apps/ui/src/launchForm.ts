@@ -32,6 +32,19 @@ export function toggleOwnPrompt(row: Row): Pick<Row, 'prompt' | 'draft'> {
     : { prompt: null, draft: row.prompt };
 }
 
+/** The text in a form's free-text boxes (a prompt, a goal): trimmed, with the empty ones left out. */
+export function typedText(boxes: readonly (string | null | undefined)[]): string[] {
+  return boxes.map((box) => box?.trim() ?? '').filter((text) => text !== '');
+}
+
+/**
+ * Whether closing a form would lose something the user typed: text in `now` that is not in `kept`,
+ * which is what the form was loaded with, what was saved from it, and what a template filled in.
+ */
+export function losesTypedText(now: readonly string[], kept: readonly string[]): boolean {
+  return now.some((text) => !kept.includes(text));
+}
+
 /** What applies to every flight in the launch, unless a row has its own prompt. */
 export interface Shared {
   prompt: string;

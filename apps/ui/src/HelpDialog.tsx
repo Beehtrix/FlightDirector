@@ -10,7 +10,7 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ['working', 'Claude is busy. Leave it be.'],
   [
     'needs-you',
-    'Claude is waiting on you: a permission prompt or a question. The tile turns red, and Houston raises a toast (when FlightDirector is not in front) and a tray alert.',
+    'Claude is waiting on you: a permission prompt, a question, or an MCP server asking for input. The tile turns red, and Houston raises a toast (when FlightDirector is not in front) and a tray alert.',
   ],
   ['done', 'A run finished and you have not looked at it yet.'],
   ['idle', 'Waiting for your next prompt, and you have seen its last run.'],
