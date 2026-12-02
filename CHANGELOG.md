@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.4.1 (2026-12-02)
+
 A full audit of 1.4.0: the daemon, missions, the board, the desktop shell, and the docs.
 
 ### New
