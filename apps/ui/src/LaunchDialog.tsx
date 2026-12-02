@@ -1,5 +1,6 @@
 import { FLIGHT_COLORS, type FlightInfo, type LaunchesState, SavedLaunch } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
+import { constellationIdFor } from './constellation';
 import type { LaunchApi } from './daemon';
 import {
   branchFor,
@@ -16,6 +17,7 @@ import {
   uniqueName,
 } from './launchForm';
 import { flightTitle } from './layout';
+import { useBoard } from './store';
 
 /** Permission modes a launch offers. The two that skip prompts entirely are left out on purpose. */
 const MODES = [
@@ -41,7 +43,7 @@ export function LaunchDialog({
   launches: LaunchApi;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
-  onLaunched: (flights: FlightInfo[]) => void;
+  onLaunched: (flights: FlightInfo[], adding: boolean) => void;
   onClose: () => void;
 }) {
   const [saved, setSaved] = useState<LaunchesState>({ launches: [] });
@@ -81,15 +83,16 @@ export function LaunchDialog({
     dialog.current?.focus();
   }, [launches]);
 
-  const addPaths = (paths: readonly string[]) =>
+  const addPaths = (paths: readonly string[]) => {
+    const fresh = paths.filter((p) => !rows.some((r) => samePath(r.repoPath, p)));
+    if (constellation && fresh.length > 0 && rows.length + fresh.length > 1) {
+      setNote('A constellation works on one repo. Use Add member for another task in it.');
+    }
     setRows((old) => {
       const next = [...old];
       for (const repoPath of paths) {
         if (next.some((r) => samePath(r.repoPath, repoPath))) continue;
-        if (constellation && next.length > 0) {
-          setNote('A constellation works on one repo. Use Add member for another task in it.');
-          continue;
-        }
+        if (constellation && next.length > 0) continue;
         next.push({
           key: nextKey++,
           include: true,
@@ -107,6 +110,7 @@ export function LaunchDialog({
       }
       return next;
     });
+  };
 
   // Opened from a Recent row: start with that folder. Only on open, not on every render.
   // biome-ignore lint/correctness/useExhaustiveDependencies: addPaths only sets state
@@ -220,7 +224,16 @@ export function LaunchDialog({
     }
     setBusy(true);
     try {
-      if (constellation) constellationId.current ??= crypto.randomUUID();
+      // A constellation already running under this name is joined, not started a second time.
+      const flights = useBoard.getState().flights;
+      if (constellation && !constellationId.current) {
+        constellationId.current = constellationIdFor(constellation.name, flights, () =>
+          crypto.randomUUID(),
+        );
+      }
+      const joined =
+        constellation !== null &&
+        flights.some((f) => f.constellation?.id === constellationId.current);
       const { started, failed } =
         constellation && constellationId.current
           ? await launches.start(t, {
@@ -228,7 +241,7 @@ export function LaunchDialog({
               brief: constellation.brief,
             })
           : await launches.start(t);
-      onLaunched(started);
+      onLaunched(started, joined);
       if (failed.length === 0) {
         onClose();
         return;
@@ -263,7 +276,7 @@ export function LaunchDialog({
       ...(constellation
         ? {
             constellation: {
-              name: constellation.name,
+              name: constellation.name.trim(),
               ...(constellation.base.trim() ? { base: constellation.base.trim() } : {}),
               ...(constellation.brief.trim() ? { brief: constellation.brief } : {}),
             },
@@ -354,9 +367,12 @@ export function LaunchDialog({
                 Delete
               </button>
             )}
-            <button type="button" onClick={addFolders}>
-              {constellation ? 'Add repo...' : 'Add folders...'}
-            </button>
+            {/* A constellation has one repo: once it is chosen, members are added instead. */}
+            {!(constellation && rows.length > 0) && (
+              <button type="button" onClick={addFolders}>
+                {constellation ? 'Add repo...' : 'Add folders...'}
+              </button>
+            )}
             {constellation && rows.length > 0 && (
               <button type="button" onClick={addMember}>
                 Add member
@@ -375,7 +391,7 @@ export function LaunchDialog({
             </label>
           </div>
 
-          {recentToAdd.length > 0 && (
+          {recentToAdd.length > 0 && !(constellation && rows.length > 0) && (
             <div className="launch-recent">
               <span className="muted">Recent</span>
               {recentToAdd.map((p) => (

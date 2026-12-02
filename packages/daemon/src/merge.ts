@@ -5,7 +5,7 @@
 // `git update-ref` only if it still points where it did. Nothing is pushed. These and the
 // launch worktree commands are the daemon's only git writes.
 import { execFile } from 'node:child_process';
-import { BranchName } from '@fd/shared';
+import { BranchName, capFiles } from '@fd/shared';
 import { GitError, NO_REPO_HOOKS } from './git.js';
 
 /** A git run's exit code and output; never rejects on a non-zero exit. */
@@ -130,7 +130,7 @@ export class MergeService {
       throw new GitError(r.stderr.trim() || 'git merge-tree failed');
     }
     const [tree = '', ...files] = r.stdout.split('\0');
-    return { tree, conflicts: r.code === 1 ? [...new Set(files.filter(Boolean))] : [] };
+    return { tree, conflicts: r.code === 1 ? capFiles([...new Set(files.filter(Boolean))]) : [] };
   }
 
   /**
@@ -151,6 +151,9 @@ export class MergeService {
   async #merge(t: MergeTarget): Promise<MergeResult> {
     const { tip, start, member } = await this.#start(t);
     const ancestor = await this.#git(t.repo, ['merge-base', '--is-ancestor', member, start]);
+    if (ancestor.code !== 0 && ancestor.code !== 1) {
+      throw new GitError(ancestor.stderr.trim() || 'git merge-base failed');
+    }
     if (ancestor.code === 0) {
       return {
         merged: false,
@@ -181,6 +184,8 @@ export class MergeService {
     }
     const commit = await this.#ok(t.repo, [
       'commit-tree',
+      // A signing key that asks for a passphrase would wait until the timeout.
+      '--no-gpg-sign',
       tree,
       '-p',
       start,

@@ -205,6 +205,22 @@ describe('constellation', () => {
     expect(memberTemplatesFrom([], shared, c)).toMatch(/Add the repo/);
   });
 
+  it('refuses a member with no task, two members on one branch, and the landing branch', () => {
+    const untasked = [members[0], { ...members[1], prompt: '  ' }] as Row[];
+    expect(memberTemplatesFrom(untasked, shared, c)).toBe('Give Web UI a task.');
+    // "Web UI" and "web-ui" make the same default branch.
+    const twin = row({ key: 3, name: 'web-ui', repoPath: repo, prompt: 'Also the form.' });
+    expect(memberTemplatesFrom([...members, twin], shared, c)).toMatch(
+      /^Two members would use the branch constellation\/checkout-rework\/web-ui\./,
+    );
+    const onLanding = { ...members[0], branch: 'Constellation/Checkout-Rework/Landing' } as Row;
+    expect(memberTemplatesFrom([onLanding], shared, c)).toMatch(/is where finished members merge/);
+    // A member named "landing" gets a branch of its own by default.
+    expect(memberBranch('Checkout rework', 'Landing')).toBe(
+      'constellation/checkout-rework/landing-member',
+    );
+  });
+
   it('adds the brief before each task at start, and round-trips a saved constellation', () => {
     expect(memberPrompt(DEFAULT_BRIEF, '')).toBe(DEFAULT_BRIEF);
     expect(memberPrompt(' ', ' ')).toBe('');

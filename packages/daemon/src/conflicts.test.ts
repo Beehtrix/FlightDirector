@@ -2,9 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { FlightConflict, FlightInfo } from '@fd/shared';
+import { type FlightConflict, type FlightInfo, MAX_TOUCHED } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConflictWatch, parseMergeTree, revParseWith, runMergeTree } from './conflicts.js';
+import {
+  ConflictWatch,
+  isAncestorWith,
+  parseMergeTree,
+  revParseWith,
+  runMergeTree,
+} from './conflicts.js';
 import { runGit } from './git.js';
 
 describe('parseMergeTree', () => {
@@ -14,6 +20,11 @@ describe('parseMergeTree', () => {
       'README.md',
     ]);
     expect(parseMergeTree('abc123\0')).toEqual([]);
+  });
+
+  it('keeps no more files than the protocol carries', () => {
+    const many = Array.from({ length: MAX_TOUCHED + 20 }, (_, i) => `f${i}.ts`);
+    expect(parseMergeTree(`abc\0${many.join('\0')}\0`)).toHaveLength(MAX_TOUCHED);
   });
 });
 
@@ -135,5 +146,47 @@ describe('ConflictWatch', () => {
     await watch.check(constellation.id);
     expect([...published.keys()]).toEqual(['ghost']);
     expect(published.get('ghost')).toEqual([]);
+  });
+
+  it('marks a member merged once its work is in the landing branch, until it moves on', async () => {
+    const flights = [member('docs'), member('api')];
+    const merged = new Map<string, boolean>();
+    const watch = new ConflictWatch({
+      flights: () => flights,
+      publish: (id, _c, m) => merged.set(id, m),
+      revParse: revParseWith(runGit),
+      isAncestor: isAncestorWith(runGit),
+    });
+    await watch.check(constellation.id);
+    expect(Object.fromEntries(merged)).toEqual({ docs: false, api: false });
+
+    git('branch', 'constellation/x/landing', 'constellation/x/docs');
+    await watch.check(constellation.id);
+    expect(Object.fromEntries(merged)).toEqual({ docs: true, api: false });
+
+    git('checkout', '-q', 'constellation/x/docs');
+    commit('more.txt', 'more\n', 'docs goes on');
+    git('checkout', '-q', 'main');
+    await watch.check(constellation.id);
+    expect(merged.get('docs')).toBe(false);
+    git('branch', '-D', 'constellation/x/landing');
+  });
+
+  it('clears a member whose worktree is gone, and keeps checking after a failed check', async () => {
+    const gone = { ...member('api'), worktree: null, worktreeRemoved: true };
+    const published = new Map<string, FlightConflict[]>();
+    let fail = true;
+    const watch = new ConflictWatch({
+      flights: () => [gone, member('web')],
+      publish: (id, c) => {
+        if (fail) throw new Error('publish failed');
+        published.set(id, c);
+      },
+      revParse: revParseWith(runGit),
+    });
+    await expect(watch.check(constellation.id)).rejects.toThrow('publish failed');
+    fail = false;
+    await watch.check(constellation.id);
+    expect(published.get('api')).toEqual([]);
   });
 });

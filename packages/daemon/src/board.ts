@@ -2,35 +2,43 @@
 // daemon, that lets each member of a constellation see what the others are doing and leave notes.
 // Requests come from one member, authenticated by that flight's own hook token, so every answer
 // is about that member's constellation only. Plain JSON-RPC over HTTP POST, no streaming.
-import { constellationOverlaps, type FlightInfo } from '@fd/shared';
+import {
+  type BoardNote,
+  constellationOverlaps,
+  type FlightInfo,
+  MAX_NOTE,
+  MAX_NOTES,
+} from '@fd/shared';
+
+export { MAX_NOTE, MAX_NOTES };
 
 /** MCP protocol versions this server speaks; the newest is offered when a client asks for another. */
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-/** Notes kept per constellation; the oldest go first. */
-export const MAX_NOTES = 200;
-/** The longest note, in characters. */
-export const MAX_NOTE = 2000;
-
-export interface Note {
-  /** Increasing per constellation, so a member can read only what is new. */
-  id: number;
-  /** The flight that posted it, and its name then. */
-  from: string;
-  name: string;
-  text: string;
-  at: number;
-}
+export type Note = BoardNote;
 
 /** Notes per constellation, kept in memory for the daemon's run. */
 export class NoteBoard {
   readonly #notes = new Map<string, Note[]>();
-  #nextId = 1;
+  readonly #listeners = new Set<(constellationId: string, notes: Note[]) => void>();
+  // Starts from the clock, so after a restart a member's read_notes `after` never hides new notes.
+  #nextId = Date.now();
 
   post(constellationId: string, from: string, name: string, text: string, at: number): Note {
     const note = { id: this.#nextId++, from, name, text, at };
     const list = [...(this.#notes.get(constellationId) ?? []), note].slice(-MAX_NOTES);
     this.#notes.set(constellationId, list);
+    for (const listener of this.#listeners) listener(constellationId, list);
     return note;
+  }
+
+  /** Called with a constellation's notes after each new one (the board shows them). */
+  onPost(listener: (constellationId: string, notes: Note[]) => void): void {
+    this.#listeners.add(listener);
+  }
+
+  /** Every constellation's notes, for a window that just subscribed. */
+  all(): [string, Note[]][] {
+    return [...this.#notes];
   }
 
   read(constellationId: string, after = 0): Note[] {

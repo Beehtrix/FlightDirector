@@ -11,6 +11,7 @@ import {
   type FlightStatus,
   type FlightWorktree,
   type HookPayload,
+  MAX_CONFLICTS,
   type ServerMessage,
   SessionId,
   TILE_SCROLLBACK,
@@ -414,14 +415,22 @@ export class FlightRegistry {
     this.#pushList();
   }
 
-  /** A constellation member's predicted conflicts (conflicts.ts). Unknown flights are ignored. */
-  setConflicts(flightId: string, conflicts: FlightConflict[]): void {
+  /**
+   * A constellation member's predicted conflicts, and whether its branch is already in the
+   * landing branch (conflicts.ts). Unknown flights are ignored.
+   */
+  setConflicts(flightId: string, conflicts: FlightConflict[], merged = false): void {
     const flight = this.#flights.get(flightId);
     if (!flight) return;
-    const before = JSON.stringify(flight.info.conflicts ?? []);
-    if (before === JSON.stringify(conflicts)) return;
-    if (conflicts.length > 0) flight.info.conflicts = conflicts;
+    const kept = conflicts.slice(0, MAX_CONFLICTS);
+    const same =
+      JSON.stringify(flight.info.conflicts ?? []) === JSON.stringify(kept) &&
+      (flight.info.merged ?? false) === merged;
+    if (same) return;
+    if (kept.length > 0) flight.info.conflicts = kept;
     else delete flight.info.conflicts;
+    if (merged) flight.info.merged = true;
+    else delete flight.info.merged;
     this.#pushList();
   }
 

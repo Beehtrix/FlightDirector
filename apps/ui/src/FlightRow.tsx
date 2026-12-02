@@ -2,11 +2,15 @@ import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
+import { canMerge } from './constellation';
 import { FLIGHT_MIME } from './dock';
 import { flightLabel, flightTitle } from './layout';
 import { popOut, revealFlight } from './reveal';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
+
+/** What a member's row says once its work is in the landing branch. */
+export const MERGED_NOTE = 'Merged into the landing branch';
 
 /** What the board does for a flight's row actions. */
 export interface RowHandlers {
@@ -53,6 +57,7 @@ export function FlightRow({
         draggable
         title={[
           flight.worktree ? `${flight.cwd} (worktree on ${flight.worktree.branch})` : flight.cwd,
+          flight.task ? `Task: ${flight.task}` : undefined,
           flight.summary,
         ]
           .filter(Boolean)
@@ -90,6 +95,7 @@ export function FlightRow({
             {conflict.text}
           </span>
         )}
+        {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
       </button>
       <span className="row-actions">
         <FlightRowActions flight={flight} api={api} client={client} {...handlers} />
@@ -132,20 +138,16 @@ export function FlightRowActions({
       >
         Rename
       </button>
-      {flight.constellation &&
-        flight.worktree &&
-        !flight.worktreeRemoved &&
-        flight.status !== 'working' &&
-        flight.status !== 'starting' && (
-          <button
-            type="button"
-            className="row-action"
-            title={`Merge ${flight.worktree.branch} into the constellation's landing branch, after showing what it would do`}
-            onClick={() => onMerge(flight)}
-          >
-            Merge...
-          </button>
-        )}
+      {canMerge(flight) && (
+        <button
+          type="button"
+          className="row-action"
+          title={`Merge ${flight.worktree?.branch} into the constellation's landing branch, after showing what it would do`}
+          onClick={() => onMerge(flight)}
+        >
+          Merge...
+        </button>
+      )}
       {flight.exit && (
         <>
           {flight.worktreeRemoved ? null : flight.hasConversation && flight.sessionId ? (

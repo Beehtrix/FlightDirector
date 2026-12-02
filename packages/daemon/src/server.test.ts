@@ -282,7 +282,13 @@ describe('hooks API', () => {
     const member = registry.create(previous.cwd, { constellation, worktree, name: 'api' });
     const preview = await call('GET', `/flights/${member.id}/merge`);
     expect(await preview.json()).toMatchObject({ landing: 'constellation/refund-work/landing' });
-    // Still starting: no merge until it has finished.
+    // Still starting, or waiting on the user mid-task: no merge until it has finished.
+    expect((await call('POST', `/flights/${member.id}/merge`)).status).toBe(409);
+    registry.hook(member.id, {
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+    });
+    expect(registry.info(member.id).status).toBe('needs-you');
     expect((await call('POST', `/flights/${member.id}/merge`)).status).toBe(409);
     registry.hook(member.id, { hook_event_name: 'Stop' });
     const merged = await call('POST', `/flights/${member.id}/merge`);
@@ -917,6 +923,35 @@ describe('websocket', () => {
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
     socket.ws.close();
+  });
+
+  it('pushes board notes as members post them, and all of them to a new subscriber', async () => {
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+    const member = registry.create(previous.cwd, { constellation, name: 'api' });
+    const own = hookTokens.get(member.id) as string;
+    const socket = await openSocket();
+    socket.send({ type: 'subscribe-flights' });
+    await socket.next();
+    const post = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'post_note', arguments: { text: 'I am changing login.ts' } },
+    };
+    expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
+    let msg = await socket.next();
+    while (msg.type === 'flights') msg = await socket.next();
+    expect(msg).toMatchObject({
+      type: 'board-notes',
+      constellationId: constellation.id,
+      notes: [{ from: member.id, name: 'api', text: 'I am changing login.ts' }],
+    });
+    socket.ws.close();
+    const later = await openSocket();
+    later.send({ type: 'subscribe-flights' });
+    expect(await later.next()).toMatchObject({ type: 'flights' });
+    expect(await later.next()).toMatchObject({ type: 'board-notes', notes: [{ name: 'api' }] });
+    later.ws.close();
   });
 
   it('answers bad messages and unknown flights with an error and keeps serving', async () => {

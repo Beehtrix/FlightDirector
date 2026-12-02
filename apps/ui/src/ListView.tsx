@@ -1,8 +1,14 @@
-import type { FlightInfo, PromptFlightsResponse } from '@fd/shared';
+import {
+  constellationOverlaps,
+  type FlightInfo,
+  type Overlap,
+  type PromptFlightsResponse,
+} from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useState } from 'react';
 import type { DaemonClient } from './client';
-import { FlightRowActions, type RowHandlers } from './FlightRow';
+import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
+import { FlightRowActions, MERGED_NOTE, type RowHandlers } from './FlightRow';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
@@ -30,6 +36,35 @@ export function promptReport(
   return `${sent} Skipped, not idle or done: ${skipped}.`;
 }
 
+/** A constellation member's shared files, predicted conflicts, and merged state, as in the sidebar. */
+function MemberNotes({
+  flight,
+  overlaps,
+  nameOf,
+}: {
+  flight: FlightInfo;
+  overlaps: readonly Overlap[] | undefined;
+  nameOf: (id: string) => string;
+}) {
+  const overlap = overlapNote(overlapsBesideConflicts(overlaps, flight), nameOf);
+  const conflict = conflictNote(flight, nameOf);
+  return (
+    <>
+      {overlap && (
+        <div className="overlap" title={overlap.title}>
+          {overlap.text}
+        </div>
+      )}
+      {conflict && (
+        <div className="overlap" title={conflict.title}>
+          {conflict.text}
+        </div>
+      )}
+      {flight.merged && <div className="merged">{MERGED_NOTE}</div>}
+    </>
+  );
+}
+
 /**
  * The board as a compact table, no live terminals: for scanning many flights at once. Each row
  * has Open and the same actions as the flight's sidebar row, and a box above the table types one
@@ -49,6 +84,12 @@ export function ListView({
 } & RowHandlers) {
   const flights = useBoard((s) => s.flights);
   const rows = rankFlights(flights, '');
+  // The same constellation warnings as the sidebar rows, so a merge here is never blind.
+  const overlaps = constellationOverlaps(flights);
+  const nameOf = (id: string) => {
+    const f = flights.find((x) => x.id === id);
+    return f ? flightLabel(f) : id;
+  };
   // "Since" must advance while no flight changes.
   const now = useNow(30_000);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -165,6 +206,7 @@ export function ListView({
                     {f.constellation.name}
                   </div>
                 )}
+                <MemberNotes flight={f} overlaps={overlaps.get(f.id)} nameOf={nameOf} />
               </td>
               <td>
                 {STATUS_LABEL[f.status]}

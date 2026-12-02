@@ -6,8 +6,10 @@
 export async function confirmRemoveWorktree(
   worktree: { path: string; branch: string | null },
   remove: (force: boolean) => Promise<number>,
+  /** Said after the branch line, such as a constellation member's unmerged work. */
+  warning?: string,
 ): Promise<boolean> {
-  const kept = worktree.branch ? `\n\nThe branch ${worktree.branch} is kept.` : '';
+  const kept = `${worktree.branch ? `\n\nThe branch ${worktree.branch} is kept.` : ''}${warning ? `\n\n${warning}` : ''}`;
   const what = `the worktree folder\n${worktree.path}${kept}`;
   if (!window.confirm(`Delete ${what}`)) return false;
   const changes = await remove(false);

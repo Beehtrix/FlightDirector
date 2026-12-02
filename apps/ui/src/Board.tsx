@@ -32,14 +32,15 @@ import {
   useUnsavedSync,
   useUpdateStatusSync,
 } from './boardHooks';
+import { ConstellationHead } from './ConstellationHead';
 import type { DaemonClient } from './client';
 import {
   conflictNote,
   groupByConstellation,
   mergeOutcome,
   mergeQuestion,
-  overlapCount,
   overlapNote,
+  overlapsBesideConflicts,
 } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import {
@@ -242,11 +243,13 @@ export function Board({
 
   // A launch lays the board out with just its flights, in the smallest preset that fits them.
   // Other flights stay in the list.
-  const onLaunched = (started: FlightInfo[]) => {
+  // `adding` (members joining a constellation already on the board) only fills empty tiles, so
+  // the members started first keep theirs.
+  const onLaunched = (started: FlightInfo[], adding = false) => {
     setListView(false);
     if (!api || started.length === 0) return;
     // Declining keeps the board as it is; the new flights still fill any empty tiles.
-    if (!confirmDiscardUnsaved()) {
+    if (adding || !confirmDiscardUnsaved()) {
       fillEmptyTiles(api, onBoardOnly(useBoard.getState().flights));
       return;
     }
@@ -258,8 +261,17 @@ export function Board({
   const onRemoveWorktree = async (flight: FlightInfo) => {
     const wt = flight.worktree;
     if (!wt) return;
+    // A member's branch can only be merged from its row while its worktree is there.
+    const unmerged =
+      flight.constellation && !flight.merged
+        ? 'Merge it first if you want its work in the landing branch: once the worktree is gone, its row no longer offers Merge.'
+        : undefined;
     try {
-      await confirmRemoveWorktree(wt, (force) => launches.removeWorktree(flight.id, force));
+      await confirmRemoveWorktree(
+        wt,
+        (force) => launches.removeWorktree(flight.id, force),
+        unmerged,
+      );
     } catch (err) {
       window.alert(
         `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
@@ -271,7 +283,11 @@ export function Board({
     window.alert(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
 
   // Constellation merge queue (docs/SPEC.md, step 5): preview, then one approval per merge.
+  // Members with a merge under way, so a second click opens nothing.
+  const merging = useRef(new Set<string>());
   const onMerge = async (flight: FlightInfo) => {
+    if (merging.current.has(flight.id)) return;
+    merging.current.add(flight.id);
     const label = flightLabel(flight);
     const branch = flight.worktree?.branch ?? '';
     try {
@@ -295,6 +311,8 @@ export function Board({
       window.alert(mergeOutcome(label, await actions.merge(flight.id)));
     } catch (err) {
       failed(`merge ${label}`)(err);
+    } finally {
+      merging.current.delete(flight.id);
     }
   };
 
@@ -471,37 +489,22 @@ export function Board({
                         onResume={onResumeExited}
                         onRestart={onRestartExited}
                         onClose={onCloseFlight}
-                        overlap={overlapNote(overlaps.get(f.id), nameOf)}
+                        overlap={overlapNote(
+                          overlapsBesideConflicts(overlaps.get(f.id), f),
+                          nameOf,
+                        )}
                         conflict={conflictNote(f, nameOf)}
                       />
                     ));
                     if (!g.constellation) return rows;
-                    const shared = overlapCount(g.flights, overlaps);
-                    const conflicted = g.flights.filter((f) => f.conflicts?.length).length;
                     return (
                       <li key={g.constellation.id} className="constellation">
-                        <div
-                          className="constellation-head"
-                          title={`Constellation ${g.constellation.name}${g.base ? `, from ${g.base}` : ''}`}
-                        >
-                          <span className="constellation-name">{g.constellation.name}</span>
-                          {g.base && <span className="constellation-base">from {g.base}</span>}
-                          <span className="count">{g.flights.length}</span>
-                        </div>
-                        {(shared > 0 || conflicted > 0) && (
-                          <div className="constellation-warnings">
-                            {shared > 0 && (
-                              <span title="Files more than one member edited. Merging them may conflict.">
-                                {shared} overlap{shared === 1 ? '' : 's'}
-                              </span>
-                            )}
-                            {conflicted > 0 && (
-                              <span title="Members whose committed work would conflict if merged today.">
-                                {conflicted} would conflict
-                              </span>
-                            )}
-                          </div>
-                        )}
+                        <ConstellationHead
+                          constellation={g.constellation}
+                          base={g.base}
+                          members={g.flights}
+                          overlaps={overlaps}
+                        />
                         <ul>{rows}</ul>
                       </li>
                     );

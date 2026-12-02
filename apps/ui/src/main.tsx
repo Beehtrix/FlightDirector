@@ -129,6 +129,10 @@ function App() {
         undefined,
         undefined,
         (resumeUnsaved) => useBoard.setState({ resumeUnsaved }),
+        {
+          onBoardNotes: (id, notes) =>
+            useBoard.setState((s) => ({ boardNotes: { ...s.boardNotes, [id]: notes } })),
+        },
       );
       setState({
         kind: 'ready',

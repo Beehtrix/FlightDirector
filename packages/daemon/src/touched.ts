@@ -17,7 +17,8 @@ export function touchedFile(root: string, payload: HookPayload): string | null {
   const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
   if (!reported) return null;
   const rel = path.relative(root, path.resolve(root, reported));
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const outside = rel === '..' || rel.startsWith(`..${path.sep}`);
+  if (!rel || outside || path.isAbsolute(rel)) return null;
   return rel.split(path.sep).join('/');
 }
 

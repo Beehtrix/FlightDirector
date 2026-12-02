@@ -159,6 +159,23 @@ export const ConstellationRef = z.object({
 });
 export type ConstellationRef = z.infer<typeof ConstellationRef>;
 
+/** Notes kept per constellation on its board; the oldest go first. */
+export const MAX_NOTES = 200;
+/** The longest note on a constellation's board, in characters. */
+export const MAX_NOTE = 2000;
+
+/** A note a constellation member posted on its board (docs/SPEC.md, Constellation, step 4). */
+export const BoardNote = z.object({
+  /** Increasing, so a member can read only what is new. */
+  id: z.number().int().nonnegative(),
+  /** The flight that posted it, and its name then. */
+  from: z.string(),
+  name: z.string(),
+  text: z.string().max(MAX_NOTE),
+  at: z.number(),
+});
+export type BoardNote = z.infer<typeof BoardNote>;
+
 /** How many edited files are kept per flight (docs/SPEC.md, Constellation). */
 export const MAX_TOUCHED = 500;
 const MAX_PATH_LENGTH = 1024;
@@ -184,6 +201,9 @@ export const MergeResult = z.discriminatedUnion('merged', [
   }),
 ]);
 export type MergeResult = z.infer<typeof MergeResult>;
+
+/** At most this many predicted conflicts are kept per member, one per other branch. */
+export const MAX_CONFLICTS = 64;
 
 /** A predicted merge conflict (docs/SPEC.md, Constellation, step 3). */
 export const FlightConflict = z.object({
@@ -266,7 +286,12 @@ export const FlightInfo = z.object({
    * For a constellation member: files its committed work would conflict on if merged with
    * another member's branch (`with` is that flight's id) or with the base (`with` is null).
    */
-  conflicts: z.array(FlightConflict).max(64).optional(),
+  conflicts: z.array(FlightConflict).max(MAX_CONFLICTS).optional(),
+  /**
+   * For a constellation member: its branch has commits of its own and all of them are already in
+   * the constellation's landing branch. A new commit on the branch clears it at the next check.
+   */
+  merged: z.boolean().optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
   /**
@@ -708,6 +733,12 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('settings'), settings: Settings }),
   // Whether flights.json could not be read, so this run's flights are not being saved for resume.
   z.object({ type: z.literal('resume-unsaved'), unsaved: z.boolean() }),
+  // A constellation's board notes, all of them: on subscribing, and after each new note.
+  z.object({
+    type: z.literal('board-notes'),
+    constellationId: ConstellationRef.shape.id,
+    notes: z.array(BoardNote).max(MAX_NOTES),
+  }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

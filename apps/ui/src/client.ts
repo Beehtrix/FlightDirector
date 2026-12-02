@@ -1,4 +1,5 @@
 import {
+  type BoardNote,
   type ClientMessage,
   type FlightId,
   type FlightInfo,
@@ -22,6 +23,12 @@ export type TileMessage = Exclude<
   Extract<ServerMessage, { flightId: FlightId }>,
   { type: 'git-changed' }
 >;
+
+/** What the daemon pushes besides tile output; each is optional. */
+export interface ClientEvents {
+  /** A constellation's board notes, all of them. */
+  onBoardNotes?: (constellationId: string, notes: BoardNote[]) => void;
+}
 type TileHandler = (msg: TileMessage) => void;
 
 const OPEN = 1;
@@ -66,6 +73,7 @@ export class DaemonClient {
     onSettings: (settings: Settings) => void = () => {},
     /** Whether the daemon cannot save flights for resume (flights.json could not be read). */
     onResumeUnsaved: (unsaved: boolean) => void = () => {},
+    events: ClientEvents = {},
   ) {
     this.#socket = socket;
     socket.onclose = () => onClosed();
@@ -80,6 +88,7 @@ export class DaemonClient {
       else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
       else if (msg.type === 'settings') onSettings(msg.settings);
       else if (msg.type === 'resume-unsaved') onResumeUnsaved(msg.unsaved);
+      else if (msg.type === 'board-notes') events.onBoardNotes?.(msg.constellationId, msg.notes);
       else if (msg.type === 'error') console.error('daemon:', msg.message);
       else this.#tiles.get(msg.flightId)?.handler(msg);
     };

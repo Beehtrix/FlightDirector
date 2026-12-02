@@ -1,12 +1,15 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  canMerge,
   conflictNote,
+  constellationIdFor,
   groupByConstellation,
   mergeOutcome,
   mergeQuestion,
   overlapCount,
   overlapNote,
+  overlapsBesideConflicts,
 } from './constellation';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
@@ -104,6 +107,7 @@ describe('overlapNote and overlapCount', () => {
     const onlyBase = flight('api', { conflicts: [{ with: null, files: ['a.ts', 'b.ts'] }] });
     expect(conflictNote(onlyBase, nameOf)?.text).toBe('Would conflict with the base: 2 files');
     expect(conflictNote(flight('api'), nameOf)).toBeNull();
+    expect(conflictNote({ ...api, merged: true }, nameOf)).toBeNull();
   });
 
   it('counts each shared file once across the constellation', () => {
@@ -113,6 +117,34 @@ describe('overlapNote and overlapCount', () => {
       ['web', [{ file: 'src\\refund.ts', with: ['api'] }]],
     ]);
     expect(overlapCount(members, overlaps)).toBe(1);
+  });
+});
+
+describe('a member on the board', () => {
+  it('does not warn about a shared file twice when it also conflicts there', () => {
+    const api = flight('api', { conflicts: [{ with: 'web', files: ['src/Login.ts'] }] });
+    const overlaps = [
+      { file: 'src\\login.ts', with: ['web'] },
+      { file: 'README.md', with: ['web'] },
+    ];
+    expect(overlapsBesideConflicts(overlaps, api)).toEqual([{ file: 'README.md', with: ['web'] }]);
+    expect(overlapsBesideConflicts(undefined, api)).toEqual([]);
+  });
+
+  it('joins the running constellation of the same name instead of starting another', () => {
+    const running = [flight('api', { constellation: checkout })];
+    expect(constellationIdFor(' checkout ', running, () => 'new')).toBe(checkout.id);
+    expect(constellationIdFor('Search', running, () => 'new')).toBe('new');
+  });
+
+  it('offers Merge only for a finished member with its worktree, not yet merged', () => {
+    const member = (over: Partial<FlightInfo>) =>
+      flight('api', { constellation: checkout, worktree: wt('c/api', 'main'), ...over });
+    expect(canMerge(member({ status: 'done' }))).toBe(true);
+    expect(canMerge(member({ status: 'needs-you' }))).toBe(false);
+    expect(canMerge(member({ merged: true }))).toBe(false);
+    expect(canMerge(member({ worktree: null, worktreeRemoved: true }))).toBe(false);
+    expect(canMerge(flight('loose', { worktree: wt('c/x', 'main') }))).toBe(false);
   });
 });
 

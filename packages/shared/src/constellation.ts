@@ -1,5 +1,6 @@
 // Constellation overlaps (docs/SPEC.md, Constellation, step 2): two members of one constellation
 // that edited the same repo-relative file. Pure, so the daemon and the UI agree.
+import { type FlightStatus, MAX_TOUCHED } from './protocol.js';
 
 /** A name as one branch-safe path component, or `fallback` when nothing is left. */
 export function branchSlug(name: string, fallback: string): string {
@@ -11,9 +12,26 @@ export function branchSlug(name: string, fallback: string): string {
   return slug || fallback;
 }
 
-/** A constellation member's default branch: constellation/<constellation>/<member>. */
+/**
+ * A constellation member's default branch: constellation/<constellation>/<member>. A member
+ * named "landing" gets landing-member, so it never takes the landing branch's name.
+ */
 export function memberBranch(constellation: string, member: string): string {
-  return `constellation/${branchSlug(constellation, 'group')}/${branchSlug(member, 'member')}`;
+  const slug = branchSlug(member, 'member');
+  return `constellation/${branchSlug(constellation, 'group')}/${slug === 'landing' ? 'landing-member' : slug}`;
+}
+
+/** A member can be merged once it is finished (done, idle, or exited), never mid-task. */
+export function mergeable(status: FlightStatus): boolean {
+  return status === 'done' || status === 'idle' || status === 'exited';
+}
+
+/**
+ * A list of repo paths cut to what the protocol carries (MAX_TOUCHED paths of at most 1024
+ * characters), so one huge conflict cannot make a whole message fail validation.
+ */
+export function capFiles(files: readonly string[]): string[] {
+  return files.slice(0, MAX_TOUCHED).map((f) => f.slice(0, 1024));
 }
 
 /**

@@ -1,6 +1,15 @@
 // Constellations on the board (docs/SPEC.md, Constellation): members grouped under their
 // constellation, kept pure so it can be tested.
-import type { ConstellationRef, FlightInfo, MergePreview, MergeResult, Overlap } from '@fd/shared';
+import {
+  type BoardNote,
+  branchSlug,
+  type ConstellationRef,
+  type FlightInfo,
+  type MergePreview,
+  type MergeResult,
+  mergeable,
+  type Overlap,
+} from '@fd/shared';
 
 export interface FlightGroup {
   /** The constellation, or null for the flights that belong to none. */
@@ -55,6 +64,19 @@ export function overlapNote(
   };
 }
 
+/**
+ * A member's overlaps without the files it is already shown to conflict on, so one file is not
+ * warned about twice (the conflict says more).
+ */
+export function overlapsBesideConflicts(
+  overlaps: readonly Overlap[] | undefined,
+  flight: FlightInfo,
+): Overlap[] {
+  const key = (f: string) => f.replace(/\\/g, '/').toLowerCase();
+  const conflicted = new Set((flight.conflicts ?? []).flatMap((c) => c.files.map(key)));
+  return (overlaps ?? []).filter((o) => !conflicted.has(key(o.file)));
+}
+
 /** How many files in a constellation more than one member edited. */
 export function overlapCount(
   members: readonly FlightInfo[],
@@ -75,7 +97,8 @@ export function conflictNote(
   flight: FlightInfo,
   nameOf: (flightId: string) => string,
 ): { text: string; title: string } | null {
-  const conflicts = flight.conflicts ?? [];
+  // Once merged, resolving a conflict is the other member's job: its own row says so.
+  const conflicts = flight.merged ? [] : (flight.conflicts ?? []);
   const first = conflicts[0];
   if (!first) return null;
   const base = flight.worktree?.base ?? 'the base';
@@ -88,6 +111,43 @@ export function conflictNote(
       .map((c) => `${who(c.with)}: ${c.files.join(', ')}`)
       .join('\n')}`,
   };
+}
+
+/**
+ * The id a launch of constellation `name` should use: the one already running under that name
+ * (any case or spacing that makes the same branches), so launching it again, or launching its
+ * failed members again, adds to it instead of starting a second one on the same branches.
+ */
+export function constellationIdFor(
+  name: string,
+  flights: readonly FlightInfo[],
+  newId: () => string,
+): string {
+  const slug = branchSlug(name, 'group');
+  const live = flights.find(
+    (f) => f.constellation && branchSlug(f.constellation.name, 'group') === slug,
+  );
+  return live?.constellation?.id ?? newId();
+}
+
+/**
+ * Whether a member's row offers Merge...: it has its worktree, is finished, and has work not
+ * already in the landing branch.
+ */
+export function canMerge(flight: FlightInfo): boolean {
+  return Boolean(
+    flight.constellation &&
+      flight.worktree &&
+      !flight.worktreeRemoved &&
+      !flight.merged &&
+      mergeable(flight.status),
+  );
+}
+
+/** A note's line on the board: who, when (local time), and what. */
+export function noteLine(note: BoardNote): { who: string; when: string; text: string } {
+  const when = new Date(note.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return { who: note.name, when, text: note.text };
 }
 
 /** The question that approves one merge into the landing branch (docs/SPEC.md, step 5). */

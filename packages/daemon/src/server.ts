@@ -10,6 +10,7 @@ import {
   type LaunchWorktree,
   LayoutsState,
   landingBranch,
+  mergeable,
   PromptFlightsRequest,
   type PromptFlightsResponse,
   parseMessage,
@@ -73,6 +74,8 @@ export interface DaemonServices {
   notes?: NoteBoard;
   /** Constellation merges (step 5); a real one when omitted. */
   merges?: MergeService;
+  /** Conflict checks, run again after a merge so the board shows it as merged. */
+  conflictWatch?: { schedule(constellationId: string): void };
 }
 
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
@@ -81,7 +84,11 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     notes: given.notes ?? new NoteBoard(),
     merges: given.merges ?? new MergeService(),
   };
-  const { registry, resume } = services;
+  const { registry, resume, notes } = services;
+  // Board notes reach the user too, not only the members.
+  notes.onPost((constellationId, list) =>
+    registry.announce({ type: 'board-notes', constellationId, notes: list }),
+  );
   resume.onSaved(() => registry.announce({ type: 'resume-unsaved', unsaved: false }));
   const server = http.createServer((req, res) => {
     handleHttp(req, res, token, services).catch((err: unknown) => {
@@ -114,6 +121,11 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
           // The board says so while flights are not being saved for resume.
           if (msg.type === 'subscribe-flights' && resume.unsaved()) {
             sub.send({ type: 'resume-unsaved', unsaved: true });
+          }
+          if (msg.type === 'subscribe-flights') {
+            for (const [constellationId, list] of notes.all()) {
+              sub.send({ type: 'board-notes', constellationId, notes: list });
+            }
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
@@ -300,8 +312,8 @@ async function handleHttp(
       sendJson(res, 409, { error: 'this member does not know its base branch' });
       return;
     }
-    if (req.method === 'POST' && (info.status === 'working' || info.status === 'starting')) {
-      sendJson(res, 409, { error: 'the member is still working; merge it once it has finished' });
+    if (req.method === 'POST' && !mergeable(info.status)) {
+      sendJson(res, 409, { error: 'the member is not finished; merge it once it has' });
       return;
     }
     const target = {
@@ -315,7 +327,10 @@ async function handleHttp(
       const out = req.method === 'GET' ? await merges.preview(target) : await merges.merge(target);
       sendJson(res, 200, out);
       // A merge moves a branch the members' conflict checks compare against.
-      if (req.method === 'POST') registry.announce({ type: 'git-changed', flightId: info.id });
+      if (req.method === 'POST') {
+        registry.announce({ type: 'git-changed', flightId: info.id });
+        services.conflictWatch?.schedule(info.constellation.id);
+      }
     } catch (err) {
       if (!(err instanceof RequestError)) throw err;
       sendJson(res, 400, { error: err.message });

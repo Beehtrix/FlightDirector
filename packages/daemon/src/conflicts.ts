@@ -2,7 +2,13 @@
 // conflict if two members' branches, or a member's branch and the base, were merged today. Uses
 // `git merge-tree --write-tree`, which touches no ref, index, or working tree.
 import { execFile } from 'node:child_process';
-import type { FlightConflict, FlightInfo, HookPayload } from '@fd/shared';
+import {
+  capFiles,
+  type FlightConflict,
+  type FlightInfo,
+  type HookPayload,
+  landingBranch,
+} from '@fd/shared';
 import { GitError, NO_REPO_HOOKS, type RunGit } from './git.js';
 
 /** The files a merge would conflict on: none means it merges cleanly. */
@@ -13,7 +19,7 @@ export type MergeTree = (repo: string, a: string, b: string) => Promise<string[]
  * merged tree's id, then each conflicted path, all NUL-terminated.
  */
 export function parseMergeTree(stdout: string): string[] {
-  return [...new Set(stdout.split('\0').slice(1).filter(Boolean))];
+  return capFiles([...new Set(stdout.split('\0').slice(1).filter(Boolean))]);
 }
 
 /** Runs merge-tree for real. Exit 0 is a clean merge, 1 a conflict; anything else is an error. */
@@ -47,20 +53,40 @@ export const runMergeTree: MergeTree = (repo, a, b) =>
 /** Resolves a branch to its commit id, or null if it does not exist. */
 export type RevParse = (repo: string, ref: string) => Promise<string | null>;
 
+/** Whether commit `a` is already contained in `b`. */
+export type IsAncestor = (repo: string, a: string, b: string) => Promise<boolean>;
+
 /** A constellation member that can be compared: it has a worktree branch. */
 interface Member {
   id: string;
   repo: string;
   branch: string;
   base: string | undefined;
+  landing: string;
 }
 
-function members(flights: readonly FlightInfo[], constellationId: string): Member[] {
-  return flights.flatMap((f) =>
-    f.constellation?.id === constellationId && f.worktree && !f.worktreeRemoved
-      ? [{ id: f.id, repo: f.worktree.repo, branch: f.worktree.branch, base: f.worktree.base }]
-      : [],
-  );
+/** The members to compare, and the constellation's other flights (no branch to compare). */
+function members(
+  flights: readonly FlightInfo[],
+  constellationId: string,
+): { list: Member[]; others: string[] } {
+  const list: Member[] = [];
+  const others: string[] = [];
+  for (const f of flights) {
+    if (f.constellation?.id !== constellationId) continue;
+    if (f.worktree && !f.worktreeRemoved) {
+      list.push({
+        id: f.id,
+        repo: f.worktree.repo,
+        branch: f.worktree.branch,
+        base: f.worktree.base,
+        landing: landingBranch(f.constellation.name),
+      });
+    } else {
+      others.push(f.id);
+    }
+  }
+  return { list, others };
 }
 
 /**
@@ -70,9 +96,10 @@ function members(flights: readonly FlightInfo[], constellationId: string): Membe
  */
 export class ConflictWatch {
   readonly #flights: () => readonly FlightInfo[];
-  readonly #publish: (flightId: string, conflicts: FlightConflict[]) => void;
+  readonly #publish: (flightId: string, conflicts: FlightConflict[], merged: boolean) => void;
   readonly #mergeTree: MergeTree;
   readonly #revParse: RevParse;
+  readonly #isAncestor: IsAncestor;
   readonly #delay: number;
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** `<commit a> <commit b>` to the files they conflict on. */
@@ -82,15 +109,18 @@ export class ConflictWatch {
 
   constructor(options: {
     flights: () => readonly FlightInfo[];
-    publish: (flightId: string, conflicts: FlightConflict[]) => void;
+    /** A member's conflicts, and whether its branch is already in the landing branch. */
+    publish: (flightId: string, conflicts: FlightConflict[], merged: boolean) => void;
     mergeTree?: MergeTree;
     revParse: RevParse;
+    isAncestor?: IsAncestor;
     delayMs?: number;
   }) {
     this.#flights = options.flights;
     this.#publish = options.publish;
     this.#mergeTree = options.mergeTree ?? runMergeTree;
     this.#revParse = options.revParse;
+    this.#isAncestor = options.isAncestor ?? (async () => false);
     this.#delay = options.delayMs ?? 2000;
   }
 
@@ -101,7 +131,9 @@ export class ConflictWatch {
       constellationId,
       setTimeout(() => {
         this.#timers.delete(constellationId);
-        void this.check(constellationId);
+        this.check(constellationId).catch((err: unknown) =>
+          console.error('daemon: conflict check failed:', err),
+        );
       }, this.#delay),
     );
   }
@@ -109,7 +141,8 @@ export class ConflictWatch {
   /** Compare every pair of members, and each member with the base, then publish the results. */
   check(constellationId: string): Promise<void> {
     const previous = this.#running.get(constellationId) ?? Promise.resolve();
-    const run = previous.then(() => this.#check(constellationId));
+    // A check that failed must not stop the ones after it.
+    const run = previous.catch(() => {}).then(() => this.#check(constellationId));
     this.#running.set(constellationId, run);
     const done = () => {
       if (this.#running.get(constellationId) === run) this.#running.delete(constellationId);
@@ -119,7 +152,9 @@ export class ConflictWatch {
   }
 
   async #check(constellationId: string): Promise<void> {
-    const list = members(this.#flights(), constellationId);
+    const { list, others } = members(this.#flights(), constellationId);
+    // A member whose worktree is gone has no branch here to compare: clear what it showed.
+    for (const id of others) this.#publish(id, [], false);
     if (list.length === 0) return;
     const repo = list[0]?.repo as string;
     const commits = new Map<string, string | null>();
@@ -160,7 +195,14 @@ export class ConflictWatch {
         if (files.length > 0) found.get(m.id)?.push({ with: null, files });
       }
     }
-    for (const [id, conflicts] of found) this.#publish(id, conflicts);
+    // Merged: the member's branch has commits of its own, all already in the landing branch.
+    const merged = async (m: Member): Promise<boolean> => {
+      const [tip, landing] = [await commit(m.branch), await commit(m.landing)];
+      const base = m.base ? await commit(m.base) : null;
+      if (!tip || !landing || tip === base) return false;
+      return this.#isAncestor(repo, tip, landing).catch(() => false);
+    };
+    for (const m of list) this.#publish(m.id, found.get(m.id) ?? [], await merged(m));
   }
 
   /** Stop pending checks (daemon shutdown). */
@@ -184,7 +226,22 @@ export function revParseWith(run: RunGit): RevParse {
   };
 }
 
-/** Check a member's constellation whenever it finishes a turn (its commits may have moved). */
+/** An is-ancestor check through the daemon's read-only git runner (it fails when not). */
+export function isAncestorWith(run: RunGit): IsAncestor {
+  return async (repo, a, b) => {
+    try {
+      await run(repo, ['merge-base', '--is-ancestor', a, b]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/**
+ * Check a member's constellation whenever it finishes a turn (its commits may have moved), and
+ * when it starts, so a restart or resume shows its conflicts again.
+ */
 export function wireConflictWatch(
   registry: {
     onHook(listener: (flightId: string, payload: HookPayload) => void): void;
@@ -193,7 +250,7 @@ export function wireConflictWatch(
   watch: ConflictWatch,
 ): void {
   registry.onHook((flightId, payload) => {
-    if (payload.hook_event_name !== 'Stop') return;
+    if (payload.hook_event_name !== 'Stop' && payload.hook_event_name !== 'SessionStart') return;
     const c = registry.list().find((f) => f.id === flightId)?.constellation;
     if (c) watch.schedule(c.id);
   });

@@ -1,4 +1,5 @@
 import type {
+  BoardNote,
   FlightInfo,
   FlightRecord,
   HotkeyAction,
@@ -31,6 +32,8 @@ interface BoardState {
   update: UpdateStatus | null;
   /** Panel ids of file tabs with unsaved edits, for the tab's dot and close confirm. */
   unsavedFiles: string[];
+  /** Each constellation's board notes, by constellation id, as last pushed by the daemon. */
+  boardNotes: Record<string, BoardNote[]>;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -45,6 +48,7 @@ export const useBoard = create<BoardState>()(() => ({
   poppedOut: [],
   update: null,
   unsavedFiles: [],
+  boardNotes: {},
 }));
 
 /**

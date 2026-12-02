@@ -1,7 +1,9 @@
 import type { FlightInfo, SavedLaunch } from '@fd/shared';
 import { useEffect, useState } from 'react';
+import { constellationIdFor } from './constellation';
 import type { LaunchApi } from './daemon';
 import { notStartedNote, startPlan } from './launchForm';
+import { useBoard } from './store';
 
 /**
  * Saved launches as one-click buttons under Launch: a click starts every flight in that launch,
@@ -15,7 +17,7 @@ export function SavedLaunches({
 }: {
   launches: LaunchApi;
   reload: unknown;
-  onLaunched: (flights: FlightInfo[]) => void;
+  onLaunched: (flights: FlightInfo[], adding: boolean) => void;
 }) {
   const [saved, setSaved] = useState<SavedLaunch[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,9 +46,14 @@ export function SavedLaunches({
     setError(null);
     setBusy(launch.name);
     try {
-      const plan = startPlan(launch, () => crypto.randomUUID());
+      // Starting a constellation that is already running adds to it (its failed members, say).
+      const flights = useBoard.getState().flights;
+      const plan = startPlan(launch, (name) =>
+        constellationIdFor(name, flights, () => crypto.randomUUID()),
+      );
+      const joined = flights.some((f) => f.constellation?.id === plan.constellation?.ref.id);
       const { started, failed } = await launches.start(plan.templates, plan.constellation);
-      onLaunched(started);
+      onLaunched(started, joined);
       if (failed.length > 0) {
         setError(notStartedNote(started.length, failed));
       }

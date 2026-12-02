@@ -6,6 +6,7 @@ import {
   type ConstellationRef,
   FLIGHT_COLORS,
   FlightTemplate,
+  landingBranch,
   memberBranch,
   type SavedLaunch,
 } from '@fd/shared';
@@ -90,18 +91,19 @@ export function memberFields(
 }
 
 /**
- * What starting a saved launch sends: its templates, and for a saved constellation, a new
- * constellation (`newId` makes its id, a UUID) and its brief.
+ * What starting a saved launch sends: its templates, and for a saved constellation, which
+ * constellation the members join (`idFor` gives its id from its name: the running one of that
+ * name, or a new UUID; see constellationIdFor) and its brief.
  */
 export function startPlan(
   launch: SavedLaunch,
-  newId: () => string,
+  idFor: (name: string) => string,
 ): { templates: FlightTemplate[]; constellation?: ConstellationStart } {
   const c = launch.constellation;
   if (!c) return { templates: launch.flights };
   return {
     templates: launch.flights,
-    constellation: { ref: { id: newId(), name: c.name }, brief: c.brief ?? '' },
+    constellation: { ref: { id: idFor(c.name), name: c.name }, brief: c.brief ?? '' },
   };
 }
 
@@ -121,16 +123,25 @@ export function memberTemplatesFrom(
   if (!rows.every((r) => samePath(r.repoPath, repo))) {
     return 'A constellation works on one repo. Remove the other folders.';
   }
-  return templatesFrom(
-    rows.map((r) => ({
-      ...r,
-      worktree: true,
-      branch: r.branch.trim() || memberBranch(c.name, r.name),
-      base: c.base,
-      prompt: r.prompt ?? '',
-    })),
-    { ...shared, prompt: '' },
-  );
+  const untasked = rows.find((r) => !r.prompt?.trim());
+  if (untasked) return `Give ${untasked.name.trim() || 'each member'} a task.`;
+  const members = rows.map((r) => ({
+    ...r,
+    worktree: true,
+    branch: r.branch.trim() || memberBranch(c.name, r.name),
+    base: c.base,
+    prompt: r.prompt ?? '',
+  }));
+  const landing = landingBranch(c.name);
+  const seen = new Set<string>();
+  for (const m of members) {
+    const key = m.branch.toLowerCase();
+    if (key === landing)
+      return `${m.name}: ${landing} is where finished members merge. Pick another branch.`;
+    if (seen.has(key)) return `Two members would use the branch ${m.branch}. Give each its own.`;
+    seen.add(key);
+  }
+  return templatesFrom(members, { ...shared, prompt: '' });
 }
 
 /** A name not already used in `taken` (case-insensitive): `base`, then "base 2", "base 3", ... */

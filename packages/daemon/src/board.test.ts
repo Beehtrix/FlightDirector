@@ -118,9 +118,9 @@ describe('board tools', () => {
 
   it('posts and reads notes per constellation, newer than an id', () => {
     const notes = new NoteBoard();
-    expect(call(api, notes, 'post_note', { text: '  I am changing login.ts  ' }).json()).toEqual({
-      posted: 1,
-    });
+    const first = call(api, notes, 'post_note', { text: '  I am changing login.ts  ' }).json()
+      .posted as number;
+    expect(Number.isInteger(first)).toBe(true);
     call(stranger, notes, 'post_note', { text: 'not for Refunds' });
     call(web, notes, 'post_note', { text: 'Then I will wait.' });
     const read = call(web, notes, 'read_notes').json().notes;
@@ -130,7 +130,7 @@ describe('board tools', () => {
       ['api', false, 'I am changing login.ts'],
       ['web', true, 'Then I will wait.'],
     ]);
-    expect(call(web, notes, 'read_notes', { after: 1 }).json().notes).toHaveLength(1);
+    expect(call(web, notes, 'read_notes', { after: first }).json().notes).toHaveLength(1);
     expect(call(api, notes, 'post_note', { text: ' ' }).isError).toBe(true);
     expect(call(api, notes, 'post_note', { text: 'x'.repeat(MAX_NOTE + 1) }).isError).toBe(true);
   });

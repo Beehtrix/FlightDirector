@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
-import { ConflictWatch, revParseWith, wireConflictWatch } from './conflicts.js';
+import { ConflictWatch, isAncestorWith, revParseWith, wireConflictWatch } from './conflicts.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
@@ -48,8 +48,9 @@ wireGitWatch(registry, gitWatch);
 // Constellations: predicted merge conflicts between members, after each member's turn.
 const conflictWatch = new ConflictWatch({
   flights: () => registry.list(),
-  publish: (flightId, conflicts) => registry.setConflicts(flightId, conflicts),
+  publish: (flightId, conflicts, merged) => registry.setConflicts(flightId, conflicts, merged),
   revParse: revParseWith(runGit),
+  isAncestor: isAncestorWith(runGit),
 });
 wireConflictWatch(registry, conflictWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
@@ -69,6 +70,7 @@ const server = createDaemonServer(token, {
   worktrees: new WorktreeService(git),
   worktreeRepos,
   recent,
+  conflictWatch,
 });
 
 listenLocal(server).then(
