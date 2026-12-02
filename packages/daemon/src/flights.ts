@@ -117,8 +117,13 @@ interface Flight {
   info: FlightInfo;
   /** Accepted only on this flight's /hooks/<id>, never as the API token. */
   hookToken: string;
-  /** A first prompt still waiting for SessionStart. */
+  /**
+   * A first prompt still waiting for SessionStart. A prompt typed by hand (sendPrompt) stays here
+   * until Claude's UserPromptSubmit confirms it, since it may have gone into the trust dialog.
+   */
   prompt: string | null;
+  /** The first prompt was typed by hand once, so the row stops offering it. */
+  typedByHand: boolean;
   /** Whether any hook event has arrived for this flight. */
   hooked: boolean;
   /**
@@ -219,6 +224,7 @@ export class FlightRegistry {
       },
       hookToken,
       prompt: options.prompt ?? null,
+      typedByHand: false,
       hooked: false,
       promptUntil: 0,
       pty,
@@ -275,7 +281,11 @@ export class FlightRegistry {
     }
     if (payload.hook_event_name === 'SessionStart' && this.#typePrompt(flight)) changed = true;
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
-    if (payload.hook_event_name === 'UserPromptSubmit') flight.promptUntil = 0;
+    if (payload.hook_event_name === 'UserPromptSubmit') {
+      flight.promptUntil = 0;
+      // Whatever Claude took, a first prompt typed by hand is no longer waiting.
+      flight.prompt = null;
+    }
     if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
       flight.info.hasConversation = true;
       changed = true;
@@ -328,11 +338,17 @@ export class FlightRegistry {
 
   /**
    * Type the flight's pending first prompt now, for when SessionStart never arrives (hooks are
-   * not reaching the daemon). Does nothing once the prompt has been typed.
+   * not reaching the daemon). Typed by hand at most once. The prompt stays pending until Claude
+   * takes it (UserPromptSubmit): if it went into Claude's folder trust prompt instead, the next
+   * SessionStart types it again.
    */
   sendPrompt(flightId: string): void {
     const flight = this.#get(flightId);
-    if (!flight.info.exit && this.#typePrompt(flight)) this.#pushList();
+    if (flight.info.exit || flight.prompt === null || flight.typedByHand) return;
+    flight.typedByHand = true;
+    flight.info.promptPending = false;
+    this.#paste(flight.info.id, flight.prompt);
+    this.#pushList();
   }
 
   /**

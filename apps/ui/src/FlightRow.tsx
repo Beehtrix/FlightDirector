@@ -160,7 +160,7 @@ export function FlightRowActions({
             <button
               type="button"
               className="row-action"
-              title="Type this flight's launch prompt now instead of waiting for Claude's SessionStart hook"
+              title="Type this flight's launch prompt now instead of waiting for Claude's SessionStart hook. If Claude is asking whether to trust this folder, answer that first."
               onClick={() => client.sendPrompt(flight.id)}
             >
               Send first prompt

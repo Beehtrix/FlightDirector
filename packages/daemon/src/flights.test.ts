@@ -447,7 +447,7 @@ describe('launch options', () => {
     expect(registry.info(quiet.id)).toMatchObject({ hooksMissing: false, status: 'idle' });
   });
 
-  it('types a pending first prompt by hand, once, and not again at SessionStart', () => {
+  function promptRegistry() {
     const pty = new FakePty();
     const timers: (() => void)[] = [];
     const registry = new FlightRegistry(
@@ -456,6 +456,11 @@ describe('launch options', () => {
       Date.now,
       (fn) => timers.push(fn),
     );
+    return { pty, timers, registry };
+  }
+
+  it('types a pending first prompt by hand once, and not again once Claude took it', () => {
+    const { pty, timers, registry } = promptRegistry();
     const { id, promptPending } = registry.create(CWD, { prompt: 'fix it' });
     expect(promptPending).toBe(true);
     registry.sendPrompt(id);
@@ -464,9 +469,21 @@ describe('launch options', () => {
     for (const fn of timers.splice(0)) fn();
     expect(pty.writes.at(-1)).toBe('\r');
     registry.sendPrompt(id);
+    expect(pty.writes).toHaveLength(2);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
     registry.hook(id, { hook_event_name: 'SessionStart' });
     expect(pty.writes).toHaveLength(2);
     expect(registry.create(CWD).promptPending).toBe(false);
+  });
+
+  it('types a hand-sent first prompt again at SessionStart if Claude never took it', () => {
+    // Sent by hand while Claude's folder trust prompt was showing: the dialog swallowed it.
+    const { pty, timers, registry } = promptRegistry();
+    const { id } = registry.create(CWD, { prompt: 'fix it' });
+    registry.sendPrompt(id);
+    for (const fn of timers.splice(0)) fn();
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(pty.writes.filter((w) => w.includes('fix it'))).toHaveLength(2);
   });
 
   it('types one follow-up prompt into idle and done flights only, and names the rest', async () => {
