@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.5.1 (2026-12-02)
+
 ### Fixed
 
 Flights and the daemon:
