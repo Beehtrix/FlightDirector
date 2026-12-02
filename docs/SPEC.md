@@ -11,6 +11,8 @@ FlightDirector is a Windows-first desktop app for running many Claude Code sessi
 | **Board** | The main view: every flight, its status, and its terminal tiles. |
 | **Houston** | An alert raised when a flight is blocked on the user. |
 | **Constellation** | v2 swarm mode: several flights on one repo, each on its own branch in its own worktree, kept from tripping over each other (see Constellation). |
+| **Flight Director** | v3: the flight that leads a constellation. You give it a goal; it plans the crew, starts members once you approve, merges their work, and lands it on your base branch (see Flight Director). |
+| **Mission** | One goal run by a Flight Director, from plan to landing, with its log. |
 
 ## Goals (v1)
 
@@ -325,6 +327,72 @@ Several flights working on one repo at once without tripping over each other. Bu
 - A member whose branch has commits of its own, all already in the landing branch, is **merged** (`FlightInfo.merged`, from the conflict checks with `git merge-base --is-ancestor`): its row says "Merged into the landing branch", offers no Merge, and drops its conflict warnings, since resolving them is the other member's job; the heading counts merged members. A new commit on its branch clears it at the next check. Removing a member's worktree also ends its Merge (the branch is kept), so removing an unmerged member's worktree says so first.
 - These are the daemon's only git writes besides launch worktrees (see Security).
 
+## Flight Director (v3)
+
+One flight leads the others. You give the **Flight Director** a goal; it plans a crew (a constellation), shows you the plan, starts each member once you approve, keeps them from editing each other's files, brings you every permission they need, merges their work into its own branch, runs the tests, and lands the result on your base branch. You never handle a branch, a merge, a pull request, or a cleanup; the mission view and its log show everything it did. It replaces manual Constellation (whose controls move under **Advanced**, step 7). Built in steps, each tracked in its own issue; the Constellation parts above (worktrees, overlaps, conflict prediction, the board) carry on underneath it.
+
+### Decisions (design discussion, 2026-12-02)
+
+- **Landing**: when the crew is done and the tests pass, the work is merged into the base branch on this machine. Nothing is pushed. If the base's checkout has uncommitted changes, the Director waits and says why instead of mixing its work into yours.
+- **Permissions**: members run in the Director's permission mode. Anything that still needs approval comes to you through the mission (and the member's own tile, as today). Only you answer; no agent can approve a permission.
+- **Plan first**: nothing starts until you approve the Director's plan in the app.
+- **Manual Constellation is replaced**: its controls survive under **Advanced** where they still help.
+
+### 1. Mission launch and the Director flight
+
+- The Launch dialog's switch is **Flights** or **Mission** (Mission replaces Constellation). A mission takes the repo and a **goal** (what you want done, in plain words). **Advanced** (collapsed) holds: base branch (default: the branch the repo has checked out), permission mode and model (for the Director and every member), member cap (default 6, at most 12), a test command (optional; otherwise the Director works out how the repo tests itself), extra instructions for the Director, and **Write the crew yourself** (step 7).
+- Starting a mission creates its constellation (name from the goal, editable in Advanced) and one flight: the Flight Director, in its own worktree on the landing branch `constellation/<name>/landing`, cut from the base. Its first prompt is the built-in Director brief (its tools, and the rules: plan first and wait for approval, give each member the files it owns, members commit on their branches, merge members into your branch and resolve conflicts there, run the tests, then land; never push, never rebase or reset the base) followed by the goal and any extra instructions.
+- The sidebar shows the mission as its group: the Director first, marked as the Director, then its members. Folder trust follows the repository (see Verified later), so in a repo you have trusted no member asks; in one you have not, the Director's tile asks once.
+
+### 2. Plan and dispatch
+
+The Director gets the members' four board tools plus its own, on the same MCP server, reachable only with the Director's hook token:
+
+- `propose_plan({ summary, members: [{ name, task, owns }] })`, where `owns` lists repo-relative files and globs. The mission shows the plan (each member, its task, its files) with **Approve** and **Change...** (your words go to the Director as a prompt). A new proposal replaces the last; members already running carry on.
+- `start_member(name)`: starts a member of the approved plan in its own worktree on `constellation/<name>/<member>`, cut from the landing branch as it is now (so it builds on work already merged), with the member brief, its task, the files it owns, and the Director's permission mode and model. Refused for a name not in the approved plan, past the member cap, or already running.
+- `send_member(name, text)`: a follow-up prompt, typed only when the member is idle or done; otherwise refused with its status.
+- `crew_status()`: every member's task, status, branch, commits not yet in the landing branch, uncommitted files, overlaps, predicted conflicts, and pending permissions.
+- `set_owner(path, member)`: moves a file or glob to another member (or to nobody), logged. `stop_member(name)`. `log(text)`: an entry in the mission log. `land(summary)`: step 6.
+- The Director hears about its crew without polling: when a member finishes a turn, needs a permission, or is refused an edit, the daemon types a one-line note into the Director's prompt (`[FlightDirector] web finished: ...`) once the Director is idle or done; notes that arrive while it works are queued and sent together.
+
+### 3. File ownership
+
+- Every member gets a `PreToolUse` `http` hook for `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. An edit to a file another member owns is refused with `permissionDecision: deny` and a reason the agent reads ("web owns src/routes/login.ts; ask the Flight Director"). Files no member owns are open to all, and still show as overlaps when two members edit one. The Director owns nothing and edits anything in its own worktree, since that is where it merges.
+- Shell commands that write files (`sed -i`, `echo >`) bypass the hook. The member brief asks for the edit tools; overlaps and conflict prediction still catch the rest.
+
+### 4. Permissions through the mission
+
+- Every flight in a mission gets a `PermissionRequest` `http` hook (timeout 600 seconds). The daemon holds each request open and shows a **permission card** in the mission (member, tool, the command or file, and Claude's own description) with **Allow**, **Allow like this for the mission** (same tool, and for `Bash` the same first word, for the rest of the mission; kept in memory, never written to any settings), and **Deny** (with an optional reason sent back to the member). The member's row and tile turn red and Houston raises a toast, as for any flight that needs you, and the Director is told so it can explain in its tile why the member needs it.
+- Claude also shows its own prompt in the member's tile; whichever answer comes first wins (verified). If the request ends without a card answer (answered in the tile, the member stopped, or the 600 seconds ran out, after which only the tile's prompt is left), the card goes away.
+- Only you answer: no MCP tool can allow or deny a permission.
+
+### 5. Mission view and log
+
+- Every step goes into a log, `%APPDATA%\FlightDirector\missions\<mission id>.jsonl`, kept after the mission ends: started, plan proposed, approved, or changed, members started, finished (with Claude's last message), and stopped, ownership changes, edits refused, permissions asked and answered, the landing branch moving (from the git watcher), the Director's own `log` entries (merges, conflicts, test runs), landing, and cleanup.
+- The constellation heading opens the **mission view**, a panel that docks beside the tiles: the goal, the phase (planning, waiting for approval, working, merging, testing, landing, landed, stopped), the plan, permission cards, the crew with each member's state, and the log, newest first.
+
+### 6. Landing and cleanup
+
+- `land(summary)` succeeds only when no member is working, every member's branch is merged into the landing branch (or the Director stopped it on purpose), and the landing branch contains the base's current commit (otherwise it is refused with "merge <base> into your branch first", so the Director merges and tests again).
+- The daemon then moves the base forward, fast-forward only. If the base is checked out in a worktree (usually your main folder), it runs `git merge --ff-only <landing>` there, but only when that worktree has no uncommitted changes; otherwise `land` is refused with the files, the Director tells you, and lands again once you say it is clean. If the base is checked out nowhere, `git update-ref refs/heads/<base> <landing> <old>`. Nothing is pushed, nothing is forced.
+- Then cleanup: the daemon stops the crew and the Director, removes their worktrees (any with uncommitted changes is kept and logged), and deletes the mission's branches with `git branch -d`, which refuses an unmerged one. The flights stay in the list as exited until closed; the log stays. Houston says the mission landed, with the commit count.
+
+### 7. Advanced and the manual crew
+
+- **Write the crew yourself** (Launch, Mission, Advanced) shows the old member rows: name, task, and the files it owns. The Director starts with that plan already approved and skips planning.
+- The member rows' manual **Merge...** goes away; the Director merges. Overlaps, predicted conflicts, and the board stay as information on the rows and in the mission view.
+
+### Limits
+
+- Agents start flights only with `start_member`: members of a plan you approved in the app, within the member cap, in the mission's repo, each in its own worktree, with the Director's own permission mode and model, never more. Config flags (`--settings`, `--mcp-config`) are still set only by the daemon.
+- Agents never answer permission prompts.
+- The daemon's git writes grow by exactly: `git branch -d` on a mission's own merged branches, and moving the base forward, fast-forward only (`merge --ff-only` in a clean checkout of it, or `update-ref` when it is checked out nowhere), when a Director lands. Never a push, never a force, never a non-fast-forward move.
+- The Director runs `git` in its own worktree like any Claude session (that is how it merges its crew), under its permission mode and step 4.
+
+### Every step ships with
+
+Tooltips on each new control, the guide's topics (a new **Missions** topic replaces Constellations), Settings where a default belongs (member cap, mission permission mode), README, CHANGELOG, this spec, and CLAUDE.md, checked in the built app with the fake `claude` (which learns the new tools) before it is committed.
+
 ## v2 (not in scope)
 
 - Phone/remote client over Tailscale.
@@ -342,6 +410,9 @@ Several flights working on one repo at once without tripping over each other. Bu
 - Claude Code (2.1.332) delivers `http` hooks for every event used here except `SessionStart`, and interpolates `$FD_TOKEN` in headers through `allowedEnvVars`. Command hooks run in Git Bash. With the daemon unreachable, a session reports the failed hook and carries on.
 - Eight tiles with the DOM renderer keep up: eight flights each streaming 400 lines at once in the 8-tile preset (1600x960 window) ran at 55.6 fps, frame time p50 16.7 ms and p95 16.9 ms, with the renderer main thread 16% busy; 27 frames (1.7%) took over 50 ms, the worst 133 ms. So the WebGL renderer is not added; measure again if tiles feel slow.
 - Claude Code shows its folder trust prompt before `SessionStart`, so a first prompt typed at `SessionStart` never lands in the trust dialog. In an already trusted folder, `SessionStart` comes once the prompt input is ready (checked with a multi-line prompt in both cases).
+- Claude Code (2.1.334) delivers `PermissionRequest` as an `http` hook and waits for the answer: a 20 second wait, then `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`, ran the command; `"behavior":"deny"` with a `message` stopped it, and the agent quoted the message and did not work around it. The payload carries `tool_name`, `tool_input`, `permission_mode`, and `permission_suggestions`. In an interactive session Claude shows its own prompt in the terminal at the same time, and whichever answer comes first wins; a hook that never answers leaves that prompt in place.
+- A `PreToolUse` `http` hook for `Edit|Write|MultiEdit|NotebookEdit` sees the absolute `tool_input.file_path` (checked for `Edit` and `Write`), and `permissionDecision: "deny"` with a `permissionDecisionReason` refuses the edit even in `acceptEdits` mode; the agent reports the reason and leaves the file alone.
+- Folder trust follows the git repository: worktrees of a trusted repo, inside its folder or beside it, start without the trust prompt, while a new unrelated repo still asks.
 - A session has no transcript until its first prompt, so `--resume` only works for flights that had a conversation; only those are saved for resume.
 - node-pty throws when resizing a PTY whose exit has not been handled yet; the daemon ignores that case so one flight can never take the daemon down.
 - Windows 11 draws a taskbar overlay badge in the system accent color, whatever image the app passes.
