@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, MissionInfo } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
@@ -92,6 +92,30 @@ describe('missionPhase', () => {
       { name: 'api', flightId: 'api' },
     ]);
   });
+
+  it('lists a member started many times once, by its running flight or else its newest', () => {
+    // api was stopped and started 60 times: 61 flights, far more than the board accepts.
+    const stops = Array.from({ length: 60 }, (_, i) =>
+      flight(`api-${i}`, { name: 'api', exit: { exitCode: 0 }, status: 'exited', stopped: true }),
+    );
+    const running = flight('api-live', { name: 'API' });
+    const web = [
+      flight('web-1', { name: 'web', exit: { exitCode: 0 }, status: 'exited' }),
+      flight('web-2', { name: 'web', exit: { exitCode: 1 }, status: 'error' }),
+    ];
+    const info = missionInfo(record(), [
+      director,
+      ...stops.slice(0, 30),
+      running,
+      ...web,
+      ...stops.slice(30),
+    ]);
+    expect(info.started).toEqual([
+      { name: 'API', flightId: 'api-live' },
+      { name: 'web', flightId: 'web-2' },
+    ]);
+    expect(MissionInfo.safeParse(info).success).toBe(true);
+  });
 });
 
 describe('missionsToForget', () => {
@@ -142,6 +166,33 @@ describe('MissionService', () => {
     expect(await b.readLog(ID)).toEqual([{ at: 1, kind: 'git', text: 'x' }]);
     await expect(b.update('missing', (r) => r)).rejects.toThrow(/unknown mission/);
   });
+
+  it('never saves over a missions.json it could not read, and keeps its missions once it can', async () => {
+    const file = path.join(dir, 'held.json');
+    const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    const original = JSON.stringify([record()]);
+    writeFileSync(file, original);
+    // Another program holds the file while the daemon starts, and through the first save.
+    let held = true;
+    const read = (f: string) =>
+      held
+        ? Promise.reject(Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' }))
+        : Promise.resolve(readFileSync(f, 'utf8'));
+    const m = new MissionService(file, null, Date.now, read);
+    await m.load();
+    expect(m.list()).toEqual([]);
+    await m.add(record({ id: other, name: 'Started meanwhile' }));
+    await m.settled();
+    expect(readFileSync(file, 'utf8')).toBe(original);
+    held = false;
+    await m.update(other, (r) => ({ ...r, approved: true }));
+    await m.settled();
+    expect(m.list().map((r) => r.id)).toEqual([ID, other]);
+    expect(JSON.parse(readFileSync(file, 'utf8')).map((r: { id: string }) => r.id)).toEqual([
+      ID,
+      other,
+    ]);
+  }, 30_000);
 
   it('keeps logs in memory without a folder', async () => {
     const m = new MissionService(null, null, () => 7);
@@ -259,6 +310,33 @@ describe('startMission', () => {
     flights.splice(0, flights.length);
     const third = await startMission(s, { repo, goal: 'Three.', name: 'Again' }, create);
     expect(third.mission.name).toBe('Again 3');
+  });
+
+  it("takes the next free name when only a member's branch is left", async () => {
+    const { s, create } = services();
+    // A landed mission was cleaned up, but one member's unmerged branch was kept.
+    git(repo, 'branch', 'constellation/leftover/api', 'main');
+    const out = await startMission(s, { repo, goal: 'One.', name: 'Leftover' }, create);
+    expect(out.mission.name).toBe('Leftover 2');
+  });
+
+  it('refuses a base that is not a local branch, in its own spelling', async () => {
+    const { s, create, created } = services();
+    git(repo, 'tag', 'v1', 'main');
+    for (const base of ['v1', 'origin/main', 'Main', 'HEAD']) {
+      await expect(
+        startMission(s, { repo, goal: 'x', name: `Base ${base}`, base }, create),
+      ).rejects.toThrow(/is not a branch in this repo/);
+    }
+    expect(created).toHaveLength(0);
+    expect(git(repo, 'branch', '--list', 'constellation/base-*')).toBe('');
+    git(repo, 'branch', 'release/1.x', 'main');
+    const out = await startMission(
+      s,
+      { repo, goal: 'x', name: 'Based', base: 'release/1.x' },
+      create,
+    );
+    expect(out.mission.base).toBe('release/1.x');
   });
 
   it('refuses a written crew whose members would share a branch', async () => {

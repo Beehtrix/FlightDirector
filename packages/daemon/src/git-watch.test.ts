@@ -77,6 +77,24 @@ describe('GitWatch', () => {
     expect(changed.sort()).toEqual(['f1', 'f2']);
   });
 
+  it('refreshes even when changes never pause', async () => {
+    const { gw, watchers, changed } = setup({ 'C:\r': 'C:\r' });
+    await gw.track('f1', 'C:\r');
+    const w = watchers.get('C:\r') as FakeWatcher;
+    // A log written every 400 ms: the 500 ms quiet the debounce waits for never comes.
+    for (let t = 0; t < 3000; t += 400) {
+      w.emit('change', 'server.log');
+      vi.advanceTimersByTime(400);
+    }
+    expect(changed).toEqual(['f1']);
+    // And it keeps refreshing, once per wait, while the changes go on.
+    for (let t = 0; t < 3000; t += 400) {
+      w.emit('change', 'server.log');
+      vi.advanceTimersByTime(400);
+    }
+    expect(changed).toEqual(['f1', 'f1']);
+  });
+
   it('ignores changes only in ignored paths', async () => {
     const { gw, watchers, changed } = setup({ 'C:\\r': 'C:\\r' });
     await gw.track('f1', 'C:\\r');

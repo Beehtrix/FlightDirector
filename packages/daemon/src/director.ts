@@ -20,7 +20,7 @@ import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.j
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
-import { type MissionRecord, type MissionService, missionFlights } from './missions.js';
+import { MAX_OWNERS, type MissionRecord, type MissionService, missionFlights } from './missions.js';
 import { samePath } from './path-list.js';
 import type { WorktreeService } from './worktrees.js';
 
@@ -329,6 +329,8 @@ export async function callDirectorTool(
 
     case 'start_member': {
       const name = str('name');
+      // A landed mission is over: its crew is stopped and its worktrees and branches removed.
+      if (mission.landedAt !== null) return error('This mission has already landed.');
       if (!mission.plan || !mission.approved) {
         return error('The plan is not approved yet. Wait for the user to approve it in the app.');
       }
@@ -393,6 +395,13 @@ export async function callDirectorTool(
       }
       const member = to ? mission.plan?.members.find((m) => sameName(m.name, to))?.name : undefined;
       const key = ownedKey(parsed.data);
+      // Answered here: the record would refuse one more, and a thrown error is no tool answer.
+      const others = mission.owners.filter((o) => ownedKey(o.path) !== key).length;
+      if (member && others >= MAX_OWNERS) {
+        return error(
+          `This mission already keeps ${MAX_OWNERS} owned paths, the most it can. Give a folder or a glob instead of single files.`,
+        );
+      }
       await s.missions.update(mission.id, (r) => ({
         ...r,
         owners: [
@@ -423,6 +432,15 @@ export async function callDirectorTool(
     case 'land': {
       const summary = str('summary');
       if (mission.landedAt !== null) return error('This mission has already landed.');
+      // The base moves only for a mission the user approved: never for work no plan covered,
+      // and never while a plan they have not read yet waits on its card.
+      if (!mission.plan || !mission.approved) {
+        const reason = mission.plan
+          ? 'The plan is waiting for the user to approve it in the app. Land once they have.'
+          : 'The user has not approved a plan for this mission, so nothing can land. Propose one with propose_plan and wait for them to approve it in the app.';
+        await s.missions.log(mission.id, { kind: 'landing', text: `Not landed yet: ${reason}` });
+        return error(reason);
+      }
       let landed: Awaited<ReturnType<LandingService['land']>>;
       try {
         landed = await s.landing.land(mission, flights);

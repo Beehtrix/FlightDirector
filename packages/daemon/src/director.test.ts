@@ -257,6 +257,17 @@ describe('Director tools', () => {
     await t.call('set_owner', { path: 'web', member: 'api' });
     await t.call('set_owner', { path: 'src/api/**' });
     expect(t.missions.get(t.mission.id)?.owners).toEqual([{ path: 'web', member: 'api' }]);
+    // A full owner list is an answer the Director can read, not a failed request.
+    const full = Array.from({ length: 2400 }, (_, i) => ({ path: `gen/${i}.ts`, member: 'api' }));
+    await t.missions.update(t.mission.id, (r) => ({ ...r, owners: full }));
+    expect((await t.call('set_owner', { path: 'one/more.ts', member: 'api' })).text).toMatch(
+      /already keeps 2400 owned paths/,
+    );
+    expect((await t.call('set_owner', { path: 'gen/0.ts', member: 'web' })).isError).toBeFalsy();
+    await t.missions.update(t.mission.id, (r) => ({
+      ...r,
+      owners: [{ path: 'web', member: 'api' }],
+    }));
     expect((await t.call('stop_member', { name: 'api' })).isError).toBeFalsy();
     expect(api.stopped).toBe(true);
     await t.call('log', { text: 'Merged api.' });
@@ -269,6 +280,29 @@ describe('Director tools', () => {
       ],
     );
     expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
+  });
+
+  it('lands only a mission whose plan the user approved, and starts nobody after landing', async () => {
+    const t = await setup('Land It', 3);
+    const dir = t.me.worktree?.path as string;
+    writeFileSync(path.join(dir, 'refunds.txt'), 'refunds\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'refunds');
+    const before = git(repo, 'rev-parse', 'main');
+    // No plan at all, then a plan the user has not approved: the base stays where it is.
+    expect((await t.call('land', { summary: 'Done.' })).text).toMatch(/has not approved a plan/);
+    await t.call('propose_plan', plan);
+    expect((await t.call('land', { summary: 'Done.' })).text).toMatch(/waiting for the user/);
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+    expect(t.missions.get(t.mission.id)?.landedAt).toBeNull();
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const landed = await t.call('land', { summary: 'Done.' });
+    expect(landed.isError).toBeFalsy();
+    expect(landed.text).toMatch(/^Landed 1 commit on main/);
+    expect(git(repo, 'rev-parse', 'main')).toBe(git(dir, 'rev-parse', 'HEAD'));
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(/already landed/);
+    expect((await t.call('land', { summary: 'Again.' })).text).toMatch(/already landed/);
+    expect(t.created.filter((c) => c.name === 'api')).toEqual([]);
   });
 
   it('refuses a member using a Director tool', async () => {

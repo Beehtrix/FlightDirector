@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BranchName } from '@fd/shared';
@@ -151,6 +151,19 @@ describe('WorktreeService', () => {
     expect(cwd).toBe(path.join(expected, 'packages', 'api'));
     expect(existsSync(path.join(cwd, 'index.ts'))).toBe(true);
     expect(git(expected, 'branch', '--show-current').trim()).toBe('flight/api');
+  });
+
+  it('starts in the same subfolder when the repo is reached through a junction', async () => {
+    // git answers with the repo's real folder, whatever path the flight was launched from.
+    const link = path.join(base, 'linked repo');
+    symlinkSync(repo, link, 'junction');
+    const sub = await trees.ensure(path.join(link, 'packages', 'api'), 'linked api', {
+      branch: 'flight/linked-api',
+    });
+    expect(sub.cwd).toBe(path.join(sub.worktree.path, 'packages', 'api'));
+    expect(existsSync(path.join(sub.cwd, 'index.ts'))).toBe(true);
+    const top = await trees.ensure(link, 'linked top', { branch: 'flight/linked-top' });
+    expect(top.cwd).toBe(top.worktree.path);
   });
 
   it('reuses the worktree on the same branch and refuses a different one', async () => {

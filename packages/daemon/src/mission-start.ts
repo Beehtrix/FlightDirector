@@ -84,10 +84,14 @@ export async function startMission(
       `A mission named ${clash.name} is already running in this repo. Give this one another name.`,
     );
   }
-  // An earlier mission of this name left its branch behind (it stopped without landing, or some
-  // of it was kept): this one takes the next free name, so its branches are new, cut from the base.
+  // An earlier mission of this name left a branch behind (it stopped without landing, or a
+  // member's unmerged branch was kept when it was cleaned up): this one takes the next free name,
+  // so its branches are new, cut from the base. Any branch counts, not only the Director's: a
+  // member started on a branch that is already there would check out that old work.
+  const left = async (candidate: string) =>
+    (await s.worktrees.branches(repo, landingBranch(candidate).replace(/landing$/, ''))).length > 0;
   let name = asked;
-  for (let n = 2; (await s.worktrees.hasBranch(repo, landingBranch(name))) || running(name); n++) {
+  for (let n = 2; (await left(name)) || running(name); n++) {
     if (n > 50) {
       throw new MissionConflict(
         `Too many earlier missions are named ${asked} in this repo. Give this one another name.`,
@@ -101,6 +105,13 @@ export async function startMission(
   if (!base || !BranchName.safeParse(base).success) {
     throw new RequestError(
       'The repo is not on a branch. Check out the branch the work should land on, or set Base branch under Advanced.',
+    );
+  }
+  // And a local one, spelled as git has it: landing moves refs/heads/<base>, so a tag, a remote
+  // branch, or another case of the name would start a mission that can never land.
+  if (!(await s.worktrees.branches(repo, base)).includes(base)) {
+    throw new RequestError(
+      `${base} is not a branch in this repo. A mission lands on a local branch: check the name, and its capital letters, under Advanced.`,
     );
   }
 

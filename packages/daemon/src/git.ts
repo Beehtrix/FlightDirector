@@ -3,6 +3,7 @@
 // (GIT_OPTIONAL_LOCKS=0), so the panel cannot get in the way of Claude running git.
 import { execFile } from 'node:child_process';
 import { readFile, realpath, stat } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import path from 'node:path';
 import {
   BranchName,
@@ -32,12 +33,17 @@ export class GitError extends RequestError {}
  */
 /**
  * Config set on every git run, above any repo's own: `git status` would otherwise run the command
- * a repo's core.fsmonitor names, before the user has trusted the folder in Claude.
+ * a repo's core.fsmonitor names, before the user has trusted the folder in Claude, and the
+ * daemon's few writes (worktree add and remove, a landing's merge, update-ref, and branch -d)
+ * would run the repo's post-checkout, post-merge, and reference-transaction hooks. Hooks are
+ * looked for under the null device, where there are none.
  */
 export const NO_REPO_HOOKS: Record<string, string> = {
-  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_COUNT: '2',
   GIT_CONFIG_KEY_0: 'core.fsmonitor',
   GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'core.hooksPath',
+  GIT_CONFIG_VALUE_1: devNull,
 };
 
 export function makeGitRunner(options: {

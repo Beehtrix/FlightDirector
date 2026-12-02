@@ -2,7 +2,7 @@
 // `git worktree add` and `git worktree remove` argument arrays, never a shell string. Branch and
 // base names are checked by the shared BranchName schema (never starting with -) and by git's own
 // check-ref-format before use.
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
@@ -105,7 +105,7 @@ export class WorktreeService {
   ): Promise<{ cwd: string; worktree: FlightWorktree; created: boolean }> {
     const repo = await this.#git.root(repoPath);
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
-    const sub = path.relative(repo, path.resolve(repoPath));
+    const sub = await subfolder(repo, repoPath);
     const target = worktreePath(repo, flight, root);
     await this.#run(repo, ['check-ref-format', '--branch', spec.branch]).catch(() => {
       throw new GitError(`not a valid branch name: ${spec.branch}`);
@@ -154,12 +154,21 @@ export class WorktreeService {
     };
   }
 
-  /** Whether `repo` has a local branch of this name. */
-  hasBranch(repo: string, branch: string): Promise<boolean> {
-    return this.#run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(
-      () => true,
-      () => false,
-    );
+  /**
+   * The local branches of `repo` named `pattern`, or under it when it names a folder of branches
+   * (`constellation/refunds/`), exactly as git spells them. Unlike rev-parse, which on Windows
+   * also finds `main` when asked for `Main`, a name is only listed in its own case.
+   */
+  async branches(repo: string, pattern: string): Promise<string[]> {
+    const out = await this.#run(repo, [
+      'for-each-ref',
+      '--format=%(refname)',
+      `refs/heads/${pattern}`,
+    ]);
+    return out
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((ref) => ref.replace(/^refs\/heads\//, ''));
   }
 
   /** The worktrees of `repo` that have one of these branches checked out. */
@@ -314,6 +323,17 @@ export class WorktreeRepoStore extends PathListStore {
       ),
     );
   }
+}
+
+/**
+ * Which subfolder of `repo` (git's own, real path of it) `folder` is, '' for the repo itself.
+ * Compared by real paths: git answers with the real folder, so a repo reached through a junction,
+ * a symlink, or a subst drive would otherwise look like a folder outside itself.
+ */
+async function subfolder(repo: string, folder: string): Promise<string> {
+  const real = (p: string) => realpath(p).catch(() => path.resolve(p));
+  const sub = path.relative(await real(repo), await real(folder));
+  return sub === '..' || sub.startsWith(`..${path.sep}`) || path.isAbsolute(sub) ? '' : sub;
 }
 
 async function exists(p: string): Promise<boolean> {

@@ -17,7 +17,7 @@ export type HookAnswer = Record<string, unknown>;
  */
 export interface PermissionRule {
   tool: string;
-  /** Bash: the words a command must start with. */
+  /** Bash and PowerShell: the words a command must start with. */
   words?: string[];
 }
 
@@ -46,9 +46,17 @@ export function permissionSummary(payload: HookPayload): {
   const description = text(input?.description).trim();
   return {
     tool,
-    summary: cutSummary(summary.replace(/\s+/g, ' ').trim()),
+    summary: cutSummary(oneLine(summary)),
     ...(description ? { description: description.slice(0, 1000) } : {}),
   };
+}
+
+/**
+ * A call on one line, with every line break marked: in a shell a new line starts a new command,
+ * so "echo hi" followed by "rm -rf src" must never read as one harmless echo.
+ */
+export function oneLine(text: string): string {
+  return text.trim().replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? ' [new line] ' : ' '));
 }
 
 /** A summary that fits a card. A cut one says so, since the user decides on what they can read. */
@@ -76,25 +84,81 @@ const WITH_SUBCOMMAND = new Set([
 ]);
 
 /**
+ * Programs that only run another command (their arguments are the command), in Bash or
+ * PowerShell. A rule for one would cover anything at all, so none is made.
+ */
+const RUNS_ANOTHER = new Set([
+  'env',
+  'sudo',
+  'doas',
+  'xargs',
+  'time',
+  'timeout',
+  'nohup',
+  'nice',
+  'command',
+  'builtin',
+  'exec',
+  'eval',
+  'source',
+  '.',
+  'watch',
+  'bash',
+  'sh',
+  'zsh',
+  'dash',
+  'wsl',
+  'cmd',
+  'powershell',
+  'pwsh',
+  'iex',
+  'invoke-expression',
+  'icm',
+  'invoke-command',
+  'start',
+  'saps',
+  'start-process',
+]);
+
+/** Subcommands that do the same: `pnpm exec <anything>`, `yarn dlx <anything>`. */
+const RUNS_ANOTHER_SUBCOMMAND = new Set(['exec', 'dlx', 'x']);
+
+/** A program's name as rules compare it: any case, without .exe, .cmd, or .bat. */
+const programName = (word: string) => word.toLowerCase().replace(/\.(exe|cmd|bat)$/, '');
+
+/** Whether a command's first word is one of RUNS_ANOTHER, however it is quoted or reached. */
+function runsAnother(word: string): boolean {
+  const bare = word.replace(/["']/g, '');
+  return RUNS_ANOTHER.has(programName(bare.split(/[\\/]/).pop() ?? bare));
+}
+
+/**
  * The words a rule for this shell command would hold, or null when no rule can cover it: a
  * command that chains, pipes, redirects, substitutes, sets a variable, or spans lines could run
- * anything after a harmless start, so each of those always gets its own card.
+ * anything after a harmless start, and one whose program only runs another command (env, sudo,
+ * bash -c, pnpm exec) is a different command every time, so each of those always gets its own
+ * card.
  */
 export function ruleWords(command: string): string[] | null {
   const trimmed = command.trim();
   if (!trimmed || /[;&|`$<>(){}\r\n]/.test(trimmed)) return null;
-  const [program = '', second] = trimmed.split(/\s+/);
-  if (program.includes('=')) return null;
-  const first = program.toLowerCase();
+  // Spaces and tabs only, as the shell splits: any other white space is part of a word.
+  const [program = '', second] = trimmed.split(/[ \t]+/);
+  if (program.includes('=') || runsAnother(program)) return null;
+  const first = programName(program);
   if (!WITH_SUBCOMMAND.has(first)) return [first];
   // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
   if (!second || second.startsWith('-')) return null;
-  return [first, second.toLowerCase()];
+  const sub = second.toLowerCase();
+  return RUNS_ANOTHER_SUBCOMMAND.has(sub) ? null : [first, sub];
 }
+
+/** The tools that run a shell command, for which a rule names the program, not the whole tool. */
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
 /** The rule an "Allow like this" answer adds for this call, or null when none can cover it. */
 export function ruleFor(tool: string, input: Input): PermissionRule | null {
-  if (tool !== 'Bash') return { tool };
+  if (!SHELL_TOOLS.has(tool)) return { tool };
   const words = ruleWords(text(input?.command));
   return words ? { tool, words } : null;
 }

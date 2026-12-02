@@ -18,7 +18,11 @@ import {
   type PermissionCard,
 } from '@fd/shared';
 import { z } from 'zod';
+import type { ReadText } from './json-file.js';
 import { JsonStore } from './layouts.js';
+
+/** The most owned paths a mission keeps: every member of the largest plan with a full list. */
+export const MAX_OWNERS = 2400;
 
 /** What the daemon keeps about a mission. */
 export const MissionRecord = z.object({
@@ -34,7 +38,7 @@ export const MissionRecord = z.object({
   instructions: z.string().max(4000).optional(),
   plan: MissionPlan.nullable(),
   approved: z.boolean(),
-  owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(2400),
+  owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(MAX_OWNERS),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
   /** When its worktrees and branches were cleaned up after landing; unset until then. */
@@ -79,6 +83,24 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
   return 'integrating';
 }
 
+/**
+ * The members started so far, one entry per name: a member stopped and started again has a
+ * flight for each start, and the running one (else the newest) stands for it. Listing every
+ * flight would pass what MissionInfo.started carries (MAX_MEMBER_CAP * 4) after enough restarts,
+ * and the board would then drop every mission.
+ */
+export function startedMembers(members: readonly FlightInfo[]): MissionInfo['started'] {
+  const byName = new Map<string, FlightInfo>();
+  for (const m of members) {
+    const key = (m.name ?? m.id).toLowerCase();
+    const known = byName.get(key);
+    if (!known || live(m) || !live(known)) byName.set(key, m);
+  }
+  return [...byName.values()]
+    .slice(-MAX_MEMBER_CAP * 4)
+    .map((m) => ({ name: m.name ?? m.id, flightId: m.id }));
+}
+
 /** A mission as the board shows it. */
 export function missionInfo(
   r: MissionRecord,
@@ -97,7 +119,7 @@ export function missionInfo(
     phase: missionPhase(r, flights),
     plan: r.plan,
     approved: r.approved,
-    started: members.map((m) => ({ name: m.name ?? m.id, flightId: m.id })),
+    started: startedMembers(members),
     owners: r.owners,
     permissions: [...permissions],
     createdAt: r.createdAt,
@@ -142,20 +164,39 @@ export class MissionService {
   readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
   #records: MissionRecord[] = [];
 
-  constructor(file: string | null, logDir: string | null, now: () => number = Date.now) {
-    this.#store = new JsonStore(file, MissionRecords, [], (json) =>
-      Array.isArray(json) ? json.filter((r) => MissionRecord.safeParse(r).success) : [],
+  /** missions.json is there but could not be read yet, so it must not be saved over. */
+  #unread = false;
+
+  constructor(
+    file: string | null,
+    logDir: string | null,
+    now: () => number = Date.now,
+    read?: ReadText,
+  ) {
+    this.#store = new JsonStore(
+      file,
+      MissionRecords,
+      [],
+      (json) => (Array.isArray(json) ? json.filter((r) => MissionRecord.safeParse(r).success) : []),
+      read,
     );
     this.#logDir = logDir;
     this.#now = now;
   }
 
-  /** Reads the saved missions; call once at startup. A file that cannot be read starts empty. */
+  /**
+   * Reads the saved missions; call once at startup. A file that exists but cannot be read
+   * (another program holds it) starts empty, and is read again before anything is saved.
+   */
   async load(): Promise<void> {
-    this.#records = await this.#store.get().catch((err: unknown) => {
+    try {
+      this.#records = await this.#store.get();
+      this.#unread = false;
+    } catch (err) {
       console.error('daemon: could not load missions:', err);
-      return [];
-    });
+      this.#records = [];
+      this.#unread = true;
+    }
   }
 
   list(): MissionRecord[] {
@@ -245,6 +286,23 @@ export class MissionService {
 
   async #save(): Promise<void> {
     for (const listener of this.#listeners) listener();
+    if (this.#unread) {
+      // Never save over a file that was not read: read it now, and keep the missions it holds
+      // beside the ones started or changed since.
+      let saved: MissionRecord[];
+      try {
+        saved = await this.#store.get();
+      } catch (err) {
+        console.error('daemon: missions are not being saved, missions.json cannot be read:', err);
+        return;
+      }
+      if (this.#unread) {
+        this.#unread = false;
+        const known = new Set(this.#records.map((r) => r.id));
+        this.#records = [...saved.filter((r) => !known.has(r.id)), ...this.#records];
+        for (const listener of this.#listeners) listener();
+      }
+    }
     await this.#store
       .put(this.#records)
       .catch((err: unknown) => console.error('daemon: could not save missions:', err));

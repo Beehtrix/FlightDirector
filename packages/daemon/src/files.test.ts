@@ -112,6 +112,25 @@ describe('FileService', () => {
     expect(drafts.entries[0]).toMatchObject({ name: 'idea.md', status: 'untracked' });
   });
 
+  it('dims ignored files in a folder whose names add up past one command line', async () => {
+    // 210 names of 170 characters: 200 of them at once is over the 32,767 Windows allows.
+    const long = path.join(repo, 'long');
+    mkdirSync(long);
+    try {
+      writeFileSync(path.join(long, '.gitignore'), '*.tmp\n');
+      for (let i = 0; i < 210; i++) {
+        writeFileSync(path.join(long, `${'x'.repeat(162)}${String(i).padStart(4, '0')}.tmp`), '');
+      }
+      const listed = await files.list(repo, 'long');
+      const tmp = listed.entries.filter((e) => e.name.endsWith('.tmp'));
+      expect(tmp).toHaveLength(210);
+      expect(tmp.filter((e) => !e.ignored)).toEqual([]);
+      expect(listed.entries.find((e) => e.name === '.gitignore')).toMatchObject({ ignored: false });
+    } finally {
+      rmSync(long, { recursive: true, force: true });
+    }
+  });
+
   it('reads files as text, flags binaries, and refuses anything outside the root', async () => {
     expect(await files.read(repo, 'src/app.ts')).toEqual({
       text: 'export const a = 2;\n',
@@ -319,6 +338,40 @@ describe('FileService.write', () => {
       rmdirSync(path.join(repo, 'gitdir'));
     }
   });
+
+  it('never writes into .git for a flight whose own folder is inside it', async () => {
+    const gitDir = path.join(repo, '.git');
+    const description = path.join(gitDir, 'description');
+    const before = readFileSync(description, 'utf8');
+    const read = await files.read(gitDir, 'description');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    await expect(files.write(gitDir, 'description', 'x', read.hash)).rejects.toThrow(/inside .git/);
+    const hooks = path.join(gitDir, 'hooks');
+    writeFileSync(path.join(hooks, 'pre-commit'), '#!/bin/sh\n');
+    try {
+      const hook = await files.read(hooks, 'pre-commit');
+      if (!('text' in hook) || !hook.hash) throw new Error('expected text with a hash');
+      await expect(files.write(hooks, 'pre-commit', 'x', hook.hash)).rejects.toThrow(/inside .git/);
+      expect(readFileSync(path.join(hooks, 'pre-commit'), 'utf8')).toBe('#!/bin/sh\n');
+    } finally {
+      rmSync(path.join(hooks, 'pre-commit'));
+    }
+    expect(readFileSync(description, 'utf8')).toBe(before);
+  });
+
+  // NTFS reaches a folder by its stream name too, the trick behind CVE-2019-1352 in git itself.
+  it.runIf(process.platform === 'win32')(
+    'never writes into .git through an NTFS stream name',
+    async () => {
+      const config = path.join(repo, '.git', 'config');
+      const before = readFileSync(config, 'utf8');
+      const rel = '.git::$INDEX_ALLOCATION/config';
+      const read = await files.read(repo, rel);
+      if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+      await expect(files.write(repo, rel, 'x', read.hash)).rejects.toThrow(/inside .git/);
+      expect(readFileSync(config, 'utf8')).toBe(before);
+    },
+  );
 
   it('opens and saves a file whose name starts with two dots', async () => {
     const file = path.join(repo, '..notes.md');

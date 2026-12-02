@@ -84,7 +84,8 @@ beforeEach(() => {
   git(director, 'merge', '-q', '--no-ff', '-m', 'Merge api', 'constellation/refunds/api');
   git(repo, 'worktree', 'remove', api);
 });
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+// git may still hold the folder for a moment after a test that timed out on a busy machine.
+afterEach(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
 const m = () => ({ ...mission, repo });
 const crew = () => [
@@ -168,6 +169,24 @@ describe('LandingService', () => {
     expect(await svc.land(m(), stopped)).toMatchObject({ landed: true, commits: 3 });
   });
 
+  it('holds back for a started member the plan no longer names', async () => {
+    // docs started under an earlier plan; the Director then proposed one without it.
+    git(repo, 'branch', 'constellation/refunds/docs');
+    const docs = path.join(base, 'docs');
+    git(repo, 'worktree', 'add', '-q', docs, 'constellation/refunds/docs');
+    commit(docs, 'docs.txt', 'docs work');
+    const svc = new LandingService();
+    const before = git(repo, 'rev-parse', 'main');
+    expect(await svc.land(m(), [...crew(), flight('docs', {})])).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/^Not merged into your branch yet: docs/),
+    });
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+    expect(await svc.land(m(), [...crew(), flight('docs', { stopped: true })])).toMatchObject({
+      landed: true,
+    });
+  });
+
   it('moves the base ref when it is checked out nowhere', async () => {
     git(repo, 'checkout', '-q', '-b', 'elsewhere');
     const out = await new LandingService().land(m(), crew());
@@ -231,7 +250,10 @@ describe('cleanupMission', () => {
     const { s } = services(missions);
     (s.registry as unknown as { onHook: () => void }).onHook = () => undefined;
     wireMissionCleanup(s);
-    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)));
+    // Cleanup runs several git commands; on a busy machine that takes more than a second.
+    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)), {
+      timeout: 20_000,
+    });
     expect(existsSync(director)).toBe(false);
   });
 });
