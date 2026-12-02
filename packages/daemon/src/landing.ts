@@ -13,12 +13,6 @@ export type LandResult =
   | { landed: true; commits: number; base: string; how: 'checkout' | 'ref' }
   | { landed: false; reason: string };
 
-/**
- * A mission as landing reads it. `directorStopped` holds the ids of the member flights the
- * Director stopped with stop_member, which is the only place that adds to it.
- */
-export type LandingMission = MissionRecord & { directorStopped?: readonly string[] };
-
 const live = (f: FlightInfo) => f.exit === null;
 const busy = (f: FlightInfo) =>
   live(f) && (f.status === 'working' || f.status === 'starting' || f.status === 'needs-you');
@@ -106,7 +100,7 @@ export class LandingService {
    * Move the base to the Director's branch, fast-forward only, if everything is ready; otherwise
    * say what to do first. Nothing is changed unless it lands.
    */
-  async land(mission: LandingMission, flights: readonly FlightInfo[]): Promise<LandResult> {
+  async land(mission: MissionRecord, flights: readonly FlightInfo[]): Promise<LandResult> {
     const refuse = (reason: string): LandResult => ({ landed: false, reason });
     const { director, members } = missionFlights(mission.id, flights);
     const working = members.filter(busy).map((m) => m.name ?? m.id);

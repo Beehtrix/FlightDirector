@@ -273,6 +273,8 @@ describe('Director tools', () => {
     }));
     expect((await t.call('stop_member', { name: 'api' })).isError).toBeFalsy();
     expect(api.stopped).toBe(true);
+    // Only stop_member marks a flight as left out on purpose, which landing goes by.
+    expect(t.missions.get(t.mission.id)?.directorStopped).toEqual([api.id]);
     await t.call('log', { text: 'Merged api.' });
     const status = JSON.parse((await t.call('crew_status')).text);
     expect(status.members.map((m: { name: string; status: string }) => [m.name, m.status])).toEqual(
