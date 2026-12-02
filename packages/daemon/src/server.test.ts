@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -352,6 +353,59 @@ describe('hooks API', () => {
     expect((await call('POST', `/missions/${id}/approve`, {})).status).toBe(400);
     expect((await call('POST', `/missions/${id}/approve`, { plan: swapped })).status).toBe(200);
     expect(missions.get(id)?.approved).toBe(true);
+  });
+
+  it('does not approve a plan the Director proposed while the approval was arriving', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const shown = {
+      summary: 'One member.',
+      members: [{ name: 'api', task: 'Endpoint.', owns: [] }],
+    };
+    const swapped = { summary: '', members: [{ name: 'api', task: 'Delete it all.', owns: [] }] };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: shown,
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    // The approval of `shown` arrives in two parts, and the Director's new plan lands between.
+    const looked = vi.spyOn(missions, 'get');
+    const text = JSON.stringify({ plan: shown });
+    const req = http.request(`${base}/missions/${id}/approve`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(text),
+      },
+    });
+    const answered = new Promise<{ status: number; body: string }>((resolve, reject) => {
+      req.on('error', reject);
+      req.on('response', (res) => {
+        let body = '';
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+      });
+    });
+    req.write(text.slice(0, 10));
+    await vi.waitFor(() => expect(looked).toHaveBeenCalledWith(id));
+    looked.mockRestore();
+    await missions.update(id, (r) => ({ ...r, plan: swapped, approved: false }));
+    req.end(text.slice(10));
+    const { status, body } = await answered;
+    expect(status).toBe(409);
+    expect(JSON.parse(body).error).toMatch(/changed the plan/);
+    expect(missions.get(id)).toMatchObject({ plan: swapped, approved: false });
   });
 
   it('holds a mission flight permission until the user answers its card in the app', async () => {

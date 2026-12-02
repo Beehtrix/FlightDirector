@@ -523,14 +523,21 @@ async function handleHttp(
   const planMatch = /^\/missions\/([^/]+)\/(approve|change)$/.exec(pathname);
   if (planMatch && req.method === 'POST') {
     const id = decodeURIComponent(planMatch[1] as string);
-    const mission = services.missions.get(id);
-    if (!mission) {
+    if (!services.missions.get(id)) {
       sendJson(res, 404, { error: `no mission with id ${id}` });
       return;
     }
     if (planMatch[2] === 'approve') {
       const body = await readJson(req, res, MissionApproveRequest);
       if (!body) return;
+      // Read only now: the Director may have proposed a new plan while the body was arriving.
+      // Nothing is awaited between this read and the update below, which changes the record
+      // before its first await, so the plan compared here is the plan that gets approved.
+      const mission = services.missions.get(id);
+      if (!mission) {
+        sendJson(res, 404, { error: `no mission with id ${id}` });
+        return;
+      }
       if (!mission.plan) {
         sendJson(res, 409, { error: 'the Director has not proposed a plan yet' });
         return;
