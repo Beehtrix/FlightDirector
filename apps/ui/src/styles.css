@@ -137,6 +137,13 @@ body,
   background: var(--surface-0);
 }
 
+/* What a remounted tile last drew, over its new terminal until that has drawn the snapshot. */
+.tile-cover {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* Find in a tile's scrollback, over the tile's top right corner. */
 .find-bar {
   position: absolute;

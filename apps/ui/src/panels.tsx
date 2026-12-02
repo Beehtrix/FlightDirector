@@ -10,11 +10,12 @@ import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { unseen } from './attention';
 import {
+  BoardHiddenContext,
   ClientContext,
   GitContext,
   MissionContext,
   OpenFileContext,
-  TilesHiddenContext,
+  TilesCoveredContext,
 } from './boardContext';
 import type { DiffParams } from './DiffPanel';
 import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams, MISSION } from './dock';
@@ -77,7 +78,8 @@ function MissionTile({ params }: IDockviewPanelProps<{ missionId: string }>) {
 
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const client = useContext(ClientContext);
-  const tilesHidden = useContext(TilesHiddenContext);
+  const boardHidden = useContext(BoardHiddenContext);
+  const covered = useContext(TilesCoveredContext);
   const visible = useVisible(api);
   const [active, setActive] = useState(api.isActive);
 
@@ -105,10 +107,12 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
     return () => window.removeEventListener('focus', markSeen);
   }, [client, active, visible, hasNews, params.flightId]);
 
-  // A tile that is not visible detaches and drops its terminal; the flight keeps running and the
-  // tile reattaches from the daemon's snapshot when shown again.
-  if (!client || !visible || tilesHidden) return null;
-  return <Tile client={client} flightId={params.flightId} focused={active} />;
+  // A tile that is not visible (a tab behind another, or the window hidden in the tray) detaches
+  // and drops its terminal; the flight keeps running and the tile reattaches from the daemon's
+  // snapshot when shown again. The list view only covers the tiles: they stay as they are, so
+  // coming back from it repaints nothing, and the focused one takes the keyboard again.
+  if (!client || !visible || boardHidden) return null;
+  return <Tile client={client} flightId={params.flightId} focused={active && !covered} />;
 }
 
 /** dockview's own tab, with the flight's status dot in front. */

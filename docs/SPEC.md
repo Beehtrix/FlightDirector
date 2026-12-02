@@ -86,7 +86,7 @@ The installed app has no console, so Electron main writes the daemon's stderr to
 
 - Each flight's PTY output is mirrored into an `@xterm/headless` instance in the daemon, which keeps 1000 lines of scrollback, the same as a tile.
 - When a tile attaches, the daemon sends a snapshot via `@xterm/addon-serialize`, then streams live output.
-- Tiles that are not visible detach and stop rendering, and so does every tile while the board is closed to the tray. Their flights keep running. Reattaching is instant from the snapshot.
+- Tiles that are not visible detach and stop rendering, and so does every tile while the board is closed to the tray. The list view only covers the tiles: they stay attached and keep their screens, so coming back from it repaints nothing. A tile that is mounted again (a layout change, the board shown from the tray) shows a static copy of what it last drew until its new terminal has drawn the daemon's snapshot, so it is never empty in between. Their flights keep running. Reattaching is instant from the snapshot.
 - A window that stops reading does not make the daemon queue output without limit: once more than 4 MB is queued on its socket, flight output for it is skipped, and when the queue is back under 1 MB its tiles get a fresh snapshot. Other messages are always sent.
 
 ## Status model

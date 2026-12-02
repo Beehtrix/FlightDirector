@@ -21,6 +21,23 @@ function rememberScreen(flightId: string, screen: string): void {
   if (lastScreens.size > MAX_LAST_SCREENS && oldest !== undefined) lastScreens.delete(oldest);
 }
 
+/**
+ * Each flight's terminal as its tile last drew it: a static copy of its elements, styles
+ * included, that covers a remounted tile until the new terminal has drawn the daemon's snapshot.
+ * Writing to a terminal is not immediate, so without it a remounted tile is empty for a few
+ * frames, and again for one when the snapshot replaces the last screen.
+ */
+const lastDrawn = new Map<string, HTMLElement>();
+/** A cover that got no snapshot (the daemon is away) is taken off after this long. */
+const COVER_MAX_MS = 1500;
+
+function rememberDrawn(flightId: string, drawn: HTMLElement): void {
+  lastDrawn.delete(flightId);
+  lastDrawn.set(flightId, drawn);
+  const oldest = lastDrawn.keys().next().value;
+  if (lastDrawn.size > MAX_LAST_SCREENS && oldest !== undefined) lastDrawn.delete(oldest);
+}
+
 export function Tile({
   client,
   flightId,
@@ -67,6 +84,23 @@ export function Tile({
     // the board shown from the tray) is never empty while the daemon's snapshot is on its way.
     const last = lastScreens.get(flightId);
     if (last !== undefined) t.write(last);
+    // Until that and the snapshot are drawn, the copy of what the tile last drew lies on top.
+    const drawn = lastDrawn.get(flightId);
+    let cover: HTMLDivElement | null = null;
+    if (drawn) {
+      cover = document.createElement('div');
+      cover.className = 'tile tile-cover';
+      cover.inert = true;
+      cover.setAttribute('aria-hidden', 'true');
+      cover.append(drawn);
+      el.after(cover);
+    }
+    const uncover = () => {
+      clearTimeout(coverTimer);
+      cover?.remove();
+      cover = null;
+    };
+    const coverTimer = setTimeout(uncover, COVER_MAX_MS);
     // Ctrl+C with text selected copies it instead of interrupting Claude; Ctrl+Shift+V pastes text.
     t.attachCustomKeyEventHandler((e) => {
       const action = clipboardAction(e, t.hasSelection());
@@ -89,7 +123,10 @@ export function Tile({
         case 'snapshot':
           // A full reset (ESC c) in the same write as the snapshot, so the last screen is
           // replaced in one frame, never cleared to an empty one first.
-          t.write(`\u001bc${msg.data}`);
+          // The cover goes two frames after the write is done: the terminal draws on the first.
+          t.write(`\u001bc${msg.data}`, () =>
+            requestAnimationFrame(() => requestAnimationFrame(uncover)),
+          );
           break;
         case 'output':
           t.write(msg.data);
@@ -107,6 +144,8 @@ export function Tile({
 
     return () => {
       rememberScreen(flightId, serializer.serialize({ scrollback: TILE_SCROLLBACK }));
+      uncover();
+      if (t.element) rememberDrawn(flightId, t.element.cloneNode(true) as HTMLElement);
       observer.disconnect();
       input.dispose();
       resize.dispose();

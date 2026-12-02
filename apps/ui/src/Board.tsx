@@ -23,7 +23,7 @@ import {
   GitContext,
   MissionContext,
   OpenFileContext,
-  TilesHiddenContext,
+  TilesCoveredContext,
 } from './boardContext';
 import {
   useBoardHidden,
@@ -699,7 +699,7 @@ export function Board({
                       }}
                     />
                   )}
-                  <TilesHiddenContext.Provider value={listView || boardHidden}>
+                  <TilesCoveredContext.Provider value={listView}>
                     {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
                     <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
                       <DockviewReact
@@ -712,7 +712,7 @@ export function Board({
                         onDidDrop={onDidDrop}
                       />
                     </div>
-                  </TilesHiddenContext.Provider>
+                  </TilesCoveredContext.Provider>
                 </div>
                 {gitPanel.open && (
                   <SidePanel
