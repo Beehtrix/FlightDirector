@@ -4,19 +4,27 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-/** The log file in `dir`. When it passes `maxBytes` it becomes `daemon.old.log` and starts over. */
+/**
+ * The log file in `dir`. When it passes `maxBytes` it becomes `daemon.old.log` and starts over.
+ * Every line in it starts with the time it was written (ISO, UTC), so an error can be placed
+ * against a mission's log or a flight's transcript.
+ */
 export class DaemonLog {
   readonly file: string;
   readonly #old: string;
   readonly #maxBytes: number;
+  readonly #now: () => Date;
   #size = 0;
-  /** The end of what this run wrote, for the crash dialog. */
+  /** The end of what this run wrote, without the times, for the crash dialog. */
   #recent = '';
+  /** The last write ended inside a line, so what comes next continues it. */
+  #midLine = false;
 
-  constructor(dir: string, maxBytes = 1024 * 1024) {
+  constructor(dir: string, maxBytes = 1024 * 1024, now: () => Date = () => new Date()) {
     this.file = path.join(dir, 'daemon.log');
     this.#old = path.join(dir, 'daemon.old.log');
     this.#maxBytes = maxBytes;
+    this.#now = now;
     try {
       mkdirSync(dir, { recursive: true });
       this.#size = statSync(this.file).size;
@@ -26,16 +34,37 @@ export class DaemonLog {
   }
 
   /** Start a new run: a header line, and an empty tail for the crash dialog. */
-  start(now = new Date()): void {
+  start(now = this.#now()): void {
     this.#recent = '';
-    this.#append(`--- daemon started ${now.toISOString()} ---\n`);
+    // The last run may have stopped inside a line.
+    this.#append(`${this.#midLine ? '\n' : ''}--- daemon started ${now.toISOString()} ---\n`);
+    this.#midLine = false;
   }
 
-  /** Append daemon output. Logging never throws: a full disk must not break the app. */
+  /**
+   * Append daemon output, each line after the time it arrived. Logging never throws: a full disk
+   * must not break the app.
+   */
   write(chunk: string | Buffer): void {
     const text = chunk.toString();
     this.#recent = (this.#recent + text).slice(-8192);
-    this.#append(text);
+    this.#append(this.#timed(text));
+  }
+
+  /**
+   * `text` with the time before each line that starts in it. A chunk can end inside a line and
+   * the next one carry on: that line keeps the one time it started with. Empty lines stay empty.
+   */
+  #timed(text: string): string {
+    const time = `${this.#now().toISOString()} `;
+    let out = '';
+    for (const part of text.split(/(?<=\n)/)) {
+      if (part === '') continue;
+      const empty = part === '\n' || part === '\r\n';
+      out += this.#midLine || empty ? part : time + part;
+      this.#midLine = !part.endsWith('\n');
+    }
+    return out;
   }
 
   /** The last `n` lines this run wrote. */

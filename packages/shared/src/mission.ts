@@ -186,14 +186,37 @@ export function planProblem(plan: MissionPlan): string | null {
   return null;
 }
 
-/** A mission's default name: the first few words of its goal. */
-export function missionName(goal: string): string {
-  const words = goal
+/** The longest default name, in characters. */
+const NAME_MAX = 48;
+
+/** Words a name should not end on ("Work through this", "Raise test coverage where it"). */
+const WEAK_ENDINGS = new Set(
+  'a an the this that these those and or but so if of to for in on at by with from into as is are be it its where when which who before after my our your their'.split(
+    ' ',
+  ),
+);
+
+/** The words of `text` as a name keeps them: "repo's" is "repos", other symbols part words. */
+function nameWords(text: string): string[] {
+  return text
+    .replace(/['‘’ʼ]/g, '')
     .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
     .split(/\s+/)
-    .filter(Boolean);
-  const name = words.slice(0, 5).join(' ').slice(0, 48).trim();
-  return name || 'Mission';
+    .filter((w) => /[\p{L}\p{N}]/u.test(w));
+}
+
+/**
+ * A mission's default name: the goal's first clause (up to its first full stop, colon, bracket or
+ * line break) when that is short enough, otherwise its first five words. It never ends on a
+ * one-letter word or one like "this", "the", "a".
+ */
+export function missionName(goal: string): string {
+  const clause = nameWords(goal.trim().split(/[:;!?()\n]|\.(?=\s|$)/)[0] ?? '');
+  const words =
+    clause.length > 0 && clause.join(' ').length <= NAME_MAX ? clause : nameWords(goal).slice(0, 5);
+  const weak = (w: string) => /^\p{L}$/u.test(w) || WEAK_ENDINGS.has(w.toLowerCase());
+  while (words.length > 1 && weak(words.at(-1) as string)) words.pop();
+  return words.join(' ').slice(0, NAME_MAX).trim() || 'Mission';
 }
 
 /** A goal template: the chip's name and the goal it fills in. */
@@ -214,7 +237,7 @@ export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
   {
     id: 'issues',
     name: 'Open issues',
-    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why.",
+    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why. After landing, tell me which issues are fully fixed and ask before closing them; when I say yes, close each with a comment naming its commit, and tick the finished items of the ones that are partly done.",
   },
   {
     id: 'feature',
@@ -278,10 +301,11 @@ export function directorBrief(m: BriefContext): string {
     'How to run the mission:',
     `1. Read enough of the repo to plan. Split the goal into as few members as do it well (one is fine, at most ${m.cap}). Give each a clear task and the files or folders it owns (repo-relative paths or globs) so that no two members edit the same file; keep work that touches the same files in one member. Shared files nobody owns are open to all, so own them when two members might touch them.`,
     '2. Call propose_plan, tell the user the plan in a few lines, and wait: they approve it in the app, and start_member refuses until they do. If they ask for changes, propose again.',
-    '3. Call start_member for each member. Members commit on their own branches. FlightDirector types a short note here when a member finishes a turn, needs a permission, or is refused an edit; call crew_status whenever you want the full picture.',
-    "4. When a member has finished, merge its branch into yours in this worktree (git merge <its branch>), resolve any conflicts here, and commit. If a conflict needs that member's knowledge, use send_member to have it merge your branch into its own and fix it, then merge again.",
+    "3. Call start_member for each member. Members commit on their own branches. FlightDirector types a short note here when a member finishes a turn, needs a permission, or is refused an edit, and `<member> left a note: <text>` when a member posts a note; read_notes reads them all. A turn report may be cut: member_report(name) returns that member's last message in full. Call crew_status whenever you want the full picture.",
+    "4. When a member has finished, merge its branch into yours in this worktree (git merge <its branch>), resolve any conflicts here, and commit. If a conflict needs that member's knowledge, use send_member to have it merge your branch into its own and fix it, then merge again. A send_member to a member that is working is held and answers `held until <member> finishes its turn`: it is not lost, so do not send it again.",
     `5. When every member is merged, ${tests}, and fix what fails, yourself or through a member.`,
-    `6. Call land with a short summary. It moves ${m.base} forward to your branch (fast-forward only), then FlightDirector stops the members and removes their worktrees and branches. If it is refused, do what the reason says and try again. After landing you stay here for the user's questions; the mission is over, so change nothing more.`,
+    `6. Call land with a short summary. It moves ${m.base} forward to your branch (fast-forward only), then FlightDirector stops the members and removes their worktrees and branches. If it is refused, do what the reason says and try again.`,
+    '7. After landing, tell the user what is left for them: the push (nothing is pushed), issues to close, things to check by eye. Offer to do the ones you can, and do those they say yes to. You stay here for their questions; the planned work is over, so start nothing else on the repo unless they ask.',
     '',
     `Rules: never push, never rebase, reset, or force anything, and never move ${m.base} yourself; land does that. Permission prompts from members go to the user, never to you: if a member is waiting on one, tell the user what it is for. Use set_owner when a file should move to another member, and log to record what is worth keeping (merges, conflicts, test results).`,
     ...(m.crewWritten

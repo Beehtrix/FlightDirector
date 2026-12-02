@@ -158,11 +158,50 @@ describe('ownership', () => {
 });
 
 describe('missions', () => {
-  it('names a mission from the first words of its goal', () => {
-    expect(missionName('Add refunds: the API, the form, and the docs.')).toBe(
-      'Add refunds the API the',
+  it('names a mission from the first clause of its goal, when that is short', () => {
+    expect(missionName('Add refunds: the API, the form, and the docs.')).toBe('Add refunds');
+    expect(missionName('Add dark mode.')).toBe('Add dark mode');
+    expect(missionName('Move to v1.2 of the API\nand update the docs')).toBe(
+      'Move to v1 2 of the API',
     );
     expect(missionName('!!!')).toBe('Mission');
+    expect(missionName('(urgent) fix the build')).toBe('urgent fix the build');
+  });
+
+  it('falls back to the first five words of a long first clause', () => {
+    expect(
+      missionName('Fix the login bug where users are logged out after five minutes of use.'),
+    ).toBe('Fix the login bug');
+    expect(missionName(`${'x'.repeat(60)} and more`).length).toBe(48);
+  });
+
+  it('keeps a word with an apostrophe whole', () => {
+    expect(missionName("Work through this repo's open GitHub issues")).toBe(
+      'Work through this repos open GitHub issues',
+    );
+    expect(missionName('Fix the user’s profile page')).toBe('Fix the users profile page');
+    expect(missionName("Don't break the build - ever")).toBe('Dont break the build ever');
+  });
+
+  it('never ends a name on a one-letter word or a word like "this", "the", "a"', () => {
+    expect(missionName('Work through this')).toBe('Work through');
+    expect(missionName("Tidy up this repo's")).toBe('Tidy up this repos');
+    expect(missionName('Tidy up this repo s')).toBe('Tidy up this repo');
+    expect(missionName('Move everything over to the: new API')).toBe('Move everything over');
+    // A name of one word keeps it, whatever it is.
+    expect(missionName('This.')).toBe('This');
+  });
+
+  it('gives every built-in template a name that reads well', () => {
+    const names = Object.fromEntries(MISSION_TEMPLATES.map((t) => [t.id, missionName(t.goal)]));
+    expect(names).toEqual({
+      audit: 'Audit this repo for real reproducible problems',
+      issues: 'Work through this repos open GitHub issues',
+      feature: 'Add this feature',
+      tests: 'Raise test coverage where it matters most',
+      public: 'Check this repo',
+      docs: 'Bring the docs in line with the code',
+    });
   });
 
   it('validates a mission request', () => {
@@ -190,6 +229,25 @@ describe('missions', () => {
     expect(brief).toContain('never push');
     expect(brief).toContain('From the user: Keep it small.');
     expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
+  });
+
+  it('tells the Director how notes, full reports, and held prompts reach it', () => {
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toContain('`<member> left a note: <text>` when a member posts a note');
+    expect(brief).toContain('read_notes reads them all');
+    expect(brief).toContain("member_report(name) returns that member's last message in full");
+    expect(brief).toContain('answers `held until <member> finishes its turn`');
+  });
+
+  it('tells the Director to say what is left after landing, and to offer to do it', () => {
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toMatch(/7\. After landing, tell the user what is left for them/);
+    expect(brief).toMatch(
+      /the push \(nothing is pushed\), issues to close, things to check by eye/,
+    );
+    expect(brief).toContain('Offer to do the ones you can');
+    // It read as a reason not to offer.
+    expect(brief).not.toContain('change nothing more');
   });
 
   it('briefs a member with its branch, what it owns, and its task last', () => {
@@ -266,6 +324,11 @@ describe('goal templates and standing instructions', () => {
     expect(scan).toMatch(/Never write a secret's value/);
     expect(scan).toMatch(/Do not rewrite history, force anything, or push/);
     expect(scan.length).toBeLessThanOrEqual(8000);
+    // Fixed issues are closed only once the user says so.
+    const issues = MISSION_TEMPLATES.find((t) => t.id === 'issues')?.goal ?? '';
+    expect(issues).toMatch(/After landing, tell me which issues are fully fixed and ask before/);
+    expect(issues).toMatch(/close each with a comment naming its commit/);
+    expect(issues).toMatch(/tick the finished items of the ones that are partly done/);
     // Plain text, in the project's own style.
     for (const t of MISSION_TEMPLATES) expect(t.goal).not.toMatch(/\u2014/);
   });
