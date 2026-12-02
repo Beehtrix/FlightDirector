@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { ServerMessage } from '@fd/shared';
@@ -1001,6 +1002,24 @@ function upgradeStatus(url: string): Promise<number | 'open'> {
   });
 }
 
+/** The status line an upgrade request for `target`, sent as written, is answered with. */
+function rawUpgrade(target: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(new URL(base).port), '127.0.0.1', () => {
+      socket.write(
+        `GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+      );
+    });
+    let answer = '';
+    socket.on('data', (chunk) => {
+      answer += chunk.toString();
+    });
+    socket.on('close', () => resolve(answer.split('\r\n')[0] ?? ''));
+    socket.on('error', reject);
+  });
+}
+
 describe('websocket', () => {
   it('refuses an upgrade without the token, with a wrong one, or on another path', async () => {
     const ws = base.replace('http', 'ws');
@@ -1008,6 +1027,23 @@ describe('websocket', () => {
     expect(await upgradeStatus(`${ws}/ws?token=${'x'.repeat(64)}`)).toBe(401);
     expect(await upgradeStatus(`${ws}/other?token=${TOKEN}`)).toBe(401);
     expect(await upgradeStatus(`${ws}/ws?token=${TOKEN}`)).toBe('open');
+  });
+
+  it('refuses an upgrade whose target is not a URL, and keeps serving', async () => {
+    // Any local program can send this without the token; it must never stop the daemon.
+    for (const target of ['//', '/\\', '//[']) {
+      expect(await rawUpgrade(target)).toMatch(/^HTTP\/1\.1 401 /);
+    }
+    expect((await call('GET', '/flights')).status).toBe(200);
+  });
+
+  it('closes a socket that sends a frame over the limit, and keeps serving', async () => {
+    const socket = await openSocket();
+    const closed = new Promise<number>((resolve) => socket.ws.once('close', resolve));
+    socket.ws.on('error', () => {});
+    socket.send('x'.repeat(2 * 1024 * 1024));
+    expect(await closed).toBe(1009);
+    expect((await call('GET', '/flights')).status).toBe(200);
   });
 
   it('sends the flight list to a subscriber', async () => {

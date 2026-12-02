@@ -264,8 +264,18 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
-    const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
-    if (pathname !== '/ws' || !tokensMatch(token, requestToken(req.headers, req.url))) {
+    // Node hands the socket over with no error listener, and nothing here is in a request
+    // handler's catch: a throw or a socket error would be uncaught and end every flight. Anyone
+    // on this PC can send an upgrade without the token, so neither may happen.
+    socket.on('error', () => {});
+    let allowed = false;
+    try {
+      const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+      allowed = pathname === '/ws' && tokensMatch(token, requestToken(req.headers, req.url));
+    } catch {
+      // A request target that is not a URL ("//") is refused like any other.
+    }
+    if (!allowed) {
       socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       return;
     }
@@ -302,6 +312,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
           sub.send({ type: 'error', message: err instanceof Error ? err.message : String(err) });
         }
       });
+      // ws closes the socket itself on a bad frame (too large, not UTF-8), then reports it here.
+      // Unheard, the error would be thrown and end the daemon.
+      ws.on('error', (err) => console.error('daemon: websocket closed on an error:', err.message));
       ws.on('close', () => registry.detachAll(sub));
     });
   });
