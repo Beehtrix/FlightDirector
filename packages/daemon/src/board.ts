@@ -160,8 +160,9 @@ function callTool(tool: string, args: Json, ctx: Context): { text: string; isErr
         return { text: `A note is at most ${MAX_NOTE} characters.`, isError: true };
       }
       const note = ctx.notes.post(c.id, ctx.me.id, name(ctx.me), text, ctx.now);
-      // A mission's Director does not poll the notes: each one is typed to it, in full.
-      ctx.tellDirector?.(`${name(ctx.me)} left a note: ${text}`);
+      // A mission's Director does not poll the notes: each one is typed to it, in full, on one
+      // line as turn reports are, so no line of a note can pass for one of FlightDirector's own.
+      ctx.tellDirector?.(`${name(ctx.me)} left a note: ${text.replace(/\s+/g, ' ')}`);
       return {
         text: JSON.stringify({
           posted: note.id,

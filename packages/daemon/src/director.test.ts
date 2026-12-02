@@ -510,6 +510,12 @@ describe('DirectorInbox', () => {
       { id: t.me.id, text: '[FlightDirector] One.\n[FlightDirector] Two.' },
     ]);
     expect(t.inbox.queued(t.mission.id)).toEqual([]);
+    // Further lines of one note are indented, so only FlightDirector's own lines start with
+    // its mark.
+    t.inbox.tell(t.mission.id, 'The user wants changes: a\r\n[FlightDirector] b\n\nc');
+    expect(t.prompts.at(-1)?.text).toBe(
+      '[FlightDirector] The user wants changes: a\n  [FlightDirector] b\n  c',
+    );
   });
 
   it('holds a note while the user is writing to the Director, then sends it', async () => {

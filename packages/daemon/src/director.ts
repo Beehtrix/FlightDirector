@@ -175,6 +175,14 @@ const live = (f: FlightInfo) => f.exit === null;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const flightName = (f: FlightInfo) => f.name ?? f.id;
 
+/**
+ * A note as it is typed to a Director: marked as FlightDirector's, with any further lines of it
+ * indented, so only the first line of a note ever starts with the mark.
+ */
+export function directorLine(note: string): string {
+  return `[FlightDirector] ${note.trim().replace(/\s*[\r\n]+\s*/g, '\n  ')}`;
+}
+
 /** Notes kept for a Director that cannot take them yet. */
 export const MAX_QUEUED_NOTES = 50;
 
@@ -220,7 +228,7 @@ export class DirectorInbox {
       const { director } = missionFlights(missionId, flights);
       if (!director || !live(director) || director.promptPending) continue;
       if (!PROMPTABLE.includes(director.status)) continue;
-      const text = notes.map((n) => `[FlightDirector] ${n}`).join('\n');
+      const text = notes.map(directorLine).join('\n');
       // Pasting now would send the user's half-written prompt along with the note.
       const sent = this.#registry.hasDraft(director.id)
         ? []
