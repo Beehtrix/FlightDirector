@@ -4,6 +4,50 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+Flights and the daemon:
+
+- **needs-you stays red while any call still waits on its prompt.** With parallel tool calls or subagents, one call finishing used to clear it while another was still waiting. Every flight now reports its permission prompts, and a permission answered in the app clears its own call.
+- An uncaught exception in the daemon no longer ends the daemon and every flight. It is logged, the daemon carries on, and the board shows a notice.
+- A hook that arrives after a flight exited changes nothing, and stopping a flight whose kill fails no longer makes a later crash look like a clean exit.
+- A window that stops reading no longer makes the daemon queue terminal output without limit: output for it is skipped past 4 MB and it gets a fresh snapshot once it catches up.
+- A hook post over 16 MB still applies its status change, so a very large Stop still makes the flight done.
+- Saved files are flushed to disk before they replace the old copy.
+- A `claude.cmd` install is refused with a clear error when the flight's folder is a network (UNC) path, where it cannot start.
+- A commit in a linked worktree refreshes the Git panel at once.
+- `settings.json` keeps its valid settings when one value is invalid, instead of resetting them all.
+- Hotkey bindings are checked by the daemon the way the Settings dialog checks them.
+
+Missions:
+
+- Landing is refused while a checkout of the base is in the middle of a rebase or a bisect.
+- A member you stopped yourself no longer has its unmerged work left out of a landing without a word. Only a member the Director stopped is left out.
+- Merged mission branches are deleted after landing when the base is checked out nowhere.
+
+The board:
+
+- The board shows a notice when its connection to the daemon drops.
+- Esc in Launch asks before discarding a typed goal or prompt, and in-app hotkeys stand down while a dialog is open.
+- Settings and layouts are saved in order, so an older save never lands after a newer one.
+- A diff or a commit's file list that fails to load says so and offers **Try again**.
+- The Files view shows only the latest listing of a folder, a saved side panel width is fitted to a narrower window, and deleting a saved layout asks first.
+- A mission's live log keeps at most 2000 lines.
+
+The desktop shell:
+
+- A daemon that does not start within 20 seconds is stopped, and the error shows the end of its log.
+- The board reloads if its renderer process crashes, and a pop-out that crashes is closed.
+- Installer copies left in temp by earlier updates are removed at start.
+- At most 12 pop-out windows.
+- Quit and Update from the tray show the board before asking.
+- `pnpm update-app` refuses to release from a branch other than `main`.
+
+### Changed
+
+- The daemon's `handleHttp` is split into named handlers behind a route table. No change in behaviour.
+- The spec no longer cites private issue numbers, and its Security section says that a repo's own clean and smudge filters can still run under the daemon's git.
+
 ## 1.5.0 (2026-12-02)
 
 ### New
