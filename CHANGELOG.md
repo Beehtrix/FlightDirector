@@ -6,6 +6,13 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- A flight that FlightDirector stopped could exit with no exit code on Windows, which froze the board's flight list until that flight was closed. Such a flight now exits with code 0 (1 if it was not stopped), one unreadable flight no longer costs the board the whole list, and the board shows a notice if it ever has to drop a flight list.
+- A member's note now reaches the Flight Director: it is typed to the Director in full, `crew_status` lists the notes posted since its last call, and a member that was refused an edit is told when the Director opens the file to it.
+- The Flight Director gets up to 4000 characters of a member's turn report instead of 300, is told how much is missing when it is cut, and can read the whole of it with the new `member_report` tool.
+- `send_member` to a member that is working is no longer refused. The text is held and typed when the member's turn ends.
+- A mission named from its goal keeps "repo's" as one word, takes the goal's first clause when it is short enough, and never ends on a word like "this" or "the".
+- The "Open issues" template asks the Flight Director to name the fixed issues after landing and to close them once you say yes. Every Flight Director now ends a mission by listing what is left for you and offering to do what it can.
+- Every line in `daemon.log` starts with its time, and a line about a flight that failed the board schema names the flight as well as its id.
 - A mission tab restored at start no longer flashes "no longer known" before the daemon has sent its missions.
 - Saving a layout under a name that differs only in case from a saved one replaces it instead of adding a second.
 - The daemon refuses a flight or mission whose folder is not an absolute path, a flight id with anything but plain characters, and an owned path of `.` that names nothing.
