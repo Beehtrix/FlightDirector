@@ -292,10 +292,14 @@ export class FlightRegistry {
     return flight !== undefined && tokensMatch(flight.hookToken, token);
   }
 
-  /** A Claude Code hook event for this flight. Unknown flights are ignored. */
+  /**
+   * A Claude Code hook event for this flight. Unknown flights are ignored, and so is a hook that
+   * arrives after the flight exited (a slow post, or a program the flight left running): it
+   * changes nothing and reaches no listener.
+   */
   hook(flightId: string, payload: HookPayload): void {
     const flight = this.#flights.get(flightId);
-    if (!flight) return;
+    if (!flight || flight.info.exit) return;
     for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
     let changed = false;
     flight.hooked = true;
@@ -532,7 +536,14 @@ export class FlightRegistry {
     if (flight.info.exit) return;
     flight.info.stopped = true;
     this.#pushList();
-    ignoreIfExited(() => flight.pty.kill());
+    try {
+      ignoreIfExited(() => flight.pty.kill());
+    } catch (err) {
+      // Still running, and not stopped by the user: a crash later must show as one.
+      flight.info.stopped = false;
+      this.#pushList();
+      throw err;
+    }
   }
 
   /** Forget an exited flight: it leaves the list and is no longer offered for resume. */

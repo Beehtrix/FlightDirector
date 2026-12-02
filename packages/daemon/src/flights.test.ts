@@ -481,6 +481,55 @@ describe('FlightRegistry', () => {
     expect(() => registry.setName('nope', 'x')).toThrow(/unknown flight/);
   });
 
+  it('ignores a hook that arrives after the flight exited, listeners included', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const heard: string[] = [];
+    registry.onHook((_id, payload) => heard.push(payload.hook_event_name));
+    ptys[0]?.emitExit(0);
+    await vi.waitFor(() => expect(registry.info(id).exit).not.toBeNull());
+    const before = registry.info(id);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+
+    registry.hook(id, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+    registry.hook(id, {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Write',
+      tool_input: { file_path: path.join(CWD, 'late.ts') },
+      session_id: 'deadbeef-0000-4000-8000-00000000000a',
+    });
+    registry.hook(id, { hook_event_name: 'Stop', last_assistant_message: 'Late.' });
+    expect(heard).toEqual([]);
+    expect(registry.info(id)).toEqual(before);
+    expect(sub.msgs).toHaveLength(1);
+  });
+
+  it('does not count a flight as stopped when the kill fails', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const pty = ptys[0];
+    if (!pty) throw new Error('no pty');
+    pty.kill = () => {
+      throw new Error('access denied');
+    };
+    expect(() => registry.stop(id)).toThrow('access denied');
+    expect(registry.info(id).stopped).toBe(false);
+    // It is still running, so a crash later is a crash.
+    pty.emitExit(1);
+    await vi.waitFor(() => expect(registry.info(id).status).toBe('error'));
+    // A kill that only lost the race with the exit is still the user's stop.
+    const { id: second } = registry.create(CWD);
+    const other = ptys[1];
+    if (!other) throw new Error('no pty');
+    other.kill = () => {
+      throw new Error('Cannot kill a pty that has already exited');
+    };
+    registry.stop(second);
+    expect(registry.info(second).stopped).toBe(true);
+  });
+
   it('throws on unknown flights and kills live ptys on shutdown', () => {
     const { registry, ptys } = setup();
     expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);

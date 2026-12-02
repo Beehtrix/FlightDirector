@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { open, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Codes Windows returns while another process (antivirus, indexer, backup) holds the target. */
@@ -46,10 +46,34 @@ export async function readIfExists(
   }
 }
 
+/** What writeFlushed needs of a file handle (fs.promises.open in the app). */
+export type OpenFile = (
+  file: string,
+  flags: string,
+) => Promise<{
+  writeFile(text: string, encoding: 'utf8'): Promise<void>;
+  sync(): Promise<void>;
+  close(): Promise<void>;
+}>;
+
 /**
- * Writes JSON to a temp file, then renames it over the target, so a crash never leaves half a
- * file. Writes through one writer run in order, so a slow write cannot land after a newer one.
- * A failed write rejects only its own promise; later writes still run.
+ * Writes a file and flushes it to the disk before returning. Without the flush, a rename over the
+ * target can reach the disk before the text does, and a power cut then leaves the target empty.
+ */
+export async function writeFlushed(file: string, text: string, openFile: OpenFile = open) {
+  const handle = await openFile(file, 'w');
+  try {
+    await handle.writeFile(text, 'utf8');
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Writes JSON to a temp file, flushes it, then renames it over the target, so a crash never leaves
+ * half a file. Writes through one writer run in order, so a slow write cannot land after a newer
+ * one. A failed write rejects only its own promise; later writes still run.
  */
 export class JsonFileWriter {
   readonly #file: string;
@@ -67,7 +91,7 @@ export class JsonFileWriter {
     const move = this.#rename;
     const run = async () => {
       const tmp = `${file}.tmp`;
-      await writeFile(tmp, JSON.stringify(data, null, 2), 'utf8');
+      await writeFlushed(tmp, JSON.stringify(data, null, 2));
       await renameWithRetry(tmp, file, move);
     };
     const result = this.#queue.then(run);

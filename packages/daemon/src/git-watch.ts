@@ -2,6 +2,7 @@
 // panel). Uses Node's recursive fs.watch: on Windows it is the OS change feed, with no scan of
 // the tree up front, which matters for big repos.
 import { watch as fsWatch } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FlightRegistry } from './flights.js';
 import { insidePath } from './worktrees.js';
@@ -53,8 +54,26 @@ export function isIgnored(rel: string): boolean {
   return parts.some((p) => IGNORED_DIRS.has(p));
 }
 
+/**
+ * The git folder of a linked worktree (or submodule) at `root`, where `.git` is a file naming it
+ * (`gitdir: C:/repo/.git/worktrees/x`), or null for an ordinary checkout, whose `.git` folder is
+ * under `root` already. A commit or checkout in a linked worktree changes files only there.
+ */
+export async function linkedGitDir(
+  root: string,
+  read: (file: string) => Promise<string> = (file) => readFile(file, 'utf8'),
+): Promise<string | null> {
+  try {
+    const dir = /^gitdir: (.+)$/m.exec(await read(path.join(root, '.git')))?.[1]?.trim();
+    return dir ? path.resolve(root, dir) : null;
+  } catch {
+    // A folder (an ordinary checkout), or unreadable: nothing more to watch.
+    return null;
+  }
+}
+
 interface Repo {
-  watcher: WatcherLike | null;
+  watchers: WatcherLike[];
   flights: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
   /** When the first change of the refresh now waiting arrived. */
@@ -75,17 +94,20 @@ export class GitWatch {
   // that holds the home folder, for example): the app's own data and Claude Code's session files,
   // which change on every status change and every message.
   readonly #skip: readonly string[];
+  readonly #gitDir: (root: string) => Promise<string | null>;
 
   constructor(
     root: (cwd: string) => Promise<string | null>,
     announce: (flightId: string) => void,
     watch: WatchFn = defaultWatch,
     skip: readonly string[] = [],
+    gitDir: (root: string) => Promise<string | null> = linkedGitDir,
   ) {
     this.#root = root;
     this.#announce = announce;
     this.#watch = watch;
     this.#skip = skip;
+    this.#gitDir = gitDir;
   }
 
   #skipped(root: string, rel: string): boolean {
@@ -115,34 +137,51 @@ export class GitWatch {
       return;
     }
     this.#flightRoot.set(flightId, root);
-    let repo = this.#repos.get(root);
-    if (!repo) {
-      repo = { watcher: null, flights: new Set(), timer: null, since: 0 };
-      this.#repos.set(root, repo);
-      const current = repo;
+    if (!this.#repos.has(root)) {
+      const gitDir = await this.#gitDir(root).catch(() => null);
+      // Untracked while that was read.
+      if (this.#flightRoot.get(flightId) !== root) return;
+      // Another flight of the same repo may have started the watch meanwhile.
+      if (!this.#repos.has(root)) this.#open(root, gitDir);
+    }
+    this.#repos.get(root)?.flights.add(flightId);
+  }
+
+  /** Watch a repo's folder and, for a linked worktree, its git folder elsewhere. */
+  #open(root: string, gitDir: string | null): void {
+    const repo: Repo = { watchers: [], flights: new Set(), timer: null, since: 0 };
+    this.#repos.set(root, repo);
+    const start = (dir: string, ignored: (rel: string) => boolean) => {
       try {
-        current.watcher = this.#watch(root, (_event, filename) => {
-          if (filename !== null && this.#skipped(root, filename)) return;
-          const now = Date.now();
-          if (current.timer) {
-            // Put off long enough: let the refresh that is waiting go ahead.
-            if (now - current.since >= MAX_WAIT_MS) return;
-            clearTimeout(current.timer);
-          } else {
-            current.since = now;
-          }
-          current.timer = setTimeout(() => {
-            current.timer = null;
-            for (const id of current.flights) this.#announce(id);
-          }, DEBOUNCE_MS);
+        const watcher = this.#watch(dir, (_event, filename) => {
+          if (filename === null || !ignored(filename)) this.#changed(repo);
         });
+        repo.watchers.push(watcher);
         // A deleted or unreadable folder ends the watch; Stop hooks still refresh the panel.
-        current.watcher.on('error', () => this.#closeRepo(root));
+        watcher.on('error', () => this.#closeRepo(root));
       } catch {
         // Cannot watch this folder; Stop hooks still refresh the panel.
       }
+    };
+    start(root, (rel) => this.#skipped(root, rel));
+    // Its HEAD and index change on commit and checkout; its logs follow every one of those.
+    if (gitDir) start(gitDir, (rel) => IGNORED_GIT.has(rel.split(/[\\/]/)[0] ?? ''));
+  }
+
+  /** Something changed in a repo: refresh its flights' panels once the changes pause. */
+  #changed(repo: Repo): void {
+    const now = Date.now();
+    if (repo.timer) {
+      // Put off long enough: let the refresh that is waiting go ahead.
+      if (now - repo.since >= MAX_WAIT_MS) return;
+      clearTimeout(repo.timer);
+    } else {
+      repo.since = now;
     }
-    repo.flights.add(flightId);
+    repo.timer = setTimeout(() => {
+      repo.timer = null;
+      for (const id of repo.flights) this.#announce(id);
+    }, DEBOUNCE_MS);
   }
 
   /** Stop watching for a flight; the repo's watcher closes with its last flight. */
@@ -165,8 +204,8 @@ export class GitWatch {
     const repo = this.#repos.get(root);
     if (!repo) return;
     if (repo.timer) clearTimeout(repo.timer);
-    repo.watcher?.close();
-    repo.watcher = null;
+    for (const watcher of repo.watchers) watcher.close();
+    repo.watchers = [];
     if (repo.flights.size === 0) this.#repos.delete(root);
   }
 }

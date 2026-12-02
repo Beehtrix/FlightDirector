@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  Binding,
   bindingFromEvent,
   bindingProblem,
   conflicts,
@@ -86,6 +87,19 @@ describe('settings and conflicts', () => {
   it('rejects unknown actions and bad binding strings', () => {
     expect(Settings.safeParse({ hotkeys: { nope: 'Ctrl+Alt+N' } }).success).toBe(false);
     expect(Settings.safeParse({ hotkeys: { quit: 'rm -rf' } }).success).toBe(false);
+  });
+
+  it('holds saved bindings to the same rule as the dialog', () => {
+    for (const bad of ['Ctrl+K', 'Alt+F', 'N', 'Ctrl+Alt+Enter', 'Ctrl+Alt+F25']) {
+      expect([bad, Binding.safeParse(bad).success]).toEqual([bad, false]);
+      expect(Settings.safeParse({ hotkeys: { switcher: bad } }).success).toBe(false);
+    }
+    for (const good of ['Ctrl+Shift+K', 'Ctrl+Alt+Space', 'F1', 'Shift+F5', 'Ctrl+Alt+Shift+9']) {
+      expect([good, Binding.safeParse(good).success]).toEqual([good, true]);
+    }
+    for (const binding of Object.values(DEFAULT_HOTKEYS)) {
+      expect(Binding.safeParse(binding).success).toBe(true);
+    }
   });
 
   it('finds actions sharing a binding; the defaults have none', () => {

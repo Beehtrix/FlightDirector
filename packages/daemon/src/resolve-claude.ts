@@ -75,8 +75,17 @@ export function windowsSpawnSpec(resolved: string, args: string[], comSpec: stri
   return { file: comSpec, args: `/d /s /c "${line}"` };
 }
 
+// A network folder by its UNC name (\\server\share\repo), or a \\?\ path. Not a mapped drive.
+const UNC_PATH = /^[\\/]{2}/;
+
+/**
+ * How to start `claude` for a flight in `cwd`. Throws when claude is not on PATH, and when it is a
+ * `.cmd`/`.bat` shim and `cwd` is a UNC folder: cmd.exe cannot start in one and falls back to the
+ * Windows folder, so claude would run there and not in the flight's folder.
+ */
 export function resolveClaudeSpawn(
   args: string[],
+  cwd?: string,
   env: Env = process.env,
   platform: NodeJS.Platform = process.platform,
   exists: (p: string) => boolean = existsSync,
@@ -89,5 +98,11 @@ export function resolveClaudeSpawn(
     exists,
   );
   if (!resolved) throw new Error('claude was not found on PATH');
-  return windowsSpawnSpec(resolved, args, getEnv(env, 'ComSpec') ?? 'cmd.exe');
+  const spec = windowsSpawnSpec(resolved, args, getEnv(env, 'ComSpec') ?? 'cmd.exe');
+  if (spec.file !== resolved && cwd !== undefined && UNC_PATH.test(cwd)) {
+    throw new Error(
+      `claude is installed as ${resolved}, which Windows cannot start in a network folder (${cwd}). Map the share to a drive letter and use that, or install Claude Code's native claude.exe.`,
+    );
+  }
+  return spec;
 }
