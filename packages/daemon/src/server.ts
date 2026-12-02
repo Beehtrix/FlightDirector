@@ -466,8 +466,17 @@ async function handleHttp(
       // A mission's Director also runs its crew (docs/SPEC.md, Flight Director, step 2).
       ...(me.role === 'director'
         ? {
-            director: (tool: string, args: Record<string, unknown>) =>
-              callDirectorTool(directorServices(services), me, tool, args),
+            // A tool that throws is that call's error, which the Director can read and act on.
+            // An HTTP 500 would look to it like the whole board had broken.
+            director: async (tool: string, args: Record<string, unknown>) => {
+              try {
+                return await callDirectorTool(directorServices(services), me, tool, args);
+              } catch (err) {
+                console.error(`daemon: the Director's ${tool} failed:`, err);
+                const why = err instanceof Error ? err.message : String(err);
+                return { text: `${tool} failed: ${why}`, isError: true };
+              }
+            },
           }
         : {}),
     });

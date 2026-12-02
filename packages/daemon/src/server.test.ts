@@ -474,6 +474,55 @@ describe('hooks API', () => {
     ]);
   });
 
+  it("answers a Director tool that throws as that tool's error, not a broken server", async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const director = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      role: 'director',
+      name: 'Flight Director',
+    });
+    const own = hookTokens.get(director.id) as string;
+    // For example, the mission was forgotten between the tool's checks and its save.
+    const update = vi
+      .spyOn(missions, 'update')
+      .mockRejectedValue(new Error(`unknown mission ${id}`));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await call(
+      'POST',
+      `/mcp/${director.id}`,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'propose_plan',
+          arguments: { summary: 'One.', members: [{ name: 'api', task: 'Endpoint.', owns: [] }] },
+        },
+      },
+      own,
+    );
+    update.mockRestore();
+    logged.mockRestore();
+    expect(res.status).toBe(200);
+    const { result } = await res.json();
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/propose_plan failed: unknown mission/);
+  });
+
   it('serves the constellation board only to a member, with its own hook token', async () => {
     const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
     const member = registry.create(previous.cwd, { constellation, task: 'Add refunds.' });
