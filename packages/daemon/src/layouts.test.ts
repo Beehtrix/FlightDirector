@@ -43,6 +43,26 @@ describe('LayoutStore', () => {
     expect(kept.sort()).toEqual([JSON.stringify({ last: 5 }), '{ not json'].sort());
   });
 
+  it('answers every reader of a corrupt file when several read it at once', async () => {
+    // Settings are read by several requests as the app opens. The first reader moves the file
+    // aside; the others then find nothing to move, which is no reason to fail.
+    const file = path.join(dir, 'layouts.json');
+    const empty = { last: null, saved: [] };
+    for (const text of ['{ not json', JSON.stringify({ last: 5 })]) {
+      await writeFile(file, text);
+      const store = new LayoutStore(file);
+      expect(await Promise.all([store.get(), store.get(), store.get()])).toEqual([
+        empty,
+        empty,
+        empty,
+      ]);
+    }
+    const aside = (await readdir(dir)).filter((f) => f.startsWith('layouts.corrupt-'));
+    const kept = await Promise.all(aside.map((f) => readFile(path.join(dir, f), 'utf8')));
+    expect(kept).toContain('{ not json');
+    expect(kept).toContain(JSON.stringify({ last: 5 }));
+  });
+
   it('keeps the valid saved layouts when one is invalid', async () => {
     const file = path.join(dir, 'layouts.json');
     const good = { name: 'Four up', layout };
