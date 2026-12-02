@@ -15,7 +15,7 @@ import {
 } from 'dockview-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
-import { ClientContext, GitContext, TilesHiddenContext } from './boardContext';
+import { BoardHiddenContext, ClientContext, GitContext, TilesHiddenContext } from './boardContext';
 import {
   useBoardHidden,
   useFlightJumps,
@@ -369,43 +369,150 @@ export function Board({
   return (
     <ClientContext.Provider value={client}>
       <GitContext.Provider value={git}>
-        <div className="board">
-          <aside className="flight-list">
-            <div className="brand-bar">
-              <img src={markUrl} alt="" />
-              <span className="wordmark">FLIGHT DIRECTOR</span>
-            </div>
-            <div className="add-flight">
-              <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
-                + Flight
-              </button>
-              <button
-                type="button"
-                onClick={() => setLaunchOpen(true)}
-                title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
-              >
-                Launch
-              </button>
-              {addError && <p className="error">{addError}</p>}
-            </div>
-            <SavedLaunches launches={launches} reload={launchOpen} onLaunched={onLaunched} />
-            <RecentFolders
-              launches={launches}
-              reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
-              onStarted={onFlightStarted}
-              onLaunchIn={(folder) => {
-                setLaunchFolder(folder);
-                setLaunchOpen(true);
-              }}
-            />
-            <div className="section-label">
-              Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
-            </div>
-            <ul className="flights">
-              {flights.map((f) => (
-                <FlightRow
-                  key={f.id}
-                  flight={f}
+        <BoardHiddenContext.Provider value={boardHidden}>
+          <div className="board">
+            <aside className="flight-list">
+              <div className="brand-bar">
+                <img src={markUrl} alt="" />
+                <span className="wordmark">FLIGHT DIRECTOR</span>
+              </div>
+              <div className="add-flight">
+                <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
+                  + Flight
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLaunchOpen(true)}
+                  title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
+                >
+                  Launch
+                </button>
+                {addError && <p className="error">{addError}</p>}
+              </div>
+              <SavedLaunches launches={launches} reload={launchOpen} onLaunched={onLaunched} />
+              <RecentFolders
+                launches={launches}
+                reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
+                onStarted={onFlightStarted}
+                onLaunchIn={(folder) => {
+                  setLaunchFolder(folder);
+                  setLaunchOpen(true);
+                }}
+              />
+              <div className="section-label">
+                Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
+              </div>
+              <ul className="flights">
+                {flights.map((f) => (
+                  <FlightRow
+                    key={f.id}
+                    flight={f}
+                    api={api}
+                    client={client}
+                    onRemoveWorktree={onRemoveWorktree}
+                    onStop={onStop}
+                    onResume={onResumeExited}
+                    onRestart={onRestartExited}
+                    onClose={onCloseFlight}
+                  />
+                ))}
+              </ul>
+              {exited.length > 0 && (
+                <button type="button" className="sidebar-link clear-exited" onClick={clearExited}>
+                  Clear exited ({exited.length})
+                </button>
+              )}
+              <div className="sidebar-controls">
+                <div className="control-row">
+                  <span className="control-label" aria-hidden="true">
+                    Layout
+                  </span>
+                  <fieldset className="seg">
+                    <legend className="sr-only">Layout</legend>
+                    {PRESETS.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
+                        onClick={() => preset(p)}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={listView ? 'on' : ''}
+                      title={`List view (${hotkeys.listView})`}
+                      aria-pressed={listView}
+                      onClick={() => setListView((v) => !v)}
+                    >
+                      List
+                    </button>
+                  </fieldset>
+                </div>
+                <div className="control-row">
+                  <span className="control-label" aria-hidden="true">
+                    Panel
+                  </span>
+                  <fieldset className="seg">
+                    <legend className="sr-only">Side panel</legend>
+                    <button
+                      type="button"
+                      className={gitPanel.open && panelView === 'files' ? 'on' : ''}
+                      title={`Files (${hotkeys.filesPanel})`}
+                      aria-pressed={gitPanel.open && panelView === 'files'}
+                      onClick={() => showView('files')}
+                    >
+                      Files
+                    </button>
+                    <button
+                      type="button"
+                      className={gitPanel.open && panelView === 'git' ? 'on' : ''}
+                      title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
+                      aria-pressed={gitPanel.open && panelView === 'git'}
+                      onClick={() => showView('git')}
+                    >
+                      Git
+                    </button>
+                  </fieldset>
+                </div>
+                <LayoutPicker api={api} saveLayouts={saveLayouts} />
+              </div>
+              <div className="sidebar-footer">
+                <button
+                  type="button"
+                  className="sidebar-link"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  Settings
+                </button>
+                {update && <span className="version">v{update.current}</span>}
+                {update?.available && (
+                  <button
+                    type="button"
+                    className="sidebar-link update-link"
+                    onClick={() => setSettingsOpen(true)}
+                  >
+                    Update ready
+                  </button>
+                )}
+              </div>
+            </aside>
+            <div className="main">
+              {resumeUnsaved && (
+                <p className="board-notice" role="status">
+                  Flights cannot be saved for resume: flights.json could not be read. They will be
+                  saved once it can be.
+                </p>
+              )}
+              <ResumeBanner
+                onResumeAll={resumeAll}
+                onResume={resumeOne}
+                onDismiss={resume.dismiss}
+                onDismissOne={resume.dismissOne}
+              />
+              {listView && (
+                <ListView
                   api={api}
                   client={client}
                   onRemoveWorktree={onRemoveWorktree}
@@ -413,172 +520,71 @@ export function Board({
                   onResume={onResumeExited}
                   onRestart={onRestartExited}
                   onClose={onCloseFlight}
+                  onPrompt={actions.prompt}
+                  onOpen={(flight) => {
+                    setListView(false);
+                    revealFlight(api, flight);
+                  }}
                 />
-              ))}
-            </ul>
-            {exited.length > 0 && (
-              <button type="button" className="sidebar-link clear-exited" onClick={clearExited}>
-                Clear exited ({exited.length})
-              </button>
-            )}
-            <div className="sidebar-controls">
-              <div className="control-row">
-                <span className="control-label" aria-hidden="true">
-                  Layout
-                </span>
-                <fieldset className="seg">
-                  <legend className="sr-only">Layout</legend>
-                  {PRESETS.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
-                      onClick={() => preset(p)}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={listView ? 'on' : ''}
-                    title={`List view (${hotkeys.listView})`}
-                    aria-pressed={listView}
-                    onClick={() => setListView((v) => !v)}
-                  >
-                    List
-                  </button>
-                </fieldset>
-              </div>
-              <div className="control-row">
-                <span className="control-label" aria-hidden="true">
-                  Panel
-                </span>
-                <fieldset className="seg">
-                  <legend className="sr-only">Side panel</legend>
-                  <button
-                    type="button"
-                    className={gitPanel.open && panelView === 'files' ? 'on' : ''}
-                    title={`Files (${hotkeys.filesPanel})`}
-                    aria-pressed={gitPanel.open && panelView === 'files'}
-                    onClick={() => showView('files')}
-                  >
-                    Files
-                  </button>
-                  <button
-                    type="button"
-                    className={gitPanel.open && panelView === 'git' ? 'on' : ''}
-                    title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
-                    aria-pressed={gitPanel.open && panelView === 'git'}
-                    onClick={() => showView('git')}
-                  >
-                    Git
-                  </button>
-                </fieldset>
-              </div>
-              <LayoutPicker api={api} saveLayouts={saveLayouts} />
-            </div>
-            <div className="sidebar-footer">
-              <button type="button" className="sidebar-link" onClick={() => setSettingsOpen(true)}>
-                Settings
-              </button>
-              {update && <span className="version">v{update.current}</span>}
-              {update?.available && (
-                <button
-                  type="button"
-                  className="sidebar-link update-link"
-                  onClick={() => setSettingsOpen(true)}
-                >
-                  Update ready
-                </button>
               )}
+              <TilesHiddenContext.Provider value={listView || boardHidden}>
+                {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
+                <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
+                  <DockviewReact
+                    theme={TILE_THEME}
+                    components={components}
+                    defaultTabComponent={FlightTab}
+                    rightHeaderActionsComponent={TileStatus}
+                    watermarkComponent={Watermark}
+                    onReady={onReady}
+                    onDidDrop={onDidDrop}
+                  />
+                </div>
+              </TilesHiddenContext.Provider>
             </div>
-          </aside>
-          <div className="main">
-            {resumeUnsaved && (
-              <p className="board-notice" role="status">
-                Flights cannot be saved for resume: flights.json could not be read. They will be
-                saved once it can be.
-              </p>
-            )}
-            <ResumeBanner
-              onResumeAll={resumeAll}
-              onResume={resumeOne}
-              onDismiss={resume.dismiss}
-              onDismissOne={resume.dismissOne}
-            />
-            {listView && (
-              <ListView
-                api={api}
-                client={client}
-                onRemoveWorktree={onRemoveWorktree}
-                onStop={onStop}
-                onResume={onResumeExited}
-                onRestart={onRestartExited}
-                onClose={onCloseFlight}
-                onPrompt={actions.prompt}
-                onOpen={(flight) => {
-                  setListView(false);
-                  revealFlight(api, flight);
-                }}
+            {gitPanel.open && (
+              <SidePanel
+                state={gitPanel}
+                onChange={setGitPanel}
+                flightId={gitFlight}
+                git={git}
+                onOpenDiff={onOpenDiff}
+                onOpenFile={onOpenFile}
               />
             )}
-            <TilesHiddenContext.Provider value={listView || boardHidden}>
-              {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
-              <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
-                <DockviewReact
-                  theme={TILE_THEME}
-                  components={components}
-                  defaultTabComponent={FlightTab}
-                  rightHeaderActionsComponent={TileStatus}
-                  watermarkComponent={Watermark}
-                  onReady={onReady}
-                  onDidDrop={onDidDrop}
-                />
-              </div>
-            </TilesHiddenContext.Provider>
           </div>
-          {gitPanel.open && (
-            <SidePanel
-              state={gitPanel}
-              onChange={setGitPanel}
-              flightId={gitFlight}
-              git={git}
-              onOpenDiff={onOpenDiff}
-              onOpenFile={onOpenFile}
+          {launchOpen && (
+            <LaunchDialog
+              launches={launches}
+              initialFolder={launchFolder}
+              onLaunched={onLaunched}
+              onClose={() => {
+                setLaunchOpen(false);
+                setLaunchFolder(null);
+              }}
             />
           )}
-        </div>
-        {launchOpen && (
-          <LaunchDialog
-            launches={launches}
-            initialFolder={launchFolder}
-            onLaunched={onLaunched}
-            onClose={() => {
-              setLaunchOpen(false);
-              setLaunchFolder(null);
-            }}
-          />
-        )}
-        {settingsOpen && (
-          <SettingsDialog
-            launches={launches}
-            onSaveSettings={saveSettings}
-            onClose={() => setSettingsOpen(false)}
-            onHotkeys={() => {
-              setSettingsOpen(false);
-              setHotkeysOpen(true);
-            }}
-          />
-        )}
-        {hotkeysOpen && (
-          <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
-        )}
-        {switcherOpen && (
-          <Switcher
-            onClose={() => setSwitcherOpen(false)}
-            onPick={(flight) => revealFlight(api, flight)}
-          />
-        )}
+          {settingsOpen && (
+            <SettingsDialog
+              launches={launches}
+              onSaveSettings={saveSettings}
+              onClose={() => setSettingsOpen(false)}
+              onHotkeys={() => {
+                setSettingsOpen(false);
+                setHotkeysOpen(true);
+              }}
+            />
+          )}
+          {hotkeysOpen && (
+            <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
+          )}
+          {switcherOpen && (
+            <Switcher
+              onClose={() => setSwitcherOpen(false)}
+              onPick={(flight) => revealFlight(api, flight)}
+            />
+          )}
+        </BoardHiddenContext.Provider>
       </GitContext.Provider>
     </ClientContext.Provider>
   );

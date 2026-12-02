@@ -2,7 +2,7 @@ import type { ChangeKind, DirEntry, DirListing, FileNames } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { rankPaths } from './fuzzy';
 import type { GitApi } from './GitPanel';
-import { useBoard } from './store';
+import { useLiveTick } from './liveTick';
 
 const LETTER: Record<ChangeKind, string> = {
   added: 'A',
@@ -32,7 +32,7 @@ export function FilesPanel({
   git: GitApi;
   onOpenFile: OpenFile;
 }) {
-  const tick = useBoard((s) => (flightId ? (s.gitTicks[flightId] ?? 0) : 0));
+  const tick = useLiveTick(flightId);
   const [dirs, setDirs] = useState<Map<string, Loaded>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // "Go to file": the query, every file's name (read once a query is typed), and the picked match.

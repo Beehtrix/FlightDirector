@@ -1,6 +1,6 @@
 import type { ChangeKind, DiffSpec, FileChange, GitSummary, PrInfo } from '@fd/shared';
 import { useEffect, useState } from 'react';
-import { useBoard } from './store';
+import { useLiveTick } from './liveTick';
 import { relativeTime } from './time';
 
 /** Daemon calls the git panel and diff tiles use, bound to the connection by the app. */
@@ -54,7 +54,7 @@ export function GitPanel({
   git: GitApi;
   onOpenDiff: OpenDiff;
 }) {
-  const tick = useBoard((s) => (flightId ? (s.gitTicks[flightId] ?? 0) : 0));
+  const tick = useLiveTick(flightId);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a refetch when the daemon says the repo changed
@@ -181,7 +181,7 @@ function PrSection({
   git: GitApi;
   branch: string | null;
 }) {
-  const tick = useBoard((s) => s.gitTicks[flightId] ?? 0);
+  const tick = useLiveTick(flightId);
   const [pr, setPr] = useState<PrInfo | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: branch and tick only trigger a refetch (the daemon caches gh for 30 seconds)

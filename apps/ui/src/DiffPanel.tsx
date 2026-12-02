@@ -1,8 +1,8 @@
 import type { DiffResponse, DiffSpec, FileText } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { GitApi } from './GitPanel';
+import { useLiveTick } from './liveTick';
 import { languageFor, monaco } from './monaco';
-import { useBoard } from './store';
 
 export interface DiffParams {
   flightId: string;
@@ -30,7 +30,7 @@ export default function DiffPanel({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
-  const tick = useBoard((s) => s.gitTicks[params.flightId] ?? 0);
+  const tick = useLiveTick(params.flightId);
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The repo change the diff was last fetched for, so it is not fetched again until the next. */

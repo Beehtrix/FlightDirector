@@ -11,3 +11,8 @@ export const GitContext = createContext<GitApi | null>(null);
  * detach, as for any hidden tile.
  */
 export const TilesHiddenContext = createContext(false);
+/**
+ * True while the window is hidden in the tray: the side panel and diff and file tabs run no git
+ * until it shows again.
+ */
+export const BoardHiddenContext = createContext(false);

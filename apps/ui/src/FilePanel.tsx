@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Base, onDiskRead, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
 import { lockReason } from './lineEndings';
+import { useLiveTick } from './liveTick';
 import { languageFor, monaco } from './monaco';
 import { useBoard } from './store';
 
@@ -57,7 +58,7 @@ export default function FilePanel({
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const base = useRef<Base | null>(null);
-  const tick = useBoard((s) => s.gitTicks[params.flightId] ?? 0);
+  const tick = useLiveTick(params.flightId);
   /** The repo change the file was last read for, so it is not read again until the next one. */
   const readAt = useRef<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
