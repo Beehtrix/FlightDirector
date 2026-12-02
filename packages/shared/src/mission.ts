@@ -4,12 +4,17 @@
 import { landingBranch, memberBranch } from './constellation.js';
 import type { MissionPlan, PlanMember } from './protocol.js';
 
-/** A path as ownership compares it: forward slashes, no leading ./ or /, no trailing /, any case. */
+/**
+ * A path as ownership compares it: forward slashes, no "." parts ("./src/./x" is "src/x"), no
+ * leading or trailing /, any case. "." and "./" give the empty key: the repo itself.
+ */
 export function ownedKey(p: string): string {
   return p
     .trim()
     .replace(/\\/g, '/')
-    .replace(/^(\.\/)+/, '')
+    .split('/')
+    .filter((part) => part !== '.')
+    .join('/')
     .replace(/^\/+|\/+$/g, '')
     .toLowerCase();
 }
@@ -83,13 +88,55 @@ export function globMatches(glob: string, target: string): boolean {
   return at[n] === true;
 }
 
-/** Whether an owned path (a file, a folder, or a glob) covers `file` (repo-relative). */
-export function ownsPath(owned: string, file: string): boolean {
+/** The most paths one owned path's {a,b} groups are written out into. */
+const MAX_ALTERNATIVES = 64;
+
+/**
+ * An owned path with its {a,b} groups written out: "src/*.{ts,tsx}" gives "src/*.ts" and
+ * "src/*.tsx". Groups may nest. A brace pair with no comma ("[id]/{slug}.tsx") is text. Past
+ * MAX_ALTERNATIVES paths the groups left are kept as text, so the work stays bounded.
+ */
+export function braceAlternatives(pattern: string): string[] {
+  const done: string[] = [];
+  const open = [pattern];
+  for (let p = open.pop(); p !== undefined; p = open.pop()) {
+    // The innermost group with a comma: no brace inside it.
+    const group = /\{([^{}]*,[^{}]*)\}/.exec(p);
+    const parts = group?.[1]?.split(',');
+    // Writing a group out replaces one path with one per part.
+    if (!group || !parts || done.length + open.length + parts.length > MAX_ALTERNATIVES) {
+      done.push(p);
+      continue;
+    }
+    const before = p.slice(0, group.index);
+    const after = p.slice(group.index + group[0].length);
+    for (const part of parts) open.push(before + part + after);
+  }
+  return [...new Set(done)];
+}
+
+/**
+ * How specifically an owned path (a file, a folder, or a glob, with {a,b} alternatives) covers
+ * `file` (repo-relative): the length of the longest alternative that does, or null when none
+ * does. "." (the repo itself) covers every file, least specifically.
+ */
+function coverLength(owned: string, file: string): number | null {
   const pattern = ownedKey(owned);
   const target = ownedKey(file);
-  if (!pattern) return false;
-  if (/[*?]/.test(pattern)) return globMatches(pattern, target);
-  return target === pattern || target.startsWith(`${pattern}/`);
+  if (!pattern) return /^[./\\]*\.[./\\]*$/.test(owned.trim()) ? 0 : null;
+  let best: number | null = null;
+  for (const p of braceAlternatives(pattern)) {
+    const covers = /[*?]/.test(p)
+      ? globMatches(p, target)
+      : target === p || target.startsWith(`${p}/`);
+    if (covers && (best === null || p.length > best)) best = p.length;
+  }
+  return best;
+}
+
+/** Whether an owned path (a file, a folder, or a glob) covers `file` (repo-relative). */
+export function ownsPath(owned: string, file: string): boolean {
+  return coverLength(owned, file) !== null;
 }
 
 /**
@@ -102,8 +149,8 @@ export function ownerOf(
 ): string | null {
   let best: { member: string; length: number } | null = null;
   for (const o of owners) {
-    if (!ownsPath(o.path, file)) continue;
-    const length = ownedKey(o.path).length;
+    const length = coverLength(o.path, file);
+    if (length === null) continue;
     if (!best || length > best.length) best = { member: o.member, length };
   }
   return best?.member ?? null;

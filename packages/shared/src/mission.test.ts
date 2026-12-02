@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Settings } from './hotkeys.js';
 import {
+  braceAlternatives,
   directorBrief,
   globMatches,
   memberBrief,
@@ -73,6 +74,46 @@ describe('ownership', () => {
     expect(ownsPath(`${'**/'.repeat(80)}x.ts`, `${'a/'.repeat(400)}y.ts`)).toBe(false);
     expect(ownsPath(`${'**/'.repeat(80)}x.ts`, `${'a/'.repeat(400)}x.ts`)).toBe(true);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it('reads {a,b} as alternatives, and a brace pair without a comma as text', () => {
+    expect(ownsPath('src/**/*.{ts,tsx}', 'src/ui/App.tsx')).toBe(true);
+    expect(ownsPath('src/**/*.{ts,tsx}', 'src/a.ts')).toBe(true);
+    expect(ownsPath('src/**/*.{ts,tsx}', 'src/a.css')).toBe(false);
+    expect(ownsPath('{apps,packages}/ui', 'packages/ui/src/x.ts')).toBe(true);
+    expect(ownsPath('{apps,packages}/ui', 'scripts/ui/x.ts')).toBe(false);
+    expect(ownsPath('a/{b,c{d,e}}.ts', 'a/ce.ts')).toBe(true);
+    expect(ownsPath('a/{b,c{d,e}}.ts', 'a/c.ts')).toBe(false);
+    expect(ownsPath('app/{slug}/page.tsx', 'app/{slug}/page.tsx')).toBe(true);
+    expect(braceAlternatives('x.{a,b}').sort()).toEqual(['x.a', 'x.b']);
+    // Bounded: groups that would pass 64 paths stay text, and matching stays quick.
+    const many = '{a,b}'.repeat(50);
+    const started = performance.now();
+    expect(braceAlternatives(many).length).toBeLessThanOrEqual(64);
+    expect(ownsPath(many, 'a'.repeat(50))).toBe(false);
+    expect(performance.now() - started).toBeLessThan(2000);
+    // The most specific owner is the alternative that matched, not the whole pattern's length.
+    const owners = [
+      { path: '{src,packages/shared/src/protocol.ts,docs}', member: 'wide' },
+      { path: 'src/routes', member: 'web' },
+    ];
+    expect(ownerOf('src/routes/login.ts', owners)).toBe('web');
+  });
+
+  it('reads "." parts as the folder they are in, and "." alone as the whole repo', () => {
+    expect(ownedKey('./src/./x')).toBe('src/x');
+    expect(ownsPath('./src/x', 'src/x/a.ts')).toBe(true);
+    expect(ownsPath('.\\src\\*.ts', 'src/a.ts')).toBe(true);
+    expect(ownsPath('.', 'README.md')).toBe(true);
+    expect(ownsPath('./', 'src/deep/a.ts')).toBe(true);
+    expect(ownsPath('.env', 'README.md')).toBe(false);
+    expect(ownsPath('.env', '.env')).toBe(true);
+    const owners = [
+      { path: '.', member: 'everything' },
+      { path: 'docs', member: 'docs' },
+    ];
+    expect(ownerOf('docs/a.md', owners)).toBe('docs');
+    expect(ownerOf('src/a.ts', owners)).toBe('everything');
   });
 
   it('gives a file to the most specific owner, or nobody', () => {
