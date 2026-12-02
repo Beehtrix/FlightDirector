@@ -237,7 +237,7 @@ export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
   {
     id: 'issues',
     name: 'Open issues',
-    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why.",
+    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why. After landing, tell me which issues are fully fixed and ask before closing them; when I say yes, close each with a comment naming its commit, and tick the finished items of the ones that are partly done.",
   },
   {
     id: 'feature',
@@ -304,7 +304,8 @@ export function directorBrief(m: BriefContext): string {
     '3. Call start_member for each member. Members commit on their own branches. FlightDirector types a short note here when a member finishes a turn, needs a permission, or is refused an edit; call crew_status whenever you want the full picture.',
     "4. When a member has finished, merge its branch into yours in this worktree (git merge <its branch>), resolve any conflicts here, and commit. If a conflict needs that member's knowledge, use send_member to have it merge your branch into its own and fix it, then merge again.",
     `5. When every member is merged, ${tests}, and fix what fails, yourself or through a member.`,
-    `6. Call land with a short summary. It moves ${m.base} forward to your branch (fast-forward only), then FlightDirector stops the members and removes their worktrees and branches. If it is refused, do what the reason says and try again. After landing you stay here for the user's questions; the mission is over, so change nothing more.`,
+    `6. Call land with a short summary. It moves ${m.base} forward to your branch (fast-forward only), then FlightDirector stops the members and removes their worktrees and branches. If it is refused, do what the reason says and try again.`,
+    '7. After landing, tell the user what is left for them: the push (nothing is pushed), issues to close, things to check by eye. Offer to do the ones you can, and do those they say yes to. You stay here for their questions; the planned work is over, so start nothing else on the repo unless they ask.',
     '',
     `Rules: never push, never rebase, reset, or force anything, and never move ${m.base} yourself; land does that. Permission prompts from members go to the user, never to you: if a member is waiting on one, tell the user what it is for. Use set_owner when a file should move to another member, and log to record what is worth keeping (merges, conflicts, test results).`,
     ...(m.crewWritten

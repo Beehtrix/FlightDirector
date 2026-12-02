@@ -231,6 +231,17 @@ describe('missions', () => {
     expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
   });
 
+  it('tells the Director to say what is left after landing, and to offer to do it', () => {
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toMatch(/7\. After landing, tell the user what is left for them/);
+    expect(brief).toMatch(
+      /the push \(nothing is pushed\), issues to close, things to check by eye/,
+    );
+    expect(brief).toContain('Offer to do the ones you can');
+    // It read as a reason not to offer.
+    expect(brief).not.toContain('change nothing more');
+  });
+
   it('briefs a member with its branch, what it owns, and its task last', () => {
     const ctx = { name: 'Refund Work', base: 'main', goal: 'g', cap: 6 };
     const brief = memberBrief(ctx, { name: 'web', task: 'Build the form.', owns: ['web/**'] });
@@ -305,6 +316,11 @@ describe('goal templates and standing instructions', () => {
     expect(scan).toMatch(/Never write a secret's value/);
     expect(scan).toMatch(/Do not rewrite history, force anything, or push/);
     expect(scan.length).toBeLessThanOrEqual(8000);
+    // Fixed issues are closed only once the user says so.
+    const issues = MISSION_TEMPLATES.find((t) => t.id === 'issues')?.goal ?? '';
+    expect(issues).toMatch(/After landing, tell me which issues are fully fixed and ask before/);
+    expect(issues).toMatch(/close each with a comment naming its commit/);
+    expect(issues).toMatch(/tick the finished items of the ones that are partly done/);
     // Plain text, in the project's own style.
     for (const t of MISSION_TEMPLATES) expect(t.goal).not.toMatch(/\u2014/);
   });
