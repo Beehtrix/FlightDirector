@@ -295,5 +295,8 @@ app
   })
   .catch((err: unknown) => {
     dialog.showErrorBox('FlightDirector could not start', String(err));
-    app.quit();
+    // Not app.quit(): if the board window already exists, its close handler would hide it
+    // instead, and the app would stay running with no window and no tray. Exiting also closes
+    // the daemon's stdin, which stops it.
+    app.exit(1);
   });
