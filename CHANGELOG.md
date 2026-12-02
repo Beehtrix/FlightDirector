@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.5.0 (2026-12-02)
+
 ### New
 
 - **Goal templates for missions.** A row of chips above the goal in the Mission form fills it in one click: Full audit, Open issues, New feature, More tests, Before going public, and Docs come with the app, and **Save as template** keeps any goal you write. Edit, delete, or hide templates in Settings, Missions.
