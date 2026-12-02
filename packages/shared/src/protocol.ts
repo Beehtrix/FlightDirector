@@ -314,6 +314,10 @@ export const CreateMissionRequest = z.object({
 });
 export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
 
+/** What the user wants changed in a Director's plan (the plan card's Change...). */
+export const MissionChangeRequest = z.object({ text: z.string().trim().min(1).max(4000) });
+export type MissionChangeRequest = z.infer<typeof MissionChangeRequest>;
+
 /** One line of a mission's log. */
 export const MissionLogEntry = z.object({
   at: z.number(),

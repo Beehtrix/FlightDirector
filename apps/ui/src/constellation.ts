@@ -7,6 +7,7 @@ import {
   type FlightInfo,
   type MergePreview,
   type MergeResult,
+  type MissionInfo,
   mergeable,
   type Overlap,
 } from '@fd/shared';
@@ -149,6 +150,24 @@ export function canMerge(flight: FlightInfo): boolean {
 export function noteLine(note: BoardNote): { who: string; when: string; text: string } {
   const when = new Date(note.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return { who: note.name, when, text: note.text };
+}
+
+/** A mission's phase, as its heading says it (docs/SPEC.md, Flight Director). */
+export function missionPhaseText(m: Pick<MissionInfo, 'phase' | 'base' | 'started'>): string {
+  switch (m.phase) {
+    case 'planning':
+      return 'The Director is planning';
+    case 'approval':
+      return 'A plan is ready for you';
+    case 'working':
+      return m.started.length ? 'The crew is working' : 'Starting the crew';
+    case 'integrating':
+      return 'The Director is merging and testing';
+    case 'landed':
+      return `Landed on ${m.base}`;
+    case 'stopped':
+      return 'Stopped';
+  }
 }
 
 /** The question that approves one merge into the landing branch (docs/SPEC.md, step 5). */

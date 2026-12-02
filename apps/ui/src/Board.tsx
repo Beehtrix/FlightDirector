@@ -263,6 +263,37 @@ export function Board({
     built.current = true;
   };
 
+  // Approving a mission's plan makes room on the board for the Director and its crew; each member
+  // takes an empty tile as it starts (below).
+  const approvePlan = async (missionId: string) => {
+    await actions.approvePlan(missionId);
+    const state = useBoard.getState();
+    const mission = state.missions.find((m) => m.id === missionId);
+    const director = state.flights.find((f) => f.id === mission?.directorId);
+    if (!api || !mission?.plan || !director || !confirmDiscardUnsaved()) return;
+    applyPreset(api, initialPreset(1 + mission.plan.members.length), [director]);
+    built.current = true;
+  };
+
+  // A mission member the Director just started fills an empty tile, if there is one. Members
+  // already there when the board opened are left where the layout put them.
+  const missionIds = useBoard((s) => s.missions.map((m) => m.id).join(' '));
+  const seenMembers = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(missionIds.split(' ').filter(Boolean));
+    const members = flights.filter(
+      (f) => f.constellation && ids.has(f.constellation.id) && f.role !== 'director',
+    );
+    if (seenMembers.current === null) {
+      seenMembers.current = new Set(members.map((f) => f.id));
+      return;
+    }
+    const seen = seenMembers.current;
+    const fresh = members.filter((f) => !seen.has(f.id));
+    for (const f of fresh) seen.add(f.id);
+    if (api && fresh.length > 0) fillEmptyTiles(api, onBoardOnly(flights));
+  }, [flights, missionIds, api]);
+
   const onRemoveWorktree = async (flight: FlightInfo) => {
     const wt = flight.worktree;
     if (!wt) return;
@@ -505,6 +536,8 @@ export function Board({
                     return (
                       <li key={g.constellation.id} className="constellation">
                         <ConstellationHead
+                          onApprovePlan={approvePlan}
+                          onChangePlan={actions.changePlan}
                           constellation={g.constellation}
                           base={g.base}
                           members={g.flights}

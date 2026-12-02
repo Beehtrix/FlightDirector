@@ -41,11 +41,17 @@ const web = flight('web', { task: 'Build the form.', touched: ['src/routes/login
 const stranger = flight('find', { constellation: other, task: 'Index things.' });
 const flights = [api, web, stranger];
 
-const call = (me: FlightInfo, notes: NoteBoard, name: string, args: object = {}) => {
-  const answer = handleMcp(
+const call = async (
+  me: FlightInfo,
+  notes: NoteBoard,
+  name: string,
+  args: object = {},
+  director?: (tool: string, args: object) => Promise<{ text: string; isError?: boolean }>,
+) => {
+  const answer = (await handleMcp(
     { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } },
-    { me, flights, notes, now: Date.UTC(2026, 11, 1) },
-  ) as { result: { content: { text: string }[]; isError?: boolean } };
+    { me, flights, notes, now: Date.UTC(2026, 11, 1), ...(director ? { director } : {}) },
+  )) as { result: { content: { text: string }[]; isError?: boolean } };
   const text = answer.result.content[0]?.text ?? '';
   return { isError: answer.result.isError ?? false, text, json: () => JSON.parse(text) };
 };
@@ -53,19 +59,19 @@ const call = (me: FlightInfo, notes: NoteBoard, name: string, args: object = {})
 describe('handleMcp protocol', () => {
   const ctx = { me: api, flights, notes: new NoteBoard(), now: 0 };
 
-  it('answers initialize with the asked version when known, and the newest otherwise', () => {
-    const init = (protocolVersion: string) =>
-      handleMcp(
+  it('answers initialize with the asked version when known, and the newest otherwise', async () => {
+    const init = async (protocolVersion: string) =>
+      (await handleMcp(
         { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion } },
         ctx,
-      ) as { result: { protocolVersion: string; capabilities: object } };
-    expect(init('2025-06-18').result.protocolVersion).toBe('2025-06-18');
-    expect(init('2099-01-01').result.protocolVersion).toBe('2025-11-25');
-    expect(init('2025-06-18').result.capabilities).toEqual({ tools: {} });
+      )) as { result: { protocolVersion: string; capabilities: object } };
+    expect((await init('2025-06-18')).result.protocolVersion).toBe('2025-06-18');
+    expect((await init('2099-01-01')).result.protocolVersion).toBe('2025-11-25');
+    expect((await init('2025-06-18')).result.capabilities).toEqual({ tools: {} });
   });
 
-  it('lists the four tools, ignores notifications, and refuses unknown methods and batches', () => {
-    const list = handleMcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, ctx) as {
+  it('lists the four tools, ignores notifications, and refuses unknown methods and batches', async () => {
+    const list = (await handleMcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, ctx)) as {
       result: { tools: { name: string }[] };
     };
     expect(list.result.tools.map((t) => t.name)).toEqual([
@@ -74,16 +80,20 @@ describe('handleMcp protocol', () => {
       'post_note',
       'read_notes',
     ]);
-    expect(handleMcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx)).toBeNull();
+    expect(
+      await handleMcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx),
+    ).toBeNull();
     // Claude Code asks for a newer handshake first and falls back on "method not found".
-    expect(handleMcp({ jsonrpc: '2.0', id: 3, method: 'server/discover' }, ctx)).toMatchObject({
+    expect(
+      await handleMcp({ jsonrpc: '2.0', id: 3, method: 'server/discover' }, ctx),
+    ).toMatchObject({
       id: 3,
       error: { code: -32601 },
     });
-    expect(handleMcp([{ jsonrpc: '2.0', id: 4, method: 'ping' }], ctx)).toMatchObject({
+    expect(await handleMcp([{ jsonrpc: '2.0', id: 4, method: 'ping' }], ctx)).toMatchObject({
       error: { code: -32600 },
     });
-    expect(handleMcp({ jsonrpc: '2.0', id: 5, method: 'ping' }, ctx)).toEqual({
+    expect(await handleMcp({ jsonrpc: '2.0', id: 5, method: 'ping' }, ctx)).toEqual({
       jsonrpc: '2.0',
       id: 5,
       result: {},
@@ -92,8 +102,8 @@ describe('handleMcp protocol', () => {
 });
 
 describe('board tools', () => {
-  it('shows only the asking member’s constellation, marking the asker', () => {
-    const out = call(web, new NoteBoard(), 'list_flights').json();
+  it('shows only the asking member’s constellation, marking the asker', async () => {
+    const out = (await call(web, new NoteBoard(), 'list_flights')).json();
     expect(out).toEqual({
       constellation: 'Refunds',
       members: [
@@ -103,8 +113,8 @@ describe('board tools', () => {
     });
   });
 
-  it('reports tasks, edits, overlaps, and predicted conflicts by member name', () => {
-    const out = call(web, new NoteBoard(), 'what_is_everyone_doing').json();
+  it('reports tasks, edits, overlaps, and predicted conflicts by member name', async () => {
+    const out = (await call(web, new NoteBoard(), 'what_is_everyone_doing')).json();
     expect(out.base).toBe('main');
     expect(out.members[0]).toMatchObject({
       name: 'api',
@@ -116,33 +126,54 @@ describe('board tools', () => {
     expect(out.members).toHaveLength(2);
   });
 
-  it('posts and reads notes per constellation, newer than an id', () => {
+  it('posts and reads notes per constellation, newer than an id', async () => {
     const notes = new NoteBoard();
-    const first = call(api, notes, 'post_note', { text: '  I am changing login.ts  ' }).json()
-      .posted as number;
+    const first = (
+      await call(api, notes, 'post_note', { text: '  I am changing login.ts  ' })
+    ).json().posted as number;
     expect(Number.isInteger(first)).toBe(true);
-    call(stranger, notes, 'post_note', { text: 'not for Refunds' });
-    call(web, notes, 'post_note', { text: 'Then I will wait.' });
-    const read = call(web, notes, 'read_notes').json().notes;
+    await call(stranger, notes, 'post_note', { text: 'not for Refunds' });
+    await call(web, notes, 'post_note', { text: 'Then I will wait.' });
+    const read = (await call(web, notes, 'read_notes')).json().notes;
     expect(
       read.map((n: { from: string; you: boolean; text: string }) => [n.from, n.you, n.text]),
     ).toEqual([
       ['api', false, 'I am changing login.ts'],
       ['web', true, 'Then I will wait.'],
     ]);
-    expect(call(web, notes, 'read_notes', { after: first }).json().notes).toHaveLength(1);
-    expect(call(api, notes, 'post_note', { text: ' ' }).isError).toBe(true);
-    expect(call(api, notes, 'post_note', { text: 'x'.repeat(MAX_NOTE + 1) }).isError).toBe(true);
+    expect((await call(web, notes, 'read_notes', { after: first })).json().notes).toHaveLength(1);
+    expect((await call(api, notes, 'post_note', { text: ' ' })).isError).toBe(true);
+    expect((await call(api, notes, 'post_note', { text: 'x'.repeat(MAX_NOTE + 1) })).isError).toBe(
+      true,
+    );
   });
 
-  it('keeps the newest notes only, and refuses a flight outside any constellation', () => {
+  it('keeps the newest notes only, and refuses a flight outside any constellation', async () => {
     const notes = new NoteBoard();
     for (let i = 0; i < MAX_NOTES + 5; i++) notes.post(refunds.id, 'api', 'api', `n${i}`, 0);
     const kept = notes.read(refunds.id);
     expect(kept).toHaveLength(MAX_NOTES);
     expect(kept[0]?.text).toBe('n5');
     const loose = flight('loose', { constellation: undefined });
-    expect(call(loose, notes, 'list_flights').isError).toBe(true);
-    expect(call(api, notes, 'no_such_tool').isError).toBe(true);
+    expect((await call(loose, notes, 'list_flights')).isError).toBe(true);
+    expect((await call(api, notes, 'no_such_tool')).isError).toBe(true);
+  });
+
+  it('offers the Director tools only to a Director, and refuses them to members', async () => {
+    const director = flight('dir', { role: 'director' });
+    const run = async () => ({ text: 'ran' });
+    const tools = async (me: FlightInfo) =>
+      (
+        (await handleMcp(
+          { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+          { me, flights, notes: new NoteBoard(), now: 0, director: run },
+        )) as { result: { tools: { name: string }[] } }
+      ).result.tools.map((t) => t.name);
+    expect(await tools(director)).toContain('propose_plan');
+    expect(await tools(api)).not.toContain('start_member');
+    expect((await call(director, new NoteBoard(), 'crew_status', {}, run)).text).toBe('ran');
+    const refused = await call(api, new NoteBoard(), 'start_member', { name: 'x' }, run);
+    expect(refused).toMatchObject({ isError: true });
+    expect(refused.text).toMatch(/Only the mission's Flight Director/);
   });
 });

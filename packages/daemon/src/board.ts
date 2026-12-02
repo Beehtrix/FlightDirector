@@ -9,6 +9,7 @@ import {
   MAX_NOTE,
   MAX_NOTES,
 } from '@fd/shared';
+import { DIRECTOR_TOOLS } from './director.js';
 
 export { MAX_NOTE, MAX_NOTES };
 
@@ -87,7 +88,12 @@ interface Context {
   flights: readonly FlightInfo[];
   notes: NoteBoard;
   now: number;
+  /** Runs a Director-only tool (director.ts); only passed for a mission's Director. */
+  director?: (tool: string, args: Json) => Promise<{ text: string; isError?: boolean }>;
 }
+
+/** The Director-only tools' names, refused to everyone else. */
+const DIRECTOR_TOOL_NAMES: ReadonlySet<string> = new Set(DIRECTOR_TOOLS.map((t) => t.name));
 
 type Json = Record<string, unknown>;
 
@@ -183,7 +189,7 @@ const rpcError = (id: unknown, code: number, message: string) => ({
  * Answer one JSON-RPC message from a member, or null for a notification (which gets 202 and no
  * body). Batches are refused, as MCP over HTTP no longer allows them.
  */
-export function handleMcp(message: unknown, ctx: Context): Json | null {
+export async function handleMcp(message: unknown, ctx: Context): Promise<Json | null> {
   if (typeof message !== 'object' || message === null || Array.isArray(message)) {
     return rpcError(null, -32600, 'Invalid request');
   }
@@ -205,19 +211,27 @@ export function handleMcp(message: unknown, ctx: Context): Json | null {
         capabilities: { tools: {} },
         serverInfo: { name: 'flightdirector', version: '1' },
         instructions:
-          'You are one of several agents working on this repo at once (a FlightDirector constellation). Use what_is_everyone_doing before editing shared files, and post_note to tell the others about changes that affect them.',
+          ctx.me.role === 'director'
+            ? 'You are the Flight Director of a FlightDirector mission. Plan with propose_plan, wait for the user to approve it, start members with start_member, follow them with crew_status, and land the merged, tested result with land.'
+            : 'You are one of several agents working on this repo at once (a FlightDirector constellation). Use what_is_everyone_doing before editing shared files, and post_note to tell the others about changes that affect them.',
       });
     }
     case 'ping':
       return result({});
     case 'tools/list':
-      return result({ tools: TOOLS });
+      return result({
+        tools: ctx.me.role === 'director' && ctx.director ? [...TOOLS, ...DIRECTOR_TOOLS] : TOOLS,
+      });
     case 'tools/call': {
       const tool = typeof params.name === 'string' ? params.name : '';
       const args = (
         typeof params.arguments === 'object' && params.arguments !== null ? params.arguments : {}
       ) as Json;
-      const out = callTool(tool, args, ctx);
+      const out = DIRECTOR_TOOL_NAMES.has(tool)
+        ? ctx.me.role === 'director' && ctx.director
+          ? await ctx.director(tool, args)
+          : { text: "Only the mission's Flight Director can use this tool.", isError: true }
+        : callTool(tool, args, ctx);
       return result({
         content: [{ type: 'text', text: out.text }],
         ...(out.isError ? { isError: true } : {}),

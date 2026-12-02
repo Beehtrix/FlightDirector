@@ -94,6 +94,10 @@ export interface FlightActions {
   mergePreview(flightId: string): Promise<MergePreview>;
   /** Merge a finished member into its constellation's landing branch (after the user agrees). */
   merge(flightId: string): Promise<MergeResult>;
+  /** Approve a mission's proposed plan, so its Director can start the members. */
+  approvePlan(missionId: string): Promise<void>;
+  /** Tell a mission's Director what to change in its plan. */
+  changePlan(missionId: string, text: string): Promise<void>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -109,6 +113,12 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     mergePreview: async (id) => MergePreview.parse(await request(conn, 'GET', `${path(id)}/merge`)),
     merge: async (id) => MergeResult.parse(await request(conn, 'POST', `${path(id)}/merge`)),
+    approvePlan: async (id) => {
+      await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/approve`);
+    },
+    changePlan: async (id, text) => {
+      await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/change`, { text });
+    },
     prompt: async (flightIds, prompt) =>
       PromptFlightsResponse.parse(
         await request(conn, 'POST', '/prompt', {

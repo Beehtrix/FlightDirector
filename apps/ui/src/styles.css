@@ -1425,6 +1425,89 @@ body,
   font-size: 11px;
 }
 
+/* Where a mission is, under its heading (docs/SPEC.md, Flight Director). */
+.mission-phase {
+  padding: 0 14px 2px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.mission-phase.phase-approval {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.mission-phase.phase-landed {
+  color: var(--green);
+}
+
+/* A Director's plan, waiting for the user: the one thing on the mission to act on. */
+.plan-card {
+  margin: 4px 14px 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--fd-primary);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.plan-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-summary {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plan-members {
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-members li + li {
+  margin-top: 4px;
+}
+
+.plan-member {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.plan-member strong {
+  color: var(--text);
+}
+
+.plan-owns {
+  display: block;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-card .row {
+  display: flex;
+  gap: 6px;
+}
+
+.plan-change textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
 .constellation-status {
   display: flex;
   flex-wrap: wrap;

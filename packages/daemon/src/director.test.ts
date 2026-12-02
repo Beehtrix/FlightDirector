@@ -1,0 +1,264 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { FlightInfo, HookPayload } from '@fd/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  callDirectorTool,
+  DirectorInbox,
+  type DirectorServices,
+  wireDirectorNotes,
+} from './director.js';
+import type { CreateOptions, FlightRegistry } from './flights.js';
+import { GitService, runGit } from './git.js';
+import { SettingsStore } from './layouts.js';
+import { startMission } from './mission-start.js';
+import { MissionService } from './missions.js';
+import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
+
+let base: string;
+let repo: string;
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+
+beforeAll(() => {
+  base = mkdtempSync(path.join(os.tmpdir(), 'fd director '));
+  repo = path.join(base, 'My Shop');
+  mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  writeFileSync(path.join(repo, 'README.md'), 'shop\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'first');
+});
+afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+/** A registry stand-in: flights in a list, prompts and stops recorded, hooks fired by hand. */
+function fakeRegistry() {
+  const flights: FlightInfo[] = [];
+  const prompts: { id: string; text: string }[] = [];
+  const changes = new Set<() => void>();
+  const hooks = new Set<(id: string, p: HookPayload) => void>();
+  const registry = {
+    list: () => flights.map((f) => ({ ...f })),
+    promptFlights: (ids: string[], text: string) => {
+      const sent: string[] = [];
+      const skipped: { id: string; status: FlightInfo['status'] | null }[] = [];
+      for (const id of ids) {
+        const f = flights.find((x) => x.id === id);
+        if (f && !f.exit && (f.status === 'idle' || f.status === 'done')) {
+          prompts.push({ id, text });
+          sent.push(id);
+        } else skipped.push({ id, status: f?.status ?? null });
+      }
+      return { sent, skipped };
+    },
+    stop: (id: string) => {
+      const f = flights.find((x) => x.id === id);
+      if (f) Object.assign(f, { exit: { exitCode: 0 }, status: 'exited', stopped: true });
+      for (const l of changes) l();
+    },
+    onChange: (l: () => void) => changes.add(l),
+    onHook: (l: (id: string, p: HookPayload) => void) => hooks.add(l),
+  };
+  return {
+    registry: registry as unknown as FlightRegistry,
+    flights,
+    prompts,
+    change: () => {
+      for (const l of changes) l();
+    },
+    hook: (id: string, p: HookPayload) => {
+      for (const l of hooks) l(id, p);
+    },
+  };
+}
+
+const flight = (id: string, options: CreateOptions, cwd: string): FlightInfo => ({
+  id,
+  cwd,
+  args: options.args ?? [],
+  pid: 1,
+  exit: null,
+  status: 'working',
+  statusSince: 0,
+  sessionId: null,
+  hasConversation: false,
+  muted: false,
+  notice: null,
+  name: options.name ?? null,
+  color: '#4e94ce',
+  worktree: options.worktree ?? null,
+  stopped: false,
+  crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
+  ...(options.constellation ? { constellation: options.constellation } : {}),
+  ...(options.role ? { role: options.role } : {}),
+  ...(options.task ? { task: options.task } : {}),
+});
+
+async function setup(name: string, cap = 2) {
+  const fake = fakeRegistry();
+  const missions = new MissionService(null, null);
+  const gitService = new GitService();
+  const created: CreateOptions[] = [];
+  const create = async (cwd: string, options: CreateOptions) => {
+    created.push(options);
+    const f = flight(`f${fake.flights.length + 1}`, options, cwd);
+    fake.flights.push(f);
+    return f;
+  };
+  const s: DirectorServices = {
+    registry: fake.registry,
+    missions,
+    worktrees: new WorktreeService(gitService),
+    settings: new SettingsStore(null),
+    runGit,
+    create,
+  };
+  const { mission, director } = await startMission(
+    { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
+    { repo, goal: 'Add refunds.', name, cap },
+    create,
+  );
+  const inbox = new DirectorInbox(fake.registry, missions);
+  const me = fake.flights.find((f) => f.id === director.id) as FlightInfo;
+  const call = (tool: string, args: Record<string, unknown> = {}) =>
+    callDirectorTool(s, me, tool, args);
+  return { ...fake, s, missions, mission, me, call, inbox, created };
+}
+
+const plan = {
+  summary: 'Two members.',
+  members: [
+    { name: 'api', task: 'Endpoint.', owns: ['src/api/**'] },
+    { name: 'web', task: 'Form.', owns: ['web'] },
+    { name: 'docs', task: 'Docs.' },
+  ],
+};
+
+describe('Director tools', () => {
+  it('proposes a plan within the cap, and starts nothing before approval', async () => {
+    const t = await setup('Plan One', 3);
+    expect((await t.call('propose_plan', { members: [] })).isError).toBe(true);
+    const tooBig = await setup('Plan Two', 2);
+    expect((await tooBig.call('propose_plan', plan)).text).toMatch(/at most 2/);
+    expect((await t.call('propose_plan', plan)).isError).toBeFalsy();
+    expect(t.missions.get(t.mission.id)).toMatchObject({
+      approved: false,
+      owners: [
+        { path: 'src/api/**', member: 'api' },
+        { path: 'web', member: 'web' },
+      ],
+    });
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(/not approved/);
+    expect(await t.missions.readLog(t.mission.id)).toContainEqual(
+      expect.objectContaining({
+        kind: 'plan',
+        text: expect.stringMatching(/^Plan proposed: api, web, docs/),
+      }),
+    );
+  });
+
+  it('starts approved members from the Director branch, once each, within the cap', async () => {
+    const t = await setup('Crew Run', 2);
+    const two = { summary: '', members: plan.members.slice(0, 2) };
+    await t.call('propose_plan', two);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    expect((await t.call('start_member', { name: 'nobody' })).text).toMatch(
+      /not in the approved plan/,
+    );
+    const started = await t.call('start_member', { name: 'API' });
+    expect(started.isError).toBeFalsy();
+    const opts = t.created.at(-1) as CreateOptions;
+    expect(opts).toMatchObject({
+      name: 'api',
+      task: 'Endpoint.',
+      constellation: { id: t.mission.id, name: 'Crew Run' },
+      worktree: { branch: 'constellation/crew-run/api', base: 'constellation/crew-run/landing' },
+    });
+    expect(opts.role).toBeUndefined();
+    expect(opts.prompt).toContain('You own: src/api/**.');
+    expect(existsSync(opts.worktree?.path as string)).toBe(true);
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(/already running/);
+    await t.call('start_member', { name: 'web' });
+    // A new plan while two still run: its member waits for a free place.
+    await t.call('propose_plan', { summary: '', members: [plan.members[2]] });
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    expect((await t.call('start_member', { name: 'docs' })).text).toMatch(
+      /the most this mission allows/,
+    );
+  });
+
+  it('sends only to an idle or done member, moves ownership, stops, and logs', async () => {
+    const t = await setup('Steer', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'api' });
+    const api = t.flights.at(-1) as FlightInfo;
+    expect((await t.call('send_member', { name: 'api', text: 'Go on.' })).text).toMatch(
+      /is working/,
+    );
+    api.status = 'done';
+    expect((await t.call('send_member', { name: 'api', text: 'Go on.' })).isError).toBeFalsy();
+    expect(t.prompts).toEqual([{ id: api.id, text: 'Go on.' }]);
+    expect((await t.call('set_owner', { path: '../x', member: 'api' })).isError).toBe(true);
+    await t.call('set_owner', { path: 'web', member: 'api' });
+    await t.call('set_owner', { path: 'src/api/**' });
+    expect(t.missions.get(t.mission.id)?.owners).toEqual([{ path: 'web', member: 'api' }]);
+    expect((await t.call('stop_member', { name: 'api' })).isError).toBeFalsy();
+    expect(api.stopped).toBe(true);
+    await t.call('log', { text: 'Merged api.' });
+    const status = JSON.parse((await t.call('crew_status')).text);
+    expect(status.members.map((m: { name: string; status: string }) => [m.name, m.status])).toEqual(
+      [
+        ['api', 'stopped'],
+        ['web', 'not started'],
+        ['docs', 'not started'],
+      ],
+    );
+    expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
+  });
+
+  it('refuses a member using a Director tool', async () => {
+    const t = await setup('Guard', 3);
+    const member = { ...t.me, role: undefined, id: 'member' } as FlightInfo;
+    const out = await callDirectorTool(t.s, member, 'crew_status', {});
+    expect(out).toMatchObject({ isError: true });
+  });
+});
+
+describe('DirectorInbox', () => {
+  it('holds notes until the Director is idle or done, then sends them together', async () => {
+    const t = await setup('Inbox', 3);
+    wireDirectorNotes(t.registry, t.missions, t.inbox);
+    t.inbox.tell(t.mission.id, 'One.');
+    expect(t.prompts).toEqual([]);
+    t.me.status = 'done';
+    // The fake hands out copies, so update the flight it lists.
+    (t.flights.find((f) => f.id === t.me.id) as FlightInfo).status = 'done';
+    t.inbox.tell(t.mission.id, 'Two.');
+    expect(t.prompts).toEqual([
+      { id: t.me.id, text: '[FlightDirector] One.\n[FlightDirector] Two.' },
+    ]);
+    expect(t.inbox.queued(t.mission.id)).toEqual([]);
+  });
+
+  it('tells the Director when a member finishes a turn or ends', async () => {
+    const t = await setup('Notes', 3);
+    wireDirectorNotes(t.registry, t.missions, t.inbox);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'web' });
+    const web = t.flights.at(-1) as FlightInfo;
+    t.hook(web.id, { hook_event_name: 'Stop', last_assistant_message: 'Built   the form.' });
+    expect(t.inbox.queued(t.mission.id)).toEqual(['web finished a turn: Built the form.']);
+    Object.assign(web, { exit: { exitCode: 1 }, status: 'error' });
+    t.change();
+    expect(t.inbox.queued(t.mission.id)).toContain('web exited (code 1).');
+  });
+});

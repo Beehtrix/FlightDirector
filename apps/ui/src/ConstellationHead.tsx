@@ -1,6 +1,7 @@
 import { type ConstellationRef, type FlightInfo, landingBranch, type Overlap } from '@fd/shared';
 import { useState } from 'react';
-import { noteLine, overlapCount } from './constellation';
+import { missionPhaseText, noteLine, overlapCount } from './constellation';
+import { PlanCard } from './PlanCard';
 import { useBoard } from './store';
 
 const NO_NOTES: never[] = [];
@@ -15,13 +16,20 @@ export function ConstellationHead({
   base,
   members,
   overlaps,
+  onApprovePlan,
+  onChangePlan,
 }: {
   constellation: ConstellationRef;
   base: string | null;
   members: readonly FlightInfo[];
   overlaps: ReadonlyMap<string, readonly Overlap[]>;
+  /** A mission's plan card (docs/SPEC.md, Flight Director, step 2). */
+  onApprovePlan: (missionId: string) => Promise<void>;
+  onChangePlan: (missionId: string, text: string) => Promise<void>;
 }) {
   const notes = useBoard((s) => s.boardNotes[constellation.id] ?? NO_NOTES);
+  // A constellation led by a Flight Director is a mission.
+  const mission = useBoard((s) => s.missions.find((m) => m.id === constellation.id));
   const [open, setOpen] = useState(false);
   const shared = overlapCount(members, overlaps);
   const conflicted = members.filter((f) => !f.merged && f.conflicts?.length).length;
@@ -31,12 +39,30 @@ export function ConstellationHead({
     <>
       <div
         className="constellation-head"
-        title={`Constellation ${constellation.name}${base ? `, from ${base}` : ''}\nFinished members merge into ${landing}`}
+        title={
+          mission
+            ? `Mission ${mission.name}: ${mission.goal}\nThe work lands on ${mission.base}`
+            : `Constellation ${constellation.name}${base ? `, from ${base}` : ''}\nFinished members merge into ${landing}`
+        }
       >
         <span className="constellation-name">{constellation.name}</span>
-        {base && <span className="constellation-base">from {base}</span>}
+        {(mission?.base ?? base) && (
+          <span className="constellation-base">on {mission?.base ?? base}</span>
+        )}
         <span className="count">{members.length}</span>
       </div>
+      {mission && (
+        <div className={`mission-phase phase-${mission.phase}`} aria-live="polite">
+          {missionPhaseText(mission)}
+        </div>
+      )}
+      {mission?.phase === 'approval' && (
+        <PlanCard
+          mission={mission}
+          onApprove={() => onApprovePlan(mission.id)}
+          onChange={(text) => onChangePlan(mission.id, text)}
+        />
+      )}
       <div className="constellation-status">
         {shared > 0 && (
           <span

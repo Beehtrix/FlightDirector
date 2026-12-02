@@ -11,6 +11,7 @@ import {
   type LaunchWorktree,
   LayoutsState,
   landingBranch,
+  MissionChangeRequest,
   mergeable,
   PromptFlightsRequest,
   type PromptFlightsResponse,
@@ -25,6 +26,12 @@ import {
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { handleMcp, NoteBoard } from './board.js';
+import {
+  callDirectorTool,
+  DirectorInbox,
+  type DirectorServices,
+  wireDirectorNotes,
+} from './director.js';
 import type { FileService } from './files.js';
 import {
   FlightError,
@@ -32,7 +39,7 @@ import {
   type Subscriber,
   UnknownFlightError,
 } from './flights.js';
-import { type GitService, RequestError } from './git.js';
+import { type GitService, RequestError, runGit } from './git.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MergeService } from './merge.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
@@ -83,6 +90,27 @@ export interface DaemonServices {
   missions?: MissionService;
 }
 
+/** What a Director's tools run with: the app's services, and starting a flight as the API does. */
+function directorServices(
+  services: DaemonServices & { missions: MissionService },
+): DirectorServices {
+  const { registry, recent } = services;
+  return {
+    registry,
+    missions: services.missions,
+    worktrees: services.worktrees,
+    settings: services.settings,
+    runGit,
+    create: async (cwd, options) => {
+      const flight = registry.create(cwd, options);
+      await recent
+        .add(recentFolder(flight))
+        .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
+      return flight;
+    },
+  };
+}
+
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
   const services = {
     ...given,
@@ -90,6 +118,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     merges: given.merges ?? new MergeService(),
     missions: given.missions ?? new MissionService(null, null),
   };
+  const inbox = new DirectorInbox(given.registry, services.missions);
+  const full = { ...services, inbox };
+  wireDirectorNotes(given.registry, services.missions, inbox);
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -108,7 +139,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   );
   resume.onSaved(() => registry.announce({ type: 'resume-unsaved', unsaved: false }));
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, services).catch((err: unknown) => {
+    handleHttp(req, res, token, full).catch((err: unknown) => {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
@@ -197,7 +228,12 @@ async function handleHttp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   token: string,
-  services: DaemonServices & { notes: NoteBoard; merges: MergeService; missions: MissionService },
+  services: DaemonServices & {
+    notes: NoteBoard;
+    merges: MergeService;
+    missions: MissionService;
+    inbox: DirectorInbox;
+  },
 ): Promise<void> {
   const { registry, layouts, resume, git, settings, files, launches, worktrees, recent, merges } =
     services;
@@ -264,11 +300,18 @@ async function handleHttp(
       });
       return;
     }
-    const answer = handleMcp(message, {
+    const answer = await handleMcp(message, {
       me,
       flights: registry.list(),
       notes: services.notes,
       now: Date.now(),
+      // A mission's Director also runs its crew (docs/SPEC.md, Flight Director, step 2).
+      ...(me.role === 'director'
+        ? {
+            director: (tool: string, args: Record<string, unknown>) =>
+              callDirectorTool(directorServices(services), me, tool, args),
+          }
+        : {}),
     });
     if (answer === null) res.writeHead(202).end();
     else sendJson(res, 200, answer);
@@ -355,6 +398,46 @@ async function handleHttp(
       if (!(err instanceof RequestError)) throw err;
       sendJson(res, 400, { error: err.message });
     }
+    return;
+  }
+
+  // The plan card: approve the Director's plan, or ask for changes (docs/SPEC.md, Flight
+  // Director, step 2). Only the app can approve; no flight token reaches here.
+  const planMatch = /^\/missions\/([^/]+)\/(approve|change)$/.exec(pathname);
+  if (planMatch && req.method === 'POST') {
+    const id = decodeURIComponent(planMatch[1] as string);
+    const mission = services.missions.get(id);
+    if (!mission) {
+      sendJson(res, 404, { error: `no mission with id ${id}` });
+      return;
+    }
+    if (planMatch[2] === 'approve') {
+      if (!mission.plan) {
+        sendJson(res, 409, { error: 'the Director has not proposed a plan yet' });
+        return;
+      }
+      if (!mission.approved) {
+        await services.missions.update(id, (r) => ({ ...r, approved: true }));
+        await services.missions.log(id, { kind: 'plan', text: 'You approved the plan.' });
+        services.inbox.tell(id, 'The user approved the plan. Start its members with start_member.');
+      }
+    } else {
+      const body = await readJson(req, res, MissionChangeRequest);
+      if (!body) return;
+      await services.missions.log(id, {
+        kind: 'plan',
+        text: `You asked for changes: ${body.text}`,
+      });
+      services.inbox.tell(
+        id,
+        `The user wants changes to the plan: ${body.text}\nPropose the changed plan with propose_plan.`,
+      );
+    }
+    sendJson(
+      res,
+      200,
+      missionList(services).find((m) => m.id === id),
+    );
     return;
   }
 
