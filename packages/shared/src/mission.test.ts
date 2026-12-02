@@ -231,6 +231,14 @@ describe('missions', () => {
     expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
   });
 
+  it('tells the Director how notes, full reports, and held prompts reach it', () => {
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toContain('`<member> left a note: <text>` when a member posts a note');
+    expect(brief).toContain('read_notes reads them all');
+    expect(brief).toContain("member_report(name) returns that member's last message in full");
+    expect(brief).toContain('answers `held until <member> finishes its turn`');
+  });
+
   it('tells the Director to say what is left after landing, and to offer to do it', () => {
     const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
     expect(brief).toMatch(/7\. After landing, tell the user what is left for them/);
