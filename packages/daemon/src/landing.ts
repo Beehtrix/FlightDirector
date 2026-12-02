@@ -1,15 +1,23 @@
 // Landing a mission (docs/SPEC.md, Flight Director, step 6): the Director's branch moves the base
 // forward, fast-forward only, once every member is merged and the work is tested; then the crew's
 // worktrees and branches are cleaned up. Fixed argument arrays, never a push, never a force.
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { type FlightInfo, landingBranch, memberBranch } from '@fd/shared';
 import { execGit, type GitExec } from './git.js';
 import { type MissionRecord, missionFlights } from './missions.js';
-import { parseWorktreeList } from './worktrees.js';
+import { type ListedWorktree, parseWorktreeList } from './worktrees.js';
 
 /** What landing did, or why it did not. */
 export type LandResult =
   | { landed: true; commits: number; base: string; how: 'checkout' | 'ref' }
   | { landed: false; reason: string };
+
+/**
+ * A mission as landing reads it. `directorStopped` holds the ids of the member flights the
+ * Director stopped with stop_member, which is the only place that adds to it.
+ */
+export type LandingMission = MissionRecord & { directorStopped?: readonly string[] };
 
 const live = (f: FlightInfo) => f.exit === null;
 const busy = (f: FlightInfo) =>
@@ -48,17 +56,57 @@ export class LandingService {
     return r.code === 0;
   }
 
-  /** The worktree that has `branch` checked out, if any. */
-  async #checkout(repo: string, branch: string): Promise<string | null> {
-    const listed = parseWorktreeList(await this.#ok(repo, ['worktree', 'list', '--porcelain']));
-    return listed.find((w) => w.branch === branch)?.path ?? null;
+  async #worktrees(repo: string): Promise<ListedWorktree[]> {
+    return parseWorktreeList(await this.#ok(repo, ['worktree', 'list', '--porcelain']));
+  }
+
+  /**
+   * The worktree where a rebase or a bisect of `branch` is in progress, if any. Git lists such a
+   * worktree as detached, though the branch is still its own: the rebase writes the branch when
+   * it finishes, and ending the bisect checks it out again. Read from the files git keeps for
+   * them (`rebase-merge/head-name`, `rebase-apply/head-name`, `BISECT_START`).
+   */
+  async #midway(
+    listed: readonly ListedWorktree[],
+    branch: string,
+  ): Promise<{ path: string; what: 'rebase' | 'bisect' } | null> {
+    for (const w of listed) {
+      if (w.branch !== null) continue;
+      // A worktree whose folder is gone cannot be answered for, and has nothing in progress.
+      const r = await this.#git(w.path, [
+        'rev-parse',
+        '--git-path',
+        'rebase-merge/head-name',
+        '--git-path',
+        'rebase-apply/head-name',
+        '--git-path',
+        'BISECT_START',
+      ]).catch(() => null);
+      if (r?.code !== 0) continue;
+      const files = r.stdout.split(/\r?\n/).filter(Boolean);
+      for (const [i, file] of files.entries()) {
+        const text = await readFile(path.resolve(w.path, file), 'utf8').catch(() => null);
+        if (text?.trim().replace(/^refs\/heads\//, '') === branch) {
+          return { path: w.path, what: i < 2 ? 'rebase' : 'bisect' };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** A worktree whose HEAD is the commit `tip`, if any. */
+  async #at(listed: readonly ListedWorktree[], tip: string): Promise<string | null> {
+    for (const w of listed) {
+      if ((await this.#has(w.path, 'HEAD').catch(() => null)) === tip) return w.path;
+    }
+    return null;
   }
 
   /**
    * Move the base to the Director's branch, fast-forward only, if everything is ready; otherwise
    * say what to do first. Nothing is changed unless it lands.
    */
-  async land(mission: MissionRecord, flights: readonly FlightInfo[]): Promise<LandResult> {
+  async land(mission: LandingMission, flights: readonly FlightInfo[]): Promise<LandResult> {
     const refuse = (reason: string): LandResult => ({ landed: false, reason });
     const { director, members } = missionFlights(mission.id, flights);
     const working = members.filter(busy).map((m) => m.name ?? m.id);
@@ -81,8 +129,9 @@ export class LandingService {
       }
     }
 
-    // Every member's work must be in the Director's branch, unless the Director stopped it: the
-    // plan's members, and any that started under an earlier plan the Director has replaced since.
+    // Every member's work must be in the Director's branch, unless the Director stopped it with
+    // stop_member (a member the user stopped still holds the landing back): the plan's members,
+    // and any that started under an earlier plan the Director has replaced since.
     const names = new Map<string, string>();
     for (const name of [
       ...(mission.plan?.members.map((m) => m.name) ?? []),
@@ -96,7 +145,7 @@ export class LandingService {
       if (!(await this.#has(repo, `refs/heads/${branch}`))) continue;
       if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) continue;
       const flight = members.filter((f) => (f.name ?? '').toLowerCase() === key).at(-1);
-      if (flight?.stopped) continue;
+      if (flight?.stopped && mission.directorStopped?.includes(flight.id)) continue;
       unmerged.push(name);
     }
     if (unmerged.length) {
@@ -117,7 +166,8 @@ export class LandingService {
       Number((await this.#ok(repo, ['rev-list', '--count', `${baseTip}..${tip}`])).trim()) || 0;
     if (commits === 0) return refuse(`Your branch has nothing that is not in ${mission.base} yet.`);
 
-    const checkout = await this.#checkout(repo, mission.base);
+    const listed = await this.#worktrees(repo);
+    const checkout = listed.find((w) => w.branch === mission.base)?.path ?? null;
     if (checkout) {
       // Tracked files only: a fast-forward never touches an untracked file, and git itself
       // refuses (below) if it would have to overwrite one.
@@ -134,6 +184,14 @@ export class LandingService {
         );
       return { landed: true, commits, base: mission.base, how: 'checkout' };
     }
+    // A checkout in the middle of a rebase or a bisect looks detached, but the base is still its
+    // branch: moving the ref under it would be undone or mixed up when that finishes.
+    const midway = await this.#midway(listed, mission.base);
+    if (midway) {
+      return refuse(
+        `The user's checkout of ${mission.base} (${midway.path}) is in the middle of a ${midway.what}. FlightDirector does not move ${mission.base} under it: tell the user, and land again once they have finished or aborted it.`,
+      );
+    }
     // Checked out nowhere: move the ref, only if it is still where it was.
     await this.#ok(repo, ['update-ref', baseRef, tip, baseTip]);
     return { landed: true, commits, base: mission.base, how: 'ref' };
@@ -141,15 +199,22 @@ export class LandingService {
 
   /**
    * After landing: delete the mission's branches that are merged into the base, with `git branch
-   * -d` (which refuses an unmerged one), from the base's checkout when there is one. Resolves to
-   * the branches deleted and the ones kept, with why.
+   * -d` (which refuses an unmerged one), from the base's checkout when there is one. `git branch
+   * -d` judges a branch against the HEAD of the folder it runs in, so when the base is checked out
+   * nowhere, a branch is judged against the base here first, and then deleted from a worktree
+   * whose HEAD is the base's commit (after a landing, the Director's). With no such worktree, git
+   * deletes only what is also in the main folder's HEAD; the rest is kept. Resolves to the
+   * branches deleted and the ones kept, with why.
    */
   async deleteBranches(
     mission: MissionRecord,
     started: readonly string[],
     landing = true,
   ): Promise<{ deleted: string[]; kept: string[] }> {
-    const where = (await this.#checkout(mission.repo, mission.base)) ?? mission.repo;
+    const listed = await this.#worktrees(mission.repo);
+    const checkout = listed.find((w) => w.branch === mission.base)?.path ?? null;
+    const baseTip = checkout ? null : await this.#has(mission.repo, `refs/heads/${mission.base}`);
+    const where = checkout ?? (baseTip && (await this.#at(listed, baseTip))) ?? mission.repo;
     const branches = [
       ...new Set([
         ...started.map((n) => memberBranch(mission.name, n)),
@@ -161,9 +226,20 @@ export class LandingService {
     const kept: string[] = [];
     for (const b of branches) {
       if (!(await this.#has(mission.repo, `refs/heads/${b}`))) continue;
+      if (
+        !checkout &&
+        !(baseTip && (await this.#ancestor(mission.repo, `refs/heads/${b}`, baseTip)))
+      ) {
+        kept.push(`${b} (not fully merged into ${mission.base})`);
+        continue;
+      }
       const r = await this.#git(where, ['branch', '-d', b]);
       if (r.code === 0) deleted.push(b);
-      else kept.push(`${b} (${r.stderr.trim().split('\n')[0] || 'git would not delete it'})`);
+      else if (!checkout && /not fully merged/.test(r.stderr)) {
+        kept.push(
+          `${b} (it is in ${mission.base}, but git only deletes it from a folder that has ${mission.base}'s commit checked out)`,
+        );
+      } else kept.push(`${b} (${r.stderr.trim().split('\n')[0] || 'git would not delete it'})`);
     }
     return { deleted, kept };
   }
