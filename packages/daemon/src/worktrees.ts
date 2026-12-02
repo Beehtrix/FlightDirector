@@ -154,12 +154,21 @@ export class WorktreeService {
     };
   }
 
-  /** Whether `repo` has a local branch of this name. */
-  hasBranch(repo: string, branch: string): Promise<boolean> {
-    return this.#run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(
-      () => true,
-      () => false,
-    );
+  /**
+   * The local branches of `repo` named `pattern`, or under it when it names a folder of branches
+   * (`constellation/refunds/`), exactly as git spells them. Unlike rev-parse, which on Windows
+   * also finds `main` when asked for `Main`, a name is only listed in its own case.
+   */
+  async branches(repo: string, pattern: string): Promise<string[]> {
+    const out = await this.#run(repo, [
+      'for-each-ref',
+      '--format=%(refname)',
+      `refs/heads/${pattern}`,
+    ]);
+    return out
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((ref) => ref.replace(/^refs\/heads\//, ''));
   }
 
   /** The worktrees of `repo` that have one of these branches checked out. */

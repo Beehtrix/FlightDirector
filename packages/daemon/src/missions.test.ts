@@ -261,6 +261,14 @@ describe('startMission', () => {
     expect(third.mission.name).toBe('Again 3');
   });
 
+  it("takes the next free name when only a member's branch is left", async () => {
+    const { s, create } = services();
+    // A landed mission was cleaned up, but one member's unmerged branch was kept.
+    git(repo, 'branch', 'constellation/leftover/api', 'main');
+    const out = await startMission(s, { repo, goal: 'One.', name: 'Leftover' }, create);
+    expect(out.mission.name).toBe('Leftover 2');
+  });
+
   it('refuses a written crew whose members would share a branch', async () => {
     const { s, create, created } = services();
     const crew = {
