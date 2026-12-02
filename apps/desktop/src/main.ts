@@ -1,5 +1,6 @@
 // Electron main: starts the daemon, opens the board, and wires the tray, Houston, hotkeys,
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { DaemonConnection } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
@@ -195,7 +196,15 @@ app
     ipcMain.on('fd:open-flight-folder', async (event, raw: unknown) => {
       if (!fromWindow(event, win.webContents) || !isPopoutId(raw)) return;
       const flight = (await daemonFlights(connection))?.find((f) => f.id === raw);
-      if (flight) void shell.openPath(flight.cwd);
+      if (!flight || !path.isAbsolute(flight.cwd)) return;
+      // Only a folder that is still there. Asked to open a path that is gone, Windows tries the
+      // name with each program extension, so a removed worktree "x" beside an "x.cmd" would run
+      // that file instead.
+      const isFolder = await stat(flight.cwd).then(
+        (s) => s.isDirectory(),
+        () => false,
+      );
+      if (isFolder) void shell.openPath(flight.cwd);
     });
 
     const tray = createTray(win, () => void requestQuit());
