@@ -1,6 +1,15 @@
-import type { FlightStatus } from '@fd/shared';
+import type { FlightStatus, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { nextStatus, type StatusEvent } from './status.js';
+import {
+  ASK_TOOL,
+  callOf,
+  MAX_WAITING,
+  nextStatus,
+  nextWaiting,
+  type StatusEvent,
+  type WaitingCall,
+  withoutCall,
+} from './status.js';
 
 const hook = (hook_event_name: string, extra: Record<string, unknown> = {}): StatusEvent => ({
   type: 'hook',
@@ -108,10 +117,17 @@ describe('every status against every event', () => {
     ['a question', hook('PreToolUse', { tool_name: 'AskUserQuestion' }), all('needs-you')],
     ['PreToolUse', hook('PreToolUse', { tool_name: 'Bash' }), { 'needs-you': 'working' }],
     ['PostToolUse', hook('PostToolUse', { tool_name: 'Bash' }), { 'needs-you': 'working' }],
+    [
+      'PostToolUseFailure',
+      hook('PostToolUseFailure', { tool_name: 'Bash' }),
+      { 'needs-you': 'working' },
+    ],
+    ['PostToolBatch', hook('PostToolBatch'), { 'needs-you': 'working' }],
     ['Stop', hook('Stop'), all('done')],
     ['SessionEnd', hook('SessionEnd'), {}],
-    ['PermissionRequest', hook('PermissionRequest'), {}],
+    ['PermissionRequest', hook('PermissionRequest', { tool_name: 'Bash' }), all('needs-you')],
     ['seen', { type: 'seen' }, { done: 'idle' }],
+    ['a permission answered in the app', { type: 'answered' }, { 'needs-you': 'working' }],
     ['a clean exit', { type: 'exit', exitCode: 0 }, all('exited')],
     ['a crash', { type: 'exit', exitCode: 3 }, all('error')],
     ['an exit after Stop', { type: 'exit', exitCode: 3, stopped: true }, all('exited')],
@@ -123,6 +139,124 @@ describe('every status against every event', () => {
     // Nothing moves a flight that has ended.
     expect(nextStatus('exited', event)).toBe('exited');
     expect(nextStatus('error', event)).toBe('error');
+  });
+});
+
+describe('calls waiting on the user', () => {
+  const payload = (hook_event_name: string, extra: Record<string, unknown> = {}): HookPayload => ({
+    hook_event_name,
+    ...extra,
+  });
+  const bash = (command: string) => ({ tool_name: 'Bash', tool_input: { command } });
+  /** Feed hook events in turn, as the registry does: the waiting calls first, then the status. */
+  function run(events: HookPayload[], from: FlightStatus = 'working') {
+    let status = from;
+    let waiting: readonly WaitingCall[] = [];
+    for (const p of events) {
+      waiting = nextWaiting(waiting, p);
+      status = nextStatus(status, { type: 'hook', payload: p }, waiting.length);
+      if (status !== 'needs-you') waiting = [];
+    }
+    return { status, waiting: waiting.length };
+  }
+
+  it("goes to needs-you on a PermissionRequest and back on that call's PostToolUse", () => {
+    const ask = payload('PermissionRequest', bash('git push'));
+    expect(run([ask])).toEqual({ status: 'needs-you', waiting: 1 });
+    expect(run([ask, payload('PostToolUse', bash('git push'))])).toEqual({
+      status: 'working',
+      waiting: 0,
+    });
+    // Allowed, then the tool failed: it ran, so nothing waits.
+    expect(run([ask, payload('PostToolUseFailure', bash('git push'))]).status).toBe('working');
+  });
+
+  it('stays needs-you while one call still waits and another finishes (#174)', () => {
+    const events = [
+      payload('PermissionRequest', bash('git push')),
+      // A parallel call, or a subagent's: allowed without a prompt, it starts and finishes.
+      payload('PreToolUse', { tool_name: 'Read', tool_input: { file_path: 'a.ts' } }),
+      payload('PostToolUse', { tool_name: 'Read', tool_input: { file_path: 'a.ts' } }),
+      // The same tool with another input is another call.
+      payload('PostToolUse', bash('git status')),
+      payload('PostToolBatch', { agent_id: 'sub-1' }),
+    ];
+    expect(run(events)).toEqual({ status: 'needs-you', waiting: 1 });
+    expect(run([...events, payload('PostToolUse', bash('git push'))]).status).toBe('working');
+  });
+
+  it('waits for every call that asked', () => {
+    const first = payload('PermissionRequest', bash('git push'));
+    const second = payload('PermissionRequest', { ...bash('rm -rf dist'), agent_id: 'sub-1' });
+    expect(run([first, second, payload('PostToolUse', bash('git push'))])).toEqual({
+      status: 'needs-you',
+      waiting: 1,
+    });
+    expect(
+      run([
+        first,
+        second,
+        payload('PostToolUse', bash('git push')),
+        payload('PostToolUse', bash('rm -rf dist')),
+      ]).status,
+    ).toBe('working');
+  });
+
+  it("takes a denied call off at the end of its agent's batch, since it sends no PostToolUse", () => {
+    const main = payload('PermissionRequest', bash('git push'));
+    const sub = payload('PermissionRequest', { ...bash('rm -rf dist'), agent_id: 'sub-1' });
+    expect(run([main, payload('PostToolBatch')])).toEqual({ status: 'working', waiting: 0 });
+    // The main agent's batch says nothing about a subagent's call, and the other way round.
+    expect(run([main, sub, payload('PostToolBatch')])).toEqual({ status: 'needs-you', waiting: 1 });
+    expect(run([main, sub, payload('PostToolBatch', { agent_id: 'sub-1' })]).waiting).toBe(1);
+    expect(run([main, sub, payload('PostToolBatch', { agent_id: 'sub-2' })]).waiting).toBe(2);
+  });
+
+  it('keeps a question waiting while other calls run, and counts it once', () => {
+    const question = { tool_name: ASK_TOOL, tool_input: { questions: ['Which one?'] } };
+    const asked = [payload('PreToolUse', question), payload('PermissionRequest', question)];
+    expect(run(asked)).toEqual({ status: 'needs-you', waiting: 1 });
+    expect(run([...asked, payload('PostToolUse', bash('ls'))]).status).toBe('needs-you');
+    expect(run([...asked, payload('PostToolUse', question)])).toEqual({
+      status: 'working',
+      waiting: 0,
+    });
+  });
+
+  it('ends with the turn, and a prompt notification alone clears on the next tool event', () => {
+    const ask = payload('PermissionRequest', bash('git push'));
+    expect(run([ask, payload('Stop')])).toEqual({ status: 'done', waiting: 0 });
+    expect(run([ask, payload('UserPromptSubmit')])).toEqual({ status: 'working', waiting: 0 });
+    const idle = payload('Notification', { notification_type: 'idle_prompt' });
+    expect(run([ask, idle])).toEqual({ status: 'done', waiting: 0 });
+    // No PermissionRequest was heard (an MCP form, an older Claude Code): nothing is tracked.
+    const form = payload('Notification', { notification_type: 'elicitation_dialog' });
+    expect(run([form, payload('PostToolUse', bash('ls'))]).status).toBe('working');
+    // With one heard, the notification that follows it changes nothing.
+    const prompt = payload('Notification', { notification_type: 'permission_prompt' });
+    expect(run([ask, prompt, payload('PostToolUse', bash('ls'))]).status).toBe('needs-you');
+  });
+
+  it('takes a call off when it is answered in the app, and keeps no more than MAX_WAITING', () => {
+    const ask = payload('PermissionRequest', bash('git push'));
+    const waiting = nextWaiting(nextWaiting([], ask), payload('PermissionRequest', bash('ls')));
+    expect(nextStatus('needs-you', { type: 'answered' }, withoutCall(waiting, ask).length)).toBe(
+      'needs-you',
+    );
+    expect(
+      withoutCall(withoutCall(waiting, ask), payload('PermissionRequest', bash('ls'))),
+    ).toEqual([]);
+    // Nothing changed: the same array, so the registry can tell.
+    expect(nextWaiting(waiting, payload('PreToolUse', bash('pwd')))).toBe(waiting);
+    expect(withoutCall(waiting, payload('PostToolUse', bash('pwd')))).toBe(waiting);
+
+    let many: readonly WaitingCall[] = [];
+    for (let i = 0; i < MAX_WAITING + 10; i++) {
+      many = nextWaiting(many, payload('PermissionRequest', bash(`echo ${i}`)));
+    }
+    expect(many).toHaveLength(MAX_WAITING);
+    // A digest, not the input: a Write's whole file is not kept.
+    expect(callOf(payload('PermissionRequest', bash('x'.repeat(100_000)))).input).toHaveLength(64);
   });
 });
 

@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
+import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitWatch, isIgnored, type WatchFn, wireGitWatch } from './git-watch.js';
+import { GitWatch, isIgnored, linkedGitDir, type WatchFn, wireGitWatch } from './git-watch.js';
 
 describe('isIgnored', () => {
   it('ignores object storage, logs, dependencies, and build output', () => {
@@ -41,7 +42,7 @@ class FakeWatcher extends EventEmitter {
   }
 }
 
-function setup(roots: Record<string, string | null>) {
+function setup(roots: Record<string, string | null>, gitDirs: Record<string, string> = {}) {
   const watchers = new Map<string, FakeWatcher>();
   const watch: WatchFn = (dir, listener) => {
     const w = new FakeWatcher();
@@ -54,9 +55,37 @@ function setup(roots: Record<string, string | null>) {
     async (cwd) => roots[cwd] ?? null,
     (id) => changed.push(id),
     watch,
+    [],
+    async (root) => gitDirs[root] ?? null,
   );
   return { gw, watchers, changed };
 }
+
+describe('linkedGitDir', () => {
+  const root = 'C:\\Users\\Jane Doe\\.flights\\repo\\api';
+
+  it("reads a linked worktree's git folder from its .git file", async () => {
+    const read = async (file: string) => {
+      expect(file).toBe(`${root}\\.git`);
+      return 'gitdir: C:/Users/Jane Doe/repo/.git/worktrees/api\n';
+    };
+    expect(await linkedGitDir(root, read)).toBe(
+      path.resolve('C:/Users/Jane Doe/repo/.git/worktrees/api'),
+    );
+    // A submodule's is relative to its own folder.
+    expect(await linkedGitDir(root, async () => 'gitdir: ../.git/modules/api')).toBe(
+      path.resolve(root, '../.git/modules/api'),
+    );
+  });
+
+  it('is null for an ordinary checkout, whose .git is a folder, and for anything else', async () => {
+    const folder = async () => {
+      throw Object.assign(new Error('EISDIR'), { code: 'EISDIR' });
+    };
+    expect(await linkedGitDir(root, folder)).toBeNull();
+    expect(await linkedGitDir(root, async () => 'not a git file')).toBeNull();
+  });
+});
 
 describe('GitWatch', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -136,6 +165,60 @@ describe('GitWatch', () => {
     expect(watchers.get('C:\\r')?.closed).toBe(false);
     gw.untrack('f2');
     expect(watchers.get('C:\\r')?.closed).toBe(true);
+  });
+
+  it("watches a linked worktree's git folder too, so a commit there refreshes the panel", async () => {
+    const root = 'C:\\.flights\\r\\api';
+    const gitDir = 'C:\\r\\.git\\worktrees\\api';
+    const { gw, watchers, changed } = setup({ [root]: root }, { [root]: gitDir });
+    await gw.track('f1', root);
+    expect([...watchers.keys()]).toEqual([root, gitDir]);
+
+    const w = watchers.get(gitDir) as FakeWatcher;
+    // Its logs change with every commit and say nothing new.
+    w.emit('change', 'logs\\HEAD');
+    vi.advanceTimersByTime(1000);
+    expect(changed).toEqual([]);
+    w.emit('change', 'index');
+    w.emit('change', 'HEAD');
+    watchers.get(root)?.emit('change', 'src\\x.ts');
+    vi.advanceTimersByTime(500);
+    expect(changed).toEqual(['f1']);
+
+    gw.untrack('f1');
+    expect(watchers.get(root)?.closed).toBe(true);
+    expect(w.closed).toBe(true);
+  });
+
+  it('starts no watch for a flight untracked while its repo was looked at', async () => {
+    const watchers: string[] = [];
+    let release = (_dir: string | null) => {};
+    const read = new Promise<string | null>((resolve) => {
+      release = resolve;
+    });
+    let asked = () => {};
+    const reading = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    const gw = new GitWatch(
+      async () => 'C:\\r',
+      () => {},
+      (dir) => {
+        watchers.push(dir);
+        return new FakeWatcher();
+      },
+      [],
+      () => {
+        asked();
+        return read;
+      },
+    );
+    const tracking = gw.track('f1', 'C:\\r');
+    await reading;
+    gw.untrack('f1');
+    release(null);
+    await tracking;
+    expect(watchers).toEqual([]);
   });
 
   it('pokes one flight at once (the Stop hook) and skips folders outside any repo', async () => {

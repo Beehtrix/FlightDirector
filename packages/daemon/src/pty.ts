@@ -42,12 +42,10 @@ export function createClaudeSpawner({
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
     const mcpFile = path.join(hooksDir, `${flightId}.mcp.json`);
     // Find claude first, so a missing one leaves no settings file behind.
-    const { file, args: spawnArgs } = resolve([
-      '--settings',
-      settingsFile,
-      ...(board ? ['--mcp-config', mcpFile] : []),
-      ...args,
-    ]);
+    const { file, args: spawnArgs } = resolve(
+      ['--settings', settingsFile, ...(board ? ['--mcp-config', mcpFile] : []), ...args],
+      cwd,
+    );
     writeFileSync(
       settingsFile,
       JSON.stringify(hookSettings(`${base}/hooks/${flightId}`, board), null, 2),

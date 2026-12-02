@@ -1,17 +1,21 @@
+import { createHash } from 'node:crypto';
 import type { FlightStatus, HookPayload } from '@fd/shared';
 
 export type StatusEvent =
   | { type: 'hook'; payload: HookPayload }
   /** The user focused the flight in the UI. */
   | { type: 'seen' }
+  /** A permission the flight asked for was answered in the app (a mission's card or rule). */
+  | { type: 'answered' }
   /** The PTY ended; `stopped` when the user stopped the flight, so the kill is not an error. */
   | { type: 'exit'; exitCode: number; stopped?: boolean };
 
 /**
  * The one place flight status changes (see docs/SPEC.md, Status model). Pure: the registry
- * feeds it every hook event, "seen" intent, and PTY exit.
+ * feeds it every hook event, "seen" intent, and PTY exit. `waiting` is how many of the flight's
+ * calls still wait on the user once this event is counted (see nextWaiting).
  */
-export function nextStatus(current: FlightStatus, event: StatusEvent): FlightStatus {
+export function nextStatus(current: FlightStatus, event: StatusEvent, waiting = 0): FlightStatus {
   if (current === 'exited' || current === 'error') return current;
 
   switch (event.type) {
@@ -19,8 +23,10 @@ export function nextStatus(current: FlightStatus, event: StatusEvent): FlightSta
       return event.exitCode === 0 || event.stopped ? 'exited' : 'error';
     case 'seen':
       return current === 'done' ? 'idle' : current;
+    case 'answered':
+      return answered(current, waiting);
     case 'hook':
-      return fromHook(current, event.payload);
+      return fromHook(current, event.payload, waiting);
   }
 }
 
@@ -36,7 +42,11 @@ export const IDLE_NOTIFICATION = 'idle_prompt';
 /** The tool Claude uses to ask the user a question; it waits for the answer. */
 export const ASK_TOOL = 'AskUserQuestion';
 
-function fromHook(current: FlightStatus, payload: HookPayload): FlightStatus {
+/** A needs-you flight goes back to work once none of its calls waits on the user. */
+const answered = (current: FlightStatus, waiting: number): FlightStatus =>
+  current === 'needs-you' && waiting === 0 ? 'working' : current;
+
+function fromHook(current: FlightStatus, payload: HookPayload, waiting: number): FlightStatus {
   switch (payload.hook_event_name) {
     case 'SessionStart':
       // Also fires on /clear, resume, and auto-compaction, which can happen mid-run.
@@ -52,16 +62,98 @@ function fromHook(current: FlightStatus, payload: HookPayload): FlightStatus {
       return BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')
         ? 'needs-you'
         : current;
+    case 'PermissionRequest':
+      // Claude is about to show a permission prompt for this call.
+      return 'needs-you';
     case 'PreToolUse':
       // Asking a question blocks until the user answers it.
       if (payload.tool_name === ASK_TOOL) return 'needs-you';
-      return current === 'needs-you' ? 'working' : current;
+      return answered(current, waiting);
     case 'PostToolUse':
-      // A tool event after a prompt or question means it was answered.
-      return current === 'needs-you' ? 'working' : current;
+    case 'PostToolUseFailure':
+    case 'PostToolBatch':
+      // The call that waited ran, or its batch is over. While another call still waits (a
+      // parallel call, a subagent's), the flight stays needs-you.
+      return answered(current, waiting);
     case 'Stop':
       return 'done';
     default:
       return current;
   }
+}
+
+/** A tool call waiting on the user: a permission prompt, or a question Claude asked. */
+export interface WaitingCall {
+  tool: string;
+  /** A digest of the call's input, which with the tool tells one call from another. */
+  input: string;
+  /** The subagent that made the call, or '' for the main agent. */
+  agent: string;
+}
+
+/** The most waiting calls kept for a flight; past it the oldest is forgotten. */
+export const MAX_WAITING = 64;
+
+/** The call a tool hook is about. PermissionRequest carries no call id, so the input stands in. */
+export function callOf(payload: HookPayload): WaitingCall {
+  return {
+    tool: payload.tool_name ?? '',
+    input: createHash('sha256')
+      .update(JSON.stringify(payload.tool_input ?? {}))
+      .digest('hex'),
+    agent: typeof payload.agent_id === 'string' ? payload.agent_id : '',
+  };
+}
+
+const sameCall = (a: WaitingCall, b: WaitingCall) => a.tool === b.tool && a.input === b.input;
+
+/** `waiting` without the call this hook is about (it ran, or was answered in the app). */
+export function withoutCall(
+  waiting: readonly WaitingCall[],
+  payload: HookPayload,
+): readonly WaitingCall[] {
+  const call = callOf(payload);
+  return keep(waiting, (w) => !sameCall(w, call));
+}
+
+/**
+ * The calls still waiting on the user after a hook event (docs/SPEC.md, Status model). A
+ * PermissionRequest or a question adds its call. The call's own PostToolUse (or
+ * PostToolUseFailure) takes it off. A denied call sends neither, so the end of its agent's batch
+ * of calls (PostToolBatch) takes off whatever that agent still had waiting. Returns the same
+ * array when nothing changed.
+ */
+export function nextWaiting(
+  waiting: readonly WaitingCall[],
+  payload: HookPayload,
+): readonly WaitingCall[] {
+  switch (payload.hook_event_name) {
+    case 'PermissionRequest':
+      return add(waiting, callOf(payload));
+    case 'PreToolUse':
+      return payload.tool_name === ASK_TOOL ? add(waiting, callOf(payload)) : waiting;
+    case 'PostToolUse':
+    case 'PostToolUseFailure':
+      return withoutCall(waiting, payload);
+    case 'PostToolBatch': {
+      const { agent } = callOf(payload);
+      return keep(waiting, (w) => w.agent !== agent);
+    }
+    default:
+      return waiting;
+  }
+}
+
+function add(waiting: readonly WaitingCall[], call: WaitingCall): readonly WaitingCall[] {
+  // A question can arrive as both its PreToolUse and a PermissionRequest: one call, counted once.
+  if (waiting.some((w) => sameCall(w, call) && w.agent === call.agent)) return waiting;
+  return [...waiting, call].slice(-MAX_WAITING);
+}
+
+function keep(
+  waiting: readonly WaitingCall[],
+  wanted: (w: WaitingCall) => boolean,
+): readonly WaitingCall[] {
+  const kept = waiting.filter(wanted);
+  return kept.length === waiting.length ? waiting : kept;
 }

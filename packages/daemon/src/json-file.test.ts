@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises'
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JsonFileWriter, type Rename } from './json-file.js';
+import { JsonFileWriter, type Rename, writeFlushed } from './json-file.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -31,6 +31,40 @@ describe('JsonFileWriter', () => {
     await mkdir(sub);
     await writer.write({ n: 2 });
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ n: 2 });
+  });
+});
+
+describe('writeFlushed', () => {
+  it('flushes the text to the disk before closing the file', async () => {
+    const calls: string[] = [];
+    await writeFlushed('C:\\data\\x.json.tmp', '{}', async (file, flags) => {
+      calls.push(`open ${file} ${flags}`);
+      return {
+        writeFile: async (text) => void calls.push(`write ${text}`),
+        sync: async () => void calls.push('sync'),
+        close: async () => void calls.push('close'),
+      };
+    });
+    expect(calls).toEqual(['open C:\\data\\x.json.tmp w', 'write {}', 'sync', 'close']);
+  });
+
+  it('closes the file when the write fails, and writes a real file', async () => {
+    let closed = false;
+    const failing = writeFlushed('x', '{}', async () => ({
+      writeFile: async () => {
+        throw new Error('disk full');
+      },
+      sync: async () => {},
+      close: async () => {
+        closed = true;
+      },
+    }));
+    await expect(failing).rejects.toThrow('disk full');
+    expect(closed).toBe(true);
+
+    const file = path.join(dir, 'real.json');
+    await writeFlushed(file, '{"n":1}');
+    expect(await readFile(file, 'utf8')).toBe('{"n":1}');
   });
 });
 

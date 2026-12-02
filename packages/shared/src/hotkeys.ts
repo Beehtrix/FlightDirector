@@ -69,7 +69,18 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
 const KEY = /^(?:[A-Z]|[0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Space)$/;
 const BINDING = /^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?[A-Za-z0-9]+$/;
 
-export const Binding = z.string().max(40).regex(BINDING);
+/**
+ * A binding the app will register: the same rule as the hotkeys dialog (bindingProblem), so one
+ * written into settings.json by hand or sent by another client cannot take Ctrl+K from the terminal.
+ */
+export const Binding = z
+  .string()
+  .max(40)
+  .regex(BINDING)
+  .refine(
+    (b) => bindingProblem(b) === null,
+    'needs two of Ctrl, Alt, and Shift, or a function key',
+  );
 
 /** Terminal font size in pixels, for tiles and pop-outs. */
 export const TERMINAL_FONT_SIZE = { default: 13, min: 9, max: 24 } as const;

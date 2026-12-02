@@ -22,7 +22,15 @@ import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
 import { generateToken, tokensMatch } from './auth.js';
-import { ASK_TOOL, BLOCKING_NOTIFICATIONS, nextStatus, type StatusEvent } from './status.js';
+import {
+  ASK_TOOL,
+  BLOCKING_NOTIFICATIONS,
+  nextStatus,
+  nextWaiting,
+  type StatusEvent,
+  type WaitingCall,
+  withoutCall,
+} from './status.js';
 import { addTouched, touchedFile } from './touched.js';
 
 const { Terminal } = headless;
@@ -59,10 +67,18 @@ export function summarize(message: string): string | undefined {
   return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 3)}...` : line;
 }
 
-/** What a needs-you flight shows: the prompt's message, or that Claude is asking a question. */
+/**
+ * What a needs-you flight shows: that Claude is asking a question, the tool a permission is asked
+ * for, or the prompt's own message once its notification arrives.
+ */
 export function needsYouNotice(payload: HookPayload, current: string | null): string | null {
-  if (payload.hook_event_name === 'PreToolUse' && payload.tool_name === ASK_TOOL) {
-    return 'Claude is asking you a question';
+  // A question's own PermissionRequest keeps saying it is a question.
+  if (payload.tool_name === ASK_TOOL) {
+    const asking = ['PreToolUse', 'PermissionRequest'].includes(payload.hook_event_name);
+    return asking ? 'Claude is asking you a question' : current;
+  }
+  if (payload.hook_event_name === 'PermissionRequest') {
+    return `Claude needs your permission to use ${payload.tool_name ?? 'a tool'}`;
   }
   if (BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')) {
     return payload.message ?? null;
@@ -149,6 +165,8 @@ interface Flight {
   promptUntil: number;
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
+  /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
+  waiting: readonly WaitingCall[];
   pty: PtyLike;
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
@@ -251,6 +269,7 @@ export class FlightRegistry {
       hooked: false,
       promptUntil: 0,
       draftAt: 0,
+      waiting: [],
       pty,
       term,
       serializer,
@@ -292,10 +311,14 @@ export class FlightRegistry {
     return flight !== undefined && tokensMatch(flight.hookToken, token);
   }
 
-  /** A Claude Code hook event for this flight. Unknown flights are ignored. */
+  /**
+   * A Claude Code hook event for this flight. Unknown flights are ignored, and so is a hook that
+   * arrives after the flight exited (a slow post, or a program the flight left running): it
+   * changes nothing and reaches no listener.
+   */
   hook(flightId: string, payload: HookPayload): void {
     const flight = this.#flights.get(flightId);
-    if (!flight) return;
+    if (!flight || flight.info.exit) return;
     for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
     let changed = false;
     flight.hooked = true;
@@ -310,6 +333,7 @@ export class FlightRegistry {
       flight.info.touched = touched;
       changed = true;
     }
+    flight.waiting = nextWaiting(flight.waiting, payload);
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;
@@ -357,6 +381,19 @@ export class FlightRegistry {
     }
     // Most events (tool calls in a busy turn) change nothing; only push real changes.
     if (changed) this.#pushList();
+  }
+
+  /**
+   * A permission this flight asked for (its PermissionRequest hook, `payload`) was answered in the
+   * app, by a mission's card or an "Allow like this" rule: that call no longer waits on the user,
+   * though its PostToolUse comes only when the tool has run, and never for a denied call. Unknown
+   * and exited flights are ignored.
+   */
+  permissionAnswered(flightId: string, payload: HookPayload): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit) return;
+    flight.waiting = withoutCall(flight.waiting, payload);
+    if (this.#transition(flight, { type: 'answered' })) this.#pushList();
   }
 
   /**
@@ -532,7 +569,14 @@ export class FlightRegistry {
     if (flight.info.exit) return;
     flight.info.stopped = true;
     this.#pushList();
-    ignoreIfExited(() => flight.pty.kill());
+    try {
+      ignoreIfExited(() => flight.pty.kill());
+    } catch (err) {
+      // Still running, and not stopped by the user: a crash later must show as one.
+      flight.info.stopped = false;
+      this.#pushList();
+      throw err;
+    }
   }
 
   /** Forget an exited flight: it leaves the list and is no longer offered for resume. */
@@ -577,7 +621,9 @@ export class FlightRegistry {
 
   /** Apply the status reducer; returns whether the status changed. */
   #transition(flight: Flight, event: StatusEvent): boolean {
-    const next = nextStatus(flight.info.status, event);
+    const next = nextStatus(flight.info.status, event, flight.waiting.length);
+    // Whatever ended needs-you (the turn, a new prompt, the exit) ended its waiting calls too.
+    if (next !== 'needs-you') flight.waiting = [];
     if (next === flight.info.status) return false;
     flight.info.status = next;
     flight.info.statusSince = this.#now();

@@ -116,12 +116,39 @@ describe('windowsSpawnSpec', () => {
 
 describe('resolveClaudeSpawn', () => {
   it('uses plain claude off Windows', () => {
-    expect(resolveClaudeSpawn(['x'], {}, 'linux')).toEqual({ file: 'claude', args: ['x'] });
+    expect(resolveClaudeSpawn(['x'], '/repo', {}, 'linux')).toEqual({
+      file: 'claude',
+      args: ['x'],
+    });
   });
 
   it('throws a clear error when claude is missing on Windows', () => {
-    expect(() => resolveClaudeSpawn([], { Path: 'C:\\a' }, 'win32', () => false)).toThrow(
-      /not found on PATH/,
-    );
+    expect(() =>
+      resolveClaudeSpawn([], 'C:\\repo', { Path: 'C:\\a' }, 'win32', () => false),
+    ).toThrow(/not found on PATH/);
+  });
+
+  describe('in a network folder', () => {
+    const env = { Path: 'C:\\npm dir;C:\\bin', PATHEXT: '.EXE;.CMD', ComSpec: 'C:\\cmd.exe' };
+    const only = (file: string) => (p: string) => p === file;
+    const cmd = only('C:\\npm dir\\claude.cmd');
+    const unc = '\\\\nas\\My Share\\repo';
+
+    it('refuses a claude.cmd, which cmd.exe would start in the Windows folder', () => {
+      expect(() => resolveClaudeSpawn([], unc, env, 'win32', cmd)).toThrow(
+        /C:\\npm dir\\claude\.cmd.*network folder \(\\\\nas\\My Share\\repo\).*drive letter/,
+      );
+      expect(() => resolveClaudeSpawn([], '//nas/share', env, 'win32', cmd)).toThrow(/network/);
+    });
+
+    it('starts a claude.cmd on a drive, mapped or not, and a claude.exe anywhere', () => {
+      expect(resolveClaudeSpawn([], 'Z:\\repo', env, 'win32', cmd).file).toBe('C:\\cmd.exe');
+      expect(resolveClaudeSpawn([], undefined, env, 'win32', cmd).file).toBe('C:\\cmd.exe');
+      const exe = only('C:\\bin\\claude.exe');
+      expect(resolveClaudeSpawn(['x'], unc, env, 'win32', exe)).toEqual({
+        file: 'C:\\bin\\claude.exe',
+        args: ['x'],
+      });
+    });
   });
 });
