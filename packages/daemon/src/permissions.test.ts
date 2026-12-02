@@ -77,6 +77,54 @@ describe('what a permission is for', () => {
     }
   });
 
+  it('makes no rule for a program that only runs another command', () => {
+    for (const command of [
+      'env rm -rf x',
+      'sudo ls',
+      '/usr/bin/env ls',
+      '"bash" build.sh',
+      'bash -c "rm -rf x"',
+      'xargs rm',
+      'cmd.exe /c del x',
+      'pnpm exec rimraf x',
+      'yarn dlx cowsay hi',
+    ]) {
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+    }
+    // Allowing one harmless use must never have allowed the rest.
+    const desk = new PermissionDesk();
+    const first = desk.ask(M, flight('f1', 'api'), bash('env'));
+    expect(desk.cards(M)[0]?.like).toBeUndefined();
+    desk.answer(first.id as string, { decision: 'allow-mission' });
+    expect(desk.ask(M, flight('f1', 'api'), bash('env rm -rf x')).auto).toBe(false);
+    // A word that only looks like a line break to JavaScript is part of the program's name.
+    const ls = ruleFor('Bash', { command: 'ls src' });
+    if (!ls) throw new Error('no rule');
+    expect(matchesRule(ls, 'Bash', { command: 'ls x src' })).toBe(false);
+  });
+
+  it('treats a PowerShell call as a shell command, never as the whole tool', () => {
+    const rule = ruleFor('PowerShell', { command: 'Get-ChildItem src' });
+    if (!rule) throw new Error('no rule');
+    expect(rule).toEqual({ tool: 'PowerShell', words: ['get-childitem'] });
+    expect(ruleText(rule)).toContain('every plain get-childitem command');
+    expect(matchesRule(rule, 'PowerShell', { command: 'Get-ChildItem docs' })).toBe(true);
+    expect(matchesRule(rule, 'PowerShell', { command: 'Remove-Item -Recurse src' })).toBe(false);
+    expect(matchesRule(rule, 'Bash', { command: 'get-childitem src' })).toBe(false);
+    for (const command of [
+      'Get-ChildItem src; Remove-Item -Recurse src',
+      'Get-ChildItem src | Remove-Item',
+      'Get-ChildItem $env:TEMP',
+      'Invoke-Expression "Remove-Item x"',
+      'iex "Remove-Item x"',
+      'Start-Process rm',
+      'powershell -Command "Remove-Item x"',
+    ]) {
+      expect(matchesRule(rule, 'PowerShell', { command }), command).toBe(false);
+      expect(ruleFor('PowerShell', { command }), command).toBeNull();
+    }
+  });
+
   it('names the subcommand for programs such as git', () => {
     const rule = ruleFor('Bash', { command: 'git status --short' });
     if (!rule) throw new Error('no rule');
