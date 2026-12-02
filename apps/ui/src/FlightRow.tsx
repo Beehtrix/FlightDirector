@@ -9,6 +9,9 @@ import { popOut, revealFlight } from './reveal';
 import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
+/** How long the pointer rests on a row before its actions show (#147). */
+const HOVER_DELAY_MS = 100;
+
 /** What a member's row says once its work is in the landing branch. */
 export const MERGED_NOTE = 'Merged into the landing branch';
 
@@ -43,6 +46,11 @@ export function FlightRow({
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const rowButton = useRef<HTMLButtonElement>(null);
+  // The overlay shows, and its buttons take clicks, only once the pointer has rested on the row:
+  // a quick click to show the flight never lands on an action it could not see yet.
+  const [hovering, setHovering] = useState(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const state = popped
     ? 'popped out'
     : panel
@@ -52,7 +60,16 @@ export function FlightRow({
       : 'hidden';
   return (
     <li
-      className={`flight-item ${flight.muted ? 'muted' : ''}`}
+      className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''}`}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'touch') return;
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = setTimeout(() => setHovering(true), HOVER_DELAY_MS);
+      }}
+      onPointerLeave={() => {
+        clearTimeout(hoverTimer.current);
+        setHovering(false);
+      }}
       onKeyDown={(e) => {
         // Esc leaves the actions: focus goes back to the row, which closes the overlay.
         if (e.key !== 'Escape' || !(e.target instanceof HTMLElement)) return;
@@ -110,9 +127,25 @@ export function FlightRow({
         )}
         {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
       </button>
-      {/* Covers the whole row on hover or focus (#147). It lets clicks through to the row, so
-          clicking anywhere but a button still shows the flight; only its buttons take clicks. */}
-      <div className="row-actions" style={{ '--flight-color': flight.color } as CSSProperties}>
+      {/* Covers the whole row once the pointer rests on it, or while Tab is in it (#147). Shown,
+          it takes the pointer, so a gap between its buttons never reaches the row below, and a
+          click on its empty space shows the flight as the row would. Hidden, it lets everything
+          through. */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the row button underneath is the keyboard path */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on its empty space shows the flight, as the row does */}
+      <div
+        className="row-actions"
+        style={{ '--flight-color': flight.color } as CSSProperties}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) rowButton.current?.click();
+        }}
+        // Dragging it drags the flight onto a tile, as dragging the row does.
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(FLIGHT_MIME, flight.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+      >
         <FlightRowActions flight={flight} api={api} client={client} {...handlers} />
       </div>
     </li>
@@ -248,7 +281,7 @@ export function FlightRowActions({
           <button
             type="button"
             className="row-action"
-            title="End this flight; you can resume it from here or after a restart"
+            title="End this flight. If it has a conversation, you can resume it from here or after a restart."
             onClick={() => onStop(flight)}
           >
             Stop

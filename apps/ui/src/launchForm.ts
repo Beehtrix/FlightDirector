@@ -256,10 +256,10 @@ export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTempl
 export function launchTip(constellation: boolean, rows: number): string {
   if (constellation) {
     if (rows === 0) {
-      return 'Several agents on one repo at once, each on its own branch in its own worktree. Start with Add repo.';
+      return 'Several flights on one repo at once, each on its own branch in its own worktree. Start with Add repo.';
     }
     if (rows === 1) {
-      return 'Add member once for each agent, and give each a task that says which files are its own.';
+      return 'Add member once for each flight you want, and give each a task that says which files are its own.';
     }
     return 'Separate tasks mean fewer conflicts. When a member finishes, merge it from its row in the sidebar.';
   }

@@ -10,7 +10,13 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
-- Hovering a flight in the sidebar shows its actions on one overlay covering the whole row, fading in after a moment so moving down the list does not flash every row. Nothing underneath shows through or gets cut off ("idle" no longer reads "idl"), clicking anywhere but a button still shows the flight, and Stop, Close, and Remove worktree sit apart at the right end. Tab reaches the actions and Esc leaves them. A flight's own tooltip (folder, task, last message) now appears beside the sidebar instead of over the list.
+- Hovering a flight in the sidebar shows its actions on one overlay covering the whole row, fading in after a moment so moving down the list does not flash every row. Nothing underneath shows through or gets cut off ("idle" no longer reads "idl"), clicking anywhere but a button still shows the flight, and Stop, Close, and Remove worktree sit apart at the right end. Tab reaches the actions and Esc leaves them. A flight's own tooltip (folder, task, last message) now appears beside the sidebar instead of over the list. The list view's row actions put Stop and Close last, as in the sidebar.
+
+### Fixed
+
+- A terminal scrolling in another tile (any flight that is working) no longer cancels the tooltip you are waiting for.
+- `F1` in the file editor opens the editor's own command palette again, not the guide.
+- Settings and the guide no longer say a flight that needs you always raises a toast: it does while FlightDirector is not in front, unless the flight is muted.
 
 ## 1.2.0 (2026-12-02)
 

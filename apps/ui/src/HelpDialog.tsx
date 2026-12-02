@@ -10,7 +10,7 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ['working', 'Claude is busy. Leave it be.'],
   [
     'needs-you',
-    'Claude is waiting on you: a permission prompt or a question. The tile turns red, and Houston raises a toast and a tray alert.',
+    'Claude is waiting on you: a permission prompt or a question. The tile turns red, and Houston raises a toast (when FlightDirector is not in front) and a tray alert.',
   ],
   ['done', 'A run finished and you have not looked at it yet.'],
   ['idle', 'Waiting for your next prompt, and you have seen its last run.'],
@@ -105,8 +105,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             </p>
             <p>
               Rest the pointer on a control (or reach it with Tab) for a tooltip saying what it
-              does. Press <code>F1</code> any time to open this guide. Closing the window keeps
-              every flight running; only Quit stops them.
+              does. Press <code>{hotkeys.help}</code> any time to open this guide. Closing the
+              window keeps every flight running; only Quit stops them.
             </p>
           </Topic>
 
@@ -150,7 +150,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             <ul>
               <li>
                 In <strong>Launch</strong>, switch to <strong>Constellation</strong>, add the repo,
-                then <strong>Add member</strong> once per agent. Give each member a name and a task
+                then <strong>Add member</strong> once per member. Give each member a name and a task
                 that says which files are its own. Every member works in its own worktree on its own
                 branch, all cut from one base branch.
               </li>
@@ -183,8 +183,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 own window, for example on another monitor.
               </li>
               <li>
-                <strong>Stop</strong> ends a running flight; it stays resumable.{' '}
-                <strong>Resume</strong> restarts an exited flight with its conversation.{' '}
+                <strong>Stop</strong> ends a running flight; one with a conversation stays
+                resumable. <strong>Resume</strong> restarts an exited flight with its conversation.{' '}
                 <strong>Start again</strong> restarts one that had no conversation.{' '}
                 <strong>Close</strong> removes an exited flight, and <strong>Clear exited</strong>{' '}
                 removes them all.
@@ -218,7 +218,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <li>
                 <strong>Git</strong> shows the branch, uncommitted changes, what the branch changed
                 since its base, recent commits, and the pull request if there is one. Click a file
-                for a read-only diff. FlightDirector never stages, commits, or pushes for you.
+                for a read-only diff. The Git panel never stages, commits, or pushes; the only
+                commits FlightDirector makes are constellation merges you confirm, on the landing
+                branch.
               </li>
             </ul>
           </Topic>

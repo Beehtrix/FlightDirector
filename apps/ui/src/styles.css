@@ -1064,8 +1064,9 @@ body,
   position: relative;
 }
 
-/* A flight's actions (#147): one overlay over the whole row, shown on hover after a short delay
-   (so moving down the list does not flash every row) or while focus is in it. It lets clicks
+/* A flight's actions (#147): one overlay over the whole row, shown once the pointer has rested on
+   the row (.hovering, set by FlightRow after a short delay, so moving down the list does not
+   flash every row and a quick click never hits a button it could not see) or while focus is in it. It lets clicks
    through, so clicking anywhere but a button still shows the flight; the flight's accent marks
    its left edge. It may grow past a short row to fit its buttons, over the row below, so the
    list never shifts. Hidden, it is transparent rather than gone, so Tab still reaches it. */
@@ -1094,20 +1095,14 @@ body,
     transform 90ms ease-in;
 }
 
-.flight-item:hover > .row-actions,
-.row-actions:focus-within,
+.flight-item.hovering > .row-actions,
+.row-actions:has(:focus-visible),
 .row-actions:has(.rename) {
   opacity: 1;
   transform: none;
   transition:
-    opacity 150ms ease-out 100ms,
-    transform 150ms ease-out 100ms;
-}
-
-/* Reached by keyboard or renaming: no delay. */
-.row-actions:focus-within,
-.row-actions:has(.rename) {
-  transition-delay: 0ms;
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
 }
 
 .row-action {
@@ -1129,8 +1124,9 @@ body,
   color: var(--text);
 }
 
-.flight-item:hover > .row-actions .row-action,
-.row-actions:focus-within .row-action,
+.flight-item.hovering > .row-actions,
+.flight-item.hovering > .row-actions .row-action,
+.row-actions:has(:focus-visible) .row-action,
 .row-actions:has(.rename) .row-action,
 .row-actions:has(.rename) input {
   pointer-events: auto;
@@ -1152,8 +1148,8 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .row-actions,
-  .flight-item:hover > .row-actions,
-  .row-actions:focus-within {
+  .flight-item.hovering > .row-actions,
+  .row-actions:has(:focus-visible) {
     transform: none;
   }
 }

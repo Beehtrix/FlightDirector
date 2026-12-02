@@ -433,7 +433,7 @@ export function LaunchDialog({
             {constellation && rows.length > 0 && (
               <button
                 type="button"
-                title="Add another agent on this repo, with its own task, branch, and worktree"
+                title="Add another member on this repo, with its own task, branch, and worktree"
                 onClick={addMember}
               >
                 Add member

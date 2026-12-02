@@ -163,7 +163,7 @@ describe('launchTip', () => {
     expect(launchTip(false, 0)).toMatch(/^Add one or more folders/);
     expect(launchTip(false, 2)).toMatch(/Ctrl\+Enter launches\.$/);
     expect(launchTip(true, 0)).toMatch(/Start with Add repo\.$/);
-    expect(launchTip(true, 1)).toMatch(/^Add member once for each agent/);
+    expect(launchTip(true, 1)).toMatch(/^Add member once for each flight/);
     expect(launchTip(true, 3)).toMatch(/merge it from its row/);
   });
 });

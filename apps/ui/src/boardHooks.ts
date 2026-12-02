@@ -115,6 +115,10 @@ export function useInAppHotkeys(actions: Partial<Record<HotkeyAction, () => void
       const action = HotkeyAction.options.find(
         (a) => hotkeys[a] === binding && !GLOBAL_ACTIONS.includes(a),
       );
+      // F1 in the file editor is Monaco's command palette, not the guide.
+      if (action === 'help' && e.target instanceof Element && e.target.closest('.monaco-editor')) {
+        return;
+      }
       const run = action && latest.current[action];
       if (!run) return;
       e.preventDefault();

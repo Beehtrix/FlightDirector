@@ -196,7 +196,8 @@ export function SettingsDialog({
             Toast when a flight finishes while FlightDirector is not in front
           </label>
           <p className="muted">
-            A flight that needs you always raises a toast. This adds one for each finished run.
+            A flight that needs you raises a toast while FlightDirector is not in front, unless it
+            is muted. This adds one for each finished run.
           </p>
         </section>
 

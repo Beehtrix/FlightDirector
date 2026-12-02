@@ -11,7 +11,8 @@ const KEPT = 'data-fd-title';
 /** The element whose tooltip applies to a target: the nearest one with a title. */
 function owner(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null;
-  const el = target.closest<HTMLElement>(`[title], [${KEPT}]`);
+  // An empty title is no tooltip, so it does not hide its parent's.
+  const el = target.closest<HTMLElement>(`[title]:not([title=""]), [${KEPT}]`);
   return el && (el.getAttribute('title') || el.getAttribute(KEPT)) ? el : null;
 }
 
@@ -109,6 +110,13 @@ export function Tooltips() {
     const onBlur = (e: FocusEvent) => {
       if (current && e.target === current) hide();
     };
+    // Only a scroll that moves the control hides its tooltip; a terminal streaming output in
+    // another tile scrolls all the time and must not cancel it.
+    const onScroll = (e: Event) => {
+      if (!current) return;
+      const t = e.target;
+      if (t instanceof Document || (t instanceof Node && t.contains(current))) hide();
+    };
     const onKey = (e: KeyboardEvent) => {
       // Any key but moving focus: typing or Esc should not have a tooltip in the way.
       if (current && e.key !== 'Tab' && e.key !== 'Shift') hide();
@@ -119,12 +127,16 @@ export function Tooltips() {
     document.addEventListener('pointermove', onMove, { passive: true });
     document.addEventListener('pointerdown', hide, true);
     document.addEventListener('wheel', hide, { capture: true, passive: true });
-    document.addEventListener('scroll', hide, true);
+    document.addEventListener('scroll', onScroll, true);
     document.addEventListener('focusin', onFocus);
     document.addEventListener('focusout', onBlur);
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', hide);
     window.addEventListener('resize', hide);
+    // A control removed under a still pointer gets no pointerout: drop its tooltip anyway.
+    const watch = setInterval(() => {
+      if (current && !current.isConnected) hide();
+    }, 400);
     return () => {
       hide();
       document.removeEventListener('pointerover', onOver);
@@ -132,7 +144,8 @@ export function Tooltips() {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerdown', hide, true);
       document.removeEventListener('wheel', hide, true);
-      document.removeEventListener('scroll', hide, true);
+      document.removeEventListener('scroll', onScroll, true);
+      clearInterval(watch);
       document.removeEventListener('focusin', onFocus);
       document.removeEventListener('focusout', onBlur);
       document.removeEventListener('keydown', onKey, true);
