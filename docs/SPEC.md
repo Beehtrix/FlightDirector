@@ -362,8 +362,8 @@ The Director gets the members' four board tools plus its own, on the same MCP se
 
 ### 4. Permissions through the mission
 
-- Every flight in a mission gets a `PermissionRequest` `http` hook (timeout 600 seconds). The daemon holds each request open and shows a **permission card** in the mission (member, tool, the command or file, and Claude's own description) with **Allow**, **Allow like this for the mission** (same tool, and for `Bash` the same first word, for the rest of the mission; kept in memory, never written to any settings), and **Deny** (with an optional reason sent back to the member). The member's row and tile turn red and Houston raises a toast, as for any flight that needs you, and the Director is told so it can explain in its tile why the member needs it.
-- Claude also shows its own prompt in the member's tile; whichever answer comes first wins (verified). If the request ends without a card answer (answered in the tile, the member stopped, or the 600 seconds ran out, after which only the tile's prompt is left), the card goes away.
+- Every flight in a mission gets a `PermissionRequest` `http` hook (timeout 600 seconds; the daemon lets go at 590). The daemon holds each request open and shows a **permission card** under the mission's heading (and in the mission view) (member, tool, the command or file, and Claude's own description) with **Allow**, **Allow like this for the mission** (same tool, and for `Bash` the same first word, for the rest of the mission; kept in memory, never written to any settings), and **Deny** (with an optional reason sent back to the member). The member's row and tile turn red and Houston raises a toast, as for any flight that needs you, and the Director is told so it can explain in its tile why the member needs it.
+- Claude also shows its own prompt in the member's tile; whichever answer comes first wins (verified). If the request ends without a card answer, the card goes away and the request gets no decision: answered in the tile (that call's `PostToolUse`, or the turn ending or a new prompt), the flight ending, Claude Code closing the request, or the time running out (after which only the tile's prompt is left). The answer goes through `POST /missions/<id>/permissions/<card>` with the app's token; each ask and answer is logged.
 - Only you answer: no MCP tool can allow or deny a permission.
 
 ### 5. Mission view and log
@@ -385,7 +385,7 @@ The Director gets the members' four board tools plus its own, on the same MCP se
 ### Limits
 
 - Agents start flights only with `start_member`: members of a plan you approved in the app, within the member cap, in the mission's repo, each in its own worktree, with the Director's own permission mode and model, never more. Config flags (`--settings`, `--mcp-config`) are still set only by the daemon.
-- Agents never answer permission prompts.
+- Agents never answer permission prompts: no MCP tool answers a card, and a flight's hook token cannot reach the answer route. "Allow like this" rules live in the daemon's memory for that mission only, never in any settings file.
 - The daemon's git writes grow by exactly: `git branch -d` on a mission's own merged branches, and moving the base forward, fast-forward only (`merge --ff-only` in a clean checkout of it, or `update-ref` when it is checked out nowhere), when a Director lands. Never a push, never a force, never a non-fast-forward move.
 - The Director runs `git` in its own worktree like any Claude session (that is how it merges its crew), under its permission mode and step 4.
 

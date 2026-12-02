@@ -273,6 +273,31 @@ export const MissionPhase = z.enum([
 ]);
 export type MissionPhase = z.infer<typeof MissionPhase>;
 
+/**
+ * A permission a mission's flight is waiting on (docs/SPEC.md, Flight Director, step 4): which
+ * flight, the tool, what it would do, and Claude's own description. Only the user answers.
+ */
+export const PermissionCard = z.object({
+  id: z.string().min(1).max(64),
+  flightId: FlightId,
+  member: z.string(),
+  tool: z.string(),
+  /** The command, file, or URL, in short. */
+  summary: z.string().max(1000),
+  description: z.string().max(1000).optional(),
+  askedAt: z.number(),
+});
+export type PermissionCard = z.infer<typeof PermissionCard>;
+
+/** The user's answer on a permission card. */
+export const PermissionAnswer = z.object({
+  /** allow-mission: allow this and calls like it for the rest of the mission. */
+  decision: z.enum(['allow', 'allow-mission', 'deny']),
+  /** For a deny: told to the flight. */
+  reason: z.string().trim().max(1000).optional(),
+});
+export type PermissionAnswer = z.infer<typeof PermissionAnswer>;
+
 /** A mission as the board shows it. */
 export const MissionInfo = z.object({
   /** The same id as its constellation. */
@@ -291,6 +316,8 @@ export const MissionInfo = z.object({
   started: z.array(z.object({ name: FlightName, flightId: FlightId })).max(MAX_MEMBER_CAP * 4),
   /** Who owns what: the plan's files, as changed by set_owner. */
   owners: z.array(z.object({ path: OwnedPath, member: FlightName })).max(2400),
+  /** Permissions its flights are waiting on, oldest first. */
+  permissions: z.array(PermissionCard).max(100),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
 });

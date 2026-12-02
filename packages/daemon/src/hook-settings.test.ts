@@ -37,6 +37,18 @@ describe('hookSettings', () => {
     expect(text).toMatch(/exit 0$/);
   });
 
+  it('gives a mission flight its board and a long PermissionRequest hook, and no one else', () => {
+    expect(settings.hooks.PermissionRequest).toBeUndefined();
+    expect(settings.permissions).toBeUndefined();
+    const mission = hookSettings(url, true);
+    expect(mission.hooks.PermissionRequest?.[0]?.hooks[0]).toMatchObject({
+      type: 'http',
+      url,
+      timeout: 600,
+    });
+    expect(mission.permissions).toEqual({ allow: ['mcp__flightdirector'] });
+  });
+
   it('never writes the token into the file', () => {
     expect(JSON.stringify(settings)).not.toMatch(/Bearer [^$]/);
   });

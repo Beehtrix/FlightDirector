@@ -1441,6 +1441,64 @@ body,
   color: var(--green);
 }
 
+/* Permissions a mission's flights wait on: "needs you", so red, as everywhere. */
+.permission-cards {
+  margin: 4px 14px 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-card {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.permission-card + .permission-card {
+  margin-top: 6px;
+}
+
+.permission-who {
+  color: var(--text-2);
+}
+
+.permission-who strong {
+  color: var(--text);
+}
+
+.permission-what {
+  display: block;
+  margin: 4px 0;
+  padding: 3px 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permission-why {
+  margin: 0 0 6px;
+  color: var(--text-3);
+}
+
+.permission-card .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.permission-card input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* A Director's plan, waiting for the user: the one thing on the mission to act on. */
 .plan-card {
   margin: 4px 14px 6px;

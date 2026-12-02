@@ -1,6 +1,13 @@
-import { type ConstellationRef, type FlightInfo, landingBranch, type Overlap } from '@fd/shared';
+import {
+  type ConstellationRef,
+  type FlightInfo,
+  landingBranch,
+  type Overlap,
+  type PermissionAnswer,
+} from '@fd/shared';
 import { useState } from 'react';
 import { missionPhaseText, noteLine, overlapCount } from './constellation';
+import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
 import { useBoard } from './store';
 
@@ -18,6 +25,7 @@ export function ConstellationHead({
   overlaps,
   onApprovePlan,
   onChangePlan,
+  onAnswerPermission,
 }: {
   constellation: ConstellationRef;
   base: string | null;
@@ -26,6 +34,12 @@ export function ConstellationHead({
   /** A mission's plan card (docs/SPEC.md, Flight Director, step 2). */
   onApprovePlan: (missionId: string) => Promise<void>;
   onChangePlan: (missionId: string, text: string) => Promise<void>;
+  /** A mission's permission cards (step 4). */
+  onAnswerPermission: (
+    missionId: string,
+    cardId: string,
+    answer: PermissionAnswer,
+  ) => Promise<void>;
 }) {
   const notes = useBoard((s) => s.boardNotes[constellation.id] ?? NO_NOTES);
   // A constellation led by a Flight Director is a mission.
@@ -55,6 +69,12 @@ export function ConstellationHead({
         <div className={`mission-phase phase-${mission.phase}`} aria-live="polite">
           {missionPhaseText(mission)}
         </div>
+      )}
+      {mission && (
+        <PermissionCards
+          mission={mission}
+          onAnswer={(cardId, answer) => onAnswerPermission(mission.id, cardId, answer)}
+        />
       )}
       {mission?.phase === 'approval' && (
         <PlanCard

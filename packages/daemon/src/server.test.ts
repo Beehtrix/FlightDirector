@@ -375,6 +375,72 @@ describe('hooks API', () => {
     ]);
   });
 
+  it('holds a mission flight permission until the user answers its card in the app', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const web = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      name: 'web',
+    });
+    const own = hookTokens.get(web.id) as string;
+    const ask = (command: string) =>
+      call(
+        'POST',
+        `/hooks/${web.id}`,
+        { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command } },
+        own,
+      ).then((r) => r.json());
+    const held = ask('npm install');
+    const card = async () => {
+      for (let i = 0; i < 50; i++) {
+        const [m] = await (await call('GET', '/missions')).json();
+        if (m?.permissions?.length) return m.permissions[0];
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error('no card');
+    };
+    const c = await card();
+    expect(c).toMatchObject({ member: 'web', tool: 'Bash', summary: 'npm install' });
+    const answer = (cid: string, body: object, token = TOKEN) =>
+      call('POST', `/missions/${id}/permissions/${cid}`, body, token);
+    // A flight's own token cannot answer a permission.
+    expect((await answer(c.id, { decision: 'allow' }, own)).status).toBe(401);
+    expect((await answer(c.id, { decision: 'allow' })).status).toBe(200);
+    expect(await held).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+    });
+    expect((await answer(c.id, { decision: 'allow' })).status).toBe(404);
+    // Answered in the tile instead: the call runs, its PostToolUse clears the card.
+    const tile = ask('npm test');
+    await card();
+    await call(
+      'POST',
+      `/hooks/${web.id}`,
+      { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' } },
+      own,
+    );
+    expect(await tile).toEqual({});
+    expect((await (await call('GET', '/missions')).json())[0].permissions).toEqual([]);
+    expect(await missions.readLog(id)).toMatchObject([
+      { kind: 'permission', text: 'Asks to use Bash: npm install' },
+      { kind: 'permission', text: 'You allowed: Bash npm install' },
+      { kind: 'permission', text: 'Asks to use Bash: npm test' },
+    ]);
+  });
+
   it('serves the constellation board only to a member, with its own hook token', async () => {
     const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
     const member = registry.create(previous.cwd, { constellation, task: 'Add refunds.' });

@@ -18,6 +18,7 @@ import { type GitService, RequestError } from './git.js';
 import type { SettingsStore } from './layouts.js';
 import { type MissionRecord, type MissionService, missionInfo, missionPhase } from './missions.js';
 import { samePath } from './path-list.js';
+import type { PermissionDesk } from './permissions.js';
 import type { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 /** Another mission is already running under the same branches. */
@@ -36,10 +37,12 @@ export interface MissionServices {
 /** The Director flight's name on the board. */
 export const DIRECTOR_NAME = 'Flight Director';
 
-/** Every mission as the board shows it. */
-export function missionList(s: Pick<MissionServices, 'registry' | 'missions'>): MissionInfo[] {
+/** Every mission as the board shows it, with the permission cards waiting on each. */
+export function missionList(
+  s: Pick<MissionServices, 'registry' | 'missions'> & { permissions?: PermissionDesk },
+): MissionInfo[] {
   const flights = s.registry.list();
-  return s.missions.list().map((r) => missionInfo(r, flights));
+  return s.missions.list().map((r) => missionInfo(r, flights, s.permissions?.cards(r.id)));
 }
 
 /**

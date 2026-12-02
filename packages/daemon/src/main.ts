@@ -9,6 +9,7 @@ import { GitService, runGit } from './git.js';
 import { GitWatch, wireGitWatch } from './git-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
+import { PermissionDesk } from './permissions.js';
 import { listenLocal } from './port.js';
 import { createClaudeSpawner } from './pty.js';
 import { RecentStore } from './recent.js';
@@ -66,6 +67,8 @@ const missions = new MissionService(
   dataDir ? path.join(dataDir, 'missions') : null,
 );
 await missions.load();
+// Permission cards for mission flights; released on shutdown so Quit never waits on one.
+const permissions = new PermissionDesk();
 const server = createDaemonServer(token, {
   registry,
   layouts,
@@ -79,6 +82,7 @@ const server = createDaemonServer(token, {
   recent,
   conflictWatch,
   missions,
+  permissions,
 });
 
 listenLocal(server).then(
@@ -98,6 +102,7 @@ function shutdown(): void {
   if (stopping) return;
   stopping = true;
   conflictWatch.dispose();
+  permissions.dispose();
   // Pending JSON writes finish first (bounded), so the last change before Quit is kept.
   void shutdownDaemon(resume, registry, server, [
     layouts,

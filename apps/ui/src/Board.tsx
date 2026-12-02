@@ -538,6 +538,7 @@ export function Board({
                         <ConstellationHead
                           onApprovePlan={approvePlan}
                           onChangePlan={actions.changePlan}
+                          onAnswerPermission={actions.answerPermission}
                           constellation={g.constellation}
                           base={g.base}
                           members={g.flights}

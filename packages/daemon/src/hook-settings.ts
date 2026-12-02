@@ -50,6 +50,10 @@ export function boardMcpConfig(url: string) {
 // Seconds. The daemon answers at once; this only bounds a hung daemon.
 const TIMEOUT = 2;
 
+// Seconds. A mission flight's PermissionRequest is held while the user answers on its card in the
+// app (docs/SPEC.md, Flight Director, step 4); Claude Code shows its own prompt meanwhile.
+const PERMISSION_TIMEOUT = 600;
+
 // SessionStart does not deliver http hooks, so it posts its stdin with curl. Claude Code runs
 // command hooks in Git Bash on Windows; curl ships with Git for Windows and with Windows 10+.
 // Everything comes from the flight's environment, and the hook always exits 0.
@@ -74,6 +78,9 @@ export function hookSettings(url: string, board = false): HookSettings {
     SessionStart: [{ hooks: [{ type: 'command', command: SESSION_START_COMMAND }] }],
   };
   for (const event of HTTP_HOOK_EVENTS) hooks[event] = [{ hooks: [http] }];
+  if (!board) return { hooks };
+  // A mission's flights bring their permission prompts to the user through the mission.
+  hooks.PermissionRequest = [{ hooks: [{ ...http, timeout: PERMISSION_TIMEOUT }] }];
   // A member reads and posts to its own constellation's board without a prompt each time.
-  return board ? { hooks, permissions: { allow: [`mcp__${BOARD_SERVER}`] } } : { hooks };
+  return { hooks, permissions: { allow: [`mcp__${BOARD_SERVER}`] } };
 }

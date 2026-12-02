@@ -15,6 +15,7 @@ import {
   type MissionPhase,
   MissionPlan,
   OwnedPath,
+  type PermissionCard,
 } from '@fd/shared';
 import { z } from 'zod';
 import { JsonStore } from './layouts.js';
@@ -77,7 +78,11 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
 }
 
 /** A mission as the board shows it. */
-export function missionInfo(r: MissionRecord, flights: readonly FlightInfo[]): MissionInfo {
+export function missionInfo(
+  r: MissionRecord,
+  flights: readonly FlightInfo[],
+  permissions: readonly PermissionCard[] = [],
+): MissionInfo {
   const { director, members } = missionFlights(r.id, flights);
   return {
     id: r.id,
@@ -92,6 +97,7 @@ export function missionInfo(r: MissionRecord, flights: readonly FlightInfo[]): M
     approved: r.approved,
     started: members.map((m) => ({ name: m.name ?? m.id, flightId: m.id })),
     owners: r.owners,
+    permissions: [...permissions],
     createdAt: r.createdAt,
     landedAt: r.landedAt,
   };

@@ -22,6 +22,7 @@ import {
   MergeResult,
   MissionInfo,
   MissionLogEntry,
+  type PermissionAnswer,
   type PromptFlightsRequest,
   PromptFlightsResponse,
   PrResponse,
@@ -98,6 +99,8 @@ export interface FlightActions {
   approvePlan(missionId: string): Promise<void>;
   /** Tell a mission's Director what to change in its plan. */
   changePlan(missionId: string, text: string): Promise<void>;
+  /** Answer a permission a mission's flight is waiting on. Only the user does this. */
+  answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -118,6 +121,14 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     changePlan: async (id, text) => {
       await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/change`, { text });
+    },
+    answerPermission: async (id, cardId, answer) => {
+      await request(
+        conn,
+        'POST',
+        `/missions/${encodeURIComponent(id)}/permissions/${encodeURIComponent(cardId)}`,
+        answer,
+      );
     },
     prompt: async (flightIds, prompt) =>
       PromptFlightsResponse.parse(

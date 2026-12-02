@@ -13,6 +13,7 @@ import {
   landingBranch,
   MissionChangeRequest,
   mergeable,
+  PermissionAnswer,
   PromptFlightsRequest,
   type PromptFlightsResponse,
   parseMessage,
@@ -45,6 +46,7 @@ import { MergeService } from './merge.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
 import { denyAnswer, refusedEdit } from './ownership.js';
+import { PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import {
@@ -89,6 +91,8 @@ export interface DaemonServices {
   conflictWatch?: { schedule(constellationId: string): void };
   /** Flight Director missions; in memory when omitted. */
   missions?: MissionService;
+  /** Permission cards for mission flights; a fresh one when omitted. */
+  permissions?: PermissionDesk;
 }
 
 /**
@@ -124,6 +128,74 @@ function missionHookAnswer(
   }
 }
 
+/**
+ * A mission flight's PermissionRequest (docs/SPEC.md, Flight Director, step 4): held open while
+ * the user answers on its card, then answered with their decision, or with none (Claude Code's own
+ * prompt decides) if the request ends another way. Not a mission flight: no decision at once.
+ */
+async function answerPermission(
+  services: {
+    registry: FlightRegistry;
+    missions: MissionService;
+    permissions: PermissionDesk;
+    inbox: DirectorInbox;
+  },
+  flightId: string,
+  payload: HookPayload,
+  res: http.ServerResponse,
+): Promise<void> {
+  const me = services.registry.list().find((f) => f.id === flightId);
+  const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
+  if (!me || !mission) {
+    sendJson(res, 200, {});
+    return;
+  }
+  const asked = services.permissions.ask(mission.id, me, payload);
+  const { tool, summary } = permissionSummary(payload);
+  const who = me.name ?? flightId;
+  if (asked.auto) {
+    void services.missions.log(mission.id, {
+      kind: 'permission',
+      member: who,
+      text: `Allowed by your earlier choice: ${tool} ${summary}`,
+    });
+  } else {
+    void services.missions.log(mission.id, {
+      kind: 'permission',
+      member: who,
+      text: `Asks to use ${tool}: ${summary}`,
+    });
+    if (me.role !== 'director') {
+      services.inbox.tell(
+        mission.id,
+        `${who} is waiting for the user to allow ${tool}: ${summary}. They answer on the card in the app; tell them what it is for.`,
+      );
+    }
+    // Claude Code gave up waiting (its tile was answered, or it timed out): the card goes too.
+    const id = asked.id;
+    res.on('close', () => {
+      if (id && !res.writableEnded) services.permissions.drop(id);
+    });
+  }
+  sendJson(res, 200, await asked.answer);
+}
+
+/**
+ * A flight's later hooks show a held permission was answered in its tile: its tool ran (that
+ * call's card), or its turn ended or a new one began (all its cards).
+ */
+function settlePermissions(desk: PermissionDesk, flightId: string, payload: HookPayload): void {
+  const event = payload.hook_event_name;
+  if (event === 'PostToolUse' && payload.tool_name) {
+    desk.clear(flightId, {
+      tool: payload.tool_name,
+      input: payload.tool_input as Record<string, unknown> | undefined,
+    });
+  } else if (event === 'Stop' || event === 'UserPromptSubmit' || event === 'SessionEnd') {
+    desk.clear(flightId);
+  }
+}
+
 /** What a Director's tools run with: the app's services, and starting a flight as the API does. */
 function directorServices(
   services: DaemonServices & { missions: MissionService },
@@ -151,6 +223,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     notes: given.notes ?? new NoteBoard(),
     merges: given.merges ?? new MergeService(),
     missions: given.missions ?? new MissionService(null, null),
+    permissions: given.permissions ?? new PermissionDesk(),
   };
   const inbox = new DirectorInbox(given.registry, services.missions);
   const full = { ...services, inbox };
@@ -167,6 +240,11 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   };
   missions.onChange(pushMissions);
   registry.onChange(pushMissions);
+  services.permissions.onChange(pushMissions);
+  // A flight that ends takes its permission cards with it.
+  registry.onChange(() => {
+    for (const f of registry.list()) if (f.exit) services.permissions.clear(f.id);
+  });
   // Board notes reach the user too, not only the members.
   notes.onPost((constellationId, list) =>
     registry.announce({ type: 'board-notes', constellationId, notes: list }),
@@ -266,6 +344,7 @@ async function handleHttp(
     notes: NoteBoard;
     merges: MergeService;
     missions: MissionService;
+    permissions: PermissionDesk;
     inbox: DirectorInbox;
   },
 ): Promise<void> {
@@ -296,6 +375,11 @@ async function handleHttp(
     const body = parseJson(res, raw, HookPayload);
     if (!body) return;
     registry.hook(id, body);
+    if (body.hook_event_name === 'PermissionRequest') {
+      await answerPermission(services, id, body, res);
+      return;
+    }
+    settlePermissions(services.permissions, id, body);
     sendJson(res, 200, missionHookAnswer(services, id, body));
     return;
   }
@@ -472,6 +556,35 @@ async function handleHttp(
       200,
       missionList(services).find((m) => m.id === id),
     );
+    return;
+  }
+
+  // A permission card's answer (docs/SPEC.md, Flight Director, step 4). The app's token only: no
+  // flight, and so no agent, can answer a permission.
+  const permissionMatch = /^\/missions\/([^/]+)\/permissions\/([^/]+)$/.exec(pathname);
+  if (permissionMatch && req.method === 'POST') {
+    const body = await readJson(req, res, PermissionAnswer);
+    if (!body) return;
+    const done = services.permissions.answer(
+      decodeURIComponent(permissionMatch[2] as string),
+      body,
+    );
+    if (!done) {
+      sendJson(res, 404, { error: 'that permission was already answered, or is no longer asked' });
+      return;
+    }
+    const how =
+      body.decision === 'deny'
+        ? `You denied${body.reason ? ` (${body.reason})` : ''}`
+        : body.decision === 'allow-mission'
+          ? 'You allowed this and calls like it for the mission'
+          : 'You allowed';
+    await services.missions.log(done.missionId, {
+      kind: 'permission',
+      member: done.card.member,
+      text: `${how}: ${done.card.tool} ${done.card.summary}`,
+    });
+    sendJson(res, 200, {});
     return;
   }
 
