@@ -72,6 +72,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working. |
+| **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, constellations, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
 | **Settings** (bottom of the sidebar) | Version, updates, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), **Open logs folder**, and hotkeys. **Update ready** appears there when a new build is available. |
 
 Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; amber means the flight's `claude` process crashed, which raises one toast.

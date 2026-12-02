@@ -49,12 +49,12 @@ export function ConstellationHead({
         {conflicted > 0 && (
           <span
             className="warn"
-            title="Members whose committed work would conflict if merged today."
+            title="Members whose committed work would conflict if merged today"
           >
             {conflicted} would conflict
           </span>
         )}
-        {merged > 0 && <span title={`Members whose work is in ${landing}.`}>{merged} merged</span>}
+        {merged > 0 && <span title={`Members whose work is in ${landing}`}>{merged} merged</span>}
         <button
           type="button"
           className="constellation-notes-toggle"

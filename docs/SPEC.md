@@ -213,6 +213,7 @@ interface FlightTemplate {
 | `Ctrl+Alt+L` | Toggle list view |
 | `Ctrl+Alt+F` | Find in the focused tile's scrollback |
 | `Ctrl+Shift+L` | New launch |
+| `F1` | Open the guide (How FlightDirector works) |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
 
 Every hotkey can be changed in the Hotkeys dialog (Settings, at the bottom of the sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use. Global hotkeys are registered by Electron main, and the dialog flags any that another app already holds.
@@ -235,7 +236,7 @@ FlightDirector replaces Electron's default menu. Keys a terminal needs, such as 
 
 ## Settings
 
-A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the terminal font size; the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; **Open logs folder**; and a way into the Hotkeys dialog. A **?** in its heading opens a guide to the whole app: what a flight, the board, and Houston are, what each status dot means (drawn with the real dots), launches, worktrees, constellations, each row's actions, tiles and layouts, Files and Git, the list view, quit and resume, Settings, and the hotkeys as currently bound. Controls whose purpose is not obvious from their label carry a tooltip. Like the Launch dialog, Settings, Hotkeys, and the guide take focus when they open, close on Esc, and give focus back to where it was.
+A **Settings** link at the bottom of the sidebar, with the version beside it, opens one small dialog: the mark, wordmark, and version; updates (builds folder, Check now, Restart to update); the terminal font size; the folder for launch worktrees (beside each repo, or one chosen root) and the launch worktrees on disk, each with **Remove**; **Open logs folder**; and a way into the Hotkeys dialog. A **?** in its heading, the **?** at the right of the sidebar footer, and `F1` open a guide to the whole app, with a row of topics at its top to jump between: what a flight, the board, and Houston are, what each status dot means (drawn with the real dots), launches, worktrees, constellations, each row's actions, tiles and layouts, Files and Git, the list view, quit and resume, Settings, and the hotkeys as currently bound. Controls whose purpose is not obvious from their label carry a tooltip. Tooltips are the elements' own `title` attributes, shown by one tooltip layer per window in the board's palette: after the pointer rests about half a second (at once when moving straight from one tooltip to the next), or when a control is reached with Tab. They sit below their control, or above near the window's bottom; a tall control such as a text box gets its tooltip at the pointer, so it does not cover the fields below. Clicking, typing, scrolling, or Esc hides them, and screen readers keep the text as the control's description. Like the Launch dialog, Settings, Hotkeys, and the guide take focus when they open, close on Esc, and give focus back to where it was.
 
 ## Security
 

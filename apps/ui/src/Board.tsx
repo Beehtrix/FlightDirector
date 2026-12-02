@@ -118,6 +118,7 @@ export function Board({
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpKey = useBoard((s) => resolveHotkeys(s.settings).help);
   const [launchOpen, setLaunchOpen] = useState(false);
   // A folder to fill in when Launch opens from a Recent row.
   const [launchFolder, setLaunchFolder] = useState<string | null>(null);
@@ -205,6 +206,7 @@ export function Board({
     switcher: () => setSwitcherOpen(true),
     listView: () => setListView((v) => !v),
     launch: () => setLaunchOpen(true),
+    help: () => setHelpOpen(true),
     gitPanel: togglePanel,
     filesPanel: () => showView('files'),
     quit: () => window.fd.quit(),
@@ -582,7 +584,7 @@ export function Board({
                   <button
                     type="button"
                     className="sidebar-link"
-                    title="Updates, notifications, font size, worktrees, logs, hotkeys, and a guide to the app (?)"
+                    title="Updates, notifications, font size, worktrees, logs, and hotkeys"
                     onClick={() => setSettingsOpen(true)}
                   >
                     Settings
@@ -598,6 +600,15 @@ export function Board({
                       Update ready
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="sidebar-help"
+                    aria-label="How FlightDirector works"
+                    title={`How FlightDirector works: a guide to everything on the board (${helpKey})`}
+                    onClick={() => setHelpOpen(true)}
+                  >
+                    ?
+                  </button>
                 </div>
               </aside>
               <div className="main">

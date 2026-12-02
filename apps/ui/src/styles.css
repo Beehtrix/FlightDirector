@@ -1606,6 +1606,32 @@ body,
   color: var(--blue);
 }
 
+/* The guide, at the far right of the footer. */
+.sidebar-help {
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sidebar-help:hover,
+.sidebar-help:focus-visible {
+  border-color: var(--text-3);
+  color: var(--text);
+}
+
+.sidebar-footer .update-link + .sidebar-help {
+  margin-left: 0;
+}
+
 .settings {
   width: min(520px, 92vw);
   background: var(--surface-1);
@@ -1802,9 +1828,34 @@ body,
 
 /* The guide (HelpDialog): reference text, so a wider, scrolling dialog. */
 .settings.help {
+  display: flex;
+  flex-direction: column;
   width: min(680px, 94vw);
   max-height: 86vh;
+}
+
+/* The heading and the topics stay put; only the text scrolls. */
+.help-contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings .help-contents button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.help-body {
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.help-body section {
+  scroll-margin-top: 4px;
 }
 
 .settings.help ul {
@@ -2238,5 +2289,58 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .dock .dv-groupview .tile {
     transition: none;
+  }
+}
+
+/* The app's tooltips (Tooltips.tsx): every title, styled and quicker than the native one. Hidden
+   until placed, since its size is measured first. */
+.fd-tooltip {
+  position: fixed;
+  z-index: 10000;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 320px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.fd-tooltip.placed {
+  visibility: visible;
+  animation: fd-tooltip-in 90ms ease-out;
+}
+
+@keyframes fd-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+.fd-tooltip.above.placed {
+  animation-name: fd-tooltip-in-above;
+}
+
+@keyframes fd-tooltip-in-above {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-tooltip.placed {
+    animation: none;
   }
 }

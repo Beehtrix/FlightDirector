@@ -1,5 +1,5 @@
 import { type FlightStatus, HOTKEY_LABELS, HotkeyAction, resolveHotkeys } from '@fd/shared';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useDialogFocus } from './dialogFocus';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -21,24 +21,51 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ],
 ];
 
+/** The guide's topics, in order, for the contents row at its top. */
+export const HELP_TOPICS = [
+  { id: 'basics', label: 'Basics' },
+  { id: 'statuses', label: 'Status dots' },
+  { id: 'starting', label: 'Starting flights' },
+  { id: 'constellations', label: 'Constellations' },
+  { id: 'rows', label: 'Flight actions' },
+  { id: 'tiles', label: 'Tiles' },
+  { id: 'files-git', label: 'Files and Git' },
+  { id: 'list', label: 'List view' },
+  { id: 'quit', label: 'Quit and resume' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'hotkeys', label: 'Hotkeys' },
+] as const;
+export type HelpTopic = (typeof HELP_TOPICS)[number]['id'];
+
 /** One topic in the guide: a heading and its paragraphs or list. */
-function Topic({ title, children }: { title: string; children: ReactNode }) {
+function Topic({ id, title, children }: { id: HelpTopic; title: string; children: ReactNode }) {
   return (
-    <section>
-      <h3>{title}</h3>
+    <section id={`help-${id}`} aria-labelledby={`help-${id}-title`}>
+      <h3 id={`help-${id}-title`}>{title}</h3>
       {children}
     </section>
   );
 }
 
 /**
- * How FlightDirector works, in one place: opened from the ? in Settings. Plain reference text;
- * the status legend and hotkeys come from the app itself, so they always match.
+ * How FlightDirector works, in one place: opened from the ? beside Settings, the ? in Settings,
+ * or F1, optionally at one topic. Plain reference text; the status legend and hotkeys come from
+ * the app itself, so they always match.
  */
-export function HelpDialog({ onClose }: { onClose: () => void }) {
+export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: HelpTopic }) {
   const settings = useBoard((s) => s.settings);
   const hotkeys = resolveHotkeys(settings);
   const dialog = useDialogFocus<HTMLDivElement>();
+  const body = useRef<HTMLDivElement>(null);
+  const goTo = (id: HelpTopic, smooth = true) => {
+    const section = body.current?.querySelector<HTMLElement>(`#help-${id}`);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    section?.scrollIntoView({ block: 'start', behavior: smooth && !reduce ? 'smooth' : 'auto' });
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the topic it opened at
+  useEffect(() => {
+    if (topic) goTo(topic, false);
+  }, [topic]);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the dimmed backdrop closes the dialog; the Close button does the same
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button is the keyboard path
@@ -61,171 +88,182 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             Close
           </button>
         </div>
+        <nav className="help-contents" aria-label="Topics">
+          {HELP_TOPICS.map((t) => (
+            <button key={t.id} type="button" onClick={() => goTo(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="help-body" ref={body}>
+          <Topic id="basics" title="The basics">
+            <p>
+              A <strong>flight</strong> is one Claude Code session in a folder. FlightDirector runs
+              many at once and shows them on the <strong>board</strong>: each flight in a tile, with
+              the full list in the sidebar. <strong>Houston</strong> is how it gets your attention:
+              a red tile, a toast, and a dot on the tray icon when a flight needs you.
+            </p>
+            <p>
+              Rest the pointer on a control (or reach it with Tab) for a tooltip saying what it
+              does. Press <code>F1</code> any time to open this guide. Closing the window keeps
+              every flight running; only Quit stops them.
+            </p>
+          </Topic>
 
-        <Topic title="The basics">
-          <p>
-            A <strong>flight</strong> is one Claude Code session in a folder. FlightDirector runs
-            many at once and shows them on the <strong>board</strong>: each flight in a tile, with
-            the full list in the sidebar. <strong>Houston</strong> is how it gets your attention: a
-            red tile, a toast, and a dot on the tray icon when a flight needs you.
-          </p>
-          <p>
-            Hover almost anything for a tooltip saying what it does. Closing the window keeps every
-            flight running; only Quit stops them.
-          </p>
-        </Topic>
-
-        <Topic title="What the dots mean">
-          <ul className="help-statuses">
-            {STATUS_HELP.map(([status, text]) => (
-              <li key={status}>
-                <StatusDot status={status} />
-                <strong>{STATUS_LABEL[status]}</strong>
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        </Topic>
-
-        <Topic title="Starting flights">
-          <ul>
-            <li>
-              <strong>+ Flight</strong> starts one flight in a folder you pick.
-            </li>
-            <li>
-              <strong>Launch</strong> starts several at once: add folders, tick the ones to start,
-              and give them a first prompt, a permission mode, and a model.{' '}
-              <strong>Save launch</strong> keeps the set, and it then appears under{' '}
-              <strong>Saved launches</strong> in the sidebar, one click to start.
-            </li>
-            <li>
-              Tick <strong>Worktree</strong> on a launch row to give that flight its own git
-              worktree on its own branch, so it never edits the same files on disk as another
-              flight. <strong>Remove worktree</strong> on an exited flight deletes the folder and
-              keeps the branch.
-            </li>
-            <li>
-              <strong>Recent</strong> in the sidebar lists the folders you used last; click one to
-              start a flight there.
-            </li>
-          </ul>
-        </Topic>
-
-        <Topic title="Constellations: several flights on one repo">
-          <ul>
-            <li>
-              In <strong>Launch</strong>, tick <strong>Constellation</strong>, add the repo, then{' '}
-              <strong>Add member</strong> once per agent. Give each member a name and a task that
-              says which files are its own. Every member works in its own worktree on its own
-              branch, all cut from one base branch.
-            </li>
-            <li>
-              The <strong>brief</strong> goes to every member before its task. Keep the part about
-              committing: conflict checks and merges only see committed work.
-            </li>
-            <li>
-              The sidebar groups members under the constellation's name. Amber notes say when two
-              members edited the same file, or when their commits would conflict if merged.{' '}
-              <strong>Notes</strong> shows what the members told each other on their shared board.
-            </li>
-            <li>
-              When a member finishes, <strong>Merge...</strong> on its row shows a preview, then
-              merges it into the constellation's landing branch after you confirm. Your own branch
-              and checkout are never touched and nothing is pushed: merge the landing branch into
-              your branch yourself when you are ready.
-            </li>
-          </ul>
-        </Topic>
-
-        <Topic title="Each flight's row">
-          <ul>
-            <li>Click a flight to show it in the active tile, or drag it onto any tile or edge.</li>
-            <li>
-              <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong> silences
-              Houston for it (its tile still turns red). <strong>Pop out</strong> opens it in its
-              own window, for example on another monitor.
-            </li>
-            <li>
-              <strong>Stop</strong> ends a running flight; it stays resumable.{' '}
-              <strong>Resume</strong> restarts an exited flight with its conversation.{' '}
-              <strong>Start again</strong> restarts one that had no conversation.{' '}
-              <strong>Close</strong> removes an exited flight, and <strong>Clear exited</strong>{' '}
-              removes them all.
-            </li>
-          </ul>
-        </Topic>
-
-        <Topic title="Tiles and layouts">
-          <ul>
-            <li>
-              <strong>Layout</strong> at the foot of the sidebar switches between 1, 2, 4, and 8
-              tiles, or the list view. Drag tile edges and tabs to arrange them your way, and{' '}
-              <strong>Save current</strong> to keep an arrangement under a name.
-            </li>
-            <li>
-              In a tile, select text and press <code>Ctrl+C</code> to copy it. With nothing
-              selected, <code>Ctrl+C</code> goes to Claude (it interrupts). Paste text with{' '}
-              <code>Ctrl+Shift+V</code>; <code>Ctrl+V</code> goes to Claude, which uses it to paste
-              images.
-            </li>
-          </ul>
-        </Topic>
-
-        <Topic title="Files and Git">
-          <ul>
-            <li>
-              The side panel shows the focused flight's folder. <strong>Files</strong> is a tree
-              with git colors: click a file to open it in a simple editor, and <code>Ctrl+S</code>{' '}
-              saves. <strong>Go to file</strong> finds one by part of its path.
-            </li>
-            <li>
-              <strong>Git</strong> shows the branch, uncommitted changes, what the branch changed
-              since its base, recent commits, and the pull request if there is one. Click a file for
-              a read-only diff. FlightDirector never stages, commits, or pushes for you.
-            </li>
-          </ul>
-        </Topic>
-
-        <Topic title="The list view and the switcher">
-          <ul>
-            <li>
-              The list view shows every flight as a row, most urgent first, with the permission
-              message when one is blocked. Tick flights and write one prompt above the table to send
-              it to each one that is idle or done.
-            </li>
-            <li>The switcher finds a flight by typing part of its name or folder.</li>
-          </ul>
-        </Topic>
-
-        <Topic title="Quit and resume">
-          <p>
-            Quit stops every flight cleanly. Next time, a banner offers to resume each previous
-            flight with its conversation, one by one or all at once. Nothing restarts without
-            asking.
-          </p>
-        </Topic>
-
-        <Topic title="Settings">
-          <p>
-            Version and updates (<strong>Update ready</strong> appears in the sidebar when a new
-            build is available), toasts for finished runs, font size, where launch worktrees go and
-            which are still on disk, the logs folder, and hotkeys.
-          </p>
-        </Topic>
-
-        <Topic title="Hotkeys">
-          <table className="help-hotkeys">
-            <tbody>
-              {HotkeyAction.options.map((action) => (
-                <tr key={action}>
-                  <td>{HOTKEY_LABELS[action]}</td>
-                  <td className="binding">{hotkeys[action]}</td>
-                </tr>
+          <Topic id="statuses" title="What the dots mean">
+            <ul className="help-statuses">
+              {STATUS_HELP.map(([status, text]) => (
+                <li key={status}>
+                  <StatusDot status={status} />
+                  <strong>{STATUS_LABEL[status]}</strong>
+                  <span>{text}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-          <p className="muted">Change them in Settings, under Hotkeys.</p>
-        </Topic>
+            </ul>
+          </Topic>
+
+          <Topic id="starting" title="Starting flights">
+            <ul>
+              <li>
+                <strong>+ Flight</strong> starts one flight in a folder you pick.
+              </li>
+              <li>
+                <strong>Launch</strong> starts several at once: add folders, tick the ones to start,
+                and give them a first prompt, a permission mode, and a model.{' '}
+                <strong>Save launch</strong> keeps the set, and it then appears under{' '}
+                <strong>Saved launches</strong> in the sidebar, one click to start.
+              </li>
+              <li>
+                Tick <strong>Worktree</strong> on a launch row to give that flight its own git
+                worktree on its own branch, so it never edits the same files on disk as another
+                flight. <strong>Remove worktree</strong> on an exited flight deletes the folder and
+                keeps the branch.
+              </li>
+              <li>
+                <strong>Recent</strong> in the sidebar lists the folders you used last; click one to
+                start a flight there.
+              </li>
+            </ul>
+          </Topic>
+
+          <Topic id="constellations" title="Constellations: several flights on one repo">
+            <ul>
+              <li>
+                In <strong>Launch</strong>, tick <strong>Constellation</strong>, add the repo, then{' '}
+                <strong>Add member</strong> once per agent. Give each member a name and a task that
+                says which files are its own. Every member works in its own worktree on its own
+                branch, all cut from one base branch.
+              </li>
+              <li>
+                The <strong>brief</strong> goes to every member before its task. Keep the part about
+                committing: conflict checks and merges only see committed work.
+              </li>
+              <li>
+                The sidebar groups members under the constellation's name. Amber notes say when two
+                members edited the same file, or when their commits would conflict if merged.{' '}
+                <strong>Notes</strong> shows what the members told each other on their shared board.
+              </li>
+              <li>
+                When a member finishes, <strong>Merge...</strong> on its row shows a preview, then
+                merges it into the constellation's landing branch after you confirm. Your own branch
+                and checkout are never touched and nothing is pushed: merge the landing branch into
+                your branch yourself when you are ready.
+              </li>
+            </ul>
+          </Topic>
+
+          <Topic id="rows" title="Each flight's row">
+            <ul>
+              <li>
+                Click a flight to show it in the active tile, or drag it onto any tile or edge.
+              </li>
+              <li>
+                <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong> silences
+                Houston for it (its tile still turns red). <strong>Pop out</strong> opens it in its
+                own window, for example on another monitor.
+              </li>
+              <li>
+                <strong>Stop</strong> ends a running flight; it stays resumable.{' '}
+                <strong>Resume</strong> restarts an exited flight with its conversation.{' '}
+                <strong>Start again</strong> restarts one that had no conversation.{' '}
+                <strong>Close</strong> removes an exited flight, and <strong>Clear exited</strong>{' '}
+                removes them all.
+              </li>
+            </ul>
+          </Topic>
+
+          <Topic id="tiles" title="Tiles and layouts">
+            <ul>
+              <li>
+                <strong>Layout</strong> at the foot of the sidebar switches between 1, 2, 4, and 8
+                tiles, or the list view. Drag tile edges and tabs to arrange them your way, and{' '}
+                <strong>Save current</strong> to keep an arrangement under a name.
+              </li>
+              <li>
+                In a tile, select text and press <code>Ctrl+C</code> to copy it. With nothing
+                selected, <code>Ctrl+C</code> goes to Claude (it interrupts). Paste text with{' '}
+                <code>Ctrl+Shift+V</code>; <code>Ctrl+V</code> goes to Claude, which uses it to
+                paste images.
+              </li>
+            </ul>
+          </Topic>
+
+          <Topic id="files-git" title="Files and Git">
+            <ul>
+              <li>
+                The side panel shows the focused flight's folder. <strong>Files</strong> is a tree
+                with git colors: click a file to open it in a simple editor, and <code>Ctrl+S</code>{' '}
+                saves. <strong>Go to file</strong> finds one by part of its path.
+              </li>
+              <li>
+                <strong>Git</strong> shows the branch, uncommitted changes, what the branch changed
+                since its base, recent commits, and the pull request if there is one. Click a file
+                for a read-only diff. FlightDirector never stages, commits, or pushes for you.
+              </li>
+            </ul>
+          </Topic>
+
+          <Topic id="list" title="The list view and the switcher">
+            <ul>
+              <li>
+                The list view shows every flight as a row, most urgent first, with the permission
+                message when one is blocked. Tick flights and write one prompt above the table to
+                send it to each one that is idle or done.
+              </li>
+              <li>The switcher finds a flight by typing part of its name or folder.</li>
+            </ul>
+          </Topic>
+
+          <Topic id="quit" title="Quit and resume">
+            <p>
+              Quit stops every flight cleanly. Next time, a banner offers to resume each previous
+              flight with its conversation, one by one or all at once. Nothing restarts without
+              asking.
+            </p>
+          </Topic>
+
+          <Topic id="settings" title="Settings">
+            <p>
+              Version and updates (<strong>Update ready</strong> appears in the sidebar when a new
+              build is available), toasts for finished runs, font size, where launch worktrees go
+              and which are still on disk, the logs folder, and hotkeys.
+            </p>
+          </Topic>
+
+          <Topic id="hotkeys" title="Hotkeys">
+            <table className="help-hotkeys">
+              <tbody>
+                {HotkeyAction.options.map((action) => (
+                  <tr key={action}>
+                    <td>{HOTKEY_LABELS[action]}</td>
+                    <td className="binding">{hotkeys[action]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted">Change them in Settings, under Hotkeys.</p>
+          </Topic>
+        </div>
       </div>
     </div>
   );

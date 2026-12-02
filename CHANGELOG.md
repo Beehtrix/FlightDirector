@@ -6,8 +6,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### New
 
-- Tooltips on the controls that need explaining: every Launch and Constellation field (task, branch, base branch, brief, permission mode, model, extra folders), the Git panel's sections, Settings actions, the resume banner, saved layouts, and more.
-- A guide to the whole app: **?** at the top of Settings explains flights, the board, what each status dot means, launches, worktrees, constellations, each flight's actions, layouts, Files and Git, and lists your hotkeys as they are currently set.
+- Tooltips on the controls that need explaining: every Launch and Constellation field (task, branch, base branch, brief, permission mode, model, extra folders), the Git panel's sections, Settings actions, the resume banner, saved layouts, and more. They are the app's own: dark like the board, shown after a short rest instead of the slow Windows ones, by keyboard focus too, and placed so they do not cover the field below.
+- A guide to the whole app: press `F1`, or click **?** at the bottom right of the sidebar or at the top of Settings. It explains flights, the board, what each status dot means, launches, worktrees, constellations, each flight's actions, layouts, Files and Git, and lists your hotkeys as they are currently set, with topics at the top to jump between. `F1` can be changed in Hotkeys like any other.
 
 ## 1.1.0 (2026-12-02)
 

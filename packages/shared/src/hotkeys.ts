@@ -23,6 +23,7 @@ export const HotkeyAction = z.enum([
   'listView',
   'findInTile',
   'launch',
+  'help',
   'quit',
 ]);
 export type HotkeyAction = z.infer<typeof HotkeyAction>;
@@ -41,6 +42,7 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   listView: 'Switch between tiles and the list view',
   findInTile: "Find in the focused tile's scrollback",
   launch: 'New launch: start flights in several folders',
+  help: 'Open the guide: how FlightDirector works',
   quit: 'Quit FlightDirector',
 };
 
@@ -60,6 +62,7 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   listView: 'Ctrl+Alt+L',
   findInTile: 'Ctrl+Alt+F',
   launch: 'Ctrl+Shift+L',
+  help: 'F1',
   quit: 'Ctrl+Shift+Q',
 };
 
