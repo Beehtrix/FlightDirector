@@ -7,15 +7,16 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### New
 
 - **Missions, led by a Flight Director.** In **Launch**, switch to **Mission**, choose a repo, and say what you want done. That starts the Flight Director: one flight you talk to, which plans a crew, runs it, and lands the result, with no branches, merges, or cleanup left for you.
-  - **You approve the plan.** The Director reads the repo and proposes a crew: as few members as the goal needs, each with a task and the files it owns. The plan shows under the mission in the sidebar, and nothing starts until you click **Approve** (or **Change...** to tell it what to do differently). Then the board makes room for the crew and each member starts in its own worktree on its own branch.
+  - **You approve the plan.** The Director reads the repo and proposes a crew: as few members as the goal needs, each with a task and the files it owns. The plan shows under the mission in the sidebar, and nothing starts until you click **Approve** (or **Change...** to tell it what to do differently). Only the plan you read is approved: if the Director changes it as you click, you are shown the new one instead. Then the board makes room for the crew and each member starts in its own worktree on its own branch.
   - **No collisions.** A member's edit to a file another member owns is refused before it happens, with the owner named, and the Director is told.
-  - **Permissions come to you.** When a member (or the Director) needs one, a card under the mission says who wants to do what, with **Allow**, **Allow like this** (for the rest of the mission), and **Deny** with an optional reason. The flight's own tile asks too; whichever you answer first wins. No agent can approve anything for you.
+  - **Permissions come to you.** When a member (or the Director) needs one, a card under the mission says who wants to do what, with the whole command, and **Allow**, **Allow like this**, or **Deny** with an optional reason. **Allow like this** lasts for the rest of the mission and covers only plain commands of the same kind (the card says which); anything with a pipe, a chain, or a redirect always asks. The flight's own tile asks too; whichever you answer first wins. No agent can approve anything for you.
   - **It finishes the job.** The Director merges each member's work into its own branch, runs the tests, and lands the result on your base branch: fast-forward only, never pushed, and only when your checkout of that branch has no uncommitted changes (otherwise it waits and tells you why). Then FlightDirector stops the crew and removes the mission's worktrees and branches.
   - **You can see everything.** The sidebar says what each mission is doing. Click its name for the mission view: the goal, the plan, permissions waiting on you, the crew and what each is doing, and a log of every step, kept on disk after the mission ends. A toast tells you when a plan is ready and when a mission has landed.
   - **Advanced** sets the mission name, base branch, permission mode, model, how many members at most, a test command, and instructions for the Director, or lets you **write the crew yourself**. **Save mission** keeps one for one click from the sidebar, and Settings, **Missions**, sets what new missions start with.
 
 ### Changed
 
+- Electron 45.6.0, Vite 8.4.1, and pnpm 10.34.9, with no known advisories left in the dependencies.
 - Missions replace manual Constellation. The Launch dialog's switch is **Flights** or **Mission**; a constellation you saved before starts as a mission with its crew written. Overlap and conflict warnings and the members' shared board carry on inside missions.
 
 ### Removed

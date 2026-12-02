@@ -162,7 +162,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <li>
                 Members cannot edit each other's files: such an edit is refused and the member is
                 told to ask the Director. When a member needs a permission, a card under the mission
-                (and the member's own tile) asks you; only you can allow or deny it.
+                (and the member's own tile) asks you; only you can allow or deny it.{' '}
+                <strong>Allow like this</strong> also allows plain commands of the same kind for the
+                rest of the mission (the card says which); one with a pipe, a chain, or a redirect
+                always asks.
               </li>
               <li>
                 The Director merges each member's work into its own branch, runs the tests, and
