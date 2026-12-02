@@ -23,6 +23,36 @@ describe('touchedFile', () => {
     ).toBe('nb/a b.ipynb');
   });
 
+  // Windows spells one file several ways; the worktree's own files must be known in each, since
+  // ownership in a mission is checked on the same path (ownership.ts).
+  it.runIf(process.platform === 'win32')('knows a worktree file by its other spellings', () => {
+    const file = path.join(root, 'src', 'refund.ts');
+    const spellings = [
+      `\\\\?\\${file}`,
+      `//?/${file.replaceAll('\\', '/')}`,
+      // Git Bash: /c/Users/... for C:\Users\...
+      `/${file[0]?.toLowerCase()}${file.slice(2).replaceAll('\\', '/')}`,
+      file.toUpperCase(),
+    ];
+    for (const spelled of spellings) {
+      expect([spelled, touchedFile(root, post('Edit', { file_path: spelled }))]).toEqual([
+        spelled,
+        spelled === file.toUpperCase() ? 'SRC/REFUND.TS' : 'src/refund.ts',
+      ]);
+    }
+    // The same spellings of a file somewhere else are still outside.
+    expect(touchedFile(root, post('Edit', { file_path: '\\\\?\\D:\\elsewhere\\a.ts' }))).toBeNull();
+    expect(touchedFile(root, post('Edit', { file_path: '/d/elsewhere/a.ts' }))).toBeNull();
+    expect(
+      touchedFile(root, post('Edit', { file_path: '\\\\?\\UNC\\server\\share\\a.ts' })),
+    ).toBeNull();
+    // A share's own files, named the long way.
+    const share = '\\\\server\\share\\shop';
+    expect(
+      touchedFile(share, post('Edit', { file_path: '\\\\?\\UNC\\server\\share\\shop\\a.ts' })),
+    ).toBe('a.ts');
+  });
+
   it('ignores other tools, other events, and files outside the worktree', () => {
     expect(touchedFile(root, post('Read', { file_path: path.join(root, 'a.ts') }))).toBeNull();
     expect(
