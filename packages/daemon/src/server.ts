@@ -25,6 +25,7 @@ import {
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
+import { outputGate } from './backpressure.js';
 import { handleMcp, NoteBoard } from './board.js';
 import {
   abandonMission,
@@ -63,6 +64,8 @@ import {
 const MAX_BODY = 1024 * 1024;
 // Hook posts carry tool input and output (a whole file Claude wrote, a large tool result).
 const MAX_HOOK_BODY = 16 * 1024 * 1024;
+// How much of a larger hook post is kept, to find its event name in.
+const HOOK_HEAD = 64 * 1024;
 // An edited file from the Files view: up to 2 MB of text, which JSON escaping can grow.
 const MAX_SAVE_BODY = 8 * 1024 * 1024;
 
@@ -288,11 +291,10 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const sub: Subscriber = {
-        send: (msg: ServerMessage) => {
-          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
-        },
-      };
+      // A client that stops reading misses terminal output instead of filling the daemon's
+      // memory; attaching again once it has caught up sends the snapshot that replaces it.
+      const gate = outputGate(ws, (flightId) => registry.attach(flightId, sub));
+      const sub: Subscriber = { send: (msg: ServerMessage) => gate.send(msg) };
       ws.on('message', (raw) => {
         const msg = parseMessage(ClientMessage, raw.toString());
         if (!msg) {
@@ -301,6 +303,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
         }
         try {
           handleClientMessage(registry, missions, sub, msg);
+          if (msg.type === 'detach') gate.forget(msg.flightId);
           // The board says so while flights are not being saved for resume.
           if (msg.type === 'subscribe-flights' && resume.unsaved()) {
             sub.send({ type: 'resume-unsaved', unsaved: true });
@@ -323,7 +326,10 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       // ws closes the socket itself on a bad frame (too large, not UTF-8), then reports it here.
       // Unheard, the error would be thrown and end the daemon.
       ws.on('error', (err) => console.error('daemon: websocket closed on an error:', err.message));
-      ws.on('close', () => registry.detachAll(sub));
+      ws.on('close', () => {
+        gate.dispose();
+        registry.detachAll(sub);
+      });
     });
   });
 
@@ -492,9 +498,16 @@ async function handleHook(
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
-  const raw = await readBody(req, MAX_HOOK_BODY);
-  // Even an oversized post gets 200, so the hook never reports an error in the session.
+  const { text: raw, head } = await readBodyOrHead(req, MAX_HOOK_BODY, HOOK_HEAD);
+  // Even an oversized post gets 200, so the hook never reports an error in the session. Its
+  // event still counts (a Stop still makes the flight done), read from the start of the post;
+  // the rest is dropped, so it raises no permission card and refuses no edit.
   if (raw === null) {
+    const event = HookPayload.safeParse({ hook_event_name: hookEventInHead(head) });
+    if (event.success) {
+      registry.hook(id, event.data);
+      settlePermissions(services.permissions, id, event.data);
+    }
     sendJson(res, 200, {});
     return;
   }
@@ -1230,18 +1243,45 @@ function parseJson<T>(res: http.ServerResponse, raw: string, schema: Schema<T>):
  * The body as text, or null if it is over `limit`. An oversized body is read to the end and
  * dropped, not cut off, so the client still gets an answer instead of a reset connection.
  */
-function readBody(req: http.IncomingMessage, limit: number): Promise<string | null> {
+async function readBody(req: http.IncomingMessage, limit: number): Promise<string | null> {
+  return (await readBodyOrHead(req, limit, 0)).text;
+}
+
+/** readBody, which for a body over `limit` also gives its first `headBytes` bytes as text. */
+function readBodyOrHead(
+  req: http.IncomingMessage,
+  limit: number,
+  headBytes: number,
+): Promise<{ text: string; head?: undefined } | { text: null; head: string }> {
   return new Promise((resolve, reject) => {
     let size = 0;
-    let chunks: Buffer[] | null = [];
+    let chunks: Buffer[] = [];
+    let head: string | null = null;
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > limit) chunks = null;
-      else chunks?.push(chunk);
+      if (head !== null) return;
+      chunks.push(chunk);
+      if (size > limit) {
+        head = Buffer.concat(chunks).subarray(0, headBytes).toString('utf8');
+        chunks = [];
+      }
     });
-    req.on('end', () => resolve(chunks ? Buffer.concat(chunks).toString('utf8') : null));
+    req.on('end', () =>
+      resolve(
+        head === null ? { text: Buffer.concat(chunks).toString('utf8') } : { text: null, head },
+      ),
+    );
     req.on('error', reject);
   });
+}
+
+/**
+ * The event name from the start of a hook post too large to parse. Claude Code writes it before
+ * the tool input and output that make a post large. A quote inside a JSON string is escaped, so
+ * the same words in a file Claude wrote do not match.
+ */
+export function hookEventInHead(head: string): string | null {
+  return /(?<!\\)"hook_event_name"\s*:\s*"([^"\\]{1,64})"/.exec(head)?.[1] ?? null;
 }
 
 /** Why a flight whose worktree was removed cannot resume or start again. */

@@ -17,7 +17,7 @@ import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog } from './resume.js';
-import { createDaemonServer } from './server.js';
+import { createDaemonServer, hookEventInHead } from './server.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const TOKEN = 't'.repeat(64);
@@ -230,10 +230,34 @@ describe('hooks API', () => {
     const big = { hook_event_name: 'UserPromptSubmit', tool_response: 'x'.repeat(2 * 1024 * 1024) };
     expect((await call('POST', `/hooks/${id}`, big)).status).toBe(200);
     expect(registry.info(id).status).toBe('working');
+    // Over the limit, the event is read from the start of the post, so its status change counts.
     const huge = { hook_event_name: 'Stop', tool_response: 'x'.repeat(17 * 1024 * 1024) };
     const res = await call('POST', `/hooks/${id}`, huge);
     expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({});
+    expect(registry.info(id).status).toBe('done');
+  });
+
+  it('changes nothing for a post over the limit whose event name is not near its start', async () => {
+    const { id } = registry.create(previous.cwd);
+    await call('POST', `/hooks/${id}`, { hook_event_name: 'UserPromptSubmit' });
+    // The words inside a string (a file Claude wrote) are not the event, and the real name comes
+    // too late to be read.
+    const late = {
+      tool_response: `{"hook_event_name":"Stop"}${'x'.repeat(17 * 1024 * 1024)}`,
+      hook_event_name: 'Stop',
+    };
+    expect((await call('POST', `/hooks/${id}`, late)).status).toBe(200);
     expect(registry.info(id).status).toBe('working');
+  });
+
+  it('reads the event name from the head of a hook post', () => {
+    expect(hookEventInHead('{"session_id":"s","hook_event_name": "PostToolUse","tool_')).toBe(
+      'PostToolUse',
+    );
+    expect(hookEventInHead('{"prompt":"say \\"hook_event_name\\":\\"Stop\\" twice')).toBeNull();
+    expect(hookEventInHead('{"hook_event_name":42,"x":"')).toBeNull();
+    expect(hookEventInHead('')).toBeNull();
   });
 
   it('takes a long notification message, cut for display, and still turns the flight red', async () => {
