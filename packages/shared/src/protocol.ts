@@ -264,6 +264,8 @@ export const PermissionCard = z.object({
   /** The command, file, or URL, in short. */
   summary: z.string().max(1000),
   description: z.string().max(1000).optional(),
+  /** What "Allow like this" would cover, in words. Absent when no rule can cover this call. */
+  like: z.string().max(300).optional(),
   askedAt: z.number(),
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;

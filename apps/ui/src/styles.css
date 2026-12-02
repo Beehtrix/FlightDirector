@@ -1479,8 +1479,17 @@ body,
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* The whole command, wrapped: what is approved must be readable without hovering. */
+  max-height: 9.5em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.permission-like {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
 }
 
 .permission-why {

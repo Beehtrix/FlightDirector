@@ -11,11 +11,18 @@ export const HOLD_MS = 590_000;
 /** What a hook answer is: Claude Code's JSON, or {} for no decision (its own prompt decides). */
 export type HookAnswer = Record<string, unknown>;
 
-/** "Allow like this": the same tool, and for Bash the same first word of the command. */
+/**
+ * "Allow like this": the same tool, and for Bash the same program (with its subcommand for
+ * programs such as git), in a simple command only.
+ */
 export interface PermissionRule {
   tool: string;
-  firstWord?: string;
+  /** Bash: the words a command must start with. */
+  words?: string[];
 }
+
+/** How many characters of a call a card carries (PermissionCard.summary). */
+const MAX_SUMMARY = 1000;
 
 type Input = Record<string, unknown> | undefined;
 
@@ -39,24 +46,71 @@ export function permissionSummary(payload: HookPayload): {
   const description = text(input?.description).trim();
   return {
     tool,
-    summary: summary.replace(/\s+/g, ' ').trim().slice(0, 1000),
+    summary: cutSummary(summary.replace(/\s+/g, ' ').trim()),
     ...(description ? { description: description.slice(0, 1000) } : {}),
   };
 }
 
-/** The first word of a shell command (its program), for "Allow like this". */
-export function firstWord(command: string): string {
-  return command.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+/** A summary that fits a card. A cut one says so, since the user decides on what they can read. */
+export function cutSummary(summary: string): string {
+  if (summary.length <= MAX_SUMMARY) return summary;
+  const note = (left: number) =>
+    ` ... (${left} more characters, not shown here: read all of it in the flight's tile)`;
+  const kept = MAX_SUMMARY - note(summary.length).length;
+  return `${summary.slice(0, kept)}${note(summary.length - kept)}`;
 }
 
-/** The rule an "Allow like this" answer adds for this call. */
-export function ruleFor(tool: string, input: Input): PermissionRule {
-  return tool === 'Bash' ? { tool, firstWord: firstWord(text(input?.command)) } : { tool };
+/** Programs whose first argument says what they do, so a rule names it too. */
+const WITH_SUBCOMMAND = new Set([
+  'git',
+  'gh',
+  'npm',
+  'pnpm',
+  'yarn',
+  'npx',
+  'docker',
+  'cargo',
+  'go',
+  'dotnet',
+  'kubectl',
+]);
+
+/**
+ * The words a rule for this shell command would hold, or null when no rule can cover it: a
+ * command that chains, pipes, redirects, substitutes, sets a variable, or spans lines could run
+ * anything after a harmless start, so each of those always gets its own card.
+ */
+export function ruleWords(command: string): string[] | null {
+  const trimmed = command.trim();
+  if (!trimmed || /[;&|`$<>(){}\r\n]/.test(trimmed)) return null;
+  const [program = '', second] = trimmed.split(/\s+/);
+  if (program.includes('=')) return null;
+  const first = program.toLowerCase();
+  if (!WITH_SUBCOMMAND.has(first)) return [first];
+  // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
+  if (!second || second.startsWith('-')) return null;
+  return [first, second.toLowerCase()];
+}
+
+/** The rule an "Allow like this" answer adds for this call, or null when none can cover it. */
+export function ruleFor(tool: string, input: Input): PermissionRule | null {
+  if (tool !== 'Bash') return { tool };
+  const words = ruleWords(text(input?.command));
+  return words ? { tool, words } : null;
 }
 
 export function matchesRule(rule: PermissionRule, tool: string, input: Input): boolean {
   if (rule.tool !== tool) return false;
-  return rule.firstWord === undefined || firstWord(text(input?.command)) === rule.firstWord;
+  if (rule.words === undefined) return true;
+  const words = ruleWords(text(input?.command));
+  return words !== null && words.join(' ') === rule.words.join(' ');
+}
+
+/** What a rule covers, in words for the card. */
+export function ruleText(rule: PermissionRule): string {
+  return rule.words
+    ? `every plain ${rule.words.join(' ')} command (one with a pipe, a chain, or a redirect still asks)`
+    : `every ${rule.tool} call`;
 }
 
 export const allowAnswer = (): HookAnswer => ({
@@ -121,6 +175,7 @@ export class PermissionDesk {
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
+    const rule = ruleFor(tool, input);
     const card: PermissionCard = {
       id,
       flightId: flight.id,
@@ -128,6 +183,7 @@ export class PermissionDesk {
       tool,
       summary,
       ...(description ? { description } : {}),
+      ...(rule ? { like: ruleText(rule) } : {}),
       askedAt: this.#now(),
     };
     const answer = new Promise<HookAnswer>((resolve) => {
@@ -142,10 +198,9 @@ export class PermissionDesk {
   answer(id: string, a: PermissionAnswer): { missionId: string; card: PermissionCard } | null {
     const p = this.#pending.get(id);
     if (!p) return null;
-    if (a.decision === 'allow-mission') {
-      const rule = ruleFor(p.card.tool, p.input);
-      this.#rules.set(p.missionId, [...(this.#rules.get(p.missionId) ?? []), rule]);
-    }
+    // A call no rule can cover is allowed this once.
+    const rule = a.decision === 'allow-mission' ? ruleFor(p.card.tool, p.input) : null;
+    if (rule) this.#rules.set(p.missionId, [...(this.#rules.get(p.missionId) ?? []), rule]);
     this.#settle(
       id,
       a.decision === 'deny'

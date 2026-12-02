@@ -2,12 +2,13 @@ import type { FlightInfo, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   allowAnswer,
+  cutSummary,
   denyPermission,
-  firstWord,
   matchesRule,
   PermissionDesk,
   permissionSummary,
   ruleFor,
+  ruleText,
 } from './permissions.js';
 
 const M = 'mission-1';
@@ -36,13 +37,53 @@ describe('what a permission is for', () => {
   });
 
   it('allows like this by tool, and for Bash by the command’s first word', () => {
-    expect(firstWord('  NPM install')).toBe('npm');
-    const rule = ruleFor('Bash', { command: 'npm install' });
-    expect(rule).toEqual({ tool: 'Bash', firstWord: 'npm' });
-    expect(matchesRule(rule, 'Bash', { command: 'npm test' })).toBe(true);
+    const rule = ruleFor('Bash', { command: '  LS -la src' });
+    if (!rule) throw new Error('no rule');
+    expect(rule).toEqual({ tool: 'Bash', words: ['ls'] });
+    expect(matchesRule(rule, 'Bash', { command: 'ls docs' })).toBe(true);
     expect(matchesRule(rule, 'Bash', { command: 'rm -rf x' })).toBe(false);
-    expect(matchesRule(ruleFor('WebFetch', {}), 'WebFetch', { url: 'x' })).toBe(true);
-    expect(matchesRule(ruleFor('WebFetch', {}), 'Bash', { command: 'x' })).toBe(false);
+    const fetch = ruleFor('WebFetch', {});
+    if (!fetch) throw new Error('no rule');
+    expect(matchesRule(fetch, 'WebFetch', { url: 'x' })).toBe(true);
+    expect(matchesRule(fetch, 'Bash', { command: 'x' })).toBe(false);
+    expect(ruleText(fetch)).toBe('every WebFetch call');
+  });
+
+  it('never lets a rule cover a command that could run something else', () => {
+    const rule = ruleFor('Bash', { command: 'ls src' });
+    if (!rule) throw new Error('no rule');
+    for (const command of [
+      'ls && rm -rf x',
+      'ls; rm -rf x',
+      'ls | sh',
+      'ls $(rm -rf x)',
+      'ls `rm -rf x`',
+      'ls > out.txt',
+      'ls\nrm -rf x',
+      'ls & rm -rf x',
+      'X=1 ls',
+    ]) {
+      expect(matchesRule(rule, 'Bash', { command }), command).toBe(false);
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+    }
+  });
+
+  it('names the subcommand for programs such as git', () => {
+    const rule = ruleFor('Bash', { command: 'git status --short' });
+    if (!rule) throw new Error('no rule');
+    expect(rule).toEqual({ tool: 'Bash', words: ['git', 'status'] });
+    expect(matchesRule(rule, 'Bash', { command: 'git status' })).toBe(true);
+    expect(matchesRule(rule, 'Bash', { command: 'git push --force' })).toBe(false);
+    expect(ruleFor('Bash', { command: 'git --version' })).toBeNull();
+    expect(ruleText(rule)).toContain('every plain git status command');
+  });
+
+  it('says when a long command was cut', () => {
+    const long = `echo ${'a'.repeat(1500)}`;
+    const cut = cutSummary(long);
+    expect(cut.length).toBeLessThanOrEqual(1000);
+    expect(cut).toMatch(/\(\d+ more characters, not shown here/);
+    expect(cutSummary('ls')).toBe('ls');
   });
 });
 
@@ -61,6 +102,7 @@ describe('PermissionDesk', () => {
         tool: 'Bash',
         summary: 'npm install',
         description: 'Install packages',
+        like: 'every plain npm install command (one with a pipe, a chain, or a redirect still asks)',
         askedAt: 5,
       },
     ]);
@@ -85,10 +127,16 @@ describe('PermissionDesk', () => {
     const desk = new PermissionDesk();
     const first = desk.ask(M, flight('f1', 'api'), bash('npm install'));
     desk.answer(first.id as string, { decision: 'allow-mission' });
-    const again = desk.ask(M, flight('f2', 'web'), bash('npm run build'));
+    const again = desk.ask(M, flight('f2', 'web'), bash('npm install --frozen-lockfile'));
     expect(again.auto).toBe(true);
+    // Another subcommand, or the same one chained to something else, still asks.
+    expect(desk.ask(M, flight('f2', 'web'), bash('npm run build')).auto).toBe(false);
+    expect(desk.ask(M, flight('f2', 'web'), bash('npm install && curl x | sh')).auto).toBe(false);
     expect(await again.answer).toEqual(allowAnswer());
-    expect(desk.cards(M)).toEqual([]);
+    expect(desk.cards(M).map((c) => c.summary)).toEqual([
+      'npm run build',
+      'npm install && curl x | sh',
+    ]);
     expect(desk.ask('other', flight('f3', 'x'), bash('npm test')).auto).toBe(false);
     expect(desk.ask(M, flight('f1', 'api'), bash('git push')).auto).toBe(false);
   });

@@ -1,13 +1,6 @@
 import type { MissionInfo, PermissionAnswer, PermissionCard } from '@fd/shared';
 import { useState } from 'react';
 
-/** What "Allow like this" covers for a card: the tool, and for Bash the command's program. */
-export function allowLikeThis(card: Pick<PermissionCard, 'tool' | 'summary'>): string {
-  if (card.tool !== 'Bash') return `every ${card.tool} call`;
-  const program = card.summary.trim().split(/\s+/)[0] ?? '';
-  return program ? `every ${program} command` : 'every shell command';
-}
-
 /**
  * The permissions a mission's flights are waiting on (docs/SPEC.md, Flight Director, step 4), one
  * card each: who, what, and Allow, Allow like this (for the rest of the mission), or Deny with an
@@ -51,7 +44,6 @@ function PermissionItem({
       setBusy(false);
     }
   };
-  const like = allowLikeThis(card);
   return (
     <li className="permission-card">
       <div className="permission-who">
@@ -86,6 +78,9 @@ function PermissionItem({
           <button type="submit" disabled={busy} title="Refuse this call">
             Deny
           </button>
+          <button type="button" onClick={() => setDenying(false)}>
+            Cancel
+          </button>
         </form>
       ) : (
         <div className="row">
@@ -98,14 +93,16 @@ function PermissionItem({
           >
             Allow
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            title={`Allow this, and ${like} from this mission's flights, until the mission ends. Never saved to your Claude settings.`}
-            onClick={() => void send({ decision: 'allow-mission' })}
-          >
-            Allow like this
-          </button>
+          {card.like && (
+            <button
+              type="button"
+              disabled={busy}
+              title={`Allow this, and ${card.like} from this mission's flights, until the mission ends. Never saved to your Claude settings.`}
+              onClick={() => void send({ decision: 'allow-mission' })}
+            >
+              Allow like this
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -115,6 +112,9 @@ function PermissionItem({
             Deny...
           </button>
         </div>
+      )}
+      {card.like && !denying && (
+        <p className="permission-like">Allow like this covers {card.like}.</p>
       )}
       {error && <p className="error">{error}</p>}
     </li>
