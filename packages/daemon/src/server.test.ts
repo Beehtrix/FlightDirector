@@ -229,6 +229,19 @@ describe('hooks API', () => {
     expect(registry.info(id).status).toBe('working');
   });
 
+  it('takes a long notification message, cut for display, and still turns the flight red', async () => {
+    const { id } = registry.create(previous.cwd);
+    const long = {
+      hook_event_name: 'Notification',
+      notification_type: 'elicitation_dialog',
+      message: 'm'.repeat(5000),
+      session_id: 'x'.repeat(300),
+    };
+    expect((await call('POST', `/hooks/${id}`, long)).status).toBe(200);
+    expect(registry.info(id)).toMatchObject({ status: 'needs-you', sessionId: null });
+    expect(registry.info(id).notice).toHaveLength(4096);
+  });
+
   it("accepts a flight's own hook token only on that flight's hook route", async () => {
     const a = registry.create(previous.cwd);
     const b = registry.create(previous.cwd);

@@ -4,6 +4,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- A hook event with a very long message (for example an MCP request over 4096 characters) still turns the flight red: the message is cut for display instead of the whole event being refused.
 - Quit waits (up to a second) for the daemon's pending saves, so the last change before quitting, such as a flight that just became resumable, is not lost.
 - **Restart to update** quits only once the installer has started. If Windows or antivirus blocks it, FlightDirector stays open with its flights and Settings says why, instead of closing with no update.
 - Clicking Resume or Start again twice (or in the row and the list view at once) starts one flight, not two `claude` processes on the same session.

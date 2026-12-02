@@ -236,13 +236,27 @@ export type FlightList = z.infer<typeof FlightList>;
 // Hooks. Claude Code POSTs each hook event's JSON to /hooks/<flightId>. Only the fields the
 // daemon reads are checked; the rest pass through untouched.
 
+/**
+ * A display-only text field, cut to `max` characters instead of refused: a hook must never fail
+ * (and lose its status change) because Claude sent a long message.
+ */
+const clipped = (max: number) =>
+  z
+    .string()
+    .transform((s) => s.slice(0, max))
+    .optional();
+
 export const HookPayload = z.looseObject({
   hook_event_name: z.string().max(64),
-  session_id: z.string().max(256).optional(),
-  notification_type: z.string().max(64).optional(),
-  message: z.string().max(4096).optional(),
+  // A malformed or overlong id is dropped (see SessionId), not the whole event.
+  session_id: z
+    .string()
+    .transform((s) => (s.length <= 256 ? s : undefined))
+    .optional(),
+  notification_type: clipped(64),
+  message: clipped(4096),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
-  tool_name: z.string().max(128).optional(),
+  tool_name: clipped(128),
   /** Stop: Claude's last message. Not capped here, so a long one never fails the hook. */
   last_assistant_message: z.string().optional(),
 });
