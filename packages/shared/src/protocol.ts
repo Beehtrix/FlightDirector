@@ -164,6 +164,27 @@ export const MAX_TOUCHED = 500;
 const MAX_PATH_LENGTH = 1024;
 export const TouchedFiles = z.array(z.string().min(1).max(MAX_PATH_LENGTH)).max(MAX_TOUCHED);
 
+/** What merging a member into its constellation's landing branch would do (step 5). */
+export const MergePreview = z.object({
+  landing: z.string(),
+  landingExists: z.boolean(),
+  commits: z.number().int().nonnegative(),
+  conflicts: TouchedFiles,
+});
+export type MergePreview = z.infer<typeof MergePreview>;
+
+/** A merge into the landing branch: done, or why nothing was merged. */
+export const MergeResult = z.discriminatedUnion('merged', [
+  z.object({ merged: z.literal(true), landing: z.string(), commit: z.string() }),
+  z.object({
+    merged: z.literal(false),
+    landing: z.string(),
+    conflicts: TouchedFiles,
+    reason: z.string(),
+  }),
+]);
+export type MergeResult = z.infer<typeof MergeResult>;
+
 /** A predicted merge conflict (docs/SPEC.md, Constellation, step 3). */
 export const FlightConflict = z.object({
   with: FlightId.nullable(),

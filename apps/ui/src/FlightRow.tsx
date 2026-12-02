@@ -11,6 +11,8 @@ import { useBoard } from './store';
 /** What the board does for a flight's row actions. */
 export interface RowHandlers {
   onRemoveWorktree: (flight: FlightInfo) => void;
+  /** A finished constellation member: merge it into the landing branch, after asking. */
+  onMerge: (flight: FlightInfo) => void;
   onStop: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
@@ -105,6 +107,7 @@ export function FlightRowActions({
   api,
   client,
   onRemoveWorktree,
+  onMerge,
   onStop,
   onResume,
   onRestart,
@@ -129,6 +132,20 @@ export function FlightRowActions({
       >
         Rename
       </button>
+      {flight.constellation &&
+        flight.worktree &&
+        !flight.worktreeRemoved &&
+        flight.status !== 'working' &&
+        flight.status !== 'starting' && (
+          <button
+            type="button"
+            className="row-action"
+            title={`Merge ${flight.worktree.branch} into the constellation's landing branch, after showing what it would do`}
+            onClick={() => onMerge(flight)}
+          >
+            Merge...
+          </button>
+        )}
       {flight.exit && (
         <>
           {flight.worktreeRemoved ? null : flight.hasConversation && flight.sessionId ? (

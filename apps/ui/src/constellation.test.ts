@@ -1,6 +1,13 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { conflictNote, groupByConstellation, overlapCount, overlapNote } from './constellation';
+import {
+  conflictNote,
+  groupByConstellation,
+  mergeOutcome,
+  mergeQuestion,
+  overlapCount,
+  overlapNote,
+} from './constellation';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -106,5 +113,42 @@ describe('overlapNote and overlapCount', () => {
       ['web', [{ file: 'src\\refund.ts', with: ['api'] }]],
     ]);
     expect(overlapCount(members, overlaps)).toBe(1);
+  });
+});
+
+describe('mergeQuestion and mergeOutcome', () => {
+  const landing = 'constellation/refunds/landing';
+
+  it('asks with the commit count and where it lands, saying what stays untouched', () => {
+    const q = mergeQuestion('api', 'constellation/refunds/api', {
+      landing,
+      landingExists: false,
+      commits: 1,
+      conflicts: [],
+    });
+    expect(q.split('\n')[0]).toBe(
+      'Merge api (constellation/refunds/api, 1 commit) into constellation/refunds/landing (created from the base)?',
+    );
+    expect(q).toContain('nothing is pushed');
+    expect(
+      mergeQuestion('web', 'b', { landing, landingExists: true, commits: 3, conflicts: [] }),
+    ).toContain('3 commits) into constellation/refunds/landing?');
+  });
+
+  it('reports a merge, a conflict with its files, and a refusal', () => {
+    expect(mergeOutcome('api', { merged: true, landing, commit: 'abc' })).toMatch(
+      /^Merged api into constellation\/refunds\/landing\./,
+    );
+    expect(
+      mergeOutcome('web', {
+        merged: false,
+        landing,
+        conflicts: ['a.ts', 'b.ts'],
+        reason: 'It conflicts.',
+      }),
+    ).toBe('It conflicts.\n\nConflicting files:\na.ts\nb.ts');
+    expect(
+      mergeOutcome('web', { merged: false, landing, conflicts: [], reason: 'Nothing new.' }),
+    ).toBe('Nothing new.');
   });
 });

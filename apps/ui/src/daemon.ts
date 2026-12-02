@@ -17,6 +17,8 @@ import {
   LaunchesState,
   LaunchWorktree,
   LayoutsState,
+  MergePreview,
+  MergeResult,
   type PromptFlightsRequest,
   PromptFlightsResponse,
   PrResponse,
@@ -85,6 +87,10 @@ export interface FlightActions {
   close(flightId: string): Promise<void>;
   /** Type one prompt into each of these flights that is idle or done; the rest are skipped. */
   prompt(flightIds: string[], prompt: string): Promise<PromptFlightsResponse>;
+  /** A constellation member: what merging it into the landing branch would do. */
+  mergePreview(flightId: string): Promise<MergePreview>;
+  /** Merge a finished member into its constellation's landing branch (after the user agrees). */
+  merge(flightId: string): Promise<MergeResult>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -98,6 +104,8 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     close: async (id) => {
       await request(conn, 'DELETE', path(id));
     },
+    mergePreview: async (id) => MergePreview.parse(await request(conn, 'GET', `${path(id)}/merge`)),
+    merge: async (id) => MergeResult.parse(await request(conn, 'POST', `${path(id)}/merge`)),
     prompt: async (flightIds, prompt) =>
       PromptFlightsResponse.parse(
         await request(conn, 'POST', '/prompt', {

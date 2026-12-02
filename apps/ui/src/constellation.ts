@@ -1,6 +1,6 @@
 // Constellations on the board (docs/SPEC.md, Constellation): members grouped under their
 // constellation, kept pure so it can be tested.
-import type { ConstellationRef, FlightInfo, Overlap } from '@fd/shared';
+import type { ConstellationRef, FlightInfo, MergePreview, MergeResult, Overlap } from '@fd/shared';
 
 export interface FlightGroup {
   /** The constellation, or null for the flights that belong to none. */
@@ -88,4 +88,25 @@ export function conflictNote(
       .map((c) => `${who(c.with)}: ${c.files.join(', ')}`)
       .join('\n')}`,
   };
+}
+
+/** The question that approves one merge into the landing branch (docs/SPEC.md, step 5). */
+export function mergeQuestion(memberName: string, branch: string, p: MergePreview): string {
+  const commits = `${p.commits} commit${p.commits === 1 ? '' : 's'}`;
+  const where = p.landingExists ? p.landing : `${p.landing} (created from the base)`;
+  return [
+    `Merge ${memberName} (${branch}, ${commits}) into ${where}?`,
+    '',
+    'Only that branch moves. Your checkout, the base branch, and every working folder stay as they are, and nothing is pushed.',
+  ].join('\n');
+}
+
+/** What the board says after a merge was asked for. */
+export function mergeOutcome(memberName: string, r: MergeResult): string {
+  if (r.merged) {
+    return `Merged ${memberName} into ${r.landing}. Merge ${r.landing} into your base branch when you are ready.`;
+  }
+  return r.conflicts.length > 0
+    ? `${r.reason}\n\nConflicting files:\n${r.conflicts.join('\n')}`
+    : r.reason;
 }

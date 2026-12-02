@@ -1,6 +1,29 @@
 // Constellation overlaps (docs/SPEC.md, Constellation, step 2): two members of one constellation
 // that edited the same repo-relative file. Pure, so the daemon and the UI agree.
 
+/** A name as one branch-safe path component, or `fallback` when nothing is left. */
+export function branchSlug(name: string, fallback: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return slug || fallback;
+}
+
+/** A constellation member's default branch: constellation/<constellation>/<member>. */
+export function memberBranch(constellation: string, member: string): string {
+  return `constellation/${branchSlug(constellation, 'group')}/${branchSlug(member, 'member')}`;
+}
+
+/**
+ * Where a constellation's finished members are merged (step 5): its own branch beside the
+ * members', never the base itself, so no checkout of the base is ever touched.
+ */
+export function landingBranch(constellation: string): string {
+  return `constellation/${branchSlug(constellation, 'group')}/landing`;
+}
+
 interface Member {
   id: string;
   constellation?: { id: string } | undefined;

@@ -6,7 +6,7 @@
 
 ![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
 
-> **Version 1.0, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)); next is Constellation. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
+> **Version 1.0, private.** Windows 10 and 11. Every milestone through v1 is done (see [What v1 does](#what-v1-does)), and Constellation (several flights on one repo) is built but not yet released. The installed version is shown under **Settings**, and the full design is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## The problem
 
@@ -53,6 +53,7 @@ The screenshots use demo projects. Claude Code's account line (plan and organiza
 | **+ Flight** | Start a flight in a folder you pick. |
 | **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
 | A saved launch under **Launch** in the sidebar | Start all of its flights in one click, without opening the Launch dialog. |
+| **Constellation** in the Launch dialog | Run several flights on one repo at once. Add the repo, then **Add member** for each task. Each member gets its own worktree and branch from one base, and its first prompt is a shared brief plus its task. The sidebar groups the members, says in amber when two edited the same file or their commits would conflict, and gives each member a board of what the others are doing (four tools from FlightDirector). **Merge...** on a finished member merges it into the constellation's landing branch after you confirm; your base branch and checkout are never touched. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder after a confirm, and warns first if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
@@ -115,7 +116,8 @@ Change any of these under **Settings**, at the bottom of the sidebar. Keys a ter
 ## Security model
 
 - The daemon listens on `127.0.0.1` only. A random token is generated for each run, kept in memory, and required on every HTTP and WebSocket request. Each flight gets its own random hook token instead, which opens only that flight's hook endpoint.
-- The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, with branch names checked so they can never be read as options.
+- The API cannot run arbitrary commands. The daemon only spawns `claude`, writes keystrokes to existing terminals, and runs fixed read-only `git` and `gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, and, for a constellation merge you confirmed, a merge commit on that constellation's landing branch (never your base branch or a checked-out branch, never pushed), with branch names checked so they can never be read as options.
+- A constellation member's board is an MCP server in the daemon that answers only that flight's own token, which Claude Code reads from the flight's environment, so the generated config holds no token.
 - Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
@@ -242,8 +244,9 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |
 | v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
+| v2 | Constellation | Built, unreleased | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, a shared MCP board, and a merge queue into a landing branch. |
 
-**After v1:** Constellation, where several flights coordinate on one repo through a shared board, with conflict prediction and a merge queue. Also phone access over Tailscale.
+**Next:** phone access over Tailscale.
 
 ## Contributing
 

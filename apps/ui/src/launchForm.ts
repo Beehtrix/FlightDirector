@@ -1,7 +1,14 @@
 // The Launch dialog's form logic, kept pure so it can be tested (docs/SPEC.md, Launches): rows
 // in the dialog, the options shared by every flight, and how they turn into flight templates and
 // back from a saved launch.
-import { type ConstellationRef, FLIGHT_COLORS, FlightTemplate, type SavedLaunch } from '@fd/shared';
+import {
+  branchSlug,
+  type ConstellationRef,
+  FLIGHT_COLORS,
+  FlightTemplate,
+  memberBranch,
+  type SavedLaunch,
+} from '@fd/shared';
 
 /** Whether two Windows folder paths are the same folder: any case, either slash, no trailing one. */
 export function samePath(a: string, b: string): boolean {
@@ -41,25 +48,12 @@ export interface Shared {
   addDirs?: readonly string[];
 }
 
-/** A name as one branch-safe path component, or `fallback` when nothing is left. */
-function branchSlug(name: string, fallback: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/\.{2,}/g, '.')
-    .replace(/^[-.]+|[-.]+$/g, '');
-  return slug || fallback;
-}
-
 /** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
 export function branchFor(name: string): string {
   return `flight/${branchSlug(name, 'work')}`;
 }
 
-/** A constellation member's default branch: constellation/<constellation>/<member>. */
-export function memberBranch(constellation: string, member: string): string {
-  return `constellation/${branchSlug(constellation, 'group')}/${branchSlug(member, 'member')}`;
-}
+export { memberBranch };
 
 /** What a new constellation's brief says until the user changes it (docs/SPEC.md, Constellation). */
 export const DEFAULT_BRIEF =

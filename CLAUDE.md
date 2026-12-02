@@ -7,7 +7,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - **The daemon is the source of truth.** It owns PTYs, flight state, hook events, git queries, and persistence. The UI renders daemon state and sends intents. Never put flight state that must survive a UI reload in the renderer.
 - **UI close must never kill flights.** Only Quit stops the daemon and its PTYs.
 - **All daemon/UI messages are defined once** in `packages/shared` as zod schemas with inferred types. Validate at the boundary on both sides.
-- **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, also fixed argument arrays with validated branch names. Its only file writes are the Files view editor's saves: existing text files inside the flight's root, never in `.git`, refused if the file changed since it was read.
+- **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings). Its only git writes are `git worktree add` and `git worktree remove` for launches, and, for a constellation merge the user approved, `git commit-tree` plus `git update-ref` on that constellation's landing branch (never the base, never a checked-out branch, never pushed), all fixed argument arrays with validated branch names. Its only file writes are the Files view editor's saves: existing text files inside the flight's root, never in `.git`, refused if the file changed since it was read.
 - **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`, and a constellation member's board via `claude --mcp-config <generated file>`.
 - Daemon binds `127.0.0.1` only and requires the per-run token on every request.
 - The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, opening the logs folder or a flight's folder (by flight id), pop-outs, hotkey registration, quitting, updates) go through the preload's small IPC surface, and Electron main validates every message and its sender (only `https://github.com` links are opened).
@@ -24,7 +24,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message.
 - Prefer small, pure functions in the daemon (status transitions, layout math, git output parsing) and unit test them.
 - Status transitions live in one reducer in `packages/daemon`. Do not set flight status anywhere else.
-- Git panel is read-only in v1. Do not add stage/commit/push actions.
+- Git panel is read-only in v1. Do not add stage/commit/push actions. The constellation merge queue is the one exception to read-only git, with the limits above.
 
 ## Commands
 

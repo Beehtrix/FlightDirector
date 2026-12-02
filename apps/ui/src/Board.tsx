@@ -33,7 +33,14 @@ import {
   useUpdateStatusSync,
 } from './boardHooks';
 import type { DaemonClient } from './client';
-import { conflictNote, groupByConstellation, overlapCount, overlapNote } from './constellation';
+import {
+  conflictNote,
+  groupByConstellation,
+  mergeOutcome,
+  mergeQuestion,
+  overlapCount,
+  overlapNote,
+} from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import {
   applyPreset,
@@ -263,6 +270,34 @@ export function Board({
   const failed = (what: string) => (err: unknown) =>
     window.alert(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
 
+  // Constellation merge queue (docs/SPEC.md, step 5): preview, then one approval per merge.
+  const onMerge = async (flight: FlightInfo) => {
+    const label = flightLabel(flight);
+    const branch = flight.worktree?.branch ?? '';
+    try {
+      const preview = await actions.mergePreview(flight.id);
+      if (preview.conflicts.length > 0) {
+        window.alert(
+          mergeOutcome(label, {
+            merged: false,
+            landing: preview.landing,
+            conflicts: preview.conflicts,
+            reason: `${branch} would conflict with ${preview.landing}, so it cannot be merged yet.`,
+          }),
+        );
+        return;
+      }
+      if (preview.commits === 0) {
+        window.alert(`${branch} has no commits that are not already in ${preview.landing}.`);
+        return;
+      }
+      if (!window.confirm(mergeQuestion(label, branch, preview))) return;
+      window.alert(mergeOutcome(label, await actions.merge(flight.id)));
+    } catch (err) {
+      failed(`merge ${label}`)(err);
+    }
+  };
+
   // Stop ends Claude mid-turn if it is working, so it always asks. The flight stays resumable.
   const onStop = (flight: FlightInfo) => {
     const busy = flight.status === 'working' ? ' It is working now and stops mid-turn.' : '';
@@ -431,6 +466,7 @@ export function Board({
                         api={api}
                         client={client}
                         onRemoveWorktree={onRemoveWorktree}
+                        onMerge={onMerge}
                         onStop={onStop}
                         onResume={onResumeExited}
                         onRestart={onRestartExited}
@@ -570,6 +606,7 @@ export function Board({
                     api={api}
                     client={client}
                     onRemoveWorktree={onRemoveWorktree}
+                    onMerge={onMerge}
                     onStop={onStop}
                     onResume={onResumeExited}
                     onRestart={onRestartExited}
