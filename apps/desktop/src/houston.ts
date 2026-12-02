@@ -18,6 +18,24 @@ export function newlyBlocked<T extends { id: string }>(
   return now.filter((f) => !before.has(f.id));
 }
 
+/** What a flight's toast and a mission's toast are held under, so neither replaces the other. */
+export const flightToast = (flightId: string): string => `flight:${flightId}`;
+export const missionToast = (newsKey: string): string => `mission:${newsKey}`;
+
+/**
+ * The held toasts to close: a flight's once it no longer needs the user, is no longer an unseen
+ * crash, and is no longer finished; a mission's once its news is gone. A mission's toast does not
+ * depend on its Director's status: the Director is usually still working when its plan arrives.
+ */
+export function staleToasts(
+  held: Iterable<string>,
+  flightIds: Iterable<string>,
+  newsKeys: Iterable<string>,
+): string[] {
+  const live = new Set([...[...flightIds].map(flightToast), ...[...newsKeys].map(missionToast)]);
+  return [...held].filter((key) => !live.has(key));
+}
+
 /** The tray's one-line summary, for example "3 flights, 1 needs you, 2 finished". */
 export function traySummary(active: number, blocked: number, done = 0): string {
   const parts = [active === 0 ? 'No flights' : `${active} flight${active === 1 ? '' : 's'}`];

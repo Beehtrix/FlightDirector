@@ -4,7 +4,10 @@ import { type BrowserWindow, ipcMain, Menu, Notification, nativeImage, Tray } fr
 import { fromWindow } from './checks.js';
 import {
   circleBitmap,
+  flightToast,
+  missionToast,
   newlyBlocked,
+  staleToasts,
   type TrayFlightItem,
   trayFlightItems,
   traySummary,
@@ -74,18 +77,23 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
   let crashed = new Set<string>();
   let finished = new Set<string>();
   let missionNews = new Set<string>();
-  // Held so click handlers stay alive, and closed once the flight no longer needs the user.
+  // Held so click handlers stay alive, and closed once the flight no longer needs the user (or
+  // the mission no longer has that news). Keyed by flightToast or missionToast.
   const toasts = new Map<string, Notification>();
 
-  const toast = (id: string, title: string, body: string) => {
+  const toast = (key: string, flightId: string, title: string, body: string) => {
     const note = new Notification({ title, body });
     note.on('click', () => {
       showWindow(win);
-      win.webContents.send('fd:focus-flight', id);
+      win.webContents.send('fd:focus-flight', flightId);
     });
     note.show();
-    toasts.set(id, note);
+    // A flight that goes from needing the user to finished gets a new toast in place of the old.
+    toasts.get(key)?.close();
+    toasts.set(key, note);
   };
+  const flightNews = (id: string, title: string, body: string) =>
+    toast(flightToast(id), id, title, body);
 
   ipcMain.on('fd:houston', (event, raw: unknown) => {
     if (!fromWindow(event, win.webContents)) return;
@@ -97,10 +105,14 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
 
     if (!win.isFocused() && Notification.isSupported()) {
       for (const flight of newlyBlocked(blocked, now)) {
-        toast(flight.id, `${flight.name} needs you`, flight.notice ?? 'Claude is waiting for you.');
+        flightNews(
+          flight.id,
+          `${flight.name} needs you`,
+          flight.notice ?? 'Claude is waiting for you.',
+        );
       }
       for (const flight of newlyBlocked(crashed, nowCrashed)) {
-        toast(
+        flightNews(
           flight.id,
           `${flight.name} stopped unexpectedly`,
           `Claude exited with code ${flight.exitCode}.`,
@@ -109,12 +121,12 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
       // A mission's plan waiting for approval, or its landing: one plain toast each.
       for (const news of parsed.data.missions) {
         if (missionNews.has(news.key)) continue;
-        toast(news.directorId, news.title, news.body);
+        toast(missionToast(news.key), news.directorId, news.title, news.body);
       }
       // Opt-in (Settings): a finished run, while the board is not in front. Never red.
       if (parsed.data.toastDone) {
         for (const flight of newlyBlocked(finished, nowDone)) {
-          toast(
+          flightNews(
             flight.id,
             `${flight.name} finished`,
             flight.summary ?? 'Claude finished its turn.',
@@ -122,11 +134,11 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
         }
       }
     }
-    for (const [id, note] of toasts) {
-      if (![...now, ...nowCrashed, ...nowDone].some((f) => f.id === id)) {
-        note.close();
-        toasts.delete(id);
-      }
+    const flightIds = [...now, ...nowCrashed, ...nowDone].map((f) => f.id);
+    const newsKeys = parsed.data.missions.map((m) => m.key);
+    for (const key of staleToasts(toasts.keys(), flightIds, newsKeys)) {
+      toasts.get(key)?.close();
+      toasts.delete(key);
     }
     blocked = new Set(now.map((f) => f.id));
     crashed = new Set(nowCrashed.map((f) => f.id));
