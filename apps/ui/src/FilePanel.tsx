@@ -1,6 +1,6 @@
 import { type FileText, terminalFontSize } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Base, onDiskRead, saveHash } from './editorSync';
+import { type Base, onDiskRead, readFailurePlace, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
 import { lockReason } from './lineEndings';
 import { useLiveTick } from './liveTick';
@@ -16,6 +16,9 @@ export interface FileParams {
 function textOf(ed: monaco.editor.ICodeEditor): string | undefined {
   return ed.getModel()?.getValue(undefined, true);
 }
+
+/** How the bar says a later read of an open file failed; cleared by the next read that works. */
+const READ_FAILED = 'Could not read the file again';
 
 /** Why the file cannot be edited, or null. */
 function why(file: FileText): string | null {
@@ -112,11 +115,16 @@ export default function FilePanel({
       (file) => {
         if (cancelled) return;
         readAt.current = tick;
+        setStatus((s) => (s?.startsWith(READ_FAILED) ? null : s));
         if ('unchanged' in file) {
           setNote(null);
           return;
         }
         const reason = why(file);
+        if (reason && readFailurePlace(base.current) === 'bar') {
+          setStatus(`${READ_FAILED}: ${reason}`);
+          return;
+        }
         setNote(reason);
         if (reason || !('text' in file)) return;
         const hash = file.hash ?? '';
@@ -131,9 +139,17 @@ export default function FilePanel({
           base.current = { text: textOf(ed) ?? file.text, hash };
           checkEndings(file.text, file.notUtf8);
         } else if (action === 'follow') showFromDisk(file.text, hash, file.notUtf8);
-        else if (action === 'conflict') setConflict('changed');
+        else if (action === 'conflict') {
+          setStatus(null);
+          setConflict('changed');
+        }
       },
-      (err: unknown) => !cancelled && setNote(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : String(err);
+        if (readFailurePlace(base.current) === 'bar') setStatus(`${READ_FAILED}: ${message}`);
+        else setNote(message);
+      },
     );
     return () => {
       cancelled = true;
@@ -172,8 +188,14 @@ export default function FilePanel({
   );
 
   const reload = useCallback(async () => {
-    const file = await git.readFile(params.flightId, params.path);
-    if ('text' in file) showFromDisk(file.text, file.hash ?? '', file.notUtf8);
+    setStatus(null);
+    try {
+      const file = await git.readFile(params.flightId, params.path);
+      if ('text' in file) showFromDisk(file.text, file.hash ?? '', file.notUtf8);
+      else if (!('unchanged' in file)) setStatus(`Could not reload. ${why(file) ?? ''}`.trim());
+    } catch (err) {
+      setStatus(`Could not reload: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }, [git, params.flightId, params.path, showFromDisk]);
 
   // The latest save, for the editor's Ctrl+S command, which is registered once.
@@ -228,9 +250,11 @@ export default function FilePanel({
           {conflict ? (
             <>
               <span>
-                {conflict === 'refused'
-                  ? 'Not saved: this file changed on disk since you opened it.'
-                  : 'This file changed on disk, and you have unsaved changes.'}
+                {/* A reload or overwrite that failed says so here, where its buttons are. */}
+                {status ??
+                  (conflict === 'refused'
+                    ? 'Not saved: this file changed on disk since you opened it.'
+                    : 'This file changed on disk, and you have unsaved changes.')}
               </span>
               <button
                 type="button"

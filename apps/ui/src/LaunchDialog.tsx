@@ -5,8 +5,9 @@ import {
   type LaunchesState,
   SavedLaunch,
 } from '@fd/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
+import { useDialogFocus } from './dialogFocus';
 import type { HelpTopic } from './HelpDialog';
 import {
   branchFor,
@@ -72,7 +73,7 @@ export function LaunchDialog({
   const [kind, setKind] = useState<'flights' | 'mission'>('flights');
   const [mission, setMission] = useState<MissionFormState>(EMPTY_MISSION);
   const [missionKey, setMissionKey] = useState(0);
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useDialogFocus<HTMLDivElement>();
 
   useEffect(() => {
     launches.get().then(
@@ -80,14 +81,13 @@ export function LaunchDialog({
         setSaved(state);
         setLoaded(true);
       },
-      (err: unknown) => setError(String(err)),
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
     );
     // Recent folders are a shortcut; without them, Add folders... still works.
     launches.recent().then(
       (list) => setRecent(list.filter((f) => f.exists).map((f) => f.path)),
       () => {},
     );
-    dialog.current?.focus();
   }, [launches]);
 
   const addPaths = (paths: readonly string[]) => {
@@ -254,7 +254,7 @@ export function LaunchDialog({
     await launches.put(next);
     setSaved(next);
     setCurrent(parsed.data.name);
-    return `Saved "${parsed.data.name}". It is under Launch in the sidebar, one click to start.`;
+    return `Saved "${parsed.data.name}". It is under Saved launches in the sidebar, one click to start.`;
   };
 
   const save = async () => {
@@ -320,6 +320,7 @@ export function LaunchDialog({
         tabIndex={-1}
         className="settings launch"
         role="dialog"
+        aria-modal="true"
         aria-label="Launch"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
@@ -610,7 +611,7 @@ export function LaunchDialog({
                   value={saveName}
                   placeholder="Name to save as"
                   aria-label="Launch name"
-                  title="Saved launches appear under Launch in the sidebar, one click to start"
+                  title="Saved launches appear in the sidebar, one click to start"
                   onChange={(e) => setSaveName(e.target.value)}
                 />
                 <button

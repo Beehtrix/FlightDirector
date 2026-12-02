@@ -83,6 +83,13 @@ export function FilesPanel({
     };
   }, [flightId, tick, searching, git]);
 
+  // Arrowing through the matches keeps the picked one in view.
+  const activeRow = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: active only says when to look
+  useEffect(() => {
+    activeRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
   // The repo changed: reload the root and every open folder.
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a reload; expanded is read at that moment
   useEffect(() => {
@@ -215,6 +222,7 @@ export function FilesPanel({
             return (
               <li key={path}>
                 <button
+                  ref={i === active ? activeRow : undefined}
                   type="button"
                   className={`tree-row ${i === active ? 'active' : ''}`}
                   title={path}

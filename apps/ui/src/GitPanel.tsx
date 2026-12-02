@@ -63,7 +63,9 @@ export function GitPanel({
     let cancelled = false;
     git.summary(flightId).then(
       (summary) => !cancelled && setLoad({ kind: 'ready', summary }),
-      (err: unknown) => !cancelled && setLoad({ kind: 'error', message: String(err) }),
+      (err: unknown) =>
+        !cancelled &&
+        setLoad({ kind: 'error', message: err instanceof Error ? err.message : String(err) }),
     );
     return () => {
       cancelled = true;
@@ -151,6 +153,7 @@ export function GitPanel({
             {ahead && base ? `${commits.length} not on ${base}` : 'recent'}
           </span>
         </summary>
+        {commits.length === 0 && <p className="git-note">No commits yet.</p>}
         <ul className="git-commits">
           {commits.map((c) => (
             <CommitRow

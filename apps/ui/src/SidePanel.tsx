@@ -50,14 +50,18 @@ export function SidePanel({
       width = clampWidth(startWidth + (startX - ev.clientX));
       setDragWidth(width);
     };
+    // pointercancel too (the window lost the pointer mid-drag), or the listeners would stay and
+    // the panel would keep following the mouse.
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       setDragWidth(null);
       onChange({ ...state, width });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   return (

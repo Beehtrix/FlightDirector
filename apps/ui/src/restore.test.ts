@@ -110,6 +110,22 @@ describe('remapLayout', () => {
     expect(views.filter((v) => v === 'new-a')).toHaveLength(1);
   });
 
+  it('keeps a mission view, with no flights at all', () => {
+    const layout = saved();
+    const tab = {
+      id: 'mission:m1',
+      contentComponent: 'mission',
+      title: 'Mission: Refunds',
+      params: { missionId: 'm1' },
+    };
+    layout.panels['mission:m1'] = tab;
+    const group = leaves(layout)[1];
+    if (group) Object.assign(group, { views: ['mission:m1'], activeView: 'mission:m1' });
+    const out = remapLayout(layout, []);
+    expect(out.panels['mission:m1']).toEqual(tab);
+    expect(leaves(out)[1]).toMatchObject({ views: ['mission:m1'], activeView: 'mission:m1' });
+  });
+
   it('does not modify its input', () => {
     const layout = saved();
     const copy = structuredClone(layout);

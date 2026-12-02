@@ -74,6 +74,9 @@ function fakeDock() {
     get activeGroup() {
       return activeGroup;
     },
+    get activePanel() {
+      return activeGroup?.activePanel;
+    },
     getPanel: (id: string) => api.panels.find((p) => p.id === id),
     addPanel: (options: AddOptions) => {
       const panel: FakePanel = {
@@ -216,6 +219,19 @@ describe('replaceFlightPanel', () => {
     openFile(api, 'new:a.ts', 'a.ts', { flightId: 'new', path: 'a.ts' });
     expect(fake.panels).toHaveLength(count);
   });
+
+  it('moves a resumed flight the board already put in an empty tile back to its old tile', () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('old', true));
+    const tile = fake.groups[0];
+    fake.addPanel({ id: `${EMPTY}:1`, component: EMPTY, position: { direction: 'right' } });
+    // The flight list push arrived before the resume call returned.
+    fillEmptyTiles(api, [flight('new')]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:old`], [`${FLIGHT}:new`]]);
+    replaceFlightPanel(api, 'old', flight('new'));
+    expect(tile?.panels.map((p) => p.id)).toEqual(['new']);
+    expect(components(fake)).toEqual([[`${FLIGHT}:new`], [`${EMPTY}:${EMPTY}`]]);
+  });
 });
 
 describe('fillEmptyTiles', () => {
@@ -232,5 +248,26 @@ describe('fillEmptyTiles', () => {
       [`${FLIGHT}:new`],
       [`${EMPTY}:${EMPTY}`],
     ]);
+  });
+
+  it('leaves the active tile active, so a flight starting in the background takes no typing', () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('typing'));
+    const typing = fake.getPanel('typing');
+    fake.addPanel({ id: `${EMPTY}:1`, component: EMPTY, position: { direction: 'right' } });
+    typing?.api.setActive();
+    fillEmptyTiles(api, [flight('typing'), flight('member')]);
+    expect(fake.getPanel('member')).toBeDefined();
+    expect(fake.activePanel).toBe(typing);
+  });
+
+  it('keeps an active empty tile active as the flight that fills it', () => {
+    const { api, fake } = fakeDock();
+    for (const n of [1, 2]) {
+      fake.addPanel({ id: `${EMPTY}:${n}`, component: EMPTY, position: { direction: 'right' } });
+    }
+    fake.getPanel(`${EMPTY}:1`)?.api.setActive();
+    fillEmptyTiles(api, [flight('a'), flight('b')]);
+    expect(fake.activePanel?.id).toBe('a');
   });
 });

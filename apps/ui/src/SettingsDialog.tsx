@@ -76,7 +76,9 @@ export function SettingsDialog({
     launches
       .worktrees()
       .then(setTrees, (err: unknown) =>
-        setTreeError(err instanceof Error ? err.message : String(err)),
+        setTreeError(
+          `Could not list the worktrees: ${err instanceof Error ? err.message : String(err)}`,
+        ),
       );
   }, [launches]);
   useEffect(loadTrees, [loadTrees]);
@@ -99,6 +101,8 @@ export function SettingsDialog({
     try {
       const parsed = UpdateStatus.safeParse(await call());
       if (parsed.success) useBoard.setState({ update: parsed.data });
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -107,10 +111,15 @@ export function SettingsDialog({
   const install = async () => {
     setBusy(true);
     setMessage(null);
-    const result = await window.fd.installUpdate();
-    // On success the app quits; a string is why it did not.
-    if (typeof result === 'string' && result !== 'cancelled') setMessage(result);
-    setBusy(false);
+    try {
+      const result = await window.fd.installUpdate();
+      // On success the app quits; a string is why it did not.
+      if (typeof result === 'string' && result !== 'cancelled') setMessage(result);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -136,7 +145,7 @@ export function SettingsDialog({
               type="button"
               className="help-button"
               aria-label="How FlightDirector works"
-              title="How FlightDirector works: flights, statuses, launches, constellations, and hotkeys"
+              title="How FlightDirector works: flights, statuses, launches, missions, and hotkeys"
               onClick={onHelp}
             >
               ?
@@ -274,6 +283,7 @@ export function SettingsDialog({
               </button>
             )}
           </div>
+          {!trees && !treeError && <p className="muted">Looking for launch worktrees...</p>}
           {trees && trees.length === 0 && (
             <p className="muted">
               No launch worktrees on disk in the repos of your flights and saved launches.

@@ -78,7 +78,7 @@ function MissionTile({ params }: IDockviewPanelProps<{ missionId: string }>) {
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const client = useContext(ClientContext);
   const tilesHidden = useContext(TilesHiddenContext);
-  const [visible, setVisible] = useState(api.isVisible);
+  const visible = useVisible(api);
   const [active, setActive] = useState(api.isActive);
 
   const hasNews = useBoard((s) => {
@@ -87,12 +87,10 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   });
 
   useEffect(() => {
-    const a = api.onDidVisibilityChange((e) => setVisible(e.isVisible));
-    const b = api.onDidActiveChange((e) => setActive(e.isActive));
-    return () => {
-      a.dispose();
-      b.dispose();
-    };
+    // Read again here: the tile may have been activated between its first render and now.
+    setActive(api.isActive);
+    const sub = api.onDidActiveChange((e) => setActive(e.isActive));
+    return () => sub.dispose();
   }, [api]);
 
   // Looking at a done or crashed flight marks it seen: when you focus it, or when it finishes

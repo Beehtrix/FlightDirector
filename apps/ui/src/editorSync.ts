@@ -27,6 +27,15 @@ export function onDiskRead(
 }
 
 /**
+ * Where a failed read is reported. Before the file was ever read there is nothing to show, so the
+ * message takes the editor's place. Once it is open, the message goes in the bar above it: the
+ * document and any unsaved changes stay on screen (Claude may have deleted or moved the file).
+ */
+export function readFailurePlace(base: Base | null): 'instead' | 'bar' {
+  return base ? 'bar' : 'instead';
+}
+
+/**
  * The hash a save is checked against. Normally the base, so a save is refused if the file changed
  * on disk since. To overwrite deliberately, the hash of the file read just before saving.
  */

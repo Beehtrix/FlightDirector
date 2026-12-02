@@ -13,6 +13,8 @@ export function Popout({ flightId }: { flightId: string }) {
   const [client, setClient] = useState<DaemonClient | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [disconnected, setDisconnected] = useState(false);
+  // Until the daemon's first flight list arrives, the flight is not known to be gone.
+  const [listed, setListed] = useState(false);
   const [focused, setFocused] = useState(document.hasFocus());
   const flight = useBoard((s) => s.flights.find((f) => f.id === flightId));
 
@@ -22,7 +24,10 @@ export function Popout({ flightId }: { flightId: string }) {
       .then((conn: DaemonConnection) => {
         c = new DaemonClient(
           openSocket(conn),
-          (flights) => useBoard.setState({ flights }),
+          (flights) => {
+            useBoard.setState({ flights });
+            setListed(true);
+          },
           undefined,
           () => setDisconnected(true),
           (settings) => useBoard.setState({ settings }),
@@ -34,7 +39,7 @@ export function Popout({ flightId }: { flightId: string }) {
           (err: unknown) => console.error('could not load settings:', err),
         );
       })
-      .catch((err: unknown) => setError(String(err)));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
     return () => c?.close();
   }, []);
 
@@ -61,10 +66,10 @@ export function Popout({ flightId }: { flightId: string }) {
   }, [client, focused, hasNews, flightId]);
 
   if (error) return <p className="app-status">Could not reach FlightDirector: {error}</p>;
-  if (!client) return <p className="app-status">Connecting...</p>;
   if (disconnected) {
     return <p className="app-status">Disconnected from FlightDirector. Close this window.</p>;
   }
+  if (!client || (!flight && !listed)) return <p className="app-status">Connecting...</p>;
   if (!flight) return <p className="app-status">This flight is no longer running.</p>;
   return (
     <div className="popout">

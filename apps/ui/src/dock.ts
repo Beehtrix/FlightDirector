@@ -70,10 +70,24 @@ export function replaceFlightPanel(api: DockviewApi, oldId: string, flight: Flig
   }
   const old = api.getPanel(oldId);
   if (!old) return;
-  api.addPanel({
-    ...flightPanelOptions(flight),
-    position: { referenceGroup: old.group, direction: 'within' },
-  });
+  // The flight list push can get here first and put the new flight in an empty tile. Adding a
+  // second panel with its id would throw, so move that one to the old tile and give the tile it
+  // took its placeholder back.
+  const early = api.getPanel(flight.id);
+  if (!early) {
+    api.addPanel({
+      ...flightPanelOptions(flight),
+      position: { referenceGroup: old.group, direction: 'within' },
+    });
+  } else if (early.group !== old.group) {
+    if (early.group.panels.length === 1) {
+      api.addPanel({
+        ...emptyPanelOptions(),
+        position: { referenceGroup: early.group, direction: 'within' },
+      });
+    }
+    early.api.moveTo({ group: old.group, position: 'center' });
+  }
   api.removePanel(old);
 }
 
@@ -227,17 +241,26 @@ function openTile(
   });
 }
 
-/** Put hidden live flights into empty placeholder tiles, oldest flight into the first tile. */
+/**
+ * Put hidden live flights into empty placeholder tiles, oldest flight into the first tile. The
+ * active tile stays the active one: dockview activates every panel it adds, and an active flight
+ * tile takes the keyboard, so a flight that starts in the background (a mission member, a closed
+ * pop-out) must not pull typing away from the flight the user is in.
+ */
 export function fillEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[]): void {
   const hidden = flights.filter((f) => f.exit === null && !api.getPanel(f.id));
   const empties = api.panels.filter((p) => p.api.component === EMPTY);
+  let active = api.activePanel;
   for (const [i, empty] of empties.entries()) {
     const flight = hidden[i];
     if (!flight) break;
-    api.addPanel({
+    const panel = api.addPanel({
       ...flightPanelOptions(flight),
       position: { referencePanel: empty, direction: 'within' },
     });
+    // The active tile was this empty one: the flight that takes its place stays active.
+    if (active === empty) active = panel;
     api.removePanel(empty);
   }
+  if (active && api.activePanel !== active) active.api.setActive();
 }

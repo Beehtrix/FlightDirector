@@ -460,9 +460,10 @@ body,
   background: var(--fd-primary-hover);
 }
 
+/* Amber, like a crashed flight's dot: red is only for needs-you (docs/BRAND.md). */
 .error {
   margin: 6px 0 0;
-  color: var(--red-text);
+  color: var(--amber);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -624,8 +625,14 @@ body,
   padding: 2px 0;
 }
 
+/* A long flight name gives way before it pushes Resume and Dismiss out of the banner. */
 .resume li .name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .resume li .path {
@@ -945,13 +952,14 @@ body,
 .kind-modified,
 .kind-renamed,
 .kind-copied,
-.kind-typechange {
+.kind-typechange,
+.kind-conflicted {
   color: var(--amber);
 }
 
-.kind-deleted,
-.kind-conflicted {
-  color: var(--red);
+/* Gone, so it recedes. Not red: red is only for needs-you. */
+.kind-deleted {
+  color: var(--text-3);
 }
 
 .git-files .file {
@@ -1031,7 +1039,7 @@ body,
 }
 
 .pr-closed {
-  color: var(--red);
+  color: var(--text-3);
 }
 
 .pr-checks {
@@ -1045,12 +1053,13 @@ body,
   color: var(--green);
 }
 
+/* Failing is amber and pending is the working blue: red is only for needs-you. */
 .check-fail {
-  color: var(--red);
+  color: var(--amber);
 }
 
 .check-pending {
-  color: var(--amber);
+  color: var(--blue);
 }
 
 .git-checks {
@@ -1191,6 +1200,8 @@ body,
   border-radius: 8px;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
   overflow: hidden;
+  /* Focusable so focus can be kept inside it; the box itself needs no ring. */
+  outline: none;
 }
 
 .switcher input {
@@ -1236,9 +1247,14 @@ body,
   box-shadow: inset 2px 0 0 var(--fd-select);
 }
 
+/* A long flight name gives way before it pushes the status off the row. */
 .switcher .name {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .switcher .path {
