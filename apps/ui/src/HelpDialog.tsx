@@ -149,9 +149,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
           <Topic id="constellations" title="Constellations: several flights on one repo">
             <ul>
               <li>
-                In <strong>Launch</strong>, tick <strong>Constellation</strong>, add the repo, then{' '}
-                <strong>Add member</strong> once per agent. Give each member a name and a task that
-                says which files are its own. Every member works in its own worktree on its own
+                In <strong>Launch</strong>, switch to <strong>Constellation</strong>, add the repo,
+                then <strong>Add member</strong> once per agent. Give each member a name and a task
+                that says which files are its own. Every member works in its own worktree on its own
                 branch, all cut from one base branch.
               </li>
               <li>

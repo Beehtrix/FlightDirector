@@ -4,6 +4,14 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### New
+
+- The Launch dialog starts with a clear **Flights** or **Constellation** switch, and a tip under it says what to do next as you fill it in, with a link to the right part of the guide. **?** in its heading opens the guide too, and the field labels are shorter, with the detail in their tooltips.
+
+### Changed
+
+- Hovering a flight in the sidebar shows its actions on one overlay covering the whole row, fading in after a moment so moving down the list does not flash every row. Nothing underneath shows through or gets cut off ("idle" no longer reads "idl"), clicking anywhere but a button still shows the flight, and Stop, Close, and Remove worktree sit apart at the right end. Tab reaches the actions and Esc leaves them. A flight's own tooltip (folder, task, last message) now appears beside the sidebar instead of over the list.
+
 ## 1.2.0 (2026-12-02)
 
 ### New

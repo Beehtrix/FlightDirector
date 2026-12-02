@@ -45,6 +45,17 @@ describe('placeTooltip', () => {
     );
   });
 
+  it('goes beside a control when asked and there is room, else below', () => {
+    const row = { left: 0, top: 300, width: 230, height: 40 };
+    expect(placeTooltip(row, tip, view, 'right')).toEqual({
+      left: 230 + TIP_GAP,
+      top: 300,
+      above: false,
+    });
+    const wide = { left: 0, top: 300, width: 900, height: 40 };
+    expect(placeTooltip(wide, tip, view, 'right').top).toBe(340 + TIP_GAP);
+  });
+
   it('stays below when neither side has room but below has more', () => {
     const tall = { width: 200, height: 900 };
     const r = placeTooltip({ left: 400, top: 100, width: 100, height: 20 }, tall, view);

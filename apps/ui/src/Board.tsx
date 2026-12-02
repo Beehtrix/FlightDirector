@@ -57,7 +57,7 @@ import {
 } from './dock';
 import { FlightRow } from './FlightRow';
 import type { GitApi } from './GitPanel';
-import { HelpDialog } from './HelpDialog';
+import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
@@ -117,7 +117,8 @@ export function Board({
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+  // The guide, and the topic it opens at.
+  const [help, setHelp] = useState<{ topic?: HelpTopic } | null>(null);
   const helpKey = useBoard((s) => resolveHotkeys(s.settings).help);
   const [launchOpen, setLaunchOpen] = useState(false);
   // A folder to fill in when Launch opens from a Recent row.
@@ -206,7 +207,7 @@ export function Board({
     switcher: () => setSwitcherOpen(true),
     listView: () => setListView((v) => !v),
     launch: () => setLaunchOpen(true),
-    help: () => setHelpOpen(true),
+    help: () => setHelp({}),
     gitPanel: togglePanel,
     filesPanel: () => showView('files'),
     quit: () => window.fd.quit(),
@@ -605,7 +606,7 @@ export function Board({
                     className="sidebar-help"
                     aria-label="How FlightDirector works"
                     title={`How FlightDirector works: a guide to everything on the board (${helpKey})`}
-                    onClick={() => setHelpOpen(true)}
+                    onClick={() => setHelp({})}
                   >
                     ?
                   </button>
@@ -669,6 +670,7 @@ export function Board({
             </div>
             {launchOpen && (
               <LaunchDialog
+                onHelp={(topic) => setHelp({ topic })}
                 launches={launches}
                 initialFolder={launchFolder}
                 onLaunched={onLaunched}
@@ -689,11 +691,11 @@ export function Board({
                 }}
                 onHelp={() => {
                   setSettingsOpen(false);
-                  setHelpOpen(true);
+                  setHelp({});
                 }}
               />
             )}
-            {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+            {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
             {hotkeysOpen && (
               <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
             )}

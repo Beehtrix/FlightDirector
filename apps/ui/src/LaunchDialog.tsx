@@ -2,10 +2,12 @@ import { FLIGHT_COLORS, type FlightInfo, type LaunchesState, SavedLaunch } from 
 import { useEffect, useRef, useState } from 'react';
 import { constellationIdFor } from './constellation';
 import type { LaunchApi } from './daemon';
+import type { HelpTopic } from './HelpDialog';
 import {
   branchFor,
   type ConstellationForm,
   DEFAULT_BRIEF,
+  launchTip,
   memberBranch,
   memberTemplatesFrom,
   notStartedNote,
@@ -38,12 +40,15 @@ export function LaunchDialog({
   launches,
   initialFolder,
   onLaunched,
+  onHelp,
   onClose,
 }: {
   launches: LaunchApi;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
   onLaunched: (flights: FlightInfo[], adding: boolean) => void;
+  /** Open the guide at a topic, over this dialog. */
+  onHelp: (topic: HelpTopic) => void;
   onClose: () => void;
 }) {
   const [saved, setSaved] = useState<LaunchesState>({ launches: [] });
@@ -344,12 +349,53 @@ export function LaunchDialog({
       >
         <div className="hotkeys-head">
           <span>Launch</span>
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
+          <span className="head-actions">
+            <button
+              type="button"
+              className="help-button"
+              aria-label="How launches work"
+              title="How launches, worktrees, and constellations work"
+              onClick={() => onHelp(constellation ? 'constellations' : 'starting')}
+            >
+              ?
+            </button>
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+          </span>
         </div>
 
         <section>
+          <div className="launch-mode">
+            <button
+              type="button"
+              aria-pressed={constellation === null}
+              className={constellation === null ? 'on' : ''}
+              title="Each folder becomes its own flight"
+              onClick={() => constellation && switchConstellation(false)}
+            >
+              Flights
+            </button>
+            <button
+              type="button"
+              aria-pressed={constellation !== null}
+              className={constellation !== null ? 'on' : ''}
+              title="Run several flights on one repo at once, each on its own branch in its own worktree. FlightDirector warns when they edit the same files and merges finished ones into a landing branch."
+              onClick={() => !constellation && switchConstellation(true)}
+            >
+              Constellation
+            </button>
+          </div>
+          <p className="launch-tip" aria-live="polite">
+            <span>{launchTip(constellation !== null, rows.length)}</span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => onHelp(constellation ? 'constellations' : 'starting')}
+            >
+              More in the guide
+            </button>
+          </p>
           <div className="row">
             <label
               className="launch-pick"
@@ -393,17 +439,6 @@ export function LaunchDialog({
                 Add member
               </button>
             )}
-            <label
-              className="launch-wt"
-              title="Run several flights on one repo at once, each on its own branch in its own worktree. FlightDirector warns when they edit the same files and merges finished ones into a landing branch."
-            >
-              <input
-                type="checkbox"
-                checked={constellation !== null}
-                onChange={(e) => switchConstellation(e.target.checked)}
-              />
-              Constellation
-            </label>
           </div>
 
           {recentToAdd.length > 0 && !(constellation && rows.length > 0) && (
@@ -417,13 +452,7 @@ export function LaunchDialog({
             </div>
           )}
 
-          {rows.length === 0 ? (
-            <p className="muted">
-              {constellation
-                ? 'Add the repo, then Add member for each task. Each member gets its own branch and worktree.'
-                : 'Add one or more folders. Each one becomes a flight.'}
-            </p>
-          ) : (
+          {rows.length > 0 && (
             <ul className="launch-rows">
               {rows.map((r) => (
                 <li key={r.key}>
@@ -579,7 +608,7 @@ export function LaunchDialog({
                   className="launch-field"
                   title="Every member's branch starts here, and conflicts are checked against it. It is never changed: merges go to the landing branch."
                 >
-                  <span>Base branch (every member branches from it)</span>
+                  <span>Base branch</span>
                   <input
                     value={constellation.base}
                     placeholder="The branch the repo has checked out"
@@ -591,7 +620,7 @@ export function LaunchDialog({
                 className="launch-field"
                 title="Shared instructions every member gets first. Keep the part about committing: conflict checks and merges only see committed work."
               >
-                <span>Brief (sent to every member, before its task)</span>
+                <span>Brief for every member</span>
                 <textarea
                   rows={3}
                   value={constellation.brief}
@@ -602,12 +631,9 @@ export function LaunchDialog({
           ) : (
             <label
               className="launch-field"
-              title="Typed into each flight once Claude is ready, as if you had typed it. Leave it empty to start with a blank prompt."
+              title="Typed into each flight once Claude is ready, as if you had typed it. A flight with its own Prompt gets that instead. Leave it empty to start with a blank prompt."
             >
-              <span>
-                First prompt (optional, sent to each flight once Claude is ready; a flight with its
-                own Prompt gets that instead)
-              </span>
+              <span>First prompt (optional)</span>
               <textarea
                 rows={3}
                 value={prompt}
@@ -646,7 +672,7 @@ export function LaunchDialog({
             className="launch-field"
             title="Folders outside the flight's own that Claude may read and edit too (claude --add-dir)"
           >
-            <span>Extra folders Claude may use (optional)</span>
+            <span>Extra folders (optional)</span>
             {addDirs.map((dir) => (
               <div className="row" key={dir}>
                 <span className="launch-path" title={dir}>

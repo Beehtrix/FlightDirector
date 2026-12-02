@@ -19,7 +19,8 @@ function owner(target: EventTarget | null): HTMLElement | null {
  * The app's tooltips (docs/BRAND.md palette): every `title` in the page shows as a styled tooltip
  * after a short rest, instead of the slow native one. Controls keep using plain `title`
  * attributes. Mouse hover and keyboard focus both show it; leaving, clicking, scrolling, typing,
- * or Esc hides it. Mounted once per window.
+ * or Esc hides it. An element with data-tip-side="right" gets it beside itself. Mounted once per
+ * window.
  */
 export function Tooltips() {
   const [tip, setTip] = useState<{
@@ -148,11 +149,15 @@ export function Tooltips() {
       return;
     }
     const r = tip.el.getBoundingClientRect();
+    const control = { left: r.left, top: r.top, width: r.width, height: r.height };
+    const side = tip.el.dataset.tipSide === 'right' ? 'right' : 'below';
     setPos(
       placeTooltip(
-        tooltipAnchor({ left: r.left, top: r.top, width: r.width, height: r.height }, tip.pointer),
+        // Beside a control means beside all of it; below a tall one means below the pointer.
+        side === 'right' ? control : tooltipAnchor(control, tip.pointer),
         { width: el.offsetWidth, height: el.offsetHeight },
         { width: window.innerWidth, height: window.innerHeight },
+        side,
       ),
     );
   }, [tip]);

@@ -233,7 +233,6 @@ export function ListView({
                 <button type="button" title="Show this flight in a tile" onClick={() => onOpen(f)}>
                   Open
                 </button>
-                <FlightRowActions flight={f} api={api} client={client} {...handlers} />
                 <button
                   type="button"
                   className="row-action"
@@ -250,6 +249,8 @@ export function ListView({
                 >
                   Copy path
                 </button>
+                {/* Last, so Stop and Close end the row here as in the sidebar. */}
+                <FlightRowActions flight={f} api={api} client={client} {...handlers} />
               </td>
             </tr>
           ))}

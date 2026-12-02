@@ -33,7 +33,14 @@ export function placeTooltip(
   anchor: Box,
   tip: { width: number; height: number },
   view: { width: number; height: number },
+  /** 'right' puts it beside the control (a sidebar row), when there is room there. */
+  side: 'below' | 'right' = 'below',
 ): { left: number; top: number; above: boolean } {
+  const besideLeft = anchor.left + anchor.width + TIP_GAP;
+  if (side === 'right' && besideLeft + tip.width <= view.width - TIP_GAP) {
+    const top = Math.min(anchor.top, view.height - TIP_GAP - tip.height);
+    return { left: Math.round(besideLeft), top: Math.round(Math.max(TIP_GAP, top)), above: false };
+  }
   const below = anchor.top + anchor.height + TIP_GAP;
   const roomBelow = view.height - below - TIP_GAP;
   const roomAbove = anchor.top - TIP_GAP * 2;

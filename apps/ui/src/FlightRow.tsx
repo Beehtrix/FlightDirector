@@ -1,6 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { canMerge } from './constellation';
 import { FLIGHT_MIME } from './dock';
@@ -42,6 +42,7 @@ export function FlightRow({
 } & RowHandlers) {
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
+  const rowButton = useRef<HTMLButtonElement>(null);
   const state = popped
     ? 'popped out'
     : panel
@@ -50,11 +51,23 @@ export function FlightRow({
         : 'in a tab'
       : 'hidden';
   return (
-    <li className={`flight-item ${flight.muted ? 'muted' : ''}`}>
+    <li
+      className={`flight-item ${flight.muted ? 'muted' : ''}`}
+      onKeyDown={(e) => {
+        // Esc leaves the actions: focus goes back to the row, which closes the overlay.
+        if (e.key !== 'Escape' || !(e.target instanceof HTMLElement)) return;
+        if (!e.target.closest('.row-actions') || e.target.closest('.rename')) return;
+        e.stopPropagation();
+        rowButton.current?.focus();
+      }}
+    >
       <button
+        ref={rowButton}
         type="button"
         className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
         draggable
+        // Beside the sidebar, so it never covers the row's actions or the next flight.
+        data-tip-side="right"
         title={[
           flight.worktree ? `${flight.cwd} (worktree on ${flight.worktree.branch})` : flight.cwd,
           flight.task ? `Task: ${flight.task}` : undefined,
@@ -97,9 +110,11 @@ export function FlightRow({
         )}
         {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
       </button>
-      <span className="row-actions">
+      {/* Covers the whole row on hover or focus (#147). It lets clicks through to the row, so
+          clicking anywhere but a button still shows the flight; only its buttons take clicks. */}
+      <div className="row-actions" style={{ '--flight-color': flight.color } as CSSProperties}>
         <FlightRowActions flight={flight} api={api} client={client} {...handlers} />
-      </span>
+      </div>
     </li>
   );
 }
@@ -128,6 +143,7 @@ export function FlightRowActions({
   if (renaming) {
     return <RenameForm flight={flight} client={client} onDone={() => setRenaming(false)} />;
   }
+  // The ones that end or remove something come last, set apart at the row's right end.
   return (
     <>
       <button
@@ -148,47 +164,27 @@ export function FlightRowActions({
           Merge...
         </button>
       )}
-      {flight.exit && (
-        <>
-          {flight.worktreeRemoved ? null : flight.hasConversation && flight.sessionId ? (
-            <button
-              type="button"
-              className="row-action"
-              title="Start this flight again with its conversation (claude --resume)"
-              onClick={() => onResume(flight)}
-            >
-              Resume
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="row-action"
-              title="Start this flight again with the same settings and folder; it has no conversation to resume"
-              onClick={() => onRestart(flight)}
-            >
-              Start again
-            </button>
-          )}
+      {flight.exit &&
+        !flight.worktreeRemoved &&
+        (flight.hasConversation && flight.sessionId ? (
           <button
             type="button"
             className="row-action"
-            title="Remove this flight from the list"
-            onClick={() => onClose(flight)}
+            title="Start this flight again with its conversation (claude --resume)"
+            onClick={() => onResume(flight)}
           >
-            Close
+            Resume
           </button>
-          {flight.worktree && (
-            <button
-              type="button"
-              className="row-action"
-              title={`Delete the worktree folder ${flight.worktree.path} (the branch ${flight.worktree.branch} stays)`}
-              onClick={() => onRemoveWorktree(flight)}
-            >
-              Remove worktree
-            </button>
-          )}
-        </>
-      )}
+        ) : (
+          <button
+            type="button"
+            className="row-action"
+            title="Start this flight again with the same settings and folder; it has no conversation to resume"
+            onClick={() => onRestart(flight)}
+          >
+            Start again
+          </button>
+        ))}
       {!flight.exit && (
         <>
           {flight.hooksMissing && flight.promptPending && (
@@ -224,6 +220,31 @@ export function FlightRowActions({
           >
             {flight.muted ? 'Unmute' : 'Mute'}
           </button>
+        </>
+      )}
+      <span className="row-actions-end">
+        {flight.exit ? (
+          <>
+            <button
+              type="button"
+              className="row-action"
+              title="Remove this flight from the list"
+              onClick={() => onClose(flight)}
+            >
+              Close
+            </button>
+            {flight.worktree && (
+              <button
+                type="button"
+                className="row-action"
+                title={`Delete the worktree folder ${flight.worktree.path} (the branch ${flight.worktree.branch} stays)`}
+                onClick={() => onRemoveWorktree(flight)}
+              >
+                Remove worktree
+              </button>
+            )}
+          </>
+        ) : (
           <button
             type="button"
             className="row-action"
@@ -232,8 +253,8 @@ export function FlightRowActions({
           >
             Stop
           </button>
-        </>
-      )}
+        )}
+      </span>
     </>
   );
 }

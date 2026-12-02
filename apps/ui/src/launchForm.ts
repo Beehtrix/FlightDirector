@@ -249,6 +249,24 @@ export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTempl
   return out;
 }
 
+/**
+ * The Launch dialog's tip for where the user is: what to do next, by mode and how many rows
+ * there are so far.
+ */
+export function launchTip(constellation: boolean, rows: number): string {
+  if (constellation) {
+    if (rows === 0) {
+      return 'Several agents on one repo at once, each on its own branch in its own worktree. Start with Add repo.';
+    }
+    if (rows === 1) {
+      return 'Add member once for each agent, and give each a task that says which files are its own.';
+    }
+    return 'Separate tasks mean fewer conflicts. When a member finishes, merge it from its row in the sidebar.';
+  }
+  if (rows === 0) return 'Add one or more folders. Each one becomes a flight.';
+  return 'Untick a row to leave it out. Worktree gives a flight its own branch, and Prompt its own first prompt. Ctrl+Enter launches.';
+}
+
 /** What a launch says when some of its flights did not start, naming each with its error. */
 export function notStartedNote(
   started: number,

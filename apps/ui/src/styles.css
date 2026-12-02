@@ -430,6 +430,14 @@ body,
   text-decoration: line-through;
 }
 
+/* Recent rows show their actions on hover or focus, like a flight's. */
+.recent-folders .row-action {
+  min-height: 0;
+  padding: 1px 6px;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
 .recent-folders li:hover .row-action,
 .recent-folders li:focus-within .row-action,
 .recent-folders li.gone .row-action {
@@ -1056,37 +1064,110 @@ body,
   position: relative;
 }
 
-/* Over the row's status line, never its name: clicking a flight's name or dot always shows it. */
+/* A flight's actions (#147): one overlay over the whole row, shown on hover after a short delay
+   (so moving down the list does not flash every row) or while focus is in it. It lets clicks
+   through, so clicking anywhere but a button still shows the flight; the flight's accent marks
+   its left edge. It may grow past a short row to fit its buttons, over the row below, so the
+   list never shifts. Hidden, it is transparent rather than gone, so Tab still reaches it. */
 .row-actions {
   position: absolute;
-  bottom: 2px;
-  right: 6px;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 100%;
+  box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
   gap: 4px;
+  padding: 5px 8px 5px 12px;
+  border-left: 2px solid var(--flight-color, var(--line-strong));
+  background: var(--surface-2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
+  transition:
+    opacity 90ms ease-in,
+    transform 90ms ease-in;
+}
+
+.flight-item:hover > .row-actions,
+.row-actions:focus-within,
+.row-actions:has(.rename) {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 150ms ease-out 100ms,
+    transform 150ms ease-out 100ms;
+}
+
+/* Reached by keyboard or renaming: no delay. */
+.row-actions:focus-within,
+.row-actions:has(.rename) {
+  transition-delay: 0ms;
 }
 
 .row-action {
-  padding: 1px 6px;
-  background: var(--surface-2);
+  min-height: 22px;
+  padding: 2px 9px;
+  background: var(--surface-1);
   color: var(--text-2);
   border: 1px solid var(--line-strong);
-  border-radius: 3px;
+  border-radius: 4px;
   font: inherit;
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
-  opacity: 0;
 }
 
-.flight-item:hover .row-action,
-.flight-item.muted .row-action,
-.row-action:focus-visible,
-.rename .row-action {
-  opacity: 1;
+.row-action:hover,
+.row-action:focus-visible {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.flight-item:hover > .row-actions .row-action,
+.row-actions:focus-within .row-action,
+.row-actions:has(.rename) .row-action,
+.row-actions:has(.rename) input {
+  pointer-events: auto;
+}
+
+/* Stop, Close, and Remove worktree: set apart at the right end, without red (red means needs you). */
+.row-actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 8px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.row-actions-end:empty {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-actions,
+  .flight-item:hover > .row-actions,
+  .row-actions:focus-within {
+    transform: none;
+  }
 }
 
 .rename {
   display: flex;
+  flex: 1;
   gap: 4px;
+  min-width: 0;
+}
+
+.row-actions .rename input {
+  flex: 1;
+  min-width: 0;
 }
 
 .rename input {
@@ -1424,6 +1505,14 @@ body,
   text-align: right;
 }
 
+/* In the table the actions stay one plain line; the end group is only set apart by its order. */
+.list-view .row-actions-end {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
 .list-view .actions button {
   margin-left: 4px;
   opacity: 1;
@@ -1648,6 +1737,69 @@ body,
   max-height: 88vh;
   overflow-y: auto;
   outline: none;
+}
+
+/* Flights or Constellation: a two-way switch, so the mode is never a missed checkbox. */
+.launch-mode {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-0);
+}
+
+.settings .launch-mode button {
+  padding: 4px 14px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.settings .launch-mode button:hover {
+  color: var(--text);
+}
+
+.settings .launch-mode button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* What to do next, for the mode and the rows so far (launchTip). */
+.launch-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 10px 0 12px;
+  padding: 7px 10px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--surface-0);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings .link-button {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  text-decoration: underline;
 }
 
 .launch .row {

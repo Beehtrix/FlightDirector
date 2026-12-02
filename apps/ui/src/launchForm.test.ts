@@ -5,6 +5,7 @@ import {
   branchFor,
   DEFAULT_BRIEF,
   flagValue,
+  launchTip,
   memberBranch,
   memberFields,
   memberPrompt,
@@ -154,6 +155,16 @@ describe('extra folders (--add-dir)', () => {
     if (typeof again === 'string') throw new Error(again);
     expect(again[0]?.claudeArgs).toEqual(args);
     expect(argsFor('', '', ['C:\\x'])).toEqual(['--add-dir', 'C:\\x']);
+  });
+});
+
+describe('launchTip', () => {
+  it('says what to do next for the mode and the rows so far', () => {
+    expect(launchTip(false, 0)).toMatch(/^Add one or more folders/);
+    expect(launchTip(false, 2)).toMatch(/Ctrl\+Enter launches\.$/);
+    expect(launchTip(true, 0)).toMatch(/Start with Add repo\.$/);
+    expect(launchTip(true, 1)).toMatch(/^Add member once for each agent/);
+    expect(launchTip(true, 3)).toMatch(/merge it from its row/);
   });
 });
 
