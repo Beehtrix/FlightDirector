@@ -12,6 +12,10 @@ export default defineConfig({
       'apps/*/src/**/*.test.{ts,tsx}',
       'scripts/**/*.test.mjs',
     ],
+    // Tests that run real git take seconds when several `pnpm verify` runs share the machine, as
+    // a mission's members do, so the 5 second default fails them at random.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // Tests that run real git ignore the machine's global and system git config (signing,
     // hooks, templates), so they behave the same everywhere. The global file does not exist.
     env: {
