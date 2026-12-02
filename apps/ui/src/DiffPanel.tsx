@@ -1,8 +1,9 @@
-import type { DiffResponse, DiffSpec, FileText } from '@fd/shared';
+import { type DiffResponse, type DiffSpec, type FileText, terminalFontSize } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { GitApi } from './GitPanel';
 import { useLiveTick } from './liveTick';
 import { languageFor, monaco } from './monaco';
+import { useBoard } from './store';
 
 export interface DiffParams {
   flightId: string;
@@ -67,7 +68,7 @@ export default function DiffPanel({
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontFamily: '"Cascadia Mono", Consolas, monospace',
-      fontSize: 13,
+      fontSize: terminalFontSize(useBoard.getState().settings),
     });
     editor.current = ed;
     return () => {
@@ -78,6 +79,12 @@ export default function DiffPanel({
       editor.current = null;
     };
   }, []);
+
+  // The font size setting applies here as in the tiles, live.
+  const fontSize = useBoard((s) => terminalFontSize(s.settings));
+  useEffect(() => {
+    editor.current?.updateOptions({ fontSize });
+  }, [fontSize]);
 
   useEffect(() => {
     const ed = editor.current;

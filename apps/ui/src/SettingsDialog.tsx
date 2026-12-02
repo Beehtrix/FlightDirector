@@ -167,8 +167,10 @@ export function SettingsDialog({
         </section>
 
         <section>
-          <h3>Terminal</h3>
-          <p className="muted">Font size in every tile and pop-out: {fontSize} px</p>
+          <h3>Font size</h3>
+          <p className="muted">
+            Font size in every tile, pop-out, diff, and file editor: {fontSize} px
+          </p>
           <div className="row">
             <button
               type="button"

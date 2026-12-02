@@ -1,4 +1,4 @@
-import type { FileText } from '@fd/shared';
+import { type FileText, terminalFontSize } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Base, onDiskRead, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
@@ -191,7 +191,7 @@ export default function FilePanel({
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontFamily: '"Cascadia Mono", Consolas, monospace',
-      fontSize: 13,
+      fontSize: terminalFontSize(useBoard.getState().settings),
     });
     editor.current = ed;
     // Ctrl+S saves. It is bound inside the editor only, so terminals never see it taken.
@@ -208,6 +208,12 @@ export default function FilePanel({
       setUnsaved(panelId, false);
     };
   }, [panelId, markDirty]);
+
+  // The font size setting applies here as in the tiles, live.
+  const fontSize = useBoard((s) => terminalFontSize(s.settings));
+  useEffect(() => {
+    editor.current?.updateOptions({ fontSize });
+  }, [fontSize]);
 
   return (
     <div className="diff editor">
