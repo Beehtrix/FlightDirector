@@ -10,7 +10,7 @@ FlightDirector is a Windows-first desktop app for running many Claude Code sessi
 | **Launch** | Starting one or more flights. A **saved launch** is a reusable batch. |
 | **Board** | The main view: every flight, its status, and its terminal tiles. |
 | **Houston** | An alert raised when a flight is blocked on the user. |
-| **Constellation** | v2 swarm mode: several flights coordinating on one repo. |
+| **Constellation** | v2 swarm mode: several flights on one repo, each on its own branch in its own worktree, kept from tripping over each other (see Constellation). |
 
 ## Goals (v1)
 
@@ -284,9 +284,41 @@ CHANGELOG.md      what changed in each release
 | M5 | Lifecycle | Close vs Quit, daemon supervisor, resume after Quit. |
 | v1 | Daily driver | Replaces an eight-editor-window workflow for a full week. Met on 2026-12-01 and released as 1.0.0. |
 
+## Constellation (v2)
+
+Several flights working on one repo at once without tripping over each other. Built in five steps, each shippable on its own and tracked in its own issue (#101 holds the plan). Steps 1 to 3 stay inside the v1 architecture rules; steps 4 and 5 change them, and CLAUDE.md and this spec are updated in the same change.
+
+### 1. Launch and grouping
+
+- A **constellation** is a named group of member flights on one repo. Each member runs in its own worktree on its own branch, all cut from one **base** branch, so members never edit the same files on disk.
+- The Launch dialog has a **Constellation** switch. On, the dialog takes one repo (the first folder added; the others are refused with a note), a constellation name, a base branch (default: the branch the repo has checked out), and a **brief** for every member, with one row per member: name, color, and its own task. Worktree is on for every member and its branch is `constellation/<constellation>/<member>` (both names turned into branch-safe slugs), editable per row. A member's first prompt is the brief, a blank line, then its task.
+- The brief starts out filled in, and the user can change it: "You are one of several agents working on this repo at once, each on its own branch in its own worktree. Stay within your task, commit your work on your branch as you go, and do not merge, rebase, or push." Committing matters: steps 3 and 5 see only committed work.
+- **Save launch** keeps the switch, name, base, and brief with the rows, so a saved constellation is one click like any saved launch (`SavedLaunch.constellation`).
+- The daemon keeps each member's group on its flight (`FlightInfo.constellation`: an id and the name), saves it for resume (`FlightRecord.constellation`), and keeps it through Resume and Start again. The UI picks the id when it starts the members (a UUID, validated by the shared schema); the daemon stores it and never invents one.
+- The sidebar groups members under their constellation's heading (name, base, member count) above the other flights; the list view shows the constellation name beside each member. Launching a constellation lays out its members as any launch does.
+
+### 2. Files touched and overlaps
+
+- The daemon records the files each flight edits, from the `tool_input.file_path` of its `PostToolUse` hooks for `Edit`, `MultiEdit`, `Write`, and `NotebookEdit`, as paths relative to the flight's worktree (at most 500 per flight). No new hooks or git runs.
+- Two members of one constellation that touched the same repo-relative path **overlap**. The member rows and the constellation heading show overlaps in amber with the file and the other member's name (never red: overlap is a warning, not "needs you"). Nothing is blocked.
+
+### 3. Conflict prediction
+
+- After a member's `Stop`, debounced per constellation, the daemon runs a read-only `git merge-tree --write-tree --name-only --no-messages <a> <b>` between that member's branch and each other member's branch, and against the base, with fixed argument arrays. Exit code 1 means a conflict, and the output names the files.
+- Only committed work is compared (the brief asks members to commit); uncommitted edits are covered by step 2's overlaps. Results are kept per pair until either branch moves, and shown in amber like overlaps.
+
+### 4. Shared board for the members (MCP)
+
+- The daemon hosts a local MCP server for constellation members: `list_flights`, `what_is_everyone_doing` (task, branch, files touched, overlaps), `post_note`, and `read_notes`. Members get it through their generated per-flight config, never the global Claude config.
+- To settle before building: how Claude Code takes a per-flight MCP server and credential without the daemon token, or any token, in a file on disk (the same constraint as hooks: the flight's own hook token from its environment). `--mcp-config` stays refused from the API; only the daemon sets it.
+
+### 5. Merge queue
+
+- Finished members queue their branches. Each is checked against the current base (step 3), and merges only after the user approves it, which is a needs-you moment (red). The merge happens in a dedicated worktree of the base branch, never in the user's main checkout, and is never pushed.
+- This adds git writes beyond worktree add and remove, so it changes the architecture rules, with fixed argument arrays and an explicit approval per merge.
+
 ## v2 (not in scope)
 
-- **Constellation**: multiple flights on one repo, each in its own worktree, a shared board via an MCP server hosted by the daemon (`list_flights`, `post_note`, `what_is_everyone_doing`), conflict prediction with `git merge-tree`, and a merge queue.
 - Phone/remote client over Tailscale.
 - Optional Agent SDK flights with a unified approval queue.
 
