@@ -106,7 +106,8 @@ describe('MissionService', () => {
     await a.update(ID, (r) => ({ ...r, plan, approved: true }));
     await a.log(ID, { kind: 'plan', text: 'Approved.' });
     await a.settled();
-    expect(changes).toBe(3);
+    // Log lines go to onLog listeners, not to record changes.
+    expect(changes).toBe(2);
 
     const b = new MissionService(file, logs);
     await b.load();

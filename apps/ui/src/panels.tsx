@@ -9,11 +9,18 @@ import {
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { unseen } from './attention';
-import { ClientContext, GitContext, OpenFileContext, TilesHiddenContext } from './boardContext';
+import {
+  ClientContext,
+  GitContext,
+  MissionContext,
+  OpenFileContext,
+  TilesHiddenContext,
+} from './boardContext';
 import type { DiffParams } from './DiffPanel';
-import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams } from './dock';
+import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams, MISSION } from './dock';
 import type { FileParams } from './FilePanel';
 import { flightLabel } from './layout';
+import { MissionPanel } from './MissionPanel';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
@@ -60,6 +67,12 @@ function DiffTile({ api, params }: IDockviewPanelProps<DiffParams>) {
       <LazyDiffPanel git={git} params={params} visible={visible} onEdit={onEdit} />
     </Suspense>
   );
+}
+
+function MissionTile({ params }: IDockviewPanelProps<{ missionId: string }>) {
+  const actions = useContext(MissionContext);
+  if (!actions) return null;
+  return <MissionPanel missionId={params.missionId} actions={actions} />;
 }
 
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
@@ -171,6 +184,7 @@ export const components = {
   [EMPTY]: EmptyPanel,
   [DIFF]: DiffTile,
   [FILE]: FileTile,
+  [MISSION]: MissionTile,
 };
 
 /** Let a flight dragged from the list be dropped on the board. */

@@ -5,6 +5,7 @@ import type {
   HotkeyAction,
   LayoutsState,
   MissionInfo,
+  MissionLogEntry,
   Settings,
   UpdateStatus,
 } from '@fd/shared';
@@ -37,6 +38,8 @@ interface BoardState {
   boardNotes: Record<string, BoardNote[]>;
   /** Flight Director missions, as last pushed by the daemon. */
   missions: MissionInfo[];
+  /** Mission logs read so far, by mission id; live lines are added as they are written. */
+  missionLogs: Record<string, MissionLogEntry[]>;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -53,6 +56,7 @@ export const useBoard = create<BoardState>()(() => ({
   unsavedFiles: [],
   boardNotes: {},
   missions: [],
+  missionLogs: {},
 }));
 
 /**

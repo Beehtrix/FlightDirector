@@ -895,6 +895,12 @@ export const ServerMessage = z.discriminatedUnion('type', [
   }),
   // Every mission, on subscribing and whenever one changes (docs/SPEC.md, Flight Director).
   z.object({ type: z.literal('missions'), missions: z.array(MissionInfo).max(200) }),
+  // A new line in a mission's log, as it is written (the mission view adds it live).
+  z.object({
+    type: z.literal('mission-log'),
+    missionId: z.uuid(),
+    entry: MissionLogEntry,
+  }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

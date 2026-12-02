@@ -5,6 +5,7 @@ import {
   type FlightInfo,
   INPUT_MAX,
   type MissionInfo,
+  type MissionLogEntry,
   parseMessage,
   ServerMessage,
   type Settings,
@@ -31,6 +32,8 @@ export interface ClientEvents {
   onBoardNotes?: (constellationId: string, notes: BoardNote[]) => void;
   /** Every mission, whenever one changes. */
   onMissions?: (missions: MissionInfo[]) => void;
+  /** A new line in a mission's log. */
+  onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
 }
 type TileHandler = (msg: TileMessage) => void;
 
@@ -93,6 +96,7 @@ export class DaemonClient {
       else if (msg.type === 'resume-unsaved') onResumeUnsaved(msg.unsaved);
       else if (msg.type === 'board-notes') events.onBoardNotes?.(msg.constellationId, msg.notes);
       else if (msg.type === 'missions') events.onMissions?.(msg.missions);
+      else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
       else if (msg.type === 'error') console.error('daemon:', msg.message);
       else this.#tiles.get(msg.flightId)?.handler(msg);
     };

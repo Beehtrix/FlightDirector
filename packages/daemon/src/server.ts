@@ -239,6 +239,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     registry.announce({ type: 'missions', missions: list });
   };
   missions.onChange(pushMissions);
+  missions.onLog((missionId, entry) =>
+    registry.announce({ type: 'mission-log', missionId, entry }),
+  );
   registry.onChange(pushMissions);
   services.permissions.onChange(pushMissions);
   // A flight that ends takes its permission cards with it.

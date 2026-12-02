@@ -2688,3 +2688,164 @@ body,
     animation: none;
   }
 }
+
+/* The mission view (MissionPanel.tsx): a mission at a glance, in a tile beside the flights. */
+.mission-panel {
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.mission-panel header h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-goal {
+  margin: 4px 0 6px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.mission-panel .mission-phase {
+  padding: 0;
+  font-size: 12px;
+}
+
+.mission-panel section {
+  margin-top: 16px;
+}
+
+.mission-panel h3 {
+  margin: 0 0 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mission-panel .plan-card,
+.mission-panel .permission-cards {
+  margin: 12px 0 0;
+}
+
+.mission-crew {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-crew li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mission-crew button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mission-crew button:disabled {
+  cursor: default;
+}
+
+.mission-crew button:enabled:hover strong,
+.mission-crew button:focus-visible strong {
+  text-decoration: underline;
+}
+
+.crew-state {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.crew-task {
+  margin: 2px 0 0;
+}
+
+.crew-owns {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.mission-log li {
+  display: grid;
+  grid-template-columns: auto 72px 1fr;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.log-when {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-kind {
+  color: var(--text-3);
+}
+
+.log-text {
+  overflow-wrap: anywhere;
+}
+
+.log-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Refusals and permissions are what the user may want to find again. */
+.log-refused .log-kind {
+  color: var(--amber);
+}
+
+.log-permission .log-kind {
+  color: var(--text);
+}
+
+.log-landing .log-kind {
+  color: var(--green);
+}
+
+/* The mission's name opens its view. */
+.constellation-head .mission-open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.constellation-head .mission-open:hover,
+.constellation-head .mission-open:focus-visible {
+  text-decoration: underline;
+}

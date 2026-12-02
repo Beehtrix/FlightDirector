@@ -26,6 +26,7 @@ export function ConstellationHead({
   onApprovePlan,
   onChangePlan,
   onAnswerPermission,
+  onOpenMission,
 }: {
   constellation: ConstellationRef;
   base: string | null;
@@ -40,6 +41,8 @@ export function ConstellationHead({
     cardId: string,
     answer: PermissionAnswer,
   ) => Promise<void>;
+  /** Open a mission's view in a tile (step 5). */
+  onOpenMission: (missionId: string, name: string) => void;
 }) {
   const notes = useBoard((s) => s.boardNotes[constellation.id] ?? NO_NOTES);
   // A constellation led by a Flight Director is a mission.
@@ -59,7 +62,18 @@ export function ConstellationHead({
             : `Constellation ${constellation.name}${base ? `, from ${base}` : ''}\nFinished members merge into ${landing}`
         }
       >
-        <span className="constellation-name">{constellation.name}</span>
+        {mission ? (
+          <button
+            type="button"
+            className="constellation-name mission-open"
+            title="Open the mission view: its plan, crew, permissions, and log"
+            onClick={() => onOpenMission(mission.id, mission.name)}
+          >
+            {constellation.name}
+          </button>
+        ) : (
+          <span className="constellation-name">{constellation.name}</span>
+        )}
         {(mission?.base ?? base) && (
           <span className="constellation-base">on {mission?.base ?? base}</span>
         )}

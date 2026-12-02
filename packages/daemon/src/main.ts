@@ -7,6 +7,7 @@ import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { GitWatch, wireGitWatch } from './git-watch.js';
+import { LandingWatch, wireLandingWatch } from './landing-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
 import { PermissionDesk } from './permissions.js';
@@ -67,6 +68,9 @@ const missions = new MissionService(
   dataDir ? path.join(dataDir, 'missions') : null,
 );
 await missions.load();
+// Each new commit on a Director's branch goes into its mission's log.
+const landingWatch = new LandingWatch(missions, runGit);
+wireLandingWatch(registry, landingWatch);
 // Permission cards for mission flights; released on shutdown so Quit never waits on one.
 const permissions = new PermissionDesk();
 const server = createDaemonServer(token, {
@@ -103,6 +107,7 @@ function shutdown(): void {
   stopping = true;
   conflictWatch.dispose();
   permissions.dispose();
+  landingWatch.dispose();
   // Pending JSON writes finish first (bounded), so the last change before Quit is kept.
   void shutdownDaemon(resume, registry, server, [
     layouts,

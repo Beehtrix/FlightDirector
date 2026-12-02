@@ -4,7 +4,9 @@ import {
   canMerge,
   conflictNote,
   constellationIdFor,
+  crewRows,
   groupByConstellation,
+  logLabel,
   mergeOutcome,
   mergeQuestion,
   overlapCount,
@@ -182,5 +184,41 @@ describe('mergeQuestion and mergeOutcome', () => {
     expect(
       mergeOutcome('web', { merged: false, landing, conflicts: [], reason: 'Nothing new.' }),
     ).toBe('Nothing new.');
+  });
+});
+
+describe('the mission view', () => {
+  it('lists every plan member with its newest flight, in words', () => {
+    const mission = {
+      plan: {
+        summary: '',
+        members: [
+          { name: 'api', task: 'Endpoint.', owns: [] },
+          { name: 'web', task: 'Form.', owns: [] },
+          { name: 'docs', task: 'Docs.', owns: [] },
+        ],
+      },
+      started: [
+        { name: 'api', flightId: 'a1' },
+        { name: 'api', flightId: 'a2' },
+        { name: 'web', flightId: 'w1' },
+      ],
+      owners: [{ path: 'src/**', member: 'API' }],
+    } as unknown as Parameters<typeof crewRows>[0];
+    const rows = crewRows(mission, [
+      flight('a1', { exit: { exitCode: 0 }, stopped: true, status: 'exited' }),
+      flight('a2', { status: 'needs-you' }),
+      flight('w1', { exit: { exitCode: 1 }, status: 'error' }),
+    ]);
+    expect(rows.map((r) => [r.name, r.flight?.id ?? null, r.state, r.owns])).toEqual([
+      ['api', 'a2', 'needs you', ['src/**']],
+      ['web', 'w1', 'ended', []],
+      ['docs', null, 'not started', []],
+    ]);
+  });
+
+  it('names each kind of log line', () => {
+    expect(logLabel('refused')).toBe('Refused');
+    expect(logLabel('git')).toBe('Branch');
   });
 });

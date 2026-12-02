@@ -16,6 +16,8 @@ export const EMPTY = 'empty';
 export const DIFF = 'diff';
 /** A file editor tile opened from the Files view. */
 export const FILE = 'file';
+/** A mission view tile (docs/SPEC.md, Flight Director, step 5). */
+export const MISSION = 'mission';
 export const FLIGHT_MIME = 'application/x-fd-flight';
 
 export interface FlightParams {
@@ -186,6 +188,11 @@ export function showFlight(
  */
 export function openDiff(api: DockviewApi, key: string, title: string, params: object): void {
   openTile(api, DIFF, key, title, params);
+}
+
+/** Open a mission's view next to the active tile, or focus it if it is already open. */
+export function openMission(api: DockviewApi, missionId: string, name: string): void {
+  openTile(api, MISSION, missionId, `Mission: ${name}`, { missionId });
 }
 
 /** Open a file editor tile next to the active tile, or focus it if it is already open. */

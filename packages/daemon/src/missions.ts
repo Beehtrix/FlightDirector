@@ -115,6 +115,7 @@ export class MissionService {
   readonly #logDir: string | null;
   readonly #now: () => number;
   readonly #listeners = new Set<() => void>();
+  readonly #logListeners = new Set<(missionId: string, entry: MissionLogEntry) => void>();
   readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
   #records: MissionRecord[] = [];
 
@@ -147,6 +148,11 @@ export class MissionService {
     this.#listeners.add(listener);
   }
 
+  /** Called with each new log line, as it is written. */
+  onLog(listener: (missionId: string, entry: MissionLogEntry) => void): void {
+    this.#logListeners.add(listener);
+  }
+
   async add(record: MissionRecord): Promise<void> {
     this.#records = [...this.#records, MissionRecord.parse(record)];
     await this.#save();
@@ -176,7 +182,7 @@ export class MissionService {
         .then(() => appendFile(this.#logFile(id), `${JSON.stringify(line)}\n`, 'utf8'))
         .catch((err: unknown) => console.error(`daemon: could not write mission log ${id}:`, err));
     }
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#logListeners) listener(id, line);
     return line;
   }
 

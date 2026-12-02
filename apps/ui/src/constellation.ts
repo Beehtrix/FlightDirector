@@ -8,6 +8,7 @@ import {
   type MergePreview,
   type MergeResult,
   type MissionInfo,
+  type MissionLogEntry,
   mergeable,
   type Overlap,
 } from '@fd/shared';
@@ -168,6 +169,56 @@ export function missionPhaseText(m: Pick<MissionInfo, 'phase' | 'base' | 'starte
     case 'stopped':
       return 'Stopped';
   }
+}
+
+/** One crew member in the mission view: the plan's member, its flight if started, and its state. */
+export interface CrewRow {
+  name: string;
+  task: string;
+  owns: string[];
+  flight: FlightInfo | null;
+  /** In words: not started, or the flight's status. */
+  state: string;
+}
+
+/** The mission view's crew: every plan member, with the newest flight started for it. */
+export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): CrewRow[] {
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  return (mission.plan?.members ?? []).map((m) => {
+    const ids = mission.started.filter((s) => sameName(s.name, m.name)).map((s) => s.flightId);
+    const flight = [...flights].reverse().find((f) => ids.includes(f.id)) ?? null;
+    const state = !flight
+      ? 'not started'
+      : flight.exit
+        ? flight.stopped
+          ? 'stopped'
+          : 'ended'
+        : flight.status === 'needs-you'
+          ? 'needs you'
+          : flight.status;
+    return {
+      name: m.name,
+      task: m.task,
+      owns: mission.owners.filter((o) => sameName(o.member, m.name)).map((o) => o.path),
+      flight,
+      state,
+    };
+  });
+}
+
+/** What each kind of mission log line is called in the mission view. */
+export function logLabel(kind: MissionLogEntry['kind']): string {
+  return {
+    mission: 'Mission',
+    plan: 'Plan',
+    member: 'Crew',
+    ownership: 'Files',
+    refused: 'Refused',
+    permission: 'Permission',
+    git: 'Branch',
+    director: 'Director',
+    landing: 'Landing',
+  }[kind];
 }
 
 /** The question that approves one merge into the landing branch (docs/SPEC.md, step 5). */
