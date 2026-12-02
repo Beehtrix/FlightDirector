@@ -7,6 +7,21 @@ import { type HookPayload, MAX_TOUCHED } from '@fd/shared';
 export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
 /**
+ * The ways a reported path can be read. On Windows one file has several spellings that
+ * path.resolve does not bring together: the long form (`\\?\C:\x`, `\\?\UNC\server\share\x`) and
+ * Git Bash's `/c/x` for `C:\x`. Each is offered beside the path as written, so a file in the
+ * flight's root is known as that file however the tool spelled it.
+ */
+function readings(reported: string): string[] {
+  if (process.platform !== 'win32') return [reported];
+  const plain = reported
+    .replace(/^[\\/]{2}\?[\\/]UNC[\\/]/i, '\\\\')
+    .replace(/^[\\/]{2}\?[\\/]/, '');
+  const bash = /^\/([a-zA-Z])(\/.*)?$/.exec(plain);
+  return bash ? [plain, `${bash[1]}:${bash[2] ?? '/'}`] : [plain];
+}
+
+/**
  * The file an edit tool call writes (any hook event that carries the call: PreToolUse before it,
  * PostToolUse after), relative to `root` (the flight's worktree, or its folder) and '/'-separated,
  * or null when the call is not an edit or the file is outside `root`.
@@ -15,10 +30,12 @@ export function editTarget(root: string, payload: HookPayload): string | null {
   if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
   const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
   if (!reported) return null;
-  const rel = path.relative(root, path.resolve(root, reported));
-  const outside = rel === '..' || rel.startsWith(`..${path.sep}`);
-  if (!rel || outside || path.isAbsolute(rel)) return null;
-  return rel.split(path.sep).join('/');
+  for (const reading of readings(reported)) {
+    const rel = path.relative(root, path.resolve(root, reading));
+    const outside = rel === '..' || rel.startsWith(`..${path.sep}`);
+    if (rel && !outside && !path.isAbsolute(rel)) return rel.split(path.sep).join('/');
+  }
+  return null;
 }
 
 /** The file an edit tool wrote, from its PostToolUse hook (see editTarget). */
