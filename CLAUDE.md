@@ -1,6 +1,6 @@
 # FlightDirector
 
-Windows-first desktop app for running many Claude Code sessions ("flights") at once, with a status board, flexible tiled terminals, launches (with optional git worktrees), and a side panel with a Files view (with a simple editor) and a read-only Git view. Full spec: `docs/SPEC.md`. Read it before any non-trivial change.
+Windows-first desktop app for running many Claude Code sessions ("flights") at once, with a status board, flexible tiled terminals, launches (with optional git worktrees), missions led by a Flight Director, and a side panel with a Files view (with a simple editor) and a read-only Git view. Full spec: `docs/SPEC.md`. Read it before any non-trivial change.
 
 ## Architecture rules
 
@@ -50,7 +50,7 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
 - Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `missions.json`, `missions\` (one `.jsonl` log per mission), `window-state.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
 
 ## Git
 
