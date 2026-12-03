@@ -155,15 +155,15 @@ export function FlightRow({
             <StatusDot status={flight.status} />
             <span className="accent" style={{ background: flight.color }} aria-hidden="true" />
             {flightLabel(flight)}
-            {flight.role === 'director' && (
-              <span
-                className="role-badge"
-                title="Leads this mission: plans the crew, starts members once you approve, merges their work, and lands it. Talk to it in its tile."
-              >
-                Director
-              </span>
-            )}
           </span>
+          {flight.role === 'director' && (
+            <span
+              className="role-badge"
+              title="Leads this mission: plans the crew, starts members once you approve, merges their work, and lands it. Talk to it in its tile."
+            >
+              Director
+            </span>
+          )}
           {flight.worktree && (
             <span className="branch" title={`Worktree on ${flight.worktree.branch}`}>
               {flight.worktree.branch}

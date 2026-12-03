@@ -276,6 +276,12 @@ body,
   text-overflow: ellipsis;
 }
 
+/* Beside the name, never cut: the name and the branch give way first. */
+.flight-row .role-badge {
+  flex: none;
+  margin-left: 0;
+}
+
 .flight-row .branch {
   flex: 0 1000 auto;
   min-width: 3ch;
