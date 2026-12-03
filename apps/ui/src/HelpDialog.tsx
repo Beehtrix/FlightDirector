@@ -233,6 +233,15 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 passes the whole list in one step.
               </li>
               <li>
+                To act on several flights together, select them: <code>Ctrl+click</code> a row (or
+                press Space on it), and <code>Shift+click</code> for every row from the last one to
+                this one. A bar at the foot of the list then offers <strong>Stop</strong>,{' '}
+                <strong>Close</strong>, <strong>Mute</strong>, <strong>Show</strong>, and{' '}
+                <strong>Prompt</strong>, each with the number of selected flights it applies to. A
+                flight that a filter or a collapsed group hides is deselected. <code>Esc</code>{' '}
+                clears the selection.
+              </li>
+              <li>
                 <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong> silences
                 Houston for it (its tile still turns red). <strong>Pop out</strong> opens it in its
                 own window, for example on another monitor.

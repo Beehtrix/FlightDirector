@@ -7,7 +7,13 @@ import { FlightRow } from './FlightRow';
 import { arrangeFlights, ENDED_ROW, flightRowKey, listRows } from './flightList';
 import { CONFIRM_MS } from './InlineConfirm';
 import { useListKeys } from './listKeys';
+import { revealFlight } from './reveal';
+import { rowFlights } from './selection';
 import { click, find, press, render } from './testDom';
+import { useSelection } from './useSelection';
+
+// Showing a flight needs the board's tiles; here it is enough to see that it was asked for.
+vi.mock('./reveal', () => ({ revealFlight: vi.fn(), popOut: vi.fn() }));
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -54,10 +60,9 @@ function List({
 }) {
   const [endedOpen, setEndedOpen] = useState(true);
   const listing = arrangeFlights(flights, { sort: 'start', query: '', status: null });
-  const keys = useListKeys(
-    listRows(listing, { mission: () => null, endedOpen, filtered: false }),
-    () => setEndedOpen((open) => !open),
-  );
+  const rows = listRows(listing, { mission: () => null, endedOpen, filtered: false });
+  const keys = useListKeys(rows, () => setEndedOpen((open) => !open));
+  const selection = useSelection(rowFlights(rows));
   const row = (f: FlightInfo) => (
     <FlightRow
       key={f.id}
@@ -66,6 +71,8 @@ function List({
       client={client}
       rowKey={flightRowKey(f.id)}
       tabStop={keys.tabStop === flightRowKey(f.id)}
+      selected={selection.has(f.id)}
+      onSelect={(picked, how) => selection.select(picked.id, how)}
       onRemoveWorktree={onRemoveWorktree}
       onStop={onStop}
       onResume={nothing}
@@ -76,6 +83,7 @@ function List({
   return (
     <ul
       className="flights"
+      data-selected={selection.ids.join(' ')}
       ref={keys.list}
       onKeyDown={keys.onKeyDown}
       onFocus={keys.onFocus}
@@ -338,6 +346,115 @@ describe('a question on a flight row', () => {
     key('ContextMenu');
     click(menuItem('Close'));
     expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(FLIGHTS[2]);
+  });
+});
+
+const MANY = [flight('a'), flight('b'), flight('c'), flight('d')];
+const selectedIds = () => find('.flights').dataset.selected;
+/** A click with a modifier key held: the row takes focus first, as in a browser. */
+const clickWith = (el: HTMLElement, init: MouseEventInit) =>
+  act(() => {
+    el.focus();
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+  });
+
+describe('selecting flights in the list', () => {
+  beforeEach(() => {
+    vi.mocked(revealFlight).mockClear();
+  });
+
+  it('shows the flight on a plain click, and selects nothing', () => {
+    render(<List flights={MANY} />);
+    click(rowOf('b'));
+    expect(revealFlight).toHaveBeenCalledExactlyOnceWith(null, MANY[1]);
+    expect(selectedIds()).toBe('');
+  });
+
+  it('toggles a flight with Ctrl+click without showing it, and marks its row', () => {
+    render(<List flights={MANY} />);
+    clickWith(rowOf('b'), { ctrlKey: true });
+    clickWith(rowOf('d'), { ctrlKey: true });
+    expect(selectedIds()).toBe('b d');
+    expect(revealFlight).not.toHaveBeenCalled();
+    expect(rowOf('b').closest('li')?.classList.contains('selected')).toBe(true);
+    expect(rowOf('a').closest('li')?.classList.contains('selected')).toBe(false);
+    expect(rowOf('b').getAttribute('aria-label')).toMatch(/, selected$/);
+    expect(rowOf('a').getAttribute('aria-label')).not.toMatch(/selected/);
+    clickWith(rowOf('b'), { ctrlKey: true });
+    expect(selectedIds()).toBe('d');
+  });
+
+  it('selects from the row clicked last to the one Shift+clicked, in either direction', () => {
+    render(<List flights={MANY} />);
+    click(rowOf('b'));
+    clickWith(rowOf('d'), { shiftKey: true });
+    expect(selectedIds()).toBe('b c d');
+    // The anchor stays where it was: another Shift+click selects from it again.
+    clickWith(rowOf('a'), { shiftKey: true });
+    expect(selectedIds()).toBe('a b');
+    expect(revealFlight).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects only the row on a Shift+click with no row clicked before', () => {
+    render(<List flights={MANY} />);
+    clickWith(rowOf('c'), { shiftKey: true });
+    expect(selectedIds()).toBe('c');
+  });
+
+  it('toggles the focused row with Space, which never clicks it, and ranges with Shift+Space', () => {
+    render(<List flights={MANY} />);
+    clickWith(rowOf('a'), { ctrlKey: true });
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(press(rowOf('c'), ' ', { shiftKey: true })).toBe(false);
+    expect(selectedIds()).toBe('a b c');
+    key('ArrowDown');
+    expect(key(' ')).toBe(false);
+    expect(selectedIds()).toBe('a b c d');
+    key(' ');
+    expect(selectedIds()).toBe('a b c');
+    // The key going up is what clicks a button: it is stopped too.
+    let unhandled = true;
+    act(() => {
+      unhandled = rowOf('d').dispatchEvent(
+        new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }),
+      );
+    });
+    expect(unhandled).toBe(false);
+    expect(revealFlight).not.toHaveBeenCalled();
+  });
+
+  it('deselects a flight whose row leaves the list, and does not select it again if it returns', () => {
+    const { rerender } = render(<List flights={MANY} />);
+    clickWith(rowOf('b'), { ctrlKey: true });
+    clickWith(rowOf('c'), { ctrlKey: true });
+    rerender(<List flights={[MANY[0], MANY[2], MANY[3]] as FlightInfo[]} />);
+    expect(selectedIds()).toBe('c');
+    rerender(<List flights={MANY} />);
+    expect(selectedIds()).toBe('c');
+  });
+
+  it('deselects the flights of a group that is closed', () => {
+    render(<List />);
+    clickWith(rowOf('web'), { ctrlKey: true });
+    clickWith(rowOf('old'), { ctrlKey: true });
+    expect(selectedIds()).toBe('web old');
+    click(ended());
+    key('ArrowLeft');
+    expect(selectedIds()).toBe('web');
+    key('ArrowRight');
+    expect(selectedIds()).toBe('web');
+  });
+
+  it('keeps the row keys and the menu working on a selected row', () => {
+    const onClose = vi.fn();
+    render(<List onClose={onClose} />);
+    clickWith(rowOf('old'), { ctrlKey: true });
+    key('ContextMenu');
+    expect(find('[role="menu"]').getAttribute('aria-label')).toBe('Actions for old');
+    key('Escape');
+    expect(key('Delete')).toBe(false);
     expect(onClose).toHaveBeenCalledExactlyOnceWith(FLIGHTS[2]);
   });
 });

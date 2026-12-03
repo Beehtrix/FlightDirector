@@ -19,6 +19,7 @@ import {
 } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
+import { BulkBar } from './BulkBar';
 import {
   BoardHiddenContext,
   ClientContext,
@@ -62,6 +63,7 @@ import {
   removeFlightPanels,
   replaceFlightPanel,
   showFlight,
+  showInEmptyTiles,
 } from './dock';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { FlightRow } from './FlightRow';
@@ -100,12 +102,14 @@ import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
 import { SIDE_PANEL_DEFAULT, SidePanel, useWindowWidth } from './SidePanel';
 import { Switcher } from './Switcher';
+import { type BulkId, rowFlights } from './selection';
 import {
   confirmCloseUnsaved,
   confirmDiscardUnsaved,
   confirmReconnectUnsaved,
   useBoard,
 } from './store';
+import { useSelection } from './useSelection';
 import { removeWorktreeAsked } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
@@ -178,16 +182,23 @@ export function Board({
     return !listFiltered && missionCollapsed(missionsCollapsed, mission) ? 'collapsed' : 'open';
   };
   // The list's keys (#205): arrows between rows, one tab stop, Left and Right on a heading.
-  const listKeys = useListKeys(
-    listRows(listing, { mission: missionGroup, endedOpen, filtered: listFiltered }),
-    (key) => {
-      const missionId = missionOfRow(key);
-      if (missionId !== null) toggleMission(missionId);
-      else if (key === ENDED_ROW) {
-        saveLayouts({ ...useBoard.getState().layouts, endedOpen: !endedOpen });
-      }
-    },
-  );
+  const rows = listRows(listing, { mission: missionGroup, endedOpen, filtered: listFiltered });
+  const listKeys = useListKeys(rows, (key) => {
+    const missionId = missionOfRow(key);
+    if (missionId !== null) toggleMission(missionId);
+    else if (key === ENDED_ROW) {
+      saveLayouts({ ...useBoard.getState().layouts, endedOpen: !endedOpen });
+    }
+  });
+  // The flights selected to act on together (#206): only ever rows that show.
+  const selection = useSelection(rowFlights(rows));
+  const chosen = selection.ids.flatMap((id) => flights.find((f) => f.id === id) ?? []);
+  const clearSelection = () => {
+    // Cleared from its bar, which then goes: focus moves to the list.
+    const fromBar = document.activeElement?.closest('.bulk-bar') != null;
+    selection.clear();
+    if (fromBar) listKeys.focus();
+  };
   // The saved width may come from a wider window; what shows is the width that fits this one.
   const sidebarFitted = sidebarWidth(sidebar.width, useWindowWidth());
   // The width a drag of the sidebar's edge is at, until it ends and is saved.
@@ -561,6 +572,8 @@ export function Board({
       onRestart={onRestartExited}
       onClose={onCloseFlight}
       rowKey={flightRowKey(f.id)}
+      selected={selection.has(f.id)}
+      onSelect={(flight, how) => selection.select(flight.id, how)}
       tabStop={listKeys.tabStop === flightRowKey(f.id)}
       overlap={overlapNote(overlapsBesideConflicts(overlaps.get(f.id), f), nameOf)}
       conflict={conflictNote(f, nameOf)}
@@ -568,6 +581,26 @@ export function Board({
   );
   // Close several exited flights at once, with one Undo for all of them.
   const clearExited = () => closeAll(exited);
+  // The selection bar's actions, each for the selected flights it is valid for.
+  const runBulk = (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => {
+    if (id === 'stop') {
+      for (const f of targets) actions.stop(f.id).catch(failed(`stop ${flightLabel(f)}`));
+    } else if (id === 'close') {
+      closeAll(targets);
+      // Its button goes with the flights, and the bar may too: focus moves to the list.
+      listKeys.focus();
+    } else if (id === 'mute' || id === 'unmute') {
+      for (const f of targets) client.setMuted(f.id, id === 'mute');
+    } else if (api && confirmDiscardUnsaved()) {
+      // Show: the board is laid out with just these flights, as a launch lays out its own. A
+      // preset places live flights only, so the ended ones take the tiles it left empty.
+      setListView(false);
+      api.clear();
+      applyPreset(api, initialPreset(targets.length), targets);
+      showInEmptyTiles(api, targets);
+      built.current = true;
+    }
+  };
   // Close mission: an ended mission's exited flights leave the list; its log stays.
   const closeMission = (missionId: string) =>
     closeAll(missionFlightsToClose(missionId, useBoard.getState().flights));
@@ -771,6 +804,12 @@ export function Board({
                           undoClose();
                           return;
                         }
+                        // Esc clears the selection, once nothing on the row has taken it.
+                        if (e.key === 'Escape' && !typing && chosen.length > 0) {
+                          e.preventDefault();
+                          clearSelection();
+                          return;
+                        }
                         listKeys.onKeyDown(e);
                       }}
                       onFocus={listKeys.onFocus}
@@ -858,6 +897,13 @@ export function Board({
                       </button>
                     )}
                   </SidebarScroll>
+                  <BulkBar
+                    selected={chosen}
+                    isPopped={(id) => poppedOut.includes(id)}
+                    onRun={runBulk}
+                    onPrompt={actions.prompt}
+                    onClear={clearSelection}
+                  />
                   <ListFoot
                     undo={undo}
                     onUndo={undoClose}

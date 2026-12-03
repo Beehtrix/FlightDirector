@@ -28,6 +28,7 @@ import {
 } from './StatusDot';
 import { useBoard } from './store';
 import { useNow } from './time';
+import type { SelectHow } from './useSelection';
 
 /** How long the pointer rests on a row before its buttons show (#147). */
 const HOVER_DELAY_MS = 100;
@@ -48,7 +49,8 @@ export interface RowHandlers {
  * One flight in the sidebar list: click or drag to show it. Its actions are in a menu (right-click,
  * the Menu key, Shift+F10, or the "more" button at its right edge), with the one used most as a
  * button beside that (#199). On the focused row F2 renames and Delete closes an ended flight; the
- * list moves focus between rows (listKeys.ts, #205).
+ * list moves focus between rows (listKeys.ts, #205). Ctrl+click, Shift+click, and Space select it
+ * to act on with others (#206).
  */
 export function FlightRow({
   flight,
@@ -58,6 +60,8 @@ export function FlightRow({
   conflict,
   rowKey,
   tabStop,
+  selected = false,
+  onSelect,
   ...handlers
 }: {
   flight: FlightInfo;
@@ -67,6 +71,13 @@ export function FlightRow({
   rowKey: string;
   /** Whether Tab stops on this row: one row of the list does (#205). */
   tabStop: boolean;
+  /** Whether it is one of the flights selected to act on together (#206). */
+  selected?: boolean;
+  /**
+   * Ctrl+click or Space toggles it in the selection, and Shift+click or Shift+Space selects from
+   * the anchor to it; a plain click shows the flight as ever and makes it the anchor.
+   */
+  onSelect?: (flight: FlightInfo, how: SelectHow) => void;
   /** For a constellation member: files another member also edited (docs/SPEC.md). */
   overlap?: { text: string; title: string } | null;
   /** For a constellation member: branches its committed work would conflict with. */
@@ -102,7 +113,7 @@ export function FlightRow({
   ].filter((note): note is string => Boolean(note));
   return (
     <li
-      className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''}`}
+      className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''} ${selected ? 'selected' : ''}`}
       onPointerEnter={(e) => {
         if (e.pointerType === 'touch') return;
         clearTimeout(hoverTimer.current);
@@ -115,6 +126,13 @@ export function FlightRow({
       onContextMenu={menu.onContextMenu}
       onKeyDown={(e) => {
         menu.onKeyDown(e);
+        // Space on the row selects it (with Shift, from the anchor to it) and never clicks it.
+        if (e.target === rowButton.current && e.key === ' ' && onSelect) {
+          e.preventDefault();
+          if (!(e.ctrlKey || e.altKey || e.metaKey))
+            onSelect(flight, e.shiftKey ? 'range' : 'toggle');
+          return;
+        }
         // On the row itself: F2 renames, and Delete closes a flight that has ended.
         if (e.target === rowButton.current && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)) {
           const shortcut = shortcutAction(actions.groups, e.key);
@@ -137,7 +155,7 @@ export function FlightRow({
         className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
         data-row={rowKey}
         tabIndex={tabStop ? 0 : -1}
-        aria-label={rowName(flight, { now, placement: state, notes })}
+        aria-label={`${rowName(flight, { now, placement: state, notes })}${selected ? ', selected' : ''}`}
         draggable
         // Beside the sidebar, so it never covers the row's actions or the next flight.
         data-tip-side="right"
@@ -152,7 +170,16 @@ export function FlightRow({
           e.dataTransfer.setData(FLIGHT_MIME, flight.id);
           e.dataTransfer.effectAllowed = 'move';
         }}
-        onClick={() => revealFlight(api, flight)}
+        // A button's own Space is its click, on the way up; Space selects here instead.
+        onKeyUp={(e) => {
+          if (e.key === ' ' && onSelect) e.preventDefault();
+        }}
+        onClick={(e) => {
+          if (onSelect && (e.ctrlKey || e.metaKey)) return onSelect(flight, 'toggle');
+          if (onSelect && e.shiftKey) return onSelect(flight, 'range');
+          onSelect?.(flight, 'anchor');
+          revealFlight(api, flight);
+        }}
       >
         <span className="row-top">
           <span className="name">

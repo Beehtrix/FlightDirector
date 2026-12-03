@@ -242,6 +242,21 @@ function openTile(
 }
 
 /**
+ * Put the flights that are in no tile into empty placeholder tiles, exited ones too: for flights
+ * the user asked to see (the selection's Show, #206), which a preset alone fills with live
+ * flights only.
+ */
+export function showInEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[]): void {
+  const missing = flights.filter((f) => !api.getPanel(f.id));
+  const empties = api.panels.filter((p) => p.api.component === EMPTY);
+  for (const [i, flight] of missing.entries()) {
+    const empty = empties[i];
+    if (!empty) break;
+    showFlight(api, flight, { group: empty.group, position: 'center' });
+  }
+}
+
+/**
  * Put hidden live flights into empty placeholder tiles, oldest flight into the first tile. The
  * active tile stays the active one: dockview activates every panel it adds, and an active flight
  * tile takes the keyboard, so a flight that starts in the background (a mission member, a closed

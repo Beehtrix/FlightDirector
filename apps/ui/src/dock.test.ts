@@ -12,6 +12,7 @@ import {
   removeFlightPanels,
   replaceFlightPanel,
   showFlight,
+  showInEmptyTiles,
 } from './dock';
 
 /** The subset of dockview the dock helpers use, in memory: groups of panels, one active each. */
@@ -231,6 +232,30 @@ describe('replaceFlightPanel', () => {
     replaceFlightPanel(api, 'old', flight('new'));
     expect(tile?.panels.map((p) => p.id)).toEqual(['new']);
     expect(components(fake)).toEqual([[`${FLIGHT}:new`], [`${EMPTY}:${EMPTY}`]]);
+  });
+});
+
+describe('showInEmptyTiles', () => {
+  it('puts the flights that are in no tile into empty tiles, exited ones too', () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('shown'));
+    for (const n of [1, 2, 3]) {
+      fake.addPanel({ id: `${EMPTY}:${n}`, component: EMPTY, position: { direction: 'right' } });
+    }
+    showInEmptyTiles(api, [flight('shown'), flight('gone', true), flight('new')]);
+    expect(components(fake)).toEqual([
+      [`${FLIGHT}:shown`],
+      [`${FLIGHT}:gone`],
+      [`${FLIGHT}:new`],
+      [`${EMPTY}:${EMPTY}`],
+    ]);
+  });
+
+  it('leaves out the flights that no empty tile is left for', () => {
+    const { api, fake } = fakeDock();
+    fake.addPanel({ id: `${EMPTY}:1`, component: EMPTY });
+    showInEmptyTiles(api, [flight('a', true), flight('b')]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`]]);
   });
 });
 

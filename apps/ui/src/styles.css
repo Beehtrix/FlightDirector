@@ -3169,6 +3169,61 @@ body,
   min-height: 0;
 }
 
+/* A flight selected to act on with others (#206): a mark down its left edge and a lighter ground.
+   Never red, and a row that needs you keeps its own red ground. */
+.flight-item.selected > .flight-row {
+  box-shadow: inset 3px 0 0 var(--fd-select);
+}
+
+.flight-item.selected > .flight-row:not(.row-needs-you) {
+  background: var(--surface-3);
+}
+
+/* The selection bar (BulkBar, #206), below the part that scrolls like the Undo line under it. Its
+   buttons wrap, so it fits the narrowest sidebar. */
+.bulk-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.bulk-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--text);
+}
+
+/* After .sidebar-link, which it also is. */
+.bulk-head .sidebar-link {
+  margin: 0;
+  padding: 0;
+}
+
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* After .prompt-box, which is laid out for the list view's width. */
+.bulk-bar .prompt-box {
+  padding: 0;
+  border-bottom: none;
+  gap: 6px;
+}
+
+.bulk-bar .prompt-box textarea {
+  flex-basis: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  max-height: 30vh;
+}
+
 /* The foot of the flight list (ListFoot, #207): the Undo line after a Close, and what could not
    be done. Below the part that scrolls, which gives up the room, so the controls under it stay. */
 .list-foot {

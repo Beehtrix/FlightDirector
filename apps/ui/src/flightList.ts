@@ -148,6 +148,9 @@ export interface ListRow {
 }
 
 export const flightRowKey = (flightId: string): string => `flight:${flightId}`;
+/** The flight whose row this is, or null for a heading. */
+export const flightOfRow = (key: string): string | null =>
+  key.startsWith('flight:') ? key.slice('flight:'.length) : null;
 export const missionRowKey = (missionId: string): string => `mission:${missionId}`;
 /** The mission whose heading a row is, or null for any other row. */
 export const missionOfRow = (key: string): string | null =>

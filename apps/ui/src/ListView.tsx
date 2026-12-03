@@ -20,11 +20,9 @@ import {
   StatusDot,
   showsSessionStartMissing,
 } from './StatusDot';
+import { promptable } from './selection';
 import { useBoard } from './store';
 import { flightActivity, relativeTime, useNow } from './time';
-
-/** Flights a follow-up prompt reaches: Claude is waiting for the next prompt. */
-const promptable = (f: FlightInfo) => !f.exit && (f.status === 'idle' || f.status === 'done');
 
 /** What the prompt box says after a send: who got it, and who was skipped and why. */
 export function promptReport(
@@ -42,6 +40,73 @@ export function promptReport(
     .map((s) => `${name(s.id)} (${s.status ? STATUS_LABEL[s.status] : 'closed'})`)
     .join(', ');
   return `${sent} Skipped, not idle or done: ${skipped}.`;
+}
+
+/**
+ * The box that types one follow-up prompt into several flights: the list view's ticked ones, and
+ * the flight list's selected ones (#206). The daemon skips a flight that is not idle or done by
+ * then, and the line under the box says who got the prompt and who was skipped.
+ */
+export function PromptBox({
+  flightIds,
+  which,
+  onPrompt,
+}: {
+  flightIds: string[];
+  /** What the flights are called here: "ticked" in the list view, "selected" in the flight list. */
+  which: 'ticked' | 'selected';
+  onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
+}) {
+  const [prompt, setPrompt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
+  const send = async () => {
+    setBusy(true);
+    setReport(null);
+    try {
+      const result = await onPrompt(flightIds, prompt);
+      setReport(promptReport(result, useBoard.getState().flights));
+      if (result.sent.length > 0) setPrompt('');
+    } catch (err) {
+      setReport(`Could not send the prompt: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="prompt-box"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <textarea
+        aria-label={`Prompt for the ${which} flights`}
+        title={`Typed into each ${which} flight that is idle or done. Flights that are working or need you are skipped, so this never answers a permission prompt.`}
+        placeholder={`One prompt for every ${which} flight that is idle or done`}
+        rows={2}
+        maxLength={20_000}
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.ctrlKey) {
+            e.preventDefault();
+            if (prompt.trim() && flightIds.length > 0 && !busy) void send();
+          }
+        }}
+      />
+      <button
+        type="submit"
+        className="primary"
+        title={`Type this prompt into each ${which} flight that is idle or done (Ctrl+Enter)`}
+        disabled={busy || prompt.trim() === '' || flightIds.length === 0}
+      >
+        Send to {flightIds.length}
+      </button>
+      {report && <p className="prompt-report">{report}</p>}
+    </form>
+  );
 }
 
 /** A constellation member's shared files, predicted conflicts, and merged state, as in the sidebar. */
@@ -116,9 +181,6 @@ export function ListView({
   // "Since" must advance while no flight changes.
   const now = useNow(30_000);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [prompt, setPrompt] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [report, setReport] = useState<string | null>(null);
 
   if (rows.length === 0) {
     return (
@@ -137,54 +199,10 @@ export function ListView({
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const send = async () => {
-    setBusy(true);
-    setReport(null);
-    try {
-      const result = await onPrompt(selected, prompt);
-      setReport(promptReport(result, flights));
-      if (result.sent.length > 0) setPrompt('');
-    } catch (err) {
-      setReport(`Could not send the prompt: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="list-view">
-      <form
-        className="prompt-box"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <textarea
-          aria-label="Prompt for the ticked flights"
-          title="Typed into each ticked flight that is idle or done. Flights that are working or need you are skipped, so this never answers a permission prompt."
-          placeholder="One prompt for every ticked flight that is idle or done"
-          rows={2}
-          maxLength={20_000}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && e.ctrlKey) {
-              e.preventDefault();
-              if (prompt.trim() && selected.length > 0 && !busy) void send();
-            }
-          }}
-        />
-        <button
-          type="submit"
-          className="primary"
-          title="Type this prompt into each ticked flight that is idle or done (Ctrl+Enter)"
-          disabled={busy || prompt.trim() === '' || selected.length === 0}
-        >
-          Send to {selected.length}
-        </button>
-        {report && <p className="prompt-report">{report}</p>}
-      </form>
+      <PromptBox flightIds={selected} which="ticked" onPrompt={onPrompt} />
       <table>
         <thead>
           <tr>
