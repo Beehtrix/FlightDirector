@@ -5,6 +5,12 @@ import { MissionContext } from './boardContext';
 /** A mission that is over takes no more actions. */
 const over = (m: MissionInfo) => m.phase === 'landed' || m.phase === 'abandoned';
 
+/** Ask before abandoning a mission, saying what that does. Shared with its heading's menu. */
+export const confirmAbandon = (mission: Pick<MissionInfo, 'name' | 'base'>): boolean =>
+  window.confirm(
+    `Abandon the mission ${mission.name}?\n\nIts Director and members are stopped, and its worktrees are removed (any with uncommitted changes is kept). Nothing lands on ${mission.base}. Work that was never merged stays on its branch.`,
+  );
+
 /**
  * What a mission needs from the user beyond its cards (docs/SPEC.md, Flight Director, step 6): why
  * a landing is waiting, and for a mission whose Director ended before landing, Resume and
@@ -35,10 +41,7 @@ export function MissionControls({
     }
   };
   const abandon = () => {
-    const sure = window.confirm(
-      `Abandon the mission ${mission.name}?\n\nIts Director and members are stopped, and its worktrees are removed (any with uncommitted changes is kept). Nothing lands on ${mission.base}. Work that was never merged stays on its branch.`,
-    );
-    if (sure) void run(() => actions.abandon(mission.id));
+    if (confirmAbandon(mission)) void run(() => actions.abandon(mission.id));
   };
   const stopped = mission.phase === 'stopped';
   const canResume = stopped && director?.exit && director.hasConversation && director.sessionId;

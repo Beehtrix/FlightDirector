@@ -4,7 +4,10 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
 import { flightLabel, flightTitle } from './layout';
+import { Menu, useMenu } from './Menu';
+import type { MenuItem } from './menuMath';
 import { popOut, revealFlight } from './reveal';
+import { directFlightActions, type FlightActionId, flightActionGroups } from './rowActions';
 import {
   HOOKS_MISSING_HELP,
   HOOKS_MISSING_NOTE,
@@ -16,7 +19,7 @@ import {
 } from './StatusDot';
 import { useBoard } from './store';
 
-/** How long the pointer rests on a row before its actions show (#147). */
+/** How long the pointer rests on a row before its buttons show (#147). */
 const HOVER_DELAY_MS = 100;
 
 /** What a member's row says once its work is in the Director's (landing) branch. */
@@ -31,7 +34,11 @@ export interface RowHandlers {
   onClose: (flight: FlightInfo) => void;
 }
 
-/** One flight in the sidebar list: click or drag to show it, plus its row actions. */
+/**
+ * One flight in the sidebar list: click or drag to show it. Its actions are in a menu (right-click,
+ * the Menu key, Shift+F10, or the "more" button at its right edge), with the one used most as a
+ * button beside that (#199).
+ */
 export function FlightRow({
   flight,
   api,
@@ -51,8 +58,10 @@ export function FlightRow({
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const rowButton = useRef<HTMLButtonElement>(null);
-  // The overlay shows, and its buttons take clicks, only once the pointer has rested on the row:
-  // a quick click to show the flight never lands on an action it could not see yet.
+  const actions = useFlightActions(flight, api, client, handlers);
+  const menu = useMenu();
+  // The buttons show, and take clicks, only once the pointer has rested on the row: a quick click
+  // to show the flight never lands on a button it could not see yet.
   const [hovering, setHovering] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
@@ -75,10 +84,12 @@ export function FlightRow({
         clearTimeout(hoverTimer.current);
         setHovering(false);
       }}
+      onContextMenu={menu.onContextMenu}
       onKeyDown={(e) => {
-        // Esc leaves the actions: focus goes back to the row, which closes the overlay.
+        menu.onKeyDown(e);
+        // Esc leaves the buttons: focus goes back to the row, which hides them.
         if (e.key !== 'Escape' || !(e.target instanceof HTMLElement)) return;
-        if (!e.target.closest('.row-actions') || e.target.closest('.rename')) return;
+        if (!e.target.closest('.row-quick')) return;
         e.stopPropagation();
         rowButton.current?.focus();
       }}
@@ -145,49 +156,60 @@ export function FlightRow({
         )}
         {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
       </button>
-      {/* Covers the whole row once the pointer rests on it, or while Tab is in it (#147). Shown,
-          it takes the pointer, so a gap between its buttons never reaches the row below, and a
-          click on its empty space shows the flight as the row would. Hidden, it lets everything
-          through. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the row button underneath is the keyboard path */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on its empty space shows the flight, as the row does */}
-      <div
-        className="row-actions"
-        style={{ '--flight-color': flight.color } as CSSProperties}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) rowButton.current?.click();
-        }}
-        // Dragging it drags the flight onto a tile, as dragging the row does.
-        draggable
-        onDragStart={(e) => {
-          e.dataTransfer.setData(FLIGHT_MIME, flight.id);
-          e.dataTransfer.effectAllowed = 'move';
-        }}
-      >
-        <FlightRowActions flight={flight} api={api} client={client} {...handlers} />
-      </div>
+      {actions.renaming ? (
+        <div className="row-rename" style={{ '--flight-color': flight.color } as CSSProperties}>
+          <RenameForm
+            flight={flight}
+            client={client}
+            onDone={() => {
+              actions.endRename();
+              rowButton.current?.focus();
+            }}
+          />
+        </div>
+      ) : (
+        // At the row's right edge, over the end of its text only. Hidden, it is transparent rather
+        // than gone, so Tab still reaches it.
+        <div className="row-quick">
+          {directFlightActions(actions.groups).map((a) => (
+            <ActionButton key={a.id} action={a} onRun={actions.run} />
+          ))}
+          <button
+            type="button"
+            className="row-action row-more"
+            aria-haspopup="menu"
+            aria-expanded={menu.anchor !== null}
+            aria-label={`Actions for ${flightLabel(flight)}`}
+            title="More actions. Right-click the row for the same menu."
+            onClick={(e) => menu.toggle(e.currentTarget)}
+          >
+            {'⋯'}
+          </button>
+        </div>
+      )}
+      {menu.anchor && (
+        <Menu
+          anchor={menu.anchor}
+          label={`Actions for ${flightLabel(flight)}`}
+          groups={actions.groups}
+          onPick={actions.run}
+          onClose={menu.close}
+        />
+      )}
     </li>
   );
 }
 
 /**
- * The buttons a flight offers for its state, shared by the sidebar row and the list view so the
- * two cannot drift.
+ * A flight's actions for its state (rowActions.ts) and what each does, shared by the sidebar row,
+ * its menu, and the list view so they cannot drift.
  */
-export function FlightRowActions({
-  flight,
-  api,
-  client,
-  onRemoveWorktree,
-  onStop,
-  onResume,
-  onRestart,
-  onClose,
-}: {
-  flight: FlightInfo;
-  api: DockviewApi | null;
-  client: DaemonClient;
-} & RowHandlers) {
+function useFlightActions(
+  flight: FlightInfo,
+  api: DockviewApi | null,
+  client: DaemonClient,
+  { onRemoveWorktree, onStop, onResume, onRestart, onClose }: RowHandlers,
+) {
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
   // A mission knows its Director and members by name, so they keep theirs.
@@ -196,112 +218,86 @@ export function FlightRowActions({
       flight.constellation !== undefined &&
       s.missions.some((m) => m.id === flight.constellation?.id),
   );
-  if (renaming) {
-    return <RenameForm flight={flight} client={client} onDone={() => setRenaming(false)} />;
+  const run = (id: FlightActionId) => {
+    switch (id) {
+      case 'resume':
+        return onResume(flight);
+      case 'restart':
+        return onRestart(flight);
+      case 'sendPrompt':
+        return client.sendPrompt(flight.id);
+      case 'popOut':
+        return popOut(api, flight);
+      case 'rename':
+        return setRenaming(true);
+      case 'mute':
+        return client.setMuted(flight.id, !flight.muted);
+      case 'stop':
+        return onStop(flight);
+      case 'close':
+        return onClose(flight);
+      case 'removeWorktree':
+        return onRemoveWorktree(flight);
+    }
+  };
+  return {
+    groups: flightActionGroups(flight, { popped, inMission }),
+    run,
+    renaming,
+    endRename: () => setRenaming(false),
+  };
+}
+
+function ActionButton({
+  action,
+  onRun,
+}: {
+  action: MenuItem<FlightActionId>;
+  onRun: (id: FlightActionId) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="row-action"
+      aria-pressed={action.pressed}
+      title={action.title}
+      onClick={() => onRun(action.id)}
+    >
+      {action.label}
+    </button>
+  );
+}
+
+/**
+ * Every action a flight offers for its state as buttons, for the list view. The ones that end or
+ * remove something come last, set apart at the row's right end.
+ */
+export function FlightRowActions({
+  flight,
+  api,
+  client,
+  ...handlers
+}: {
+  flight: FlightInfo;
+  api: DockviewApi | null;
+  client: DaemonClient;
+} & RowHandlers) {
+  const actions = useFlightActions(flight, api, client, handlers);
+  if (actions.renaming) {
+    return <RenameForm flight={flight} client={client} onDone={actions.endRename} />;
   }
-  // The ones that end or remove something come last, set apart at the row's right end.
   return (
     <>
-      {!inMission && (
-        <button
-          type="button"
-          className="row-action"
-          title="Give this flight its own name; it is kept when the flight resumes"
-          onClick={() => setRenaming(true)}
-        >
-          Rename
-        </button>
-      )}
-      {flight.exit &&
-        !flight.worktreeRemoved &&
-        (flight.hasConversation && flight.sessionId ? (
-          <button
-            type="button"
-            className="row-action"
-            title="Start this flight again with its conversation (claude --resume)"
-            onClick={() => onResume(flight)}
-          >
-            Resume
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="row-action"
-            title="Start this flight again with the same settings and folder; it has no conversation to resume"
-            onClick={() => onRestart(flight)}
-          >
-            Start again
-          </button>
+      {actions.groups
+        .slice(0, -1)
+        .flat()
+        .map((a) => (
+          <ActionButton key={a.id} action={a} onRun={actions.run} />
         ))}
-      {!flight.exit && (
-        <>
-          {(flight.hooksMissing || flight.sessionStartMissing) && flight.promptPending && (
-            <button
-              type="button"
-              className="row-action"
-              title="Type this flight's launch prompt now instead of waiting for Claude's SessionStart hook. If Claude is asking whether to trust this folder, answer that first."
-              onClick={() => client.sendPrompt(flight.id)}
-            >
-              Send first prompt
-            </button>
-          )}
-          {!popped && (
-            <button
-              type="button"
-              className="row-action"
-              title="Open this flight in its own window"
-              onClick={() => popOut(api, flight)}
-            >
-              Pop out
-            </button>
-          )}
-          <button
-            type="button"
-            className="row-action"
-            aria-pressed={flight.muted}
-            title={
-              flight.muted
-                ? 'Turn Houston alerts back on for this flight'
-                : 'No toast or tray alert for this flight'
-            }
-            onClick={() => client.setMuted(flight.id, !flight.muted)}
-          >
-            {flight.muted ? 'Unmute' : 'Mute'}
-          </button>
-        </>
-      )}
       <span className="row-actions-end">
-        {flight.exit ? (
-          <>
-            <button
-              type="button"
-              className="row-action"
-              title="Remove this flight from the list"
-              onClick={() => onClose(flight)}
-            >
-              Close
-            </button>
-            {flight.worktree && (
-              <button
-                type="button"
-                className="row-action"
-                title={`Delete the worktree folder ${flight.worktree.path} (the branch ${flight.worktree.branch} stays)`}
-                onClick={() => onRemoveWorktree(flight)}
-              >
-                Remove worktree
-              </button>
-            )}
-          </>
-        ) : (
-          <button
-            type="button"
-            className="row-action"
-            title="End this flight. If it has a conversation, you can resume it from here or after a restart."
-            onClick={() => onStop(flight)}
-          >
-            Stop
-          </button>
-        )}
+        {actions.groups.at(-1)?.map((a) => (
+          <ActionButton key={a.id} action={a} onRun={actions.run} />
+        ))}
       </span>
     </>
   );

@@ -6,7 +6,8 @@ import {
   type Overlap,
   type PermissionAnswer,
 } from '@fd/shared';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { MissionContext } from './boardContext';
 import {
   collapsedMissionLine,
   missionFlightsToClose,
@@ -15,9 +16,11 @@ import {
   noteLine,
   overlapCount,
 } from './constellation';
-import { MissionControls } from './MissionControls';
+import { Menu, useMenu } from './Menu';
+import { confirmAbandon, MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
+import { type MissionActionId, missionActionGroups } from './rowActions';
 import { useBoard } from './store';
 
 const NO_NOTES: never[] = [];
@@ -27,7 +30,8 @@ const NO_NOTES: never[] = [];
  * member count, what needs a look (shared files, predicted conflicts, members merged), and the
  * notes its members posted on the board, opened on demand. A mission's heading also collapses its
  * group to one line (its name, phase, and how many flights need you), and closes an ended
- * mission's exited flights.
+ * mission's exited flights. Its menu (right-click, the Menu key, Shift+F10, or its "more" button)
+ * has all of that and Abandon.
  */
 export function ConstellationHead({
   constellation,
@@ -67,6 +71,8 @@ export function ConstellationHead({
   // A constellation led by a Flight Director is a mission.
   const mission = useBoard((s) => s.missions.find((m) => m.id === constellation.id));
   const [open, setOpen] = useState(false);
+  const missionActions = useContext(MissionContext);
+  const menu = useMenu();
   const shared = overlapCount(members, overlaps);
   const conflicted = members.filter((f) => !f.merged && f.conflicts?.length).length;
   const merged = members.filter((f) => f.merged).length;
@@ -74,10 +80,28 @@ export function ConstellationHead({
   const line = mission && collapsed ? collapsedMissionLine(mission, members) : null;
   const closable =
     mission && missionOver(mission) ? missionFlightsToClose(mission.id, members).length : 0;
+  const runMenu = (id: MissionActionId) => {
+    if (!mission) return;
+    if (id === 'open') onOpenMission(mission.id, mission.name);
+    else if (id === 'collapse') onToggleCollapsed();
+    else if (id === 'close') onCloseMission(mission.id);
+    else if (confirmAbandon(mission)) {
+      missionActions
+        ?.abandon(mission.id)
+        .catch((err: unknown) =>
+          window.alert(
+            `Could not abandon the mission: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    }
+  };
   return (
     <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: opens the menu its "more" button also opens, for right-click and the Menu key */}
       <div
-        className={`constellation-head ${line ? 'collapsed' : ''} ${line?.needs ? 'needs-you' : ''}`}
+        className={`constellation-head${line ? 'collapsed' : ''} ${line?.needs ? 'needs-you' : ''}`}
+        onContextMenu={mission ? menu.onContextMenu : undefined}
+        onKeyDown={mission ? menu.onKeyDown : undefined}
         title={
           mission
             ? `Mission ${mission.name}: ${mission.goal}\nThe work lands on ${mission.base}`
@@ -132,7 +156,29 @@ export function ConstellationHead({
             Close mission
           </button>
         )}
+        {mission && (
+          <button
+            type="button"
+            className="row-action row-more"
+            aria-haspopup="menu"
+            aria-expanded={menu.anchor !== null}
+            aria-label={`Actions for the mission ${mission.name}`}
+            title="More actions. Right-click the heading for the same menu."
+            onClick={(e) => menu.toggle(e.currentTarget)}
+          >
+            {'⋯'}
+          </button>
+        )}
       </div>
+      {mission && menu.anchor && (
+        <Menu
+          anchor={menu.anchor}
+          label={`Actions for the mission ${mission.name}`}
+          groups={missionActionGroups(mission, { collapsed, closable })}
+          onPick={runMenu}
+          onClose={menu.close}
+        />
+      )}
       {!line && (
         <>
           {mission && (

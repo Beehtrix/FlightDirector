@@ -204,6 +204,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 Click a flight to show it in the active tile, or drag it onto any tile or edge.
               </li>
               <li>
+                Right-click a flight for its menu, or press the Menu key or Shift+F10 on it, or use
+                the button at the right edge of its row. The actions below are all in it;{' '}
+                <strong>Stop</strong> or <strong>Resume</strong> is also a button on the row when
+                you point at it.
+              </li>
+              <li>
                 <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong> silences
                 Houston for it (its tile still turns red). <strong>Pop out</strong> opens it in its
                 own window, for example on another monitor.

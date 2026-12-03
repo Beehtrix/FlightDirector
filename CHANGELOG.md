@@ -16,6 +16,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - **+ Flight** and **Launch** stay at the top of the sidebar and the Layout, Panel, saved layouts, and Settings controls stay at its foot; only the part between them scrolls, with a thin shadow at an edge while there is more past it. Saved launches now collapses to its heading like Recent does, and stays that way.
+- A flight's actions are in a menu: right-click its row in the flight list, press the Menu key or `Shift+F10` on it, or use the button at the row's right edge. The actions that end or remove something come last. Only **Stop** (or **Resume** or **Start again** on an exited flight) is still a button on the row, at its right edge, so pointing at a row no longer covers it. A mission's heading has a menu too: open the mission view, collapse it, abandon it, or close it once it is over.
 
 ## 1.5.3 (2026-12-02)
 
