@@ -24,10 +24,15 @@ export function savedLaunchTip(l: SavedLaunch): string {
 export function SavedLaunches({
   launches,
   reload,
+  open,
+  onToggle,
   onLaunched,
 }: {
   launches: LaunchApi;
   reload: unknown;
+  /** Whether the section is expanded; collapsed, only its heading shows. */
+  open: boolean;
+  onToggle: () => void;
   onLaunched: (flights: FlightInfo[]) => void;
 }) {
   const [saved, setSaved] = useState<SavedLaunch[]>([]);
@@ -87,20 +92,30 @@ export function SavedLaunches({
 
   return (
     <div className="saved-launches">
-      <span className="control-label">Saved launches</span>
-      <div className="saved-launch-list">
-        {saved.map((l) => (
-          <button
-            key={l.name}
-            type="button"
-            disabled={busy !== null}
-            title={savedLaunchTip(l)}
-            onClick={() => void start(l)}
-          >
-            {busy === l.name ? 'Launching...' : l.name}
-          </button>
-        ))}
-      </div>
+      <button
+        type="button"
+        className="control-label section-toggle"
+        aria-expanded={open}
+        title={open ? 'Hide saved launches' : 'Show saved launches'}
+        onClick={onToggle}
+      >
+        Saved launches <span className="count">{saved.length}</span>
+      </button>
+      {open && (
+        <div className="saved-launch-list">
+          {saved.map((l) => (
+            <button
+              key={l.name}
+              type="button"
+              disabled={busy !== null}
+              title={savedLaunchTip(l)}
+              onClick={() => void start(l)}
+            >
+              {busy === l.name ? 'Launching...' : l.name}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   );

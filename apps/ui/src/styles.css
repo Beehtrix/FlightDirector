@@ -79,7 +79,57 @@ body,
   flex-direction: column;
   background: var(--surface-1);
   border-right: 1px solid var(--line);
+  min-height: 0;
+}
+
+/* Between the sidebar's fixed head (+ Flight, Launch) and foot (Layout, Panel, Settings): the
+   only part that scrolls, with a thin shadow at an edge while there is more past it. */
+.sidebar-middle {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+}
+
+.sidebar-scroll-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.sidebar-middle::before,
+.sidebar-middle::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.sidebar-middle::before {
+  top: 0;
+  background: linear-gradient(rgba(0, 0, 0, 0.45), transparent);
+}
+
+.sidebar-middle::after {
+  bottom: 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+}
+
+.sidebar-middle.more-above::before,
+.sidebar-middle.more-below::after {
+  opacity: 1;
 }
 
 .flight-list ul {

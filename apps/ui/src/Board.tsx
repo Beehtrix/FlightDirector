@@ -74,6 +74,7 @@ import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
 import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
+import { SidebarScroll } from './SidebarScroll';
 import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
 import {
@@ -127,6 +128,7 @@ export function Board({
   const update = useBoard((s) => s.update);
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
+  const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
 
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
@@ -486,71 +488,85 @@ export function Board({
                     </button>
                     {addError && <p className="error">{addError}</p>}
                   </div>
-                  <SavedLaunches launches={launches} reload={launchOpen} onLaunched={onLaunched} />
-                  <RecentFolders
-                    launches={launches}
-                    reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
-                    open={recentOpen}
-                    onToggle={() =>
-                      saveLayouts({ ...useBoard.getState().layouts, recentOpen: !recentOpen })
-                    }
-                    onStarted={onFlightStarted}
-                    onLaunchIn={(folder) => {
-                      setLaunchFolder(folder);
-                      setLaunchOpen(true);
-                    }}
-                  />
-                  <div className="section-label">
-                    Flights {flights.length > 0 && <span className="count">{flights.length}</span>}
-                  </div>
-                  <ul className="flights">
-                    {groupByConstellation(flights).map((g) => {
-                      const rows = g.flights.map((f) => (
-                        <FlightRow
-                          key={f.id}
-                          flight={f}
-                          api={api}
-                          client={client}
-                          onRemoveWorktree={onRemoveWorktree}
-                          onStop={onStop}
-                          onResume={onResumeExited}
-                          onRestart={onRestartExited}
-                          onClose={onCloseFlight}
-                          overlap={overlapNote(
-                            overlapsBesideConflicts(overlaps.get(f.id), f),
-                            nameOf,
-                          )}
-                          conflict={conflictNote(f, nameOf)}
-                        />
-                      ));
-                      if (!g.constellation) return rows;
-                      return (
-                        <li key={g.constellation.id} className="constellation">
-                          <ConstellationHead
-                            onApprovePlan={approvePlan}
-                            onChangePlan={actions.changePlan}
-                            onAnswerPermission={actions.answerPermission}
-                            onOpenMission={openMissionView}
-                            constellation={g.constellation}
-                            base={g.base}
-                            members={g.flights}
-                            overlaps={overlaps}
+                  <SidebarScroll>
+                    <SavedLaunches
+                      launches={launches}
+                      reload={launchOpen}
+                      open={savedLaunchesOpen}
+                      onToggle={() =>
+                        saveLayouts({
+                          ...useBoard.getState().layouts,
+                          savedLaunchesOpen: !savedLaunchesOpen,
+                        })
+                      }
+                      onLaunched={onLaunched}
+                    />
+                    <RecentFolders
+                      launches={launches}
+                      reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
+                      open={recentOpen}
+                      onToggle={() =>
+                        saveLayouts({ ...useBoard.getState().layouts, recentOpen: !recentOpen })
+                      }
+                      onStarted={onFlightStarted}
+                      onLaunchIn={(folder) => {
+                        setLaunchFolder(folder);
+                        setLaunchOpen(true);
+                      }}
+                    />
+                    <div className="section-label">
+                      Flights{' '}
+                      {flights.length > 0 && <span className="count">{flights.length}</span>}
+                    </div>
+                    <ul className="flights">
+                      {groupByConstellation(flights).map((g) => {
+                        const rows = g.flights.map((f) => (
+                          <FlightRow
+                            key={f.id}
+                            flight={f}
+                            api={api}
+                            client={client}
+                            onRemoveWorktree={onRemoveWorktree}
+                            onStop={onStop}
+                            onResume={onResumeExited}
+                            onRestart={onRestartExited}
+                            onClose={onCloseFlight}
+                            overlap={overlapNote(
+                              overlapsBesideConflicts(overlaps.get(f.id), f),
+                              nameOf,
+                            )}
+                            conflict={conflictNote(f, nameOf)}
                           />
-                          <ul>{rows}</ul>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {exited.length > 0 && (
-                    <button
-                      type="button"
-                      className="sidebar-link clear-exited"
-                      title="Remove every exited flight from the list. Their worktrees and branches stay."
-                      onClick={clearExited}
-                    >
-                      Clear exited ({exited.length})
-                    </button>
-                  )}
+                        ));
+                        if (!g.constellation) return rows;
+                        return (
+                          <li key={g.constellation.id} className="constellation">
+                            <ConstellationHead
+                              onApprovePlan={approvePlan}
+                              onChangePlan={actions.changePlan}
+                              onAnswerPermission={actions.answerPermission}
+                              onOpenMission={openMissionView}
+                              constellation={g.constellation}
+                              base={g.base}
+                              members={g.flights}
+                              overlaps={overlaps}
+                            />
+                            <ul>{rows}</ul>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {exited.length > 0 && (
+                      <button
+                        type="button"
+                        className="sidebar-link clear-exited"
+                        title="Remove every exited flight from the list. Their worktrees and branches stay."
+                        onClick={clearExited}
+                      >
+                        Clear exited ({exited.length})
+                      </button>
+                    )}
+                  </SidebarScroll>
                   <div className="sidebar-controls">
                     <div className="control-row">
                       <span className="control-label" aria-hidden="true">

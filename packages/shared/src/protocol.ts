@@ -870,6 +870,8 @@ export const LayoutsState = z.object({
   gitPanel: GitPanelState.optional(),
   /** Whether the sidebar's Recent section is open; missing means open. */
   recentOpen: z.boolean().optional(),
+  /** Whether the sidebar's Saved launches section is open; missing means open. */
+  savedLaunchesOpen: z.boolean().optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(MAX_SAVED_LAYOUTS)

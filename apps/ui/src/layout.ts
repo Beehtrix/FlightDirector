@@ -35,6 +35,18 @@ export function sidePanelWidth(width: number, windowWidth: number): number {
   return Math.round(Math.max(SIDE_PANEL_MIN, Math.min(width, sidePanelMax(windowWidth))));
 }
 
+/**
+ * Whether a scrolled list has more above and below what shows, for the shadows at its edges. A
+ * pixel of slack, since a zoomed window scrolls to fractions.
+ */
+export function scrollEdges(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+): { above: boolean; below: boolean } {
+  return { above: scrollTop > 1, below: scrollHeight - clientHeight - scrollTop > 1 };
+}
+
 /** A flight's display name: the last folder of its cwd. Not node:path, since this runs in the renderer. */
 export function flightTitle(cwd: string): string {
   const parts = cwd.split(/[\\/]/).filter((part) => part !== '');

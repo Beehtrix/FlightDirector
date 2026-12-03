@@ -7,6 +7,7 @@ import {
   presetPlacements,
   presetShape,
   SIDE_PANEL_MIN,
+  scrollEdges,
   sidePanelMax,
   sidePanelWidth,
   unplaced,
@@ -31,6 +32,23 @@ describe('sidePanelWidth', () => {
   it('answers a whole number of pixels', () => {
     expect(sidePanelWidth(360.4, 1001)).toBe(360);
     expect(sidePanelWidth(900, 1001)).toBe(601);
+  });
+});
+
+describe('scrollEdges', () => {
+  it('has no more either way when everything fits', () => {
+    expect(scrollEdges(0, 400, 400)).toEqual({ above: false, below: false });
+  });
+
+  it('has more below at the top, both in the middle, and more above at the end', () => {
+    expect(scrollEdges(0, 400, 1000)).toEqual({ above: false, below: true });
+    expect(scrollEdges(300, 400, 1000)).toEqual({ above: true, below: true });
+    expect(scrollEdges(600, 400, 1000)).toEqual({ above: true, below: false });
+  });
+
+  it('ignores a fraction of a pixel at either end', () => {
+    expect(scrollEdges(0.5, 400, 1000.5)).toEqual({ above: false, below: true });
+    expect(scrollEdges(599.5, 400, 1000)).toEqual({ above: true, below: false });
   });
 });
 
