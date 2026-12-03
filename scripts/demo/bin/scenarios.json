@@ -1,0 +1,280 @@
+{
+  "orders-api": {
+    "steps": [
+      { "think": "Planning rate limiting for the login route...", "ms": 1200 },
+      { "tool": "Read", "target": "src/routes/login.ts", "detail": "Read 48 lines" },
+      {
+        "tool": "Write",
+        "target": "src/middleware/rateLimit.ts",
+        "detail": "Wrote 9 lines",
+        "edit": {
+          "file": "src/middleware/rateLimit.ts",
+          "text": "// Fixed window limiter: 5 attempts per minute per IP.\nconst hits = new Map<string, number>();\n\nexport function rateLimit(ip: string): boolean {\n  const count = (hits.get(ip) ?? 0) + 1;\n  hits.set(ip, count);\n  return count <= 5;\n}\n"
+        }
+      },
+      {
+        "tool": "Update",
+        "target": "src/routes/login.ts",
+        "detail": "Added 3 lines",
+        "edit": {
+          "file": "src/routes/login.ts",
+          "text": "\n// Too many attempts get 429 before the password check.\nexport const loginLimit = { windowMs: 60_000, max: 5 };\n"
+        }
+      },
+      { "tool": "Bash", "target": "npm test", "detail": "14 passed", "ms": 1600 }
+    ],
+    "summary": "Added a 5-per-minute rate limit to POST /login with a test. All 14 tests pass."
+  },
+  "storefront-web": {
+    "steps": [
+      { "think": "Looking at the cart drawer...", "ms": 1000 },
+      { "tool": "Read", "target": "src/components/CartDrawer.tsx", "detail": "Read 96 lines" },
+      {
+        "tool": "Update",
+        "target": "src/components/CartDrawer.tsx",
+        "detail": "Added 4 lines",
+        "edit": {
+          "file": "src/components/CartDrawer.tsx",
+          "text": "\nexport function EmptyCart() {\n  return <p className=\"empty\">Your cart is empty.</p>;\n}\n"
+        }
+      },
+      { "tool": "Bash", "target": "npm run test -- cart", "detail": "6 passed", "ms": 1500 }
+    ],
+    "summary": "The cart drawer shows an empty state instead of a blank panel."
+  },
+  "deploy-cli": {
+    "steps": [
+      { "think": "Reading the release command...", "ms": 1400 },
+      { "tool": "Read", "target": "src/commands/release.ts", "detail": "Read 120 lines" },
+      {
+        "tool": "Update",
+        "target": "src/commands/release.ts",
+        "detail": "Added 5 lines",
+        "edit": {
+          "file": "src/commands/release.ts",
+          "text": "\n// --dry-run prints the plan and changes nothing.\nexport function planOnly(args: string[]): boolean {\n  return args.includes('--dry-run');\n}\n"
+        }
+      },
+      { "tool": "Bash", "target": "npm test", "detail": "22 passed", "ms": 2000 },
+      {
+        "tool": "Update",
+        "target": "README.md",
+        "detail": "Added 4 lines",
+        "edit": {
+          "file": "README.md",
+          "text": "\n## Dry run\n\n`deploy release --dry-run` prints the plan without deploying.\n"
+        }
+      }
+    ],
+    "summary": "release --dry-run prints the plan and exits. Documented in the README."
+  },
+  "docs-site": {
+    "steps": [
+      { "think": "Finding broken links...", "ms": 1500 },
+      { "tool": "Grep", "target": "/guide/", "detail": "Found 7 matches in 2 files" },
+      {
+        "tool": "Update",
+        "target": "docs/getting-started.md",
+        "detail": "Fixed 3 links",
+        "edit": {
+          "file": "docs/getting-started.md",
+          "text": "\nSee [Configuration](/reference/configuration) for every option.\n"
+        },
+        "ms": 1400
+      },
+      {
+        "tool": "Update",
+        "target": "docs/deploy.md",
+        "detail": "Fixed 4 links",
+        "edit": {
+          "file": "docs/deploy.md",
+          "text": "\nNext: [Monitoring](/reference/monitoring).\n"
+        },
+        "ms": 1400
+      },
+      {
+        "tool": "Bash",
+        "target": "npm run build",
+        "detail": "Built 42 pages, 0 broken links",
+        "ms": 2200
+      }
+    ],
+    "summary": "Fixed 7 links that pointed at the old /guide paths. The build reports no broken links."
+  },
+  "mobile-app": {
+    "steps": [
+      { "think": "Planning dark mode for the settings screen...", "ms": 1600 },
+      { "tool": "Read", "target": "src/theme.ts", "detail": "Read 64 lines" },
+      {
+        "tool": "Update",
+        "target": "src/theme.ts",
+        "detail": "Added 6 lines",
+        "edit": {
+          "file": "src/theme.ts",
+          "text": "\nexport const dark = {\n  background: '#0f1114',\n  surface: '#1b1f24',\n  text: '#e6e9ec',\n};\n"
+        },
+        "ms": 1600
+      },
+      {
+        "tool": "Update",
+        "target": "src/screens/Settings.tsx",
+        "detail": "Added 3 lines",
+        "edit": {
+          "file": "src/screens/Settings.tsx",
+          "text": "\n// Follows the system setting unless the user picks one.\nexport const themeOptions = ['System', 'Light', 'Dark'] as const;\n"
+        },
+        "ms": 1600
+      },
+      { "tool": "Bash", "target": "npm test", "detail": "31 passed", "ms": 2400 }
+    ],
+    "summary": "Settings has a Theme option (System, Light, Dark), with dark colors in theme.ts."
+  },
+  "billing-service": {
+    "steps": [
+      { "think": "Reproducing the rounding bug in invoices...", "ms": 1600 },
+      { "tool": "Read", "target": "src/invoice.ts", "detail": "Read 88 lines" },
+      {
+        "ask": "Run the migration script against the local database",
+        "tool": "Bash",
+        "command": "npm run migrate -- --env=local"
+      },
+      {
+        "tool": "Update",
+        "target": "src/invoice.ts",
+        "detail": "Added 3 lines",
+        "edit": {
+          "file": "src/invoice.ts",
+          "text": "\n// Round once, at the end, in integer cents.\nexport const toCents = (amount: number) => Math.round(amount * 100);\n"
+        }
+      },
+      { "tool": "Bash", "target": "npm test", "detail": "48 passed", "ms": 1800 }
+    ],
+    "summary": "Invoices round once, in cents, at the end. The 0.01 drift on multi-line invoices is gone."
+  },
+  "followup": {
+    "steps": [
+      { "think": "Picking that up...", "ms": 1200 },
+      { "tool": "Bash", "target": "npm run lint", "detail": "No problems", "ms": 1600 },
+      { "tool": "Bash", "target": "npm test", "detail": "All passed", "ms": 1600 }
+    ],
+    "summary": "Lint is clean and every test passes."
+  },
+  "default": {
+    "steps": [
+      { "think": "Working...", "ms": 1500 },
+      { "tool": "Bash", "target": "npm test", "detail": "All passed", "ms": 1500 }
+    ],
+    "summary": "Done."
+  },
+  "api": {
+    "steps": [
+      {
+        "tool": "Write",
+        "target": "src/refunds.ts",
+        "detail": "Wrote 3 lines",
+        "edit": {
+          "file": "src/refunds.ts",
+          "text": "export function refund(orderId: string, cents: number) {\n  return { orderId, cents, status: 'refunded' };\n}\n"
+        },
+        "ms": 600
+      },
+      {
+        "note": "I am adding the refund route in src/refunds.ts and touching src/routes/login.ts to mount it."
+      },
+      {
+        "ask": "Install the payments library the refund endpoint needs",
+        "tool": "Bash",
+        "command": "npm install refunds-kit"
+      },
+      {
+        "tool": "Update",
+        "target": "src/routes/login.ts",
+        "detail": "Added 2 lines",
+        "edit": {
+          "file": "src/routes/login.ts",
+          "text": "\n// Refunds need a session.\n"
+        },
+        "ms": 600
+      },
+      {
+        "tool": "Bash",
+        "target": "git commit",
+        "detail": "Committed",
+        "commit": "feat: refund endpoint",
+        "ms": 400
+      }
+    ],
+    "summary": "Added the refund endpoint."
+  },
+  "web": {
+    "steps": [
+      {
+        "tool": "Write",
+        "target": "web/RefundForm.tsx",
+        "detail": "Wrote 3 lines",
+        "edit": {
+          "file": "web/RefundForm.tsx",
+          "text": "export function RefundForm() {\n  return <form>Refund this order</form>;\n}\n"
+        },
+        "ms": 600
+      },
+      {
+        "tool": "Update",
+        "target": "src/routes/login.ts",
+        "detail": "Added 2 lines",
+        "edit": {
+          "file": "src/routes/login.ts",
+          "text": "\n// The form posts here.\n"
+        },
+        "ms": 600
+      },
+      {
+        "note": "Heads up: I also need src/routes/login.ts for the form redirect. api, tell me if you change its exports."
+      },
+      {
+        "tool": "Bash",
+        "target": "git commit",
+        "detail": "Committed",
+        "commit": "feat: refund form",
+        "ms": 400
+      }
+    ],
+    "summary": "Built the refund form."
+  },
+  "docs": {
+    "steps": [
+      {
+        "tool": "Write",
+        "target": "docs/refunds.md",
+        "detail": "Wrote 3 lines",
+        "edit": {
+          "file": "docs/refunds.md",
+          "text": "# Refunds\n\nPOST /refunds with an order id and an amount in cents.\n"
+        },
+        "ms": 600
+      },
+      {
+        "tool": "Bash",
+        "target": "git commit",
+        "detail": "Committed",
+        "commit": "docs: refunds",
+        "ms": 400
+      }
+    ],
+    "summary": "Documented refunds."
+  },
+  "director": {
+    "plan": {
+      "summary": "Three members, one per area, so no two edit the same file.",
+      "members": [
+        {
+          "name": "api",
+          "task": "Add the refund endpoint in src/refunds.ts and mount it in src/routes/login.ts.",
+          "owns": ["src/refunds.ts", "src/routes/**"]
+        },
+        { "name": "web", "task": "Build the refund form in web/.", "owns": ["web/**"] },
+        { "name": "docs", "task": "Document refunds in docs/.", "owns": ["docs/**"] }
+      ]
+    }
+  }
+}

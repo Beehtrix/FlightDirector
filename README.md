@@ -281,6 +281,9 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
+| `pnpm demo` | After `pnpm build`: an isolated FlightDirector with demo repos in a temp folder and a stand-in for `claude`. It never touches your own data or a running app. |
+| `pnpm demo:drive` | The scripted tour of that demo (a mission, then flights), for recordings. Starts its own instance if none is running. |
+| `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Two flights must reach done, one through needs-you. Not part of `pnpm verify`. |
 
 </details>
 
@@ -319,6 +322,7 @@ packages/
   daemon/     PTYs, flight registry, hook receiver, git service, persistence, HTTP and WebSocket API
   shared/     Every daemon/UI message as a zod schema with inferred types; hotkey model
 scripts/      dev runner, installer packaging, update-app release, icon and brand drawing, electron-builder config
+  demo/       The demo harness: a stand-in claude, demo repos, the scripted tour, and the smoke test
 docs/
   SPEC.md     The spec: v1, Constellation, and the Flight Director
   BRAND.md    The brand: mark, wordmark, Ops Black palette, and how to regenerate them

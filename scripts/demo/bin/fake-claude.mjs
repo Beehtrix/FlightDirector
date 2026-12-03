@@ -1,0 +1,340 @@
+// A stand-in for `claude`, for the demo harness only (docs/SPEC.md, Demo harness). It draws a
+// small agent transcript in the flight's terminal and posts the hook events Claude Code posts, so
+// every status on the board comes from the real reducer. Tasks are scripted per repo in
+// scenarios.json, and they edit files in the demo repo so the Git panel has changes to show.
+// launch.ps1 puts this folder first on PATH for the demo instance; nothing else ever runs it.
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scenarios = JSON.parse(readFileSync(path.join(here, 'scenarios.json'), 'utf8'));
+const cwd = process.cwd();
+let scenario = scenarios[path.basename(cwd)] ?? scenarios.default;
+// A mission's Director runs the scripted plan; a member picks its scenario by its name.
+let role = 'flight';
+const session = randomUUID();
+
+const {
+  FD_DAEMON_URL: url,
+  FD_FLIGHT_ID: id,
+  FD_TOKEN: token,
+  FD_DEMO_ROOT: demoRoot,
+} = process.env;
+const post = (route, body) =>
+  fetch(`${url}/${route}/${id}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+/** Posts a hook event as this flight and resolves to the daemon's answer ({} when it has none). */
+async function hook(payload) {
+  if (!url || !id || !token) return {};
+  try {
+    const res = await post('hooks', { session_id: session, ...payload });
+    return await res.json().catch(() => ({}));
+  } catch {
+    return {};
+  }
+}
+
+/** Calls a flightdirector MCP tool as this flight; resolves to its text and whether it failed. */
+async function mcp(name, args = {}) {
+  try {
+    const res = await post('mcp', {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    });
+    const body = await res.json();
+    return {
+      text: body.result?.content?.[0]?.text ?? body.error?.message ?? '',
+      isError: Boolean(body.result?.isError || body.error),
+    };
+  } catch (err) {
+    return { text: String(err), isError: true };
+  }
+}
+
+const out = (s) => process.stdout.write(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const c = {
+  dim: (s) => `\x1b[2m${s}\x1b[22m`,
+  bold: (s) => `\x1b[1m${s}\x1b[22m`,
+  orange: (s) => `\x1b[38;5;209m${s}\x1b[39m`,
+  green: (s) => `\x1b[32m${s}\x1b[39m`,
+  red: (s) => `\x1b[31m${s}\x1b[39m`,
+  blue: (s) => `\x1b[38;5;75m${s}\x1b[39m`,
+  gray: (s) => `\x1b[90m${s}\x1b[39m`,
+};
+
+function banner() {
+  // The folder as the demo names it, without the temp folder above it.
+  const shown = demoRoot ? path.relative(demoRoot, cwd) : path.basename(cwd);
+  out('\x1b[2J\x1b[H');
+  out(`${c.orange('✻')} ${c.bold('Agent session')} ${c.gray('(demo)')}\r\n`);
+  out(c.gray(`  ${shown}\r\n\r\n`));
+}
+
+function promptLine() {
+  out(`${c.gray('─'.repeat(48))}\r\n${c.bold('>')} `);
+}
+
+function toolLine(name, target) {
+  out(`${c.green('●')} ${c.bold(name)}${c.gray(`(${target})`)}\r\n`);
+}
+
+function edit(file, text) {
+  const full = path.join(cwd, file);
+  mkdirSync(path.dirname(full), { recursive: true });
+  appendFileSync(full, text);
+}
+
+function git(...args) {
+  const who = { NAME: 'Demo', EMAIL: 'demo@example.com' };
+  const env = { ...process.env };
+  for (const role of ['AUTHOR', 'COMMITTER']) {
+    for (const [key, value] of Object.entries(who)) env[`GIT_${role}_${key}`] = value;
+  }
+  return execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { env, encoding: 'utf8' });
+}
+
+/** Resolves when the user answers the prompt in the tile: 1 or Enter. */
+function waitKey() {
+  return new Promise((resolve) => {
+    const on = (d) => {
+      const s = d.toString();
+      if (s.includes('1') || s.includes('\r')) {
+        process.stdin.off('data', on);
+        resolve();
+      }
+    };
+    process.stdin.on('data', on);
+  });
+}
+
+let busy = false;
+let runs = 0;
+const finished = new Set();
+
+/** The Director's scripted part: plan, start the crew once approved, merge it, and land. */
+async function directorRun(prompt) {
+  out('\r\n');
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt });
+  await sleep(500);
+  const plan = scenarios.director.plan;
+  const names = plan.members.map((m) => m.name);
+  const tool = async (name, args = {}) => {
+    toolLine(`flightdirector - ${name}`, JSON.stringify(args).slice(0, 70));
+    const r = await mcp(name, args);
+    out(c.gray(`  ⎿  ${r.isError ? 'Error: ' : ''}${r.text.slice(0, 150)}\r\n`));
+    await sleep(500);
+    return r;
+  };
+  let summary = 'OK.';
+  if (runs === 1) {
+    out(`${c.orange('✻')} ${c.dim('Reading the repo to plan the crew...')}\r\n`);
+    await sleep(1200);
+    await tool('propose_plan', plan);
+    summary = `I proposed a crew of ${names.length}: ${names.join(', ')}. Approve it in the app, or tell me what to change.`;
+  } else if (prompt.includes('approved the plan')) {
+    for (const n of names) await tool('start_member', { name: n });
+    summary = 'The crew is started. I will merge each member as it finishes.';
+  } else if (prompt.includes('wants changes to the plan')) {
+    await tool('propose_plan', { ...plan, summary: 'Changed as you asked.' });
+    summary = 'I proposed the changed plan.';
+  } else if (prompt.includes('finished a turn')) {
+    for (const n of names) if (prompt.includes(`] ${n} finished a turn`)) finished.add(n);
+    summary = `Noted. Finished so far: ${[...finished].join(', ') || 'none'}.`;
+    if (names.every((n) => finished.has(n))) {
+      // Every member is done: merge each branch here, test, and land.
+      const prefix = git('rev-parse', '--abbrev-ref', 'HEAD')
+        .trim()
+        .replace(/\/landing$/, '');
+      for (const n of names) {
+        const branch = `${prefix}/${n}`;
+        await hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+        toolLine('Bash', `git merge ${branch}`);
+        try {
+          git('merge', '-q', '--no-ff', '-m', `Merge ${n}`, branch);
+          out(c.gray('  ⎿  Merged\r\n'));
+        } catch (err) {
+          out(c.red(`  ⎿  ${String(err).slice(0, 120)}\r\n`));
+        }
+        await hook({ hook_event_name: 'PostToolUse', tool_name: 'Bash' });
+        await sleep(400);
+      }
+      toolLine('Bash', 'npm test');
+      out(c.gray('  ⎿  14 passed\r\n'));
+      await sleep(600);
+      await tool('log', { text: `Merged ${names.join(', ')}; all 14 tests pass.` });
+      const landed = await tool('land', {
+        summary: 'Refunds: the endpoint, the form, and the docs.',
+      });
+      summary = landed.isError
+        ? `Not landed yet: ${landed.text}`
+        : 'Landed. The refunds work is on main, and the crew is cleaned up.';
+    }
+  }
+  return summary;
+}
+
+/** A permission prompt: Claude Code's own in the tile, and the PermissionRequest hook. */
+async function ask(step) {
+  out(`\r\n${c.blue(`╭─ Permission ${'─'.repeat(30)}`)}\r\n`);
+  out(`${c.blue('│')} ${step.ask}\r\n`);
+  out(`${c.blue('│')}   ${c.bold('1.')} Yes\r\n${c.blue('│')}   2. No\r\n`);
+  out(`${c.blue(`╰${'─'.repeat(43)}`)}\r\n`);
+  await hook({
+    hook_event_name: 'Notification',
+    notification_type: 'permission_prompt',
+    message: step.ask,
+  });
+  // Like Claude Code: the hook and the prompt in the tile both wait, and the first answer wins.
+  // A hook answer with no decision leaves it to the tile.
+  const call = {
+    tool_name: step.tool ?? 'Bash',
+    tool_input: { command: step.command ?? step.ask, description: step.ask },
+  };
+  const key = waitKey().then(() => ({ via: 'tile' }));
+  const card = hook({ hook_event_name: 'PermissionRequest', ...call }).then((a) =>
+    a.hookSpecificOutput?.decision ? { via: 'card', decision: a.hookSpecificOutput.decision } : key,
+  );
+  const first = await Promise.race([card, key]);
+  if (first.decision?.behavior === 'deny') {
+    out(c.red(`  Denied: ${first.decision.message}\r\n\r\n`));
+    await sleep(500);
+    return;
+  }
+  out(c.green(`  Allowed${first.via === 'card' ? ' (on its card)' : ''}\r\n\r\n`));
+  await hook({ hook_event_name: 'PostToolUse', ...call });
+  await sleep(500);
+}
+
+/** One scripted task: its steps as tool calls, each with the hooks around it. */
+async function taskRun(prompt, task) {
+  out('\r\n');
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt });
+  await sleep(600);
+  for (const step of task.steps) {
+    if (step.think) {
+      out(`${c.orange('✻')} ${c.dim(step.think)}\r\n`);
+      await sleep(step.ms ?? 900);
+      continue;
+    }
+    if (step.ask) {
+      await ask(step);
+      continue;
+    }
+    // A mission member leaves a note on its board, through the daemon's MCP endpoint.
+    if (step.note) {
+      toolLine('flightdirector - post_note', step.note);
+      await mcp('post_note', { text: step.note });
+      await sleep(step.ms ?? 700);
+      continue;
+    }
+    // Real Claude shows its Edit tool as "Update", and reports the file it wrote.
+    const call = {
+      tool_name: step.tool === 'Update' ? 'Edit' : step.tool,
+      ...(step.edit ? { tool_input: { file_path: path.join(cwd, step.edit.file) } } : {}),
+    };
+    // Like Claude Code: the PreToolUse answer can refuse the call, with a reason it reads.
+    const answer = await hook({ hook_event_name: 'PreToolUse', ...call });
+    if (answer.hookSpecificOutput?.permissionDecision === 'deny') {
+      out(`${c.red('●')} ${c.bold(step.tool)}${c.gray(`(${step.target})`)}\r\n`);
+      out(c.red(`  ⎿  Refused: ${answer.hookSpecificOutput.permissionDecisionReason}\r\n`));
+      await sleep(900);
+      continue;
+    }
+    toolLine(step.tool, step.target);
+    if (step.detail) out(c.gray(`  ⎿  ${step.detail}\r\n`));
+    if (step.edit) edit(step.edit.file, step.edit.text);
+    // A mission member commits its work on its branch, as its brief asks.
+    if (step.commit) {
+      git('add', '-A');
+      git('commit', '-q', '-m', step.commit);
+    }
+    await sleep(step.ms ?? 1100);
+    await hook({ hook_event_name: 'PostToolUse', ...call });
+  }
+  return task.summary;
+}
+
+async function run(prompt) {
+  busy = true;
+  if (runs === 0 && prompt.startsWith('You are the Flight Director')) role = 'director';
+  const member = runs === 0 && /^You are (\S+), a member of a FlightDirector mission/.exec(prompt);
+  if (member) scenario = scenarios[member[1]] ?? scenarios.default;
+  runs++;
+  const summary =
+    role === 'director'
+      ? await directorRun(prompt)
+      : await taskRun(prompt, runs === 1 ? scenario : scenarios.followup);
+  out(`\r\n${c.green('●')} ${summary}\r\n\r\n`);
+  await hook({ hook_event_name: 'Stop', last_assistant_message: summary });
+  promptLine();
+  busy = false;
+}
+
+// Typed input: a bracketed paste from the daemon, or keys from the tile. Enter submits. Like
+// Claude Code, a long paste (a mission's brief) shows as one short line, not the whole text.
+const PASTE = { start: '\x1b[200~', end: '\x1b[201~' };
+let line = '';
+let pasted = null;
+
+/** Takes typed characters; false once a line was submitted and the rest is dropped. */
+function keys(text) {
+  for (const ch of text) {
+    if (ch === '\r') {
+      const prompt = line.trim();
+      line = '';
+      if (prompt) void run(prompt);
+      return false;
+    }
+    if (ch === '\x03') process.exit(0);
+    if (ch === '\x7f' || ch === '\b') {
+      if (line) {
+        line = line.slice(0, -1);
+        out('\b \b');
+      }
+      continue;
+    }
+    if (ch >= ' ') {
+      line += ch;
+      out(ch);
+    }
+  }
+  return true;
+}
+
+process.stdin.setRawMode?.(true);
+process.stdin.on('data', (d) => {
+  if (busy) return;
+  let rest = d.toString();
+  while (rest) {
+    const marker = pasted === null ? PASTE.start : PASTE.end;
+    const at = rest.indexOf(marker);
+    const text = at < 0 ? rest : rest.slice(0, at);
+    rest = at < 0 ? '' : rest.slice(at + marker.length);
+    if (pasted === null) {
+      if (!keys(text)) return;
+      if (at >= 0) pasted = '';
+      continue;
+    }
+    pasted += [...text].filter((ch) => ch >= ' ').join('');
+    if (at < 0) continue;
+    line += pasted;
+    out(pasted.length > 240 ? c.gray(`[Pasted text: ${pasted.length} characters]`) : pasted);
+    pasted = null;
+  }
+});
+
+banner();
+promptLine();
+await sleep(400);
+await hook({ hook_event_name: 'SessionStart', source: 'startup' });
+setInterval(() => {}, 1 << 30);

@@ -18,7 +18,10 @@
     "package": "node scripts/package.mjs",
     "update-app": "node scripts/update-app.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "brand": "node scripts/brand.mjs"
+    "brand": "node scripts/brand.mjs",
+    "demo": "node scripts/demo/demo.mjs",
+    "demo:drive": "node scripts/demo/drive.mjs",
+    "e2e": "node scripts/demo/e2e.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

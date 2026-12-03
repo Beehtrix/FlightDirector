@@ -302,11 +302,32 @@ packages/
   daemon/         PTYs, flight registry, hook receiver, git service, persistence, API
   shared/         Protocol types, zod schemas, and the hotkey model shared by daemon, main, and UI
 scripts/          dev runner, pnpm package, pnpm update-app, pnpm icons, pnpm brand, electron-builder config
+  demo/           the demo harness: a stand-in claude, demo repos, the scripted tour, the smoke test
 docs/
   SPEC.md
   BRAND.md        the brand guide; artwork in docs/brand, README screenshots in docs/images
 CHANGELOG.md      what changed in each release
 ```
+
+## Demo harness
+
+`scripts/demo` runs the real built app end to end without a real `claude`: Electron main, the preload, the daemon process, PATH resolution of `claude`, the generated hook settings, and the UI together. It records release media, and it is the smoke test `pnpm verify` cannot be. Windows only, after `pnpm build`. It is a developer tool: `pnpm package` ships none of it.
+
+- **The stand-in** (`bin\claude.cmd`, `bin\fake-claude.mjs`): a small script named `claude`. It reads `FD_DAEMON_URL`, `FD_FLIGHT_ID`, and `FD_TOKEN` from the flight's environment, draws a short agent transcript, takes its prompt from the bracketed paste, and posts `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification` (`permission_prompt`), `PermissionRequest`, and `Stop` to `/hooks/<id>`, so every status on the board comes from the real reducer. Its tasks are scripted per repo in `bin\scenarios.json`; they edit files so the Git panel has changes, and one waits on a permission. Started as a mission's Director it proposes a scripted plan through the board's MCP tools, starts the members once the plan is approved, merges their branches, and lands; started as a member it does that member's task and commits it.
+- **The launcher** (`launch.ps1`) starts Electron on the built app with `--user-data-dir` set to a data folder of its own, so the instance never reads or writes `%APPDATA%\FlightDirector` and runs beside the installed app or a dev build, and with a DevTools port (`--remote-debugging-port`, loopback only). It is the only thing that puts the stand-in on PATH, and only for the process it starts.
+- **Demo repos and data** are made fresh for every run in a new folder under the OS temp folder (`FD_DEMO_TMP` names another parent): six small git repos with two commits each, and a data folder with Recent and one saved launch. The folder is deleted when the instance stops. `GIT_CEILING_DIRECTORIES` is set to it, since a temp folder can sit inside a repo.
+- **Driving** uses the DevTools protocol through Node's own `fetch` and `WebSocket` (no dependency): the scripts click and type in the page and wait on what it shows, not on fixed delays.
+
+```powershell
+pnpm build
+pnpm demo         # the isolated instance, until you quit it from the tray or press Ctrl+C
+pnpm demo:drive   # the scripted tour, on that instance, or on its own if none is running
+pnpm e2e          # the smoke test, on its own instance
+```
+
+- `pnpm demo` uses DevTools port 9343 (`FD_DEMO_PORT` changes it); scripts that start their own instance use the next port.
+- `pnpm demo:drive` runs a mission from goal to landing (plan card, a permission card, the mission view), then flights: one from Recent, a saved launch of four where one needs you and is answered on its card under Waiting on you, and the Git panel on a worktree flight. `pnpm demo:drive mission` or `flights` runs one part. `--frames <folder>` also saves every frame the page paints, with an ffmpeg concat list (`frames.txt`) and the tour's markers, so a recording is one command and never films the screen.
+- `pnpm e2e` is opt-in and not part of `pnpm verify`. It starts a saved launch of two flights and checks in the page that both reach `working` and `done` and that one reaches `needs-you` and goes on once its card is allowed, so it fails when hook delivery or a status transition breaks. It exits non-zero on failure, and always stops its instance and deletes its temp folder.
 
 ## Milestones
 
