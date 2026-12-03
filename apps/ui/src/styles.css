@@ -2768,11 +2768,11 @@ body,
 }
 
 .mission-toggle::before {
-  content: "BE";
+  content: "\25BE";
 }
 
 .mission-toggle[aria-expanded="false"]::before {
-  content: "B8";
+  content: "\25B8";
 }
 
 .mission-toggle:hover,
