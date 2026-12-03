@@ -43,6 +43,10 @@ pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.
 pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z, package
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
+pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector
+pnpm demo:drive      # the scripted tour over the DevTools port (mission, then flights); starts its own instance if pnpm demo is not running
+pnpm demo:shots      # retake docs/images/mission-*.png from a fresh demo instance; look at each before committing
+pnpm e2e             # smoke test of the built app with the stand-in claude: two flights reach done, one through needs-you; Windows only, not part of verify
 ```
 
 - The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.
