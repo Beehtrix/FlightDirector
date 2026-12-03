@@ -7,6 +7,7 @@ import {
   type MissionPlan,
   resolveHotkeys,
   type Settings,
+  type SidebarState,
 } from '@fd/shared';
 import {
   type DockviewApi,
@@ -65,7 +66,7 @@ import { HotkeysDialog } from './HotkeysDialog';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
-import { flightLabel, initialPreset, PRESETS, type Preset, unplaced } from './layout';
+import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
 import type { MissionActions } from './MissionPanel';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { RecentFolders } from './RecentFolders';
@@ -74,8 +75,9 @@ import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
 import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
+import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
-import { SIDE_PANEL_DEFAULT, SidePanel } from './SidePanel';
+import { SIDE_PANEL_DEFAULT, SidePanel, useWindowWidth } from './SidePanel';
 import { Switcher } from './Switcher';
 import {
   confirmCloseUnsaved,
@@ -129,6 +131,11 @@ export function Board({
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
   const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
+  const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
+  // The saved width may come from a wider window; what shows is the width that fits this one.
+  const sidebarFitted = sidebarWidth(sidebar.width, useWindowWidth());
+  // The width a drag of the sidebar's edge is at, until it ends and is saved.
+  const [sidebarDrag, setSidebarDrag] = useState<number | null>(null);
 
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
@@ -224,6 +231,22 @@ export function Board({
   };
   const panelView = gitPanel.view ?? 'git';
 
+  const setSidebar = (next: SidebarState) =>
+    saveLayouts({ ...useBoard.getState().layouts, sidebar: next });
+  // A click on the collapse or show button moves focus to the button that takes its place; the
+  // hotkey leaves focus where it is (a terminal, usually).
+  const refocusSidebarToggle = useRef(false);
+  const toggleSidebar = (refocus = false) => {
+    const current = useBoard.getState().layouts.sidebar ?? SIDEBAR_DEFAULT;
+    refocusSidebarToggle.current = refocus;
+    setSidebar({ ...current, collapsed: !current.collapsed });
+  };
+  const sidebarToggleRef = (el: HTMLButtonElement | null) => {
+    if (!el || el.closest('[hidden]') || !refocusSidebarToggle.current) return;
+    refocusSidebarToggle.current = false;
+    el.focus();
+  };
+
   useInAppHotkeys(
     {
       switcher: () => setSwitcherOpen(true),
@@ -232,6 +255,7 @@ export function Board({
       help: () => setHelp({}),
       gitPanel: togglePanel,
       filesPanel: () => showView('files'),
+      sidebar: () => toggleSidebar(),
       quit: () => window.fd.quit(),
       preset1: () => preset(1),
       preset2: () => preset(2),
@@ -470,7 +494,40 @@ export function Board({
           <OpenFileContext.Provider value={onOpenFile}>
             <MissionContext.Provider value={missionActions}>
               <div className="board">
-                <aside className="flight-list">
+                {sidebar.collapsed && (
+                  <aside className="flight-rail" aria-label="Flights">
+                    <button
+                      type="button"
+                      className="sidebar-collapse"
+                      ref={sidebarToggleRef}
+                      aria-label="Show the flight list"
+                      title={`Show the flight list (${hotkeys.sidebar})`}
+                      onClick={() => toggleSidebar(true)}
+                    >
+                      &raquo;
+                    </button>
+                    <FlightRail
+                      flights={flights}
+                      onShow={(flight) => {
+                        setListView(false);
+                        revealFlight(api, flight);
+                      }}
+                    />
+                  </aside>
+                )}
+                {/* Collapsed, the list is only hidden, so a rename or an open section is kept. */}
+                <aside
+                  className="flight-list"
+                  aria-label="Flight list"
+                  hidden={sidebar.collapsed}
+                  style={{ width: sidebarDrag ?? sidebarFitted }}
+                >
+                  <SidebarResize
+                    width={sidebarDrag ?? sidebarFitted}
+                    dragging={sidebarDrag !== null}
+                    onDrag={setSidebarDrag}
+                    onChange={(width) => setSidebar({ ...sidebar, width })}
+                  />
                   <div className="brand-bar">
                     <img src={markUrl} alt="" />
                     <span className="wordmark">FLIGHT DIRECTOR</span>
@@ -485,6 +542,16 @@ export function Board({
                       title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
                     >
                       Launch
+                    </button>
+                    <button
+                      type="button"
+                      className="sidebar-collapse"
+                      ref={sidebarToggleRef}
+                      aria-label="Collapse the flight list"
+                      title={`Collapse the flight list to a rail of status dots (${hotkeys.sidebar})`}
+                      onClick={() => toggleSidebar(true)}
+                    >
+                      &laquo;
                     </button>
                     {addError && <p className="error">{addError}</p>}
                   </div>

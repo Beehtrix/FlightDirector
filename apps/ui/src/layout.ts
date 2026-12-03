@@ -35,6 +35,26 @@ export function sidePanelWidth(width: number, windowWidth: number): number {
   return Math.round(Math.max(SIDE_PANEL_MIN, Math.min(width, sidePanelMax(windowWidth))));
 }
 
+/** The narrowest the sidebar may get, and its width until the user resizes it. */
+export const SIDEBAR_MIN = 180;
+export const SIDEBAR_DEFAULT_WIDTH = 232;
+
+/** The widest the sidebar may get in a window `windowWidth` wide: 40% of it. */
+export function sidebarMax(windowWidth: number): number {
+  return Math.max(SIDEBAR_MIN, Math.round(windowWidth * 0.4));
+}
+
+/** A sidebar width that fits the window, as sidePanelWidth does for the side panel. */
+export function sidebarWidth(width: number, windowWidth: number): number {
+  return Math.round(Math.max(SIDEBAR_MIN, Math.min(width, sidebarMax(windowWidth))));
+}
+
+/** The collapsed sidebar's dots: flights that need you first, the rest in the list's order. */
+export function railOrder(flights: readonly FlightInfo[]): FlightInfo[] {
+  const needsYou = (f: FlightInfo) => f.status === 'needs-you';
+  return [...flights.filter(needsYou), ...flights.filter((f) => !needsYou(f))];
+}
+
 /**
  * Whether a scrolled list has more above and below what shows, for the shadows at its edges. A
  * pixel of slack, since a zoomed window scrolls to fractions.

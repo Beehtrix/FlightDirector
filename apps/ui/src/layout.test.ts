@@ -6,8 +6,12 @@ import {
   initialPreset,
   presetPlacements,
   presetShape,
+  railOrder,
   SIDE_PANEL_MIN,
+  SIDEBAR_MIN,
   scrollEdges,
+  sidebarMax,
+  sidebarWidth,
   sidePanelMax,
   sidePanelWidth,
   unplaced,
@@ -71,6 +75,42 @@ const flight = (id: string, exited = false): FlightInfo => ({
   crashSeen: false,
   hooksMissing: false,
   promptPending: false,
+});
+
+describe('sidebarWidth', () => {
+  it('keeps a width that fits the window, as a whole number of pixels', () => {
+    expect(sidebarWidth(300, 1600)).toBe(300);
+    expect(sidebarWidth(300.6, 1600)).toBe(301);
+  });
+
+  it('brings a width saved in a wider window down to 40% of this one', () => {
+    expect(sidebarWidth(600, 1000)).toBe(400);
+    expect(sidebarMax(1000)).toBe(400);
+  });
+
+  it('never goes under the minimum, even in a very narrow window', () => {
+    expect(sidebarWidth(50, 1600)).toBe(SIDEBAR_MIN);
+    expect(sidebarWidth(600, 300)).toBe(SIDEBAR_MIN);
+    expect(sidebarMax(300)).toBe(SIDEBAR_MIN);
+  });
+});
+
+describe('railOrder', () => {
+  it('puts the flights that need you first and keeps the order of the rest', () => {
+    const flights = [
+      flight('a'),
+      { ...flight('b'), status: 'needs-you' as const },
+      flight('c', true),
+      { ...flight('d'), status: 'needs-you' as const },
+      { ...flight('e'), status: 'working' as const },
+    ];
+    expect(railOrder(flights).map((f) => f.id)).toEqual(['b', 'd', 'a', 'c', 'e']);
+  });
+
+  it('has one entry per flight', () => {
+    expect(railOrder([])).toEqual([]);
+    expect(railOrder([flight('a'), flight('b')]).map((f) => f.id)).toEqual(['a', 'b']);
+  });
 });
 
 describe('presetShape', () => {

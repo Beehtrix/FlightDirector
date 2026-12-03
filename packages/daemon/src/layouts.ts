@@ -9,6 +9,7 @@ import {
   MAX_SAVED_LAYOUTS,
   SavedLaunch,
   Settings,
+  SidebarState,
 } from '@fd/shared';
 import type { z } from 'zod';
 import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
@@ -102,6 +103,7 @@ export function salvageLayouts(json: unknown): LayoutsState {
   const o = isRecord(json) ? json : {};
   const last = LayoutsState.shape.last.safeParse(o.last);
   const gitPanel = GitPanelState.safeParse(o.gitPanel);
+  const sidebar = SidebarState.safeParse(o.sidebar);
   const names = new Set<string>();
   const saved: LayoutsState['saved'] = [];
   for (const entry of Array.isArray(o.saved) ? o.saved : []) {
@@ -115,6 +117,7 @@ export function salvageLayouts(json: unknown): LayoutsState {
   return {
     last: last.success ? last.data : null,
     ...(gitPanel.success ? { gitPanel: gitPanel.data } : {}),
+    ...(sidebar.success ? { sidebar: sidebar.data } : {}),
     ...(typeof o.recentOpen === 'boolean' ? { recentOpen: o.recentOpen } : {}),
     ...(typeof o.savedLaunchesOpen === 'boolean' ? { savedLaunchesOpen: o.savedLaunchesOpen } : {}),
     saved,
@@ -164,7 +167,7 @@ export function salvageSettings(json: unknown): Settings {
   return parsed.success ? parsed.data : {};
 }
 
-/** layouts.json: the last board, saved layouts, and the git panel's state. */
+/** layouts.json: the last board, saved layouts, and the git panel's and the sidebar's state. */
 export class LayoutStore extends JsonStore<LayoutsState> {
   constructor(file: string | null) {
     super(file, LayoutsState, { last: null, saved: [] }, salvageLayouts);

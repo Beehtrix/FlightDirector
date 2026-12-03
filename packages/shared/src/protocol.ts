@@ -858,6 +858,13 @@ export const GitPanelState = z.object({
 });
 export type GitPanelState = z.infer<typeof GitPanelState>;
 
+/** The sidebar (the flight list): its width, and whether it is collapsed to a rail of status dots. */
+export const SidebarState = z.object({
+  width: z.number().int().min(160).max(2000),
+  collapsed: z.boolean(),
+});
+export type SidebarState = z.infer<typeof SidebarState>;
+
 /** The most saved layouts layouts.json holds. */
 export const MAX_SAVED_LAYOUTS = 50;
 /** What must differ between saved layouts' names: the names themselves, case included. */
@@ -868,6 +875,8 @@ export const LayoutsState = z.object({
   last: DockLayout.nullable(),
   /** The git panel's open state and width; missing means the defaults. */
   gitPanel: GitPanelState.optional(),
+  /** The sidebar's width and collapsed state; missing means the defaults. */
+  sidebar: SidebarState.optional(),
   /** Whether the sidebar's Recent section is open; missing means open. */
   recentOpen: z.boolean().optional(),
   /** Whether the sidebar's Saved launches section is open; missing means open. */

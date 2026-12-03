@@ -74,12 +74,115 @@ body,
 }
 
 .flight-list {
-  flex: 0 0 232px;
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 232px;
   display: flex;
   flex-direction: column;
   background: var(--surface-1);
   border-right: 1px solid var(--line);
   min-height: 0;
+}
+
+/* Collapsed, the rail takes its place; display above would otherwise show it still. */
+.flight-list[hidden] {
+  display: none;
+}
+
+/* The handle on the sidebar's right edge, as .git-resize is on the side panel's left. */
+.sidebar-resize {
+  outline: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.sidebar-resize:hover,
+.sidebar-resize:focus-visible,
+.sidebar-resize.dragging {
+  background: var(--fd-select-quiet);
+}
+
+/* Collapses the sidebar to the rail (beside Launch), or shows it again (at the rail's top). The
+   .add-flight selectors outrank that row's own button styles. */
+.sidebar-collapse,
+.add-flight .sidebar-collapse {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.add-flight .sidebar-collapse {
+  height: auto;
+}
+
+.sidebar-collapse:hover,
+.sidebar-collapse:focus-visible,
+.add-flight .sidebar-collapse:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* The collapsed sidebar: a rail of status dots, one per flight. */
+.flight-rail {
+  box-sizing: border-box;
+  flex: none;
+  width: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding-top: 10px;
+  background: var(--surface-1);
+  border-right: 1px solid var(--line);
+}
+
+.rail {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 0 0 6px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.rail-flight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.rail-flight:hover {
+  background: var(--surface-2);
+}
+
+.rail-flight .status-dot {
+  width: 10px;
+  height: 10px;
+  margin: 0;
 }
 
 /* Between the sidebar's fixed head (+ Flight, Launch) and foot (Layout, Panel, Settings): the

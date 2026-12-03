@@ -140,6 +140,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 - Presets: 1, 2, 4 (2x2), 8 (4x2). One click on **Layout** at the foot of the sidebar or `Ctrl+Alt+1/2/4/8`.
 - Custom layouts can be saved, named, and switched from a dropdown; deleting one asks first. Last layout is restored on open. The daemon stores layouts as JSON in `userData`, next to launches. Restoring fits a layout to the flights running now: a tile keeps its flight, or takes a live flight in the same folder (flight ids change when the daemon restarts), or becomes an empty tile. Diff and file tabs follow their flight and are dropped if it is gone.
 - The sidebar keeps its head (**+ Flight**, **Launch**) and its foot (Layout, Panel, saved layouts, Settings) in place: only the part between them scrolls (Saved launches, Recent, the flights, **Clear exited**), with a thin shadow at an edge while there is more past it.
+- The sidebar is resized by dragging its right edge (or focus the edge with Tab and use Left/Right, Shift for bigger steps, Home/End), from 180 px to 40% of the window; it starts at 232 px. `Ctrl+Alt+S`, or the button beside **Launch**, collapses it to a narrow rail of status dots, one per flight, those that need you first; a click on a dot shows that flight, and the button at the top of the rail (or the hotkey) shows the list again. The width and the collapsed state are remembered in `layouts.json` (`sidebar`), like the side panel's; a width saved in a wider window is fitted to this one.
 - A flight can be shown in a tile or kept hidden in the flight list. Any flight can be dropped into any tile. A flight is in at most one tile; dropping it into another tile moves it, so two tiles never fight over one PTY's size.
 - **Font size**: 13 px by default, 9 to 24 px under Settings, Font size. The daemon saves it in `settings.json`, and a change applies to every tile, pop-out, diff, and file editor at once (the daemon sends saved settings to every window).
 - **Find**: `Ctrl+Alt+F` in a focused tile or pop-out opens a find bar over it that searches the tile's scrollback as you type, with Next (Enter), Previous (Shift+Enter), and Match case. The match is selected. Esc closes it.
@@ -225,6 +226,7 @@ interface FlightTemplate {
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
 | `Ctrl+Alt+B` | Toggle the side panel (Files and Git) |
 | `Ctrl+Alt+E` | Show the Files view |
+| `Ctrl+Alt+S` | Collapse the flight list to a rail of status dots, or show it again |
 | `Ctrl+Alt+L` | Toggle list view |
 | `Ctrl+Alt+F` | Find in the focused tile's scrollback |
 | `Ctrl+Shift+L` | New launch |

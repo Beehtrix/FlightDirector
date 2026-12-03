@@ -8,7 +8,14 @@ describe('hotkeyStandsDown', () => {
   });
 
   it('holds back the hotkeys that change the board behind an open dialog', () => {
-    for (const action of ['preset1', 'preset8', 'listView', 'gitPanel', 'filesPanel'] as const) {
+    for (const action of [
+      'preset1',
+      'preset8',
+      'listView',
+      'gitPanel',
+      'filesPanel',
+      'sidebar',
+    ] as const) {
       expect(hotkeyStandsDown(action, true)).toBe(true);
     }
   });

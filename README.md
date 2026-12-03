@@ -183,6 +183,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. |
 | `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
+| `Ctrl+Alt+S` | Collapse the flight list to a narrow rail of status dots (flights that need you first; click a dot to go to that flight), or show it again. Drag the list's right edge to resize it. |
 | `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Type part of a path in **Go to file** to open a file without expanding folders. Click a file to open it in a simple editor; `Ctrl+S` saves. If Claude changed the file since you opened it, the save stops and asks: reload it, or overwrite with yours. |
 | `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. In the list, tick flights, write a prompt above the table, and **Send** (or `Ctrl+Enter`) to type it into each one that is idle or done; the others are skipped and named. |
 | Select text in a tile, `Ctrl+C` | Copy it. With nothing selected, `Ctrl+C` goes to Claude as usual (it interrupts). Paste text with `Ctrl+Shift+V`; `Ctrl+V` goes to Claude, which uses it to paste images. |
@@ -282,7 +283,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 
 | File | What it holds |
 | --- | --- |
-| `layouts.json` | The last board, saved layouts, and the side panel's width and view. |
+| `layouts.json` | The last board, saved layouts, the side panel's width and view, and the flight list's width and whether it is collapsed. |
 | `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
 | `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |

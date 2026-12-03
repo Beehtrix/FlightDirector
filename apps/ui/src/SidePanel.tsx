@@ -16,7 +16,7 @@ function clampWidth(w: number): number {
 }
 
 /** The window's width, kept current, so a panel sized for a wider window is fitted to this one. */
-function useWindowWidth(): number {
+export function useWindowWidth(): number {
   const [width, setWidth] = useState(window.innerWidth);
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth);

@@ -195,6 +195,14 @@ describe('salvage', () => {
     expect(salvageLayouts({ saved: 'x', recentOpen: 'no' })).not.toHaveProperty('recentOpen');
   });
 
+  it("keeps the sidebar's width and collapsed state, and drops one that is not valid", () => {
+    const sidebar = { width: 300, collapsed: true };
+    expect(salvageLayouts({ saved: 'x', sidebar }).sidebar).toEqual(sidebar);
+    expect(
+      salvageLayouts({ saved: 'x', sidebar: { width: 10, collapsed: false } }),
+    ).not.toHaveProperty('sidebar');
+  });
+
   it("keeps the Saved launches section's open state, and drops one that is not a boolean", () => {
     expect(salvageLayouts({ saved: 'x', savedLaunchesOpen: false }).savedLaunchesOpen).toBe(false);
     expect(salvageLayouts({ saved: 'x', savedLaunchesOpen: 1 })).not.toHaveProperty(

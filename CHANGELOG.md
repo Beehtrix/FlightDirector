@@ -8,6 +8,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - A mission member that changes a file another member owns with a shell command (`sed -i`, a redirect) no longer goes unnoticed. After each member's turn FlightDirector reads what changed in its worktree, and each such file is noted to the Flight Director and written in the mission log, once.
 - FlightDirector now looks for `claude`, Git, `curl`, and `gh` once when it starts, and the empty board says which are missing and what needs each (`gh` is optional: only pull request info in the Git view uses it). When only `curl` is missing, a flight says so at once and a launch's first prompt offers **Send first prompt** right away, without the 20 second wait.
+- The flight list can be resized: drag its right edge, or focus the edge and use the arrow keys (Shift for bigger steps, Home and End). The width is remembered.
+- `Ctrl+Alt+S`, or the button beside **Launch**, collapses the flight list to a narrow rail of status dots, one per flight, with the flights that need you first. Click a dot to go to that flight. The hotkey can be changed in the Hotkeys dialog.
 
 ### Changed
 
