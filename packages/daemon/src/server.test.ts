@@ -1517,6 +1517,19 @@ describe('worktree launch and removal', () => {
     expect(registry.list().map((f) => f.id)).toEqual([flight.id]);
   });
 
+  it('shows no repo in the Git view once a flight’s worktree was removed (#235)', async () => {
+    const flight = await launch('api');
+    await stop(flight.id);
+    expect((await call('DELETE', `/flights/${flight.id}/worktree`)).status).toBe(200);
+    // Its folder left behind, inside another repo: that repo is not the flight's.
+    mkdirSync(flight.cwd, { recursive: true });
+    git(path.dirname(flight.cwd), 'init', '-q');
+    const summary = await call('GET', `/flights/${flight.id}/git`);
+    expect(summary.status).toBe(200);
+    expect(await summary.json()).toBeNull();
+    expect((await call('GET', `/flights/${flight.id}/git/pr`)).status).toBe(404);
+  });
+
   it('removes a new worktree when its flight fails to start, but not a reused one', async () => {
     const tree = path.join(dataDir, '.flights', 'My Repo', 'api');
     isDir = false;

@@ -51,6 +51,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Allow like this** is no longer offered for a command whose program is in quotes, or is `git`, `npm`, and the like reached through a folder (`C:\tools\git.exe push`). The rule it made named no subcommand, so it covered every one. A saved rule of that kind is dropped when the mission is read back.
 - An edit through a junction or link in a mission member's worktree is judged by where it really leads. One that leads out of the worktree is no longer covered by an **Allow like this** rule for edits, and file ownership and the touched list name the real file.
 - **Restart to update** accepts a builds folder under `Program Files`, which it refused because TrustedInstaller can change it. It also checks who can change the builds folder before it reads `update.json` to install, not only after.
+- The Git view of a flight whose worktree was removed says so, instead of showing a repo the worktree's folder sits in (such as a home folder that is a repo) when the folder was left behind.
 
 ## 1.5.3 (2026-12-02)
 

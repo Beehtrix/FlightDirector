@@ -1,6 +1,7 @@
 import type { ChangeKind, DiffSpec, FileChange, GitSummary, PrInfo } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { useLiveTick } from './liveTick';
+import { useBoard } from './store';
 import { relativeTime } from './time';
 
 /** Daemon calls the git panel and diff tiles use, bound to the connection by the app. */
@@ -56,6 +57,7 @@ export function GitPanel({
 }) {
   const tick = useLiveTick(flightId);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const removed = useBoard((s) => s.flights.find((f) => f.id === flightId)?.worktreeRemoved);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a refetch when the daemon says the repo changed
   useEffect(() => {
@@ -75,7 +77,15 @@ export function GitPanel({
   if (!flightId) return <p className="git-note">Focus a flight to see its repository.</p>;
   if (load.kind === 'loading') return <p className="git-note">Reading the repository...</p>;
   if (load.kind === 'error') return <p className="git-note error">{load.message}</p>;
-  if (!load.summary) return <p className="git-note">This folder is not in a git repository.</p>;
+  if (!load.summary) {
+    return (
+      <p className="git-note">
+        {removed
+          ? "This flight's worktree was removed."
+          : 'This folder is not in a git repository.'}
+      </p>
+    );
+  }
 
   const { status, base, commits, ahead, mergeBase, branchFiles, totals } = load.summary;
   const open = (spec: DiffSpec, file: FileChange, label: string) =>

@@ -1358,6 +1358,13 @@ async function handleGit({ req, res, services }: Call, match: RegExpExecArray): 
   const flight = flightOr404(res, registry, decodeURIComponent(rawId as string));
   if (!flight) return;
   const { cwd } = flight;
+  // Its worktree is gone, so any repo found from its folder now (one left behind, inside another
+  // repo) is not the flight's.
+  if (flight.worktreeRemoved) {
+    if (!sub && req.method === 'GET') sendJson(res, 200, null);
+    else sendJson(res, 404, { error: "this flight's worktree was removed" });
+    return;
+  }
   try {
     if (!sub && req.method === 'GET') {
       sendJson(res, 200, await git.summary(cwd, flight.worktree?.base));
