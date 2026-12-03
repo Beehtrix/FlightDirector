@@ -54,37 +54,78 @@ const CODES: Record<string, number> = {
  */
 const WRITE = 0x2 | 0x4 | 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000;
 
-/** Whether an SDDL rights field grants any write. An unknown code counts as a write. */
-export function grantsWrite(rights: string): boolean {
-  if (/^0x[0-9a-f]+$/i.test(rights)) return (Number.parseInt(rights, 16) & WRITE) !== 0;
+/**
+ * Bits on a folder above the update folder that let someone swap what is under it for a folder of
+ * their own: delete a child (which also renames it), delete (rename) the folder itself, change
+ * permissions, take ownership, generic all. Adding files or folders is not among them: a drive
+ * root lets every user do that, and it replaces nothing that is already there.
+ */
+const REPLACE = 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000;
+/** A drive or share root cannot itself be renamed or deleted. */
+const REPLACE_IN_ROOT = REPLACE & ~0x10000;
+
+/** What a DACL is read for: the update folder or a file in it, a folder above it, or its root. */
+export type AclOf = 'target' | 'parent' | 'root';
+
+const MASKS: Record<AclOf, number> = { target: WRITE, parent: REPLACE, root: REPLACE_IN_ROOT };
+
+/**
+ * Whether an SDDL rights field grants any of `mask` (any write, unless given). An unknown code
+ * counts as granting it.
+ */
+export function grantsWrite(rights: string, mask = WRITE): boolean {
+  if (/^0x[0-9a-f]+$/i.test(rights)) return (Number.parseInt(rights, 16) & mask) !== 0;
   const codes = rights.match(/.{1,2}/g) ?? [];
-  return codes.some((code) => ((CODES[code] ?? WRITE) & WRITE) !== 0);
+  return codes.some((code) => ((CODES[code] ?? mask) & mask) !== 0);
 }
 
 /**
  * The SIDs (or SDDL abbreviations) other than SYSTEM, Administrators, CREATOR OWNER, and
- * `userSid` that an SDDL DACL lets write. Every allow ACE counts, inherited or inherit-only, since
- * an inherit-only ACE on a folder applies to the files in it. Deny ACEs are ignored, so this can
- * only err toward refusing.
+ * `userSid` that an SDDL DACL lets write. For the update folder and its files every allow ACE
+ * counts, inherited or inherit-only, since an inherit-only ACE on a folder applies to the files in
+ * it. For a folder above it (`of` 'parent' or 'root') only the rights that let someone swap what
+ * is under it count, and only ACEs that apply to that folder itself: what its children inherit is
+ * read from the children. Deny ACEs are ignored, so this can only err toward refusing.
  */
-export function otherWriters(sddl: string, userSid: string): string[] {
+export function otherWriters(sddl: string, userSid: string, of: AclOf = 'target'): string[] {
   const found = new Set<string>();
-  for (const [, ace] of sddl.matchAll(/\(([^)]*)\)/g)) {
-    const [type = '', , rights = '', , , sid = ''] = (ace ?? '').split(';');
+  // Only the DACL: what follows it (`S:`, an integrity label on a drive root) grants nothing.
+  const dacl = sddl.replace(/\)S:.*$/, ')');
+  for (const [, ace] of dacl.matchAll(/\(([^)]*)\)/g)) {
+    const [type = '', flags = '', rights = '', , , sid = ''] = (ace ?? '').split(';');
     if (/^(D|OD|XD)$/.test(type)) continue;
     if (TRUSTED.has(sid) || sid === userSid) continue;
-    if (grantsWrite(rights)) found.add(sid);
+    // Flags are two letters each; IO is inherit-only.
+    if (of !== 'target' && /^(..)*IO/.test(flags)) continue;
+    if (grantsWrite(rights, MASKS[of])) found.add(sid);
   }
   return [...found];
 }
 
-/** The SDDL from an `icacls <path> /save` file: the line after the path. */
+/**
+ * The folders above a Windows folder, nearest first, ending with its drive or share root
+ * (`D:\`, `\\server\share\`). None for a root.
+ */
+export function parentFolders(dir: string): string[] {
+  const parents: string[] = [];
+  let at = path.win32.resolve(dir);
+  for (let up = path.win32.dirname(at); up !== at; up = path.win32.dirname(at)) {
+    parents.push(up);
+    at = up;
+  }
+  return parents;
+}
+
+/**
+ * The SDDL from an `icacls <path> /save` file: the line after the path. For a drive or share
+ * root the path line is empty, so it is the only line with text.
+ */
 export function savedSddl(saved: string): string | null {
   const lines = saved
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .filter((line) => line.trim() !== '');
-  const sddl = lines[1]?.trim();
+  const sddl = lines.length <= 2 ? lines.at(-1)?.trim() : undefined;
   return sddl?.startsWith('D:') ? sddl : null;
 }
 
@@ -133,31 +174,58 @@ export async function makePrivate(dir: string): Promise<void> {
 }
 
 /**
- * Why the update in `dir` must not run because other users can change it (the folder, or any of
- * `files` in it), or null if only this user, SYSTEM, and Administrators can. If the check itself
+ * Why the update in `dir` must not run because other users can change it, or null if only this
+ * user, SYSTEM, and Administrators can: the folder, any of `files` in it, and (unless `parents` is
+ * false) each folder above it up to the drive or share root, where someone who can rename or
+ * replace a folder can put one of their own in the update folder's place. If the check itself
  * fails, that is the reason: it fails closed.
  */
-export async function sharedFolderReason(dir: string, files: string[]): Promise<string | null> {
+export async function sharedFolderReason(
+  dir: string,
+  files: string[],
+  { parents = true }: { parents?: boolean } = {},
+): Promise<string | null> {
   let tmp: string | null = null;
   try {
     const userSid = await currentUserSid();
     if (!userSid) return 'Could not check who can change the update folder.';
     tmp = await mkdtemp(path.join(os.tmpdir(), 'FlightDirector acl '));
-    const writers = new Set<string>();
-    const targets = [dir, ...files.map((f) => path.join(dir, f))];
-    for (const [i, target] of targets.entries()) {
-      const out = path.join(tmp, `${i}.txt`);
+    let saved = 0;
+    /** Who else can write `target`, by name; null if its ACL cannot be read. */
+    const writersOf = async (target: string, of: AclOf): Promise<string[] | null> => {
+      const out = path.join(tmp ?? '', `${saved++}.txt`);
       await run(system32('icacls.exe'), [target, '/save', out], { windowsHide: true });
       const sddl = savedSddl((await readFile(out)).toString('utf16le'));
-      if (!sddl) return 'Could not check who can change the update folder.';
-      for (const sid of otherWriters(sddl, userSid)) writers.add(writerName(sid));
+      return sddl ? otherWriters(sddl, userSid, of).map(writerName) : null;
+    };
+    const writers = new Set<string>();
+    for (const target of [dir, ...files.map((f) => path.join(dir, f))]) {
+      const found = await writersOf(target, 'target');
+      if (!found) return 'Could not check who can change the update folder.';
+      for (const name of found) writers.add(name);
     }
-    if (writers.size === 0) return null;
-    return (
-      `Other users of this PC can change the update folder (${[...writers].join(', ')}), so ` +
-      'FlightDirector will not install from it. Make the folder private, so only you, SYSTEM, ' +
-      'and Administrators can change it, or choose another folder.'
-    );
+    if (writers.size > 0) {
+      return (
+        `Other users of this PC can change the update folder (${[...writers].join(', ')}), so ` +
+        'FlightDirector will not install from it. Make the folder private, so only you, SYSTEM, ' +
+        'and Administrators can change it, or choose another folder.'
+      );
+    }
+    // Every folder above is read, and the highest one at fault is named: making that one private
+    // usually makes the ones under it private too, since they inherit from it.
+    const above = parents ? parentFolders(dir) : [];
+    let reason: string | null = null;
+    for (const [i, parent] of above.entries()) {
+      const found = await writersOf(parent, i === above.length - 1 ? 'root' : 'parent');
+      if (!found) return 'Could not check who can change the folders above the update folder.';
+      if (found.length === 0) continue;
+      reason =
+        `Other users of this PC can rename or replace ${parent}, a folder above the update ` +
+        `folder (${found.join(', ')}), so FlightDirector will not install from it. Make that ` +
+        'folder private, so only you, SYSTEM, and Administrators can change it, or choose a ' +
+        'folder inside your own user folder.';
+    }
+    return reason;
   } catch (err) {
     return `Could not check who can change the update folder: ${String(err)}`;
   } finally {

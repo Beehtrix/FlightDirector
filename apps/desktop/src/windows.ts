@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, Menu } from 'electron';
-import { devUiUrl } from './checks.js';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { app, BrowserWindow, Menu, session } from 'electron';
+import { allowsPermission, devUiUrl } from './checks.js';
 
 /** This app's compiled code folder (dist), for the preload, the UI, and build-info.json. */
 export const here = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +46,30 @@ function uiIndex(): string {
   return existsSync(installed)
     ? installed
     : path.join(here, '..', '..', 'ui', 'dist', 'index.html');
+}
+
+/**
+ * Deny every browser permission but the ones the UI uses (checks.ts), and those only to the app's
+ * own page. Without handlers Electron grants them all. Every window (the board and the pop-outs)
+ * is in the default session, so this covers them all. Call once the app is ready.
+ */
+export function installPermissions(): void {
+  const appUrl = devUrl ?? pathToFileURL(uiIndex()).href;
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    callback(
+      allowsPermission(permission, details.requestingUrl, {
+        appUrl,
+        isMainFrame: details.isMainFrame,
+      }),
+    );
+  });
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin, details) =>
+    // A check may come with only the origin; the page it is for is then the window's own.
+    allowsPermission(permission, details.requestingUrl ?? contents?.getURL() ?? origin, {
+      appUrl,
+      isMainFrame: details.isMainFrame,
+    }),
+  );
 }
 
 /**

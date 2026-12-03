@@ -7,6 +7,7 @@ import {
   grantsWrite,
   makePrivate,
   otherWriters,
+  parentFolders,
   savedSddl,
   sharedFolderReason,
   whoamiSid,
@@ -50,6 +51,89 @@ describe('otherWriters', () => {
     const sddl = `D:(D;;FA;;;WD)(A;OICIIO;FW;;;${other})(A;;FR;;;WD)`;
     expect(otherWriters(sddl, ME)).toEqual([other]);
   });
+
+  it('reads only the DACL, not an integrity label after it', () => {
+    const sddl = `D:(A;OICI;FA;;;SY)(A;OICI;FA;;;${ME})S:P(ML;OINPIO;NW;;;HI)`;
+    expect(otherWriters(sddl, ME)).toEqual([]);
+  });
+});
+
+describe('otherWriters for a folder above the update folder', () => {
+  // As `icacls /save` gives them on a default Windows install.
+  const SYSTEM_ROOT =
+    'D:(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)(A;OICIIO;SDGXGWGR;;;AU)(A;;LC;;;AU)' +
+    'S:P(ML;OINPIO;NW;;;HI)';
+  const SECOND_DRIVE_ROOT =
+    'D:(A;;FA;;;BA)(A;OICIIO;GA;;;BA)(A;;FA;;;SY)(A;OICIIO;GA;;;SY)' +
+    '(A;;0x1301bf;;;AU)(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)';
+  const USERS = 'D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200a9;;;BU)(A;;0x1200a9;;;WD)';
+  const PROFILE = `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${ME})`;
+
+  it('accepts the folders above a folder in the user profile', () => {
+    expect(otherWriters(PROFILE, ME, 'parent')).toEqual([]);
+    expect(otherWriters(USERS, ME, 'parent')).toEqual([]);
+    expect(otherWriters(SYSTEM_ROOT, ME, 'root')).toEqual([]);
+  });
+
+  it('accepts a drive root where every user may add folders but not rename them', () => {
+    // Modify on the root includes delete, which does nothing to a root, and no delete-child.
+    expect(otherWriters(SECOND_DRIVE_ROOT, ME, 'root')).toEqual([]);
+  });
+
+  it('finds a folder on a second drive that every user may rename', () => {
+    const inherited =
+      'D:(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)' +
+      '(A;ID;0x1200a9;;;BU)';
+    expect(otherWriters(inherited, ME, 'parent')).toEqual(['AU']);
+  });
+
+  it('finds delete-child, permission changes, and full control, on a root too', () => {
+    const other = 'S-1-5-21-1-2-3-1002';
+    expect(otherWriters('D:(A;;DT;;;BU)', ME, 'root')).toEqual(['BU']);
+    expect(otherWriters('D:(A;;0x40;;;BU)', ME, 'parent')).toEqual(['BU']);
+    expect(otherWriters(`D:(A;;WD;;;${other})(A;;WO;;;AU)`, ME, 'parent')).toEqual([other, 'AU']);
+    expect(otherWriters('D:(A;OICI;FA;;;WD)', ME, 'root')).toEqual(['WD']);
+    expect(otherWriters('D:(A;;SD;;;AU)', ME, 'root')).toEqual([]);
+    expect(otherWriters('D:(A;;SD;;;AU)', ME, 'parent')).toEqual(['AU']);
+  });
+
+  it('ignores what only the children inherit, and adding files, which replace nothing', () => {
+    expect(otherWriters('D:(A;OICIIO;FA;;;AU)', ME, 'parent')).toEqual([]);
+    expect(otherWriters('D:(A;;FW;;;AU)(A;;DCLC;;;BU)', ME, 'parent')).toEqual([]);
+    // The same grants on the update folder itself are writes.
+    expect(otherWriters('D:(A;OICIIO;FA;;;AU)', ME)).toEqual(['AU']);
+    expect(otherWriters('D:(A;;FW;;;AU)', ME)).toEqual(['AU']);
+  });
+
+  it('counts a rights code it does not know', () => {
+    expect(otherWriters('D:(A;;ZZ;;;AU)', ME, 'parent')).toEqual(['AU']);
+  });
+});
+
+describe('parentFolders', () => {
+  it('lists the folders above, nearest first, down to the drive root', () => {
+    expect(parentFolders('C:\\Users\\Jane Doe\\My Builds\\dist')).toEqual([
+      'C:\\Users\\Jane Doe\\My Builds',
+      'C:\\Users\\Jane Doe',
+      'C:\\Users',
+      'C:\\',
+    ]);
+    expect(parentFolders('D:\\builds\\')).toEqual(['D:\\']);
+    expect(parentFolders('d:/Work Repos/app/../builds')).toEqual(['d:\\Work Repos', 'd:\\']);
+  });
+
+  it('has none for a drive root', () => {
+    expect(parentFolders('D:\\')).toEqual([]);
+  });
+
+  it('stops at the share for a network folder', () => {
+    expect(parentFolders('\\\\nas\\Team Share\\fd builds\\dist')).toEqual([
+      '\\\\nas\\Team Share\\fd builds',
+      '\\\\nas\\Team Share\\',
+    ]);
+    expect(parentFolders('\\\\nas\\Team Share\\')).toEqual([]);
+    expect(parentFolders('\\\\nas\\Team Share')).toEqual([]);
+  });
 });
 
 describe('savedSddl', () => {
@@ -57,6 +141,11 @@ describe('savedSddl', () => {
     expect(savedSddl('﻿dist\r\nD:(A;;FA;;;SY)\r\n')).toBe('D:(A;;FA;;;SY)');
     expect(savedSddl('dist\r\n')).toBeNull();
     expect(savedSddl('')).toBeNull();
+  });
+
+  it('reads a drive root, whose path line is empty', () => {
+    expect(savedSddl('﻿\r\nD:(A;;FA;;;SY)\r\n')).toBe('D:(A;;FA;;;SY)');
+    expect(savedSddl('a\r\nb\r\nD:(A;;FA;;;SY)\r\n')).toBeNull();
   });
 });
 
@@ -83,6 +172,29 @@ describe.skipIf(process.platform !== 'win32')('sharedFolderReason', () => {
       expect(await sharedFolderReason(dir, ['missing.exe'])).toMatch(/^Could not check/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(process.platform !== 'win32')('sharedFolderReason and the folders above', () => {
+  it('refuses a private folder inside one that other users can rename, and names that one', async () => {
+    const top = mkdtempSync(path.join(os.tmpdir(), 'fd acl above '));
+    const icacls = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe');
+    try {
+      const parent = path.join(top, 'Shared Builds');
+      const dir = path.join(parent, 'dist');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, 'update.json'), '{}');
+      expect(await sharedFolderReason(dir, ['update.json'])).toBeNull();
+      // Modify for Users on the parent alone: nothing in it inherits the grant.
+      execFileSync(icacls, [parent, '/grant', '*S-1-5-32-545:M'], { windowsHide: true });
+      const reason = await sharedFolderReason(dir, ['update.json']);
+      expect(reason).toMatch(/rename or replace/);
+      expect(reason).toContain(`${parent}, a folder above the update folder (Users)`);
+      // The folder itself is still private, which is what `pnpm package` can make it.
+      expect(await sharedFolderReason(dir, ['update.json'], { parents: false })).toBeNull();
+    } finally {
+      rmSync(top, { recursive: true, force: true });
     }
   });
 });

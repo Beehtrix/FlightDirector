@@ -94,6 +94,42 @@ export function shouldReloadAfterCrash(reason: string, reloads: number[], now: n
 }
 
 /**
+ * The browser permissions the app's pages use, by Electron's names: reading the clipboard (paste
+ * into a terminal) and writing text to it (copy from a terminal, Copy path, Copy diagnostics).
+ * Toasts, links, and folders go through the preload, so the pages need nothing else.
+ */
+export const PAGE_PERMISSIONS: readonly string[] = ['clipboard-read', 'clipboard-sanitized-write'];
+
+/** What a page's URL says about which page it is: the file, or the origin of a dev server. */
+function pageOf(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'file:') return url.origin;
+    // Windows paths: case does not matter, and the two sides may escape characters differently.
+    return `file://${url.host}${decodeURIComponent(url.pathname)}`.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a page may have a browser permission (Electron's session permission handlers). Only the
+ * permissions in PAGE_PERMISSIONS, only for the app's own page (`appUrl`: the built UI's file, or
+ * the dev server), and only its main frame. Everything else is denied: camera, microphone,
+ * location, notifications, MIDI, devices, and whatever Chromium adds later.
+ */
+export function allowsPermission(
+  permission: string,
+  requestingUrl: string | undefined,
+  details: { appUrl: string; isMainFrame: boolean },
+): boolean {
+  if (!PAGE_PERMISSIONS.includes(permission) || !details.isMainFrame) return false;
+  const page = pageOf(requestingUrl);
+  return page !== null && page === pageOf(details.appUrl);
+}
+
+/**
  * The dev server to load instead of the built UI (FD_UI_URL, set by pnpm dev), or null. Never in
  * the installed app, and only an http URL on this machine.
  */

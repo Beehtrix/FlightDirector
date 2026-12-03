@@ -120,11 +120,14 @@ const { makePrivate, sharedFolderReason } = await import(
 );
 console.log(`> make ${out} private`);
 await makePrivate(out);
-const shared = await sharedFolderReason(out, [file]);
+const shared = await sharedFolderReason(out, [file], { parents: false });
 if (shared) {
   console.error(`${out} is still not private, so the installed app would refuse it:\n${shared}`);
   process.exit(1);
 }
+// The folders above it are the user's own (the repo, its drive): only said, never changed here.
+const above = await sharedFolderReason(out, [file]);
+if (above) console.warn(`> the installed app will not install from ${out} yet:\n${above}`);
 
 const manifest = {
   version: pkg.version,

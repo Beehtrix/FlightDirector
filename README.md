@@ -130,6 +130,8 @@ First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a
 icacls 'D:\builds' /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
 ```
 
+The folders above the builds folder count too, up to the drive: if other users can rename or replace one of them, the update is refused and the message names it. `pnpm package` makes `release\dist` private but leaves the folders above it alone, and says when one of them would be refused. For a repo on a second drive, run the same command once on the repo's folder, or keep builds in a folder directly under the drive or inside your user folder.
+
 </details>
 
 ## Security model
@@ -152,7 +154,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 - Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
-- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512, and only if no other user of the PC can change that folder. It runs a private copy of the installer, checked again just before it starts. `pnpm package` makes `release\dist` private each time.
+- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512, and only if no other user of the PC can change that folder or replace a folder above it. It runs a private copy of the installer, checked again just before it starts. The app's windows get only the browser permissions they use (the clipboard, for copy and paste); camera, microphone, location, notifications, and the rest are refused. `pnpm package` makes `release\dist` private each time.
 - No telemetry.
 
 </details>

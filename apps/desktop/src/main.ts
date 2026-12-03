@@ -23,7 +23,7 @@ import { onDaemonClosed } from './supervise.js';
 import { createTray, startHouston } from './tray.js';
 import { startUpdates } from './updater.js';
 import { onScreen, readWindowState, writeWindowState } from './window-state.js';
-import { createWindow, installMenu, showWindow } from './windows.js';
+import { createWindow, installMenu, installPermissions, showWindow } from './windows.js';
 
 // Toasts need an app identity on Windows. Unpackaged, Electron's own exe stands in for it.
 // Installed, it matches the installer's appId (scripts/electron-builder.json), which Windows ties
@@ -69,6 +69,7 @@ app
     app.on('will-quit', () => daemon.child.stdin.end());
 
     installMenu();
+    installPermissions();
     // The board and pop-outs reopen where they were, if that is still on a display.
     const stateFile = path.join(app.getPath('userData'), 'window-state.json');
     const windowState = readWindowState(stateFile);

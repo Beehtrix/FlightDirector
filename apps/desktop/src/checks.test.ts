@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedExternalUrl,
+  allowsPermission,
   CRASH_WINDOW_MS,
   devProfileFolder,
   devUiUrl,
@@ -10,6 +11,7 @@ import {
   MAX_POPOUTS,
   mayGetConnection,
   mayOpenPopout,
+  PAGE_PERMISSIONS,
   shouldReloadAfterCrash,
   stopQuestion,
   unsavedCount,
@@ -121,6 +123,79 @@ describe('isPopoutId', () => {
     for (const raw of ['../x', '', 'a'.repeat(65), 'a/b', 'a b', 7, null, undefined]) {
       expect(isPopoutId(raw)).toBe(false);
     }
+  });
+});
+
+describe('allowsPermission', () => {
+  const appUrl = 'file:///C:/Program%20Files/FlightDirector/resources/app.asar/ui/index.html';
+  const board = { appUrl, isMainFrame: true };
+
+  it('allows the clipboard to the app page, board or pop-out', () => {
+    for (const permission of PAGE_PERMISSIONS) {
+      expect(allowsPermission(permission, appUrl, board)).toBe(true);
+      expect(allowsPermission(permission, `${appUrl}#popout=0b4f2a8e-1c3d`, board)).toBe(true);
+    }
+    expect(PAGE_PERMISSIONS).toEqual(['clipboard-read', 'clipboard-sanitized-write']);
+  });
+
+  it('denies everything else, whoever asks', () => {
+    for (const permission of [
+      'media',
+      'geolocation',
+      'notifications',
+      'midi',
+      'midiSysex',
+      'display-capture',
+      'fullscreen',
+      'pointerLock',
+      'openExternal',
+      'fileSystem',
+      'hid',
+      'serial',
+      'usb',
+      'deprecated-sync-clipboard-read',
+      'unknown',
+      '',
+    ]) {
+      expect(allowsPermission(permission, appUrl, board)).toBe(false);
+    }
+  });
+
+  it('denies a frame inside the page, and any other page', () => {
+    expect(allowsPermission('clipboard-read', appUrl, { appUrl, isMainFrame: false })).toBe(false);
+    for (const url of [
+      'https://example.com/',
+      'file:///C:/Users/Jane%20Doe/Downloads/index.html',
+      'file:///C:/Program%20Files/FlightDirector/resources/app.asar/ui/other.html',
+      'file://nas/Program%20Files/FlightDirector/resources/app.asar/ui/index.html',
+      'file:///',
+      'about:blank',
+      'not a url',
+      '',
+      undefined,
+    ]) {
+      expect(allowsPermission('clipboard-read', url, board)).toBe(false);
+    }
+  });
+
+  it('knows the app page by its file whatever the case or escaping of the path', () => {
+    const spaced = 'file:///d:/Work Repos/FlightDirector/apps/ui/dist/index.html';
+    const escaped = 'file:///D:/Work%20Repos/FlightDirector/apps/ui/dist/index.html';
+    expect(allowsPermission('clipboard-read', escaped, { appUrl: spaced, isMainFrame: true })).toBe(
+      true,
+    );
+    const share = 'file://nas/Team%20Share/FlightDirector/ui/index.html';
+    expect(allowsPermission('clipboard-read', share, { appUrl: share, isMainFrame: true })).toBe(
+      true,
+    );
+  });
+
+  it('knows the dev server by its origin', () => {
+    const dev = { appUrl: 'http://127.0.0.1:5173/', isMainFrame: true };
+    expect(allowsPermission('clipboard-read', 'http://127.0.0.1:5173/#popout=x', dev)).toBe(true);
+    expect(allowsPermission('clipboard-read', 'http://127.0.0.1:5174/', dev)).toBe(false);
+    expect(allowsPermission('clipboard-read', 'http://localhost:5173/', dev)).toBe(false);
+    expect(allowsPermission('clipboard-read', appUrl, dev)).toBe(false);
   });
 });
 
