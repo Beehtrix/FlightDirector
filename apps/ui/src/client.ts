@@ -6,6 +6,7 @@ import {
   INPUT_MAX,
   type MissionInfo,
   type MissionLogEntry,
+  type PermissionCard,
   parseMessage,
   ServerMessage,
   type Settings,
@@ -33,6 +34,8 @@ export interface ClientEvents {
   onBoardNotes?: (constellationId: string, notes: BoardNote[]) => void;
   /** Every mission, whenever one changes. */
   onMissions?: (missions: MissionInfo[]) => void;
+  /** The permissions that flights in no mission are waiting on, whenever they change. */
+  onPermissions?: (permissions: PermissionCard[]) => void;
   /** A new line in a mission's log. */
   onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
   /**
@@ -128,6 +131,7 @@ export class DaemonClient {
       else if (msg.type === 'resume-unsaved') onResumeUnsaved(msg.unsaved);
       else if (msg.type === 'board-notes') events.onBoardNotes?.(msg.constellationId, msg.notes);
       else if (msg.type === 'missions') events.onMissions?.(msg.missions);
+      else if (msg.type === 'permissions') events.onPermissions?.(msg.permissions);
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);

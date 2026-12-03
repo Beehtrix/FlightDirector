@@ -440,4 +440,42 @@ describe('PermissionDesk', () => {
     expect(await late.answer).toEqual({});
     expect(desk.cards(M)).toEqual([]);
   });
+
+  it('holds a card for a flight in no mission, apart from every mission’s, with no rule (#193)', async () => {
+    const desk = new PermissionDesk(60_000, () => 7);
+    const plain = { id: 'p1', name: 'billing', cwd: 'C:\\repo' } as unknown as FlightInfo;
+    const asked = desk.ask(null, plain, bash('npm install'));
+    expect(asked.auto).toBe(false);
+    // No "Allow like this": the card says nothing it would cover.
+    expect(desk.flightCards()).toEqual([
+      {
+        id: asked.id,
+        flightId: 'p1',
+        member: 'billing',
+        tool: 'Bash',
+        summary: 'npm install',
+        description: 'Install packages',
+        askedAt: 7,
+      },
+    ]);
+    expect(desk.cards(M)).toEqual([]);
+    desk.ask(M, flight('f1', 'api'), bash('npm test'));
+    expect(desk.flightCards()).toHaveLength(1);
+    // Asked for anyway, it adds no rule: the call is allowed this once.
+    expect(desk.answer(asked.id as string, { decision: 'allow-mission' })).toMatchObject({
+      missionId: null,
+      rule: null,
+    });
+    expect(await asked.answer).toEqual(allowAnswer());
+    expect(desk.flightCards()).toEqual([]);
+    // Rules handed in by mistake never allow a flight in no mission.
+    const rules = [{ tool: 'Bash', words: ['npm', 'install'] }];
+    expect(desk.ask(null, plain, bash('npm install'), rules).auto).toBe(false);
+    expect(desk.flightCards()[0]?.like).toBeUndefined();
+    // The tile answered, or the flight ended: the card goes with no decision.
+    const tile = desk.ask(null, plain, bash('ls'));
+    desk.clear('p1');
+    expect(await tile.answer).toEqual({});
+    expect(desk.flightCards()).toEqual([]);
+  });
 });

@@ -151,6 +151,7 @@ function App() {
           onBoardNotes: (id, notes) =>
             useBoard.setState((s) => ({ boardNotes: { ...s.boardNotes, [id]: notes } })),
           onMissions: (missions) => useBoard.setState({ missions, missionsKnown: true }),
+          onPermissions: (permissions) => useBoard.setState({ permissions }),
           // Only a log already read is kept up to date; a mission view reads the whole log first.
           onMissionLog: (id, entry) =>
             useBoard.setState((s) =>

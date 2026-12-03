@@ -84,8 +84,45 @@ export function SidebarResize({
   );
 }
 
-/** The collapsed sidebar's flights: one status dot each, those that need you first. */
+/** How many permissions wait on the user, as the rail's count says it. */
+export function permissionsWaiting(n: number): string {
+  return n === 1 ? '1 permission is waiting on you' : `${n} permissions are waiting on you`;
+}
+
+/**
+ * The collapsed sidebar's flights: one status dot each, those that need you first. Above them,
+ * how many permission cards of flights in no mission wait in the flight list, which it opens.
+ */
 export function FlightRail({
+  flights,
+  onShow,
+  permissions = 0,
+  onShowList,
+}: {
+  flights: readonly FlightInfo[];
+  onShow: (flight: FlightInfo) => void;
+  permissions?: number;
+  onShowList?: () => void;
+}) {
+  return (
+    <>
+      {permissions > 0 && (
+        <button
+          type="button"
+          className="rail-permissions"
+          aria-label={`${permissionsWaiting(permissions)}. Show the flight list to answer.`}
+          title={`${permissionsWaiting(permissions)}. Show the flight list to answer.`}
+          onClick={onShowList}
+        >
+          {permissions > 99 ? '99+' : permissions}
+        </button>
+      )}
+      <FlightDots flights={flights} onShow={onShow} />
+    </>
+  );
+}
+
+function FlightDots({
   flights,
   onShow,
 }: {

@@ -248,6 +248,30 @@ describe('DaemonClient', () => {
   });
 });
 
+describe('permission cards of flights in no mission (#193)', () => {
+  it('hands each pushed list to the board, and drops one that is not cards', () => {
+    const socket = new FakeSocket();
+    const pushed: unknown[] = [];
+    new DaemonClient(socket, () => {}, undefined, undefined, undefined, undefined, {
+      onPermissions: (permissions) => pushed.push(permissions),
+    });
+    const card = {
+      id: 'card-1',
+      flightId: 'a',
+      member: 'billing',
+      tool: 'Bash',
+      summary: 'npm install',
+      askedAt: 1,
+    };
+    socket.receive({ type: 'permissions', permissions: [card] });
+    socket.receive({ type: 'permissions', permissions: [] });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    socket.receive({ type: 'permissions', permissions: [{ id: 'x' }] } as unknown as ServerMessage);
+    logged.mockRestore();
+    expect(pushed).toEqual([[card], []]);
+  });
+});
+
 describe('inputChunks', () => {
   it('keeps short input whole', () => {
     expect(inputChunks('hello', 4096)).toEqual(['hello']);

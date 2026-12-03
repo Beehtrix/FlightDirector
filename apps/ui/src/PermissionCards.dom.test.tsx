@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import type { FlightInfo, PermissionAnswer, PermissionCard } from '@fd/shared';
+import { act } from 'react';
+import { describe, expect, it } from 'vitest';
+import { PermissionCards } from './PermissionCards';
+import { FlightRail, permissionsWaiting } from './Sidebar';
+import { click, find, render } from './testDom';
+
+const card = (over: Partial<PermissionCard> = {}): PermissionCard => ({
+  id: 'card-1',
+  flightId: 'flight-1',
+  member: 'billing-service',
+  tool: 'Bash',
+  summary: 'npm install',
+  askedAt: 1,
+  ...over,
+});
+
+const button = (text: string) =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+
+describe('PermissionCards', () => {
+  it('draws nothing when no permission waits', () => {
+    const { host } = render(
+      <PermissionCards name="Flights" cards={[]} onAnswer={async () => {}} />,
+    );
+    expect(host.innerHTML).toBe('');
+  });
+
+  it("answers a flight's card with Allow or Deny, and offers no Allow like this (#193)", async () => {
+    const answers: [string, PermissionAnswer][] = [];
+    const shown: string[] = [];
+    render(
+      <PermissionCards
+        name="Flights"
+        cards={[card(), card({ id: 'card-2', member: 'web', summary: 'rm -rf build' })]}
+        onAnswer={async (id, answer) => {
+          answers.push([id, answer]);
+        }}
+        onShow={(flightId) => shown.push(flightId)}
+      />,
+    );
+    expect(find('ul').getAttribute('aria-label')).toBe('Flights: permissions waiting on you');
+    expect(document.querySelectorAll('.permission-card')).toHaveLength(2);
+    expect(button('Allow like this')).toBeUndefined();
+    const first = find('.permission-card:first-child');
+    expect(first.textContent).toContain('billing-service wants to use Bash');
+    expect(find('.permission-what', first).textContent).toBe('npm install');
+    // The name goes to the flight, where Claude Code's own prompt is.
+    click(find('.permission-flight', first));
+    expect(shown).toEqual(['flight-1']);
+    await act(async () => find<HTMLButtonElement>('button.primary', first).click());
+    expect(answers).toEqual([['card-1', { decision: 'allow' }]]);
+  });
+
+  it("keeps Allow like this on a mission's card, and names its member in plain text", async () => {
+    const answers: PermissionAnswer[] = [];
+    render(
+      <PermissionCards
+        name="Refunds"
+        cards={[card({ like: 'every plain npm install command' })]}
+        onAnswer={async (_id, answer) => {
+          answers.push(answer);
+        }}
+      />,
+    );
+    expect(document.querySelector('.permission-flight')).toBeNull();
+    expect(find('.permission-like').textContent).toContain('every plain npm install command');
+    const like = button('Allow like this');
+    await act(async () => like?.click());
+    expect(answers).toEqual([{ decision: 'allow-mission' }]);
+  });
+});
+
+describe('FlightRail', () => {
+  const flight = { id: 'flight-1', cwd: 'C:\\repos\\billing', status: 'needs-you' } as FlightInfo;
+
+  it('counts the permissions waiting in the flight list, and opens it (#193)', () => {
+    let opened = 0;
+    const { rerender } = render(<FlightRail flights={[flight]} onShow={() => {}} />);
+    expect(document.querySelector('.rail-permissions')).toBeNull();
+    rerender(
+      <FlightRail
+        flights={[flight]}
+        onShow={() => {}}
+        permissions={3}
+        onShowList={() => opened++}
+      />,
+    );
+    const count = find('.rail-permissions');
+    expect(count.textContent).toBe('3');
+    expect(count.getAttribute('aria-label')).toBe(
+      '3 permissions are waiting on you. Show the flight list to answer.',
+    );
+    click(count);
+    expect(opened).toBe(1);
+    expect(document.querySelectorAll('.rail-flight')).toHaveLength(1);
+    expect(permissionsWaiting(1)).toBe('1 permission is waiting on you');
+  });
+});

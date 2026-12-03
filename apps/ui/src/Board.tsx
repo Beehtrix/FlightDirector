@@ -74,6 +74,7 @@ import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
 import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
+import { PermissionCards } from './PermissionCards';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
@@ -140,6 +141,7 @@ export function Board({
   const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);
   const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
   const missions = useBoard((s) => s.missions);
+  const permissions = useBoard((s) => s.permissions);
   const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
   // The flight list's sort is remembered; its filters last until they are cleared (#203).
   const flightSort = useBoard((s) => s.layouts.flightSort ?? 'start');
@@ -573,6 +575,8 @@ export function Board({
                         setListView(false);
                         revealFlight(api, flight);
                       }}
+                      permissions={permissions.length}
+                      onShowList={() => toggleSidebar(true)}
                     />
                   </aside>
                 )}
@@ -616,6 +620,20 @@ export function Board({
                     </button>
                     {addError && <p className="error">{addError}</p>}
                   </div>
+                  {/* Above the part that scrolls, so every flight's prompt is answered in one place. */}
+                  {permissions.length > 0 && (
+                    <section className="flight-permissions">
+                      <div className="section-label">
+                        Waiting on you <span className="count">{permissions.length}</span>
+                      </div>
+                      <PermissionCards
+                        name="Flights"
+                        cards={permissions}
+                        onAnswer={actions.answerFlightPermission}
+                        onShow={missionActions.showFlight}
+                      />
+                    </section>
+                  )}
                   <SidebarScroll>
                     <SavedLaunches
                       launches={launches}

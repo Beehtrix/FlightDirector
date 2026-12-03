@@ -102,7 +102,7 @@ export interface DaemonServices {
   conflictWatch?: { schedule(constellationId: string): void };
   /** Flight Director missions; in memory when omitted. */
   missions?: MissionService;
-  /** Permission cards for mission flights; a fresh one when omitted. */
+  /** Permission cards for every flight; a fresh one when omitted. */
   permissions?: PermissionDesk;
   /** Landing missions on their base branch (step 6); a real one when omitted. */
   landing?: LandingService;
@@ -155,9 +155,10 @@ function missionHookAnswer(
 }
 
 /**
- * A mission flight's PermissionRequest (docs/SPEC.md, Flight Director, step 4): held open while
- * the user answers on its card, then answered with their decision, or with none (Claude Code's own
- * prompt decides) if the request ends another way. Not a mission flight: no decision at once.
+ * A flight's PermissionRequest (docs/SPEC.md, Hook wiring, and Flight Director, step 4): held
+ * open while the user answers on its card, then answered with their decision, or with none
+ * (Claude Code's own prompt decides) if the request ends another way. A mission flight's card is
+ * under its mission, with the mission's rules and log; any other flight's is on its own row.
  */
 async function answerPermission(
   services: {
@@ -174,37 +175,38 @@ async function answerPermission(
   const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
   // A question to the user is not a permission: it is answered in the tile, so no card. Nor does
   // a flight that has exited get one: a hook that arrives late has no prompt left to answer.
-  if (!me || me.exit || !mission || payload.tool_name === ASK_TOOL) {
+  if (!me || me.exit || payload.tool_name === ASK_TOOL) {
     sendJson(res, 200, {});
     return;
   }
-  const asked = services.permissions.ask(mission.id, me, payload, missionRules(mission));
-  const { tool, summary } = permissionSummary(payload);
-  const who = me.name ?? flightId;
-  if (asked.auto) {
+  const asked = services.permissions.ask(
+    mission?.id ?? null,
+    me,
+    payload,
+    mission ? missionRules(mission) : [],
+  );
+  if (mission) {
+    const { tool, summary } = permissionSummary(payload);
+    const who = me.name ?? flightId;
     void services.missions.log(mission.id, {
       kind: 'permission',
       member: who,
-      text: `Allowed by your earlier choice: ${tool} ${summary}`,
+      text: asked.auto
+        ? `Allowed by your earlier choice: ${tool} ${summary}`
+        : `Asks to use ${tool}: ${summary}`,
     });
-  } else {
-    void services.missions.log(mission.id, {
-      kind: 'permission',
-      member: who,
-      text: `Asks to use ${tool}: ${summary}`,
-    });
-    if (me.role !== 'director') {
+    if (!asked.auto && me.role !== 'director') {
       services.inbox.tell(
         mission.id,
         `${who} is waiting for the user to allow ${tool}: ${summary}. They answer on the card in the app; tell them what it is for.`,
       );
     }
-    // Claude Code gave up waiting (its tile was answered, or it timed out): the card goes too.
-    const id = asked.id;
-    res.on('close', () => {
-      if (id && !res.writableEnded) services.permissions.drop(id);
-    });
   }
+  // Claude Code gave up waiting (its tile was answered, or it timed out): the card goes too.
+  const id = asked.id;
+  res.on('close', () => {
+    if (id && !res.writableEnded) services.permissions.drop(id);
+  });
   const answer = await asked.answer;
   // Decided in the app (a card's Allow or Deny, or an earlier "Allow like this"): the call no
   // longer waits on the user, though its PostToolUse comes only once the tool has run, and never
@@ -320,6 +322,15 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   );
   registry.onChange(pushMissions);
   services.permissions.onChange(pushMissions);
+  // So do the cards of flights in no mission (a mission flight's come with its mission).
+  let lastCards = '[]';
+  services.permissions.onChange(() => {
+    const permissions = services.permissions.flightCards();
+    const json = JSON.stringify(permissions);
+    if (json === lastCards) return;
+    lastCards = json;
+    registry.announce({ type: 'permissions', permissions });
+  });
   // A flight that ends takes its permission cards with it.
   registry.onChange(() => {
     for (const f of registry.list()) if (f.exit) services.permissions.clear(f.id);
@@ -384,6 +395,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
             // Sent even when empty, so a window knows the list has arrived (a restored mission
             // tab waits for it before saying its mission is gone).
             sub.send({ type: 'missions', missions: missionList(services) });
+            sub.send({ type: 'permissions', permissions: services.permissions.flightCards() });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
@@ -493,6 +505,7 @@ const ROUTES: Route[] = [
   },
   { pattern: /^\/missions\/([^/]+)\/(approve|change)$/, takes: post, handle: handlePlan },
   { pattern: /^\/missions\/([^/]+)\/permissions\/([^/]+)$/, takes: post, handle: handlePermission },
+  { pattern: /^\/permissions\/([^/]+)$/, takes: post, handle: handleFlightPermission },
   { pattern: /^\/missions\/([^/]+)\/abandon$/, takes: post, handle: handleAbandon },
   {
     pattern: /^\/missions\/([^/]+)\/log$/,
@@ -784,9 +797,14 @@ async function handlePermission(
 ): Promise<void> {
   const body = await readJson(req, res, PermissionAnswer);
   if (!body) return;
-  const done = services.permissions.answer(decodeURIComponent(match[2] as string), body);
+  const missionId = decodeURIComponent(match[1] as string);
+  const cardId = decodeURIComponent(match[2] as string);
+  // Only a card of this mission: one of a flight in no mission is answered on its own route.
+  const done = services.permissions.cards(missionId).some((c) => c.id === cardId)
+    ? services.permissions.answer(cardId, body)
+    : null;
   if (!done) {
-    sendJson(res, 404, { error: 'that permission was already answered, or is no longer asked' });
+    sendJson(res, 404, { error: GONE_PERMISSION });
     return;
   }
   // "Allow like this" is kept in the mission's record, so a daemon restart does not ask again.
@@ -794,7 +812,7 @@ async function handlePermission(
   const rule = done.rule;
   if (rule) {
     await services.missions
-      .update(done.missionId, (r) =>
+      .update(missionId, (r) =>
         missionEnded(r) ? r : { ...r, rules: addRule(r.rules ?? [], rule) },
       )
       .catch((err: unknown) => console.error('daemon: could not keep a permission rule:', err));
@@ -805,11 +823,37 @@ async function handlePermission(
       : rule
         ? 'You allowed this and calls like it for the mission'
         : 'You allowed';
-  await services.missions.log(done.missionId, {
+  await services.missions.log(missionId, {
     kind: 'permission',
     member: done.card.member,
     text: `${how}: ${done.card.tool} ${done.card.summary}`,
   });
+  sendJson(res, 200, {});
+}
+
+const GONE_PERMISSION = 'that permission was already answered, or is no longer asked';
+
+/**
+ * The answer on the card of a flight in no mission (docs/SPEC.md, Hook wiring). The app's token
+ * only, as for a mission's card. Allow or Deny for this one call: no rule is ever kept for a
+ * flight in no mission, so "Allow like this" is refused.
+ */
+async function handleFlightPermission(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const body = await readJson(req, res, PermissionAnswer);
+  if (!body) return;
+  if (body.decision === 'allow-mission') {
+    sendJson(res, 400, { error: "Allow like this is only for a mission's flights." });
+    return;
+  }
+  const cardId = decodeURIComponent(match[1] as string);
+  const mine = services.permissions.flightCards().some((c) => c.id === cardId);
+  if (!mine || !services.permissions.answer(cardId, body)) {
+    sendJson(res, 404, { error: GONE_PERMISSION });
+    return;
+  }
   sendJson(res, 200, {});
 }
 
@@ -1030,6 +1074,10 @@ async function handleFixedRoute(
     case 'POST /missions':
       await handleCreateMission(req, res, services);
       return;
+    case 'GET /permissions':
+      // The cards of flights in no mission; a mission's come with it in /missions.
+      sendJson(res, 200, services.permissions.flightCards());
+      return;
     case 'POST /flights':
       await handleCreateFlight(req, res, services);
       return;
@@ -1119,6 +1167,7 @@ async function handleFixedRoute(
       '/flights',
       '/launches',
       '/layouts',
+      '/permissions',
       '/preflight',
       '/prompt',
       '/recent',

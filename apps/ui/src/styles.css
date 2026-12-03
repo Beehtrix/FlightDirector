@@ -1882,6 +1882,58 @@ body,
   gap: 6px;
 }
 
+/* The cards of flights in no mission, above the part of the sidebar that scrolls, so every
+   flight's prompt is answered in one place. It scrolls by itself when there are many. */
+.flight-permissions {
+  flex: none;
+  max-height: 45%;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.flight-permissions .section-label {
+  padding-top: 8px;
+  color: var(--red-text);
+}
+
+.flight-permissions .permission-cards {
+  margin: 2px 12px 10px;
+}
+
+/* The flight that asks: click to go to its tile. */
+.permission-flight {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.permission-flight:hover,
+.permission-flight:focus-visible {
+  text-decoration: underline;
+}
+
+/* On the collapsed rail: how many of those cards wait in the flight list. */
+.rail-permissions {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  margin-top: 6px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 10px;
+  background: var(--red);
+  color: var(--fd-on-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+}
+
 .permission-card input {
   flex: 1;
   min-width: 0;

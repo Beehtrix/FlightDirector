@@ -198,7 +198,8 @@ export function ConstellationHead({
           )}
           {mission && (
             <PermissionCards
-              mission={mission}
+              name={mission.name}
+              cards={mission.permissions}
               onAnswer={(cardId, answer) => onAnswerPermission(mission.id, cardId, answer)}
             />
           )}

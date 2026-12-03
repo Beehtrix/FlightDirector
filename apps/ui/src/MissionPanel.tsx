@@ -111,7 +111,8 @@ export function MissionPanel({
       </header>
 
       <PermissionCards
-        mission={mission}
+        name={mission.name}
+        cards={mission.permissions}
         onAnswer={(cardId, answer) => actions.answerPermission(mission.id, cardId, answer)}
       />
       {mission.phase === 'approval' && (

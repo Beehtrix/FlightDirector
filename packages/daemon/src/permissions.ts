@@ -1,10 +1,17 @@
-// Permissions through a mission (docs/SPEC.md, Flight Director, step 4): a mission flight's
-// PermissionRequest hook is held open while the user answers on a card in the app. Claude Code
-// shows its own prompt in the flight's tile at the same time; whichever answer comes first wins.
+// Permission cards (docs/SPEC.md, Hook wiring, and Flight Director, step 4): a flight's
+// PermissionRequest hook is held open while the user answers on a card in the app, under its
+// mission for a mission's flight and on its own row for any other. Claude Code shows its own
+// prompt in the flight's tile at the same time; whichever answer comes first wins.
 // Only the user answers: nothing here is reachable from an MCP tool.
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import type { FlightInfo, HookPayload, PermissionAnswer, PermissionCard } from '@fd/shared';
+import {
+  type FlightInfo,
+  type HookPayload,
+  MAX_FLIGHT_CARDS,
+  type PermissionAnswer,
+  type PermissionCard,
+} from '@fd/shared';
 import { z } from 'zod';
 import { EDIT_TOOLS, readings } from './touched.js';
 
@@ -358,7 +365,8 @@ export const denyPermission = (message: string): HookAnswer => ({
 
 interface Pending {
   card: PermissionCard;
-  missionId: string;
+  /** The mission the asking flight is in; null for a flight in no mission. */
+  missionId: string | null;
   input: Input;
   /** The rule "Allow like this" would add, worked out when the card was made. */
   rule: PermissionRule | null;
@@ -369,8 +377,9 @@ interface Pending {
 const sameInput = (a: Input, b: Input) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
 /**
- * The permission cards of every mission, and the answers waiting on them. It keeps no rules: the
- * caller hands in the mission's and stores the one an answer adds.
+ * The permission cards of every mission and of every flight in no mission, and the answers
+ * waiting on them. It keeps no rules: the caller hands in the mission's and stores the one an
+ * answer adds. A flight in no mission has no rules: each of its calls is answered by itself.
  */
 export class PermissionDesk {
   readonly #pending = new Map<string, Pending>();
@@ -389,6 +398,15 @@ export class PermissionDesk {
 
   /** A mission's cards, oldest first. */
   cards(missionId: string): PermissionCard[] {
+    return this.#cards(missionId);
+  }
+
+  /** The cards of flights in no mission, oldest first, as many as one message carries. */
+  flightCards(): PermissionCard[] {
+    return this.#cards(null).slice(0, MAX_FLIGHT_CARDS);
+  }
+
+  #cards(missionId: string | null): PermissionCard[] {
     return [...this.#pending.values()]
       .filter((p) => p.missionId === missionId)
       .map((p) => p.card)
@@ -396,13 +414,14 @@ export class PermissionDesk {
   }
 
   /**
-   * A flight's permission request. `rules` are the mission's "Allow like this" rules (kept in its
-   * record, not here). Resolves to allow at once when one covers the call (`auto` is true then);
-   * otherwise shows a card and resolves when the user answers it, or with no decision once the
-   * request ends some other way or HOLD_MS passes.
+   * A flight's permission request; `missionId` is null for a flight in no mission. `rules` are
+   * the mission's "Allow like this" rules (kept in its record, not here). Resolves to allow at
+   * once when one covers the call (`auto` is true then); otherwise shows a card and resolves when
+   * the user answers it, or with no decision once the request ends some other way or HOLD_MS
+   * passes. A flight in no mission is never allowed by a rule and its card offers none.
    */
   ask(
-    missionId: string,
+    missionId: string | null,
     flight: FlightInfo,
     payload: HookPayload,
     rules: readonly PermissionRule[] = [],
@@ -410,12 +429,12 @@ export class PermissionDesk {
     const input = payload.tool_input as Input;
     const { tool, summary, description } = permissionSummary(payload);
     const root = flightRoot(flight);
-    if (rules.some((r) => matchesRule(r, tool, input, root))) {
+    if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root))) {
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
     // With the mission's rules full, a call is allowed one at a time.
-    const rule = rules.length < MAX_RULES ? ruleFor(tool, input, root) : null;
+    const rule = missionId !== null && rules.length < MAX_RULES ? ruleFor(tool, input, root) : null;
     const card: PermissionCard = {
       id,
       flightId: flight.id,
@@ -442,7 +461,7 @@ export class PermissionDesk {
   answer(
     id: string,
     a: PermissionAnswer,
-  ): { missionId: string; card: PermissionCard; rule: PermissionRule | null } | null {
+  ): { missionId: string | null; card: PermissionCard; rule: PermissionRule | null } | null {
     const p = this.#pending.get(id);
     if (!p) return null;
     const rule = a.decision === 'allow-mission' ? p.rule : null;

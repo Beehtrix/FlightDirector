@@ -1,23 +1,36 @@
-import type { MissionInfo, PermissionAnswer, PermissionCard } from '@fd/shared';
+import type { PermissionAnswer, PermissionCard } from '@fd/shared';
 import { useState } from 'react';
 
 /**
- * The permissions a mission's flights are waiting on (docs/SPEC.md, Flight Director, step 4), one
- * card each: who, what, and Allow, Allow like this (for the rest of the mission), or Deny with an
- * optional reason. The flight's own tile asks too; whichever is answered first wins.
+ * The permissions flights are waiting on, one card each: who, what, and Allow, Allow like this
+ * (a mission's flights only, for the rest of the mission), or Deny with an optional reason. A
+ * mission's cards are under the mission (docs/SPEC.md, Flight Director, step 4), `name` being the
+ * mission's; those of flights in no mission are together at the top of the flight list (Hook
+ * wiring), where `onShow` goes to the flight that asks. The flight's own tile asks too; whichever
+ * is answered first wins.
  */
 export function PermissionCards({
-  mission,
+  name,
+  cards,
   onAnswer,
+  onShow,
 }: {
-  mission: MissionInfo;
+  /** Whose cards these are, for the list's label: a mission's name, or "Flights". */
+  name: string;
+  cards: readonly PermissionCard[];
   onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
+  onShow?: (flightId: string) => void;
 }) {
-  if (mission.permissions.length === 0) return null;
+  if (cards.length === 0) return null;
   return (
-    <ul className="permission-cards" aria-label={`${mission.name}: permissions waiting on you`}>
-      {mission.permissions.map((card) => (
-        <PermissionItem key={card.id} card={card} onAnswer={(a) => onAnswer(card.id, a)} />
+    <ul className="permission-cards" aria-label={`${name}: permissions waiting on you`}>
+      {cards.map((card) => (
+        <PermissionItem
+          key={card.id}
+          card={card}
+          onAnswer={(a) => onAnswer(card.id, a)}
+          onShow={onShow}
+        />
       ))}
     </ul>
   );
@@ -26,9 +39,11 @@ export function PermissionCards({
 function PermissionItem({
   card,
   onAnswer,
+  onShow,
 }: {
   card: PermissionCard;
   onAnswer: (answer: PermissionAnswer) => Promise<void>;
+  onShow: ((flightId: string) => void) | undefined;
 }) {
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState('');
@@ -47,7 +62,19 @@ function PermissionItem({
   return (
     <li className="permission-card">
       <div className="permission-who">
-        <strong>{card.member}</strong> wants to use {card.tool}
+        {onShow ? (
+          <button
+            type="button"
+            className="permission-flight"
+            title="Show this flight, where Claude Code asks too"
+            onClick={() => onShow(card.flightId)}
+          >
+            {card.member}
+          </button>
+        ) : (
+          <strong>{card.member}</strong>
+        )}{' '}
+        wants to use {card.tool}
       </div>
       {card.summary && (
         <code className="permission-what" title={card.summary}>

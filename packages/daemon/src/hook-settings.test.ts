@@ -6,7 +6,7 @@ describe('hookSettings', () => {
   const settings = hookSettings(url);
 
   it('sends every status event to the flight URL over http, token from the environment', () => {
-    for (const event of HTTP_HOOK_EVENTS) {
+    for (const event of HTTP_HOOK_EVENTS.filter((e) => e !== 'PermissionRequest')) {
       expect(settings.hooks[event]).toEqual([
         {
           hooks: [
@@ -31,8 +31,21 @@ describe('hookSettings', () => {
     expect(HTTP_HOOK_EVENTS).toEqual(
       expect.arrayContaining(['PermissionRequest', 'PostToolUseFailure', 'PostToolBatch']),
     );
-    // Not a mission flight: answered at once, so the short timeout.
-    expect(settings.hooks.PermissionRequest?.[0]?.hooks[0]).toMatchObject({ timeout: 2 });
+    // Held while the user answers its card in the app (#193): the one hook that may wait, for a
+    // plain flight as for a mission's, with the token still read from the environment.
+    expect(settings.hooks.PermissionRequest).toEqual([
+      {
+        hooks: [
+          {
+            type: 'http',
+            url,
+            headers: { Authorization: 'Bearer $FD_TOKEN' },
+            allowedEnvVars: ['FD_TOKEN'],
+            timeout: 600,
+          },
+        ],
+      },
+    ]);
   });
 
   it('posts SessionStart with curl from Git Bash, always exiting 0', () => {
@@ -46,7 +59,7 @@ describe('hookSettings', () => {
     expect(text).toMatch(/exit 0$/);
   });
 
-  it('gives a mission flight its board and a long PermissionRequest hook, and no one else', () => {
+  it('gives a constellation member its board, and no one else', () => {
     expect(settings.permissions).toBeUndefined();
     const mission = hookSettings(url, true);
     expect(mission.hooks.PermissionRequest?.[0]?.hooks[0]).toMatchObject({
@@ -59,5 +72,6 @@ describe('hookSettings', () => {
 
   it('never writes the token into the file', () => {
     expect(JSON.stringify(settings)).not.toMatch(/Bearer [^$]/);
+    expect(JSON.stringify(hookSettings(url, true))).not.toMatch(/Bearer [^$]/);
   });
 });

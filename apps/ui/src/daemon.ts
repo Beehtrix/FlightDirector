@@ -103,6 +103,8 @@ export interface FlightActions {
   abandonMission(missionId: string): Promise<void>;
   /** Answer a permission a mission's flight is waiting on. Only the user does this. */
   answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
+  /** Answer a permission a flight in no mission is waiting on. Only the user does this. */
+  answerFlightPermission(cardId: string, answer: PermissionAnswer): Promise<void>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -132,6 +134,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
         `/missions/${encodeURIComponent(id)}/permissions/${encodeURIComponent(cardId)}`,
         answer,
       );
+    },
+    answerFlightPermission: async (cardId, answer) => {
+      await request(conn, 'POST', `/permissions/${encodeURIComponent(cardId)}`, answer);
     },
     prompt: async (flightIds, prompt) =>
       PromptFlightsResponse.parse(

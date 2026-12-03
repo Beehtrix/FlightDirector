@@ -55,8 +55,8 @@ export function boardMcpConfig(url: string) {
 // Seconds. The daemon answers at once; this only bounds a hung daemon.
 const TIMEOUT = 2;
 
-// Seconds. A mission flight's PermissionRequest is held while the user answers on its card in the
-// app (docs/SPEC.md, Flight Director, step 4); Claude Code shows its own prompt meanwhile.
+// Seconds. A flight's PermissionRequest is held while the user answers on its card in the app
+// (docs/SPEC.md, Hook wiring); Claude Code shows its own prompt meanwhile.
 const PERMISSION_TIMEOUT = 600;
 
 // SessionStart does not deliver http hooks, so it posts its stdin with curl. Claude Code runs
@@ -83,10 +83,10 @@ export function hookSettings(url: string, board = false): HookSettings {
     SessionStart: [{ hooks: [{ type: 'command', command: SESSION_START_COMMAND }] }],
   };
   for (const event of HTTP_HOOK_EVENTS) hooks[event] = [{ hooks: [http] }];
-  if (!board) return { hooks };
-  // A mission's flights bring their permission prompts to the user through the mission, so theirs
-  // is held; any other flight's is answered at once with no decision.
+  // Every flight's permission prompt also comes to the user as a card in the app, so this one
+  // hook may wait; the daemon answers every other hook at once.
   hooks.PermissionRequest = [{ hooks: [{ ...http, timeout: PERMISSION_TIMEOUT }] }];
+  if (!board) return { hooks };
   // A member reads and posts to its own constellation's board without a prompt each time.
   return { hooks, permissions: { allow: [`mcp__${BOARD_SERVER}`] } };
 }

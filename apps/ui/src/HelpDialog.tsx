@@ -120,6 +120,14 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 </li>
               ))}
             </ul>
+            <p>
+              When a flight asks for a permission, a card under <strong>Waiting on you</strong> at
+              the top of the flight list shows the whole command, with <strong>Allow</strong> and{' '}
+              <strong>Deny</strong>, so you can answer every flight in one place. Each answer is for
+              that one call. Claude's own prompt stays in the flight's tile, and answering there
+              works too. With the flight list collapsed, a red count on the rail says how many wait.
+              Only you can answer; a mission's flights ask under their mission.
+            </p>
           </Topic>
 
           <Topic id="starting" title="Starting flights">

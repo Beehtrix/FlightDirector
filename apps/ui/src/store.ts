@@ -6,6 +6,7 @@ import type {
   LayoutsState,
   MissionInfo,
   MissionLogEntry,
+  PermissionCard,
   Settings,
   ToolName,
   UpdateStatus,
@@ -42,6 +43,8 @@ interface BoardState {
   missions: MissionInfo[];
   /** Whether the daemon has sent its missions yet; until then a mission not in the list may still exist. */
   missionsKnown: boolean;
+  /** Permissions that flights in no mission are waiting on, as last pushed by the daemon. */
+  permissions: PermissionCard[];
   /** Mission logs read so far, by mission id; live lines are added as they are written. */
   missionLogs: Record<string, MissionLogEntry[]>;
   /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
@@ -67,6 +70,7 @@ export const useBoard = create<BoardState>()(() => ({
   boardNotes: {},
   missions: [],
   missionsKnown: false,
+  permissions: [],
   missionLogs: {},
   disconnected: false,
   daemonError: null,

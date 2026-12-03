@@ -985,6 +985,182 @@ describe('hooks API', () => {
     expect(log.filter((entry) => entry.kind === 'permission')).toEqual([]);
   });
 
+  describe('a flight in no mission (#193)', () => {
+    type Card = { id: string; flightId: string; member: string; summary: string; like?: string };
+    const cards = async (): Promise<Card[]> => (await call('GET', '/permissions')).json();
+    const cardFor = async (summary: string) => {
+      let found: Card | undefined;
+      await vi.waitFor(async () => {
+        found = (await cards()).find((c) => c.summary === summary);
+        expect(found, `no card for ${summary}`).toBeDefined();
+      });
+      return found as Card;
+    };
+    const plain = () => {
+      const flight = registry.create(previous.cwd, { name: 'billing' });
+      const own = hookTokens.get(flight.id) as string;
+      const hook = (body: object) => call('POST', `/hooks/${flight.id}`, body, own);
+      const ask = (command: string) =>
+        hook({
+          hook_event_name: 'PermissionRequest',
+          tool_name: 'Bash',
+          tool_input: { command },
+        }).then((r) => r.json());
+      return { flight, own, hook, ask };
+    };
+
+    it('holds its permission on a card, answered only by the app', async () => {
+      const { flight, own, ask } = plain();
+      const socket = await openSocket();
+      socket.send({ type: 'subscribe-flights' });
+      const pushed = async () => {
+        let msg = await socket.next();
+        while (msg.type !== 'permissions') msg = await socket.next();
+        return msg.permissions;
+      };
+      // Sent on subscribing even when there are none.
+      expect(await pushed()).toEqual([]);
+
+      const held = ask('npm install');
+      const card = await cardFor('npm install');
+      expect(card).toMatchObject({ flightId: flight.id, member: 'billing' });
+      // Never "Allow like this" for a flight in no mission.
+      expect(card.like).toBeUndefined();
+      expect(await pushed()).toEqual([card]);
+      expect(registry.info(flight.id).status).toBe('needs-you');
+      // No mission lists it.
+      expect(await (await call('GET', '/missions')).json()).toEqual([]);
+
+      const answer = (body: object, token = TOKEN) =>
+        call('POST', `/permissions/${card.id}`, body, token);
+      // Not its own token, not another flight's, not a mission's route, and no rule.
+      const other = registry.create(previous.cwd);
+      expect((await answer({ decision: 'allow' }, own)).status).toBe(401);
+      expect((await answer({ decision: 'allow' }, hookTokens.get(other.id) as string)).status).toBe(
+        401,
+      );
+      const viaMission = `/missions/5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b/permissions/${card.id}`;
+      expect((await call('POST', viaMission, { decision: 'allow' })).status).toBe(404);
+      expect((await answer({ decision: 'allow-mission' })).status).toBe(400);
+      expect((await answer({ decision: 'maybe' })).status).toBe(400);
+      expect(await cards()).toEqual([card]);
+      // It has no board either: no MCP tool is served to it at all.
+      const tool = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+      expect((await call('POST', `/mcp/${flight.id}`, tool, own)).status).toBe(404);
+
+      expect((await answer({ decision: 'allow' })).status).toBe(200);
+      expect(await held).toEqual({
+        hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+      });
+      expect(await pushed()).toEqual([]);
+      expect((await answer({ decision: 'allow' })).status).toBe(404);
+      expect((await call('PUT', '/permissions', [])).status).toBe(405);
+
+      // Denied with a reason, which the flight is told.
+      const denied = ask('rm -rf build');
+      const second = await cardFor('rm -rf build');
+      const no = { decision: 'deny', reason: 'Not the build folder.' };
+      expect((await call('POST', `/permissions/${second.id}`, no)).status).toBe(200);
+      expect((await denied).hookSpecificOutput.decision).toEqual({
+        behavior: 'deny',
+        message: 'Not the build folder.',
+      });
+      // The same call again asks again: nothing was remembered.
+      const again = ask('npm install');
+      const third = await cardFor('npm install');
+      expect(third.id).not.toBe(card.id);
+      await call('POST', `/permissions/${third.id}`, { decision: 'deny' });
+      await again;
+      socket.ws.close();
+    });
+
+    it('drops the card when the tile answers first, the turn ends, or the hook goes away', async () => {
+      const { flight, own, hook, ask } = plain();
+      // Answered in the tile: the call runs, and its PostToolUse takes the card.
+      const tile = ask('npm test');
+      await cardFor('npm test');
+      await hook({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'npm test' },
+      });
+      expect(await tile).toEqual({});
+      expect(await cards()).toEqual([]);
+      // Denied in the tile sends no hook for the call: the end of the turn takes the card.
+      const stopped = ask('npm publish');
+      await cardFor('npm publish');
+      await hook({ hook_event_name: 'Stop' });
+      expect(await stopped).toEqual({});
+      expect(await cards()).toEqual([]);
+      // Claude Code stopped waiting on the hook.
+      const gone = new AbortController();
+      const dropped = fetch(`${base}/hooks/${flight.id}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${own}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hook_event_name: 'PermissionRequest',
+          tool_name: 'Bash',
+          tool_input: { command: 'git push' },
+        }),
+        signal: gone.signal,
+      }).catch(() => null);
+      await cardFor('git push');
+      gone.abort();
+      await dropped;
+      await vi.waitFor(async () => expect(await cards()).toEqual([]));
+    });
+
+    it('takes the card with the flight when it exits, and raises none after', async () => {
+      const { flight, ask } = plain();
+      const held = ask('npm install');
+      await cardFor('npm install');
+      expect((await call('POST', `/flights/${flight.id}/stop`)).status).toBe(200);
+      expect(await held).toEqual({});
+      await vi.waitFor(() => expect(registry.info(flight.id).exit).not.toBeNull());
+      expect(await cards()).toEqual([]);
+      // A hook that was on its way when it ended: no decision at once, no card.
+      expect(await ask('npm install')).toEqual({});
+      expect(await cards()).toEqual([]);
+    });
+
+    it('never makes a card of a question to the user', async () => {
+      const { hook } = plain();
+      const question = await hook({
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'AskUserQuestion',
+        tool_input: { questions: [{ question: 'Push now?' }] },
+      });
+      expect(await question.json()).toEqual({});
+      expect(await cards()).toEqual([]);
+    });
+
+    it('offers no tool that answers a permission to a constellation member', async () => {
+      const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+      const member = registry.create(previous.cwd, { constellation, name: 'api' });
+      const own = hookTokens.get(member.id) as string;
+      // In a constellation with no mission: a card of its own, like any flight in no mission.
+      const held = call(
+        'POST',
+        `/hooks/${member.id}`,
+        { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } },
+        own,
+      ).then((r) => r.json());
+      const card = await cardFor('ls');
+      const list = await call(
+        'POST',
+        `/mcp/${member.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+        own,
+      );
+      const names: string[] = (await list.json()).result.tools.map((t: { name: string }) => t.name);
+      expect(names.length).toBeGreaterThan(0);
+      expect(names.filter((n) => /permi|allow|approve|answer/i.test(n))).toEqual([]);
+      expect(await cards()).toEqual([card]);
+      await call('POST', `/permissions/${card.id}`, { decision: 'allow' });
+      expect((await held).hookSpecificOutput.decision.behavior).toBe('allow');
+    });
+  });
+
   it("answers a Director tool that throws as that tool's error, not a broken server", async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     await missions.add({
@@ -1756,6 +1932,8 @@ describe('websocket', () => {
     await socket.next();
     // The missions list arrives even when empty, so a window knows it has been sent.
     expect(await socket.next()).toEqual({ type: 'missions', missions: [] });
+    // So do the permission cards of flights in no mission.
+    expect(await socket.next()).toEqual({ type: 'permissions', permissions: [] });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -1777,7 +1955,7 @@ describe('websocket', () => {
     };
     expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
     let msg = await socket.next();
-    while (msg.type === 'flights' || msg.type === 'missions') msg = await socket.next();
+    while (['flights', 'missions', 'permissions'].includes(msg.type)) msg = await socket.next();
     expect(msg).toMatchObject({
       type: 'board-notes',
       constellationId: constellation.id,

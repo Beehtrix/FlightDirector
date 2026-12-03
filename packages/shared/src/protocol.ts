@@ -271,8 +271,8 @@ export const MissionPhase = z.enum([
 export type MissionPhase = z.infer<typeof MissionPhase>;
 
 /**
- * A permission a mission's flight is waiting on (docs/SPEC.md, Flight Director, step 4): which
- * flight, the tool, what it would do, and Claude's own description. Only the user answers.
+ * A permission a flight is waiting on (docs/SPEC.md, Hook wiring, and Flight Director, step 4):
+ * which flight, the tool, what it would do, and Claude's own description. Only the user answers.
  */
 export const PermissionCard = z.object({
   id: z.string().min(1).max(64),
@@ -288,9 +288,15 @@ export const PermissionCard = z.object({
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;
 
+/** How many cards of flights in no mission one `permissions` message carries. */
+export const MAX_FLIGHT_CARDS = 100;
+
 /** The user's answer on a permission card. */
 export const PermissionAnswer = z.object({
-  /** allow-mission: allow this and calls like it for the rest of the mission. */
+  /**
+   * allow-mission: allow this and calls like it for the rest of the mission. Only for a mission
+   * flight's card: a flight in no mission is allowed one call at a time.
+   */
   decision: z.enum(['allow', 'allow-mission', 'deny']),
   /** For a deny: told to the flight. */
   reason: z.string().trim().max(1000).optional(),
@@ -1000,6 +1006,13 @@ export const ServerMessage = z.discriminatedUnion('type', [
   }),
   // Every mission, on subscribing and whenever one changes (docs/SPEC.md, Flight Director).
   z.object({ type: z.literal('missions'), missions: z.array(MissionInfo).max(200) }),
+  // The permissions that flights in no mission are waiting on, oldest first: on subscribing and
+  // whenever one is asked, answered, or dropped (docs/SPEC.md, Hook wiring). A mission flight's
+  // cards come with its mission.
+  z.object({
+    type: z.literal('permissions'),
+    permissions: z.array(PermissionCard).max(MAX_FLIGHT_CARDS),
+  }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
     type: z.literal('mission-log'),
