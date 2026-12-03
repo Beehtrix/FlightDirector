@@ -190,6 +190,15 @@ describe('applyPreset', () => {
     expect(fake.activePanel?.id).toBe('b');
   });
 
+  it('lays out only the flights given, keeping a mission view (a launch, Show: #234)', () => {
+    const { api, fake } = fakeDock();
+    const [a, b] = [flight('a'), flight('b')];
+    showFlight(api, a);
+    mission(fake, fake.groups[0]);
+    applyPreset(api, 1, [b]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:b`, `${MISSION}:${MISSION}`]]);
+  });
+
   it('gives a mission view the first tile when no flight takes it', () => {
     const { api, fake } = fakeDock();
     mission(fake, undefined);

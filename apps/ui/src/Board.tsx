@@ -406,7 +406,7 @@ export function Board({
       fillEmptyTiles(api, onBoardOnly(started));
       return;
     }
-    api.clear();
+    // applyPreset clears the board itself, keeping any mission view open.
     applyPreset(api, initialPreset(started.length), started);
     built.current = true;
   };
@@ -616,7 +616,6 @@ export function Board({
       // Show: the board is laid out with just these flights, as a launch lays out its own. A
       // preset places live flights only, so the ended ones take the tiles it left empty.
       setListView(false);
-      api.clear();
       applyPreset(api, initialPreset(targets.length), targets);
       showInEmptyTiles(api, targets);
       built.current = true;
