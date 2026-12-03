@@ -349,7 +349,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 
 ## Contributing
 
-The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change.
+The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change.
 
 ## Stack
 

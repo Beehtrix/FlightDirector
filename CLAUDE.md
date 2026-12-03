@@ -1,0 +1,77 @@
+# FlightDirector
+
+Windows-first desktop app for running many Claude Code sessions ("flights") at once, with a status board, flexible tiled terminals, launches (with optional git worktrees), missions led by a Flight Director, and a side panel with a Files view (with a simple editor) and a read-only Git view. Full spec: `docs/SPEC.md`. Read it before any non-trivial change.
+
+## Architecture rules
+
+- **The daemon is the source of truth.** It owns PTYs, flight state, hook events, git queries, and persistence. The UI renders daemon state and sends intents. Never put flight state that must survive a UI reload in the renderer.
+- **UI close must never kill flights.** Only Quit stops the daemon and its PTYs. A stray error in the daemon (an uncaught exception or unhandled rejection once it has started) is logged and told to the board, and the daemon carries on.
+- **All daemon/UI messages are defined once** in `packages/shared` as zod schemas with inferred types. Validate at the boundary on both sides.
+- **No arbitrary command execution** from the API. The daemon only spawns `claude`, writes to existing PTYs, and runs fixed read-only `git`/`gh` queries with argument arrays (never shell strings; `git merge-tree --write-tree` for constellation conflict checks only adds unreachable objects). Its only git writes are `git worktree add` and `git worktree remove` for launches and missions; and when a Flight Director lands a mission the user started and approved, moving the base forward fast-forward only (`git merge --ff-only` in a checkout of it with no uncommitted changes, or `git update-ref` with the old value when it is checked out nowhere) and, once a mission has landed, the user has abandoned it, or its Director failed to start, `git branch -d` on that mission's own branches. Never a push, never a force, never a non-fast-forward move; all fixed argument arrays with validated branch names, with the repo's own git hooks off. A mission's agents may start flights only through `start_member`, for members of a plan the user approved in the app, within its member cap. Its only file writes are the Files view editor's saves (existing text files inside the flight's root, never in `.git`, refused if the file changed since it was read) and, when `git worktree remove` has dropped a mission worktree but could not delete its folder, deleting that folder: only one inside the worktree folder for that repo, no longer listed by git, with no `.git` in it.
+- **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`, and a constellation member's board via `claude --mcp-config <generated file>`.
+- Daemon binds `127.0.0.1` only and requires the per-run token on every request.
+- The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, opening the logs folder or a flight's folder (by flight id), pop-outs, hotkey registration, quitting, updates) go through the preload's small IPC surface, and Electron main validates every message and its sender (only `https://github.com` links are opened).
+- Electron main runs an installer only from the user's builds folder (set through a folder picker in main, never by the page), and only after its size and SHA-512 match `update.json`.
+- Hooks reach the daemon as Claude Code `http` hooks (plus one `curl` command hook for `SessionStart`, which has no `http` support). Hook delivery must never block or break a Claude session, and the generated settings file must never contain the token. Every flight sends `PermissionRequest` (it drives `needs-you`). The one hook that waits is a mission flight's: held (up to 600 seconds) while the user answers its card in the app, with Claude Code's own prompt shown in the tile meanwhile; any other outcome answers it with no decision. Any other flight's is answered at once with no decision. Only the user answers a permission, through the app's own routes; no MCP tool or flight token can.
+- The constellation board is an MCP server in the daemon (`/mcp/<flightId>`), reachable only with that flight's own hook token, read from `${FD_TOKEN}` in the generated MCP config, which must never contain a token. For members it reads flight state and keeps notes in memory. A mission's Director also gets its own tools there (plan, start and steer members, ownership, log, land), listed and answered only for the Director; none can approve a plan or a permission.
+
+## Conventions
+
+- TypeScript strict, ESM, pnpm workspaces. Node 22.12+ (even releases).
+- Windows is the primary target. Use `node:path` for paths, never hardcode `/`. Test path handling with drive letters and spaces.
+- Shell examples and scripts in docs use PowerShell.
+- Biome for lint and format. Vitest for tests.
+- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message.
+- Prefer small, pure functions in the daemon (status transitions, layout math, git output parsing) and unit test them.
+- Status transitions live in one reducer in `packages/daemon`. Do not set flight status anywhere else.
+- Git panel is read-only. Do not add stage/commit/push actions. A mission's landing is the one daemon git write beyond worktrees, with the limits above; the Director's own merges are Claude running git in its own worktree.
+
+## Commands
+
+```powershell
+pnpm install
+pnpm hooks:install   # once per clone: pre-push runs pnpm verify
+pnpm dev             # daemon + ui (vite) + electron; FD_DEV_CWD='C:\a;D:\b' optionally starts flights; $env:FD_PROFILE='dev' runs it beside the installed app with its own data
+.\FlightDirector.cmd # what users double-click: build, then run the built app without vite
+pnpm test            # vitest run
+pnpm lint            # biome check
+pnpm format          # biome check --write
+pnpm typecheck       # tsc --noEmit in every workspace
+pnpm verify          # lint + typecheck + test + build, run before every commit
+pnpm build           # compile every workspace
+pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS); slow, not part of verify
+pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z, package
+pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
+pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
+```
+
+- The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.
+- Workspace packages resolve to their TypeScript source through the `@fd/source` export condition for typecheck, Vite, and Vitest, and to `dist` at runtime. Each package has `tsconfig.json` (typecheck) and `tsconfig.build.json` (emit).
+- Biome does not touch Markdown. Keep doc tables hand-formatted.
+- `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
+- Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `missions.json`, `missions\` (one `.jsonl` log per mission), `window-state.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
+
+## Git
+
+- Work directly on `main`. No feature branches, no pull requests.
+- Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
+- Run `pnpm verify` and make sure it passes before every commit.
+- Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
+
+## CI
+
+- No GitHub Actions while the repo is private. Do not add `.github/workflows/`.
+- CI is local: `pnpm verify` runs lint, typecheck, tests, and build in that order and fails on the first error.
+- A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
+- When the repo goes public, port `pnpm verify` to a GitHub Actions workflow on `windows-latest`.
+
+## Brand
+
+- Follow `docs/BRAND.md`: the wall-of-screens mark, the FLIGHT DIRECTOR wordmark in Bahnschrift, and the Ops Black palette. Red is only for "needs you". No tagline.
+- Brand artwork and icons are generated by `pnpm brand` and `pnpm icons`. Change the scripts, not the output files.
+
+## Writing style for docs and UI copy
+
+- Plain and direct. No emojis. No em dashes.
+- Use the vocabulary from the spec consistently: flight, launch, board, Houston, constellation, Flight Director, mission, member.
