@@ -1,5 +1,6 @@
 import path from 'node:path';
 import {
+  FlightSort,
   GitPanelState,
   LaunchesState,
   LayoutsState,
@@ -121,6 +122,7 @@ export function salvageLayouts(json: unknown): LayoutsState {
         LayoutsState.shape.missionsCollapsed.safeParse({ [e[0]]: e[1] }).success,
     )
     .slice(-MAX_MISSIONS_COLLAPSED);
+  const flightSort = FlightSort.safeParse(o.flightSort);
   return {
     last: last.success ? last.data : null,
     ...(gitPanel.success ? { gitPanel: gitPanel.data } : {}),
@@ -128,6 +130,8 @@ export function salvageLayouts(json: unknown): LayoutsState {
     ...(typeof o.recentOpen === 'boolean' ? { recentOpen: o.recentOpen } : {}),
     ...(typeof o.savedLaunchesOpen === 'boolean' ? { savedLaunchesOpen: o.savedLaunchesOpen } : {}),
     ...(collapsed.length ? { missionsCollapsed: Object.fromEntries(collapsed) } : {}),
+    ...(flightSort.success ? { flightSort: flightSort.data } : {}),
+    ...(typeof o.endedOpen === 'boolean' ? { endedOpen: o.endedOpen } : {}),
     saved,
   };
 }

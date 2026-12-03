@@ -2759,6 +2759,100 @@ body,
   font-weight: 400;
 }
 
+/* The flight list's heading (#203): its sort and filter button at the right, a chip per status
+   under it, and the filter box while it is open. */
+.flights-title {
+  margin-right: auto;
+}
+
+.flight-sort {
+  padding: 1px 2px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 400;
+  border-radius: 4px;
+}
+
+.flight-filter-open {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+}
+
+.flight-filter-open[aria-expanded="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 14px 6px;
+  border: none;
+}
+
+.status-chip {
+  padding: 1px 7px;
+  background: none;
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.status-chip.on {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--fd-select-quiet);
+}
+
+/* Red is for needs you, here too. */
+.status-chip.chip-needs-you {
+  color: var(--red-text);
+  font-weight: 600;
+}
+
+.flight-filter {
+  padding: 0 14px 6px;
+}
+
+.flight-filter input {
+  width: 100%;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+/* Ended flights that are in no mission, under their own heading. */
+.ended-group .section-toggle {
+  padding: 8px 14px 2px;
+  font-weight: 600;
+}
+
+.ended-group .count {
+  font-weight: 400;
+}
+
+.flights-none {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 14px 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* After .sidebar-link, which it also is. */
+.flights-none .sidebar-link {
+  margin: 0;
+  padding: 0;
+}
+
 .flight-list ul.flights {
   flex: 1;
   padding: 2px 0 8px;

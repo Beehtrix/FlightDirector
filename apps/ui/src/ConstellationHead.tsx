@@ -63,7 +63,8 @@ export function ConstellationHead({
   onOpenMission: (missionId: string, name: string) => void;
   /** Whether a mission's group shows only this heading (remembered in layouts.json). */
   collapsed: boolean;
-  onToggleCollapsed: () => void;
+  /** Null while the flight list is filtered: the group is open then, to show what matches. */
+  onToggleCollapsed: (() => void) | null;
   /** Remove an ended mission's exited flights from the list. */
   onCloseMission: (missionId: string) => void;
 }) {
@@ -83,7 +84,7 @@ export function ConstellationHead({
   const runMenu = (id: MissionActionId) => {
     if (!mission) return;
     if (id === 'open') onOpenMission(mission.id, mission.name);
-    else if (id === 'collapse') onToggleCollapsed();
+    else if (id === 'collapse') onToggleCollapsed?.();
     else if (id === 'close') onCloseMission(mission.id);
     else if (confirmAbandon(mission)) {
       missionActions
@@ -115,8 +116,15 @@ export function ConstellationHead({
             className="mission-toggle"
             aria-expanded={!collapsed}
             aria-label={`${mission.name}: ${collapsed ? 'show' : 'hide'} its flights`}
-            title={collapsed ? "Show this mission's flights" : 'Collapse this mission to one line'}
-            onClick={onToggleCollapsed}
+            title={
+              !onToggleCollapsed
+                ? 'Open while the list is filtered'
+                : collapsed
+                  ? "Show this mission's flights"
+                  : 'Collapse this mission to one line'
+            }
+            disabled={!onToggleCollapsed}
+            onClick={onToggleCollapsed ?? undefined}
           />
         )}
         {mission ? (
@@ -174,7 +182,9 @@ export function ConstellationHead({
         <Menu
           anchor={menu.anchor}
           label={`Actions for the mission ${mission.name}`}
-          groups={missionActionGroups(mission, { collapsed, closable })}
+          groups={missionActionGroups(mission, { collapsed, closable }).map((group) =>
+            group.filter((item) => item.id !== 'collapse' || onToggleCollapsed !== null),
+          )}
           onPick={runMenu}
           onClose={menu.close}
         />

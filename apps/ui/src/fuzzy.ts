@@ -26,6 +26,9 @@ export function fuzzyScore(query: string, text: string): number | null {
 /** Order with no query: what wants the user first. */
 const URGENCY: Partial<Record<FlightStatus, number>> = { 'needs-you': 0, done: 1, working: 2 };
 
+/** Where a status comes in that order: needs you, done, working, then the rest. Lower is first. */
+export const urgency = (status: FlightStatus): number => URGENCY[status] ?? 3;
+
 /**
  * Flights for the switcher. With a query, those whose folder name (preferred) or path matches,
  * best first; without one, blocked, then finished, then the rest by name.
@@ -35,8 +38,7 @@ export function rankFlights(flights: readonly FlightInfo[], query: string): Flig
   if (q === '') {
     return [...flights].sort(
       (a, b) =>
-        (URGENCY[a.status] ?? 3) - (URGENCY[b.status] ?? 3) ||
-        flightLabel(a).localeCompare(flightLabel(b)),
+        urgency(a.status) - urgency(b.status) || flightLabel(a).localeCompare(flightLabel(b)),
     );
   }
   const scored: { flight: FlightInfo; score: number }[] = [];

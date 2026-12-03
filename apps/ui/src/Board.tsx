@@ -39,7 +39,6 @@ import { ConstellationHead } from './ConstellationHead';
 import type { DaemonClient } from './client';
 import {
   conflictNote,
-  groupByConstellation,
   mergeLog,
   missionCollapsed,
   missionFlightsToClose,
@@ -62,7 +61,9 @@ import {
   replaceFlightPanel,
   showFlight,
 } from './dock';
+import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { FlightRow } from './FlightRow';
+import { arrangeFlights, type FlightBucket, isFiltered, type ListChoice } from './flightList';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
@@ -137,6 +138,19 @@ export function Board({
   const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
   const missions = useBoard((s) => s.missions);
   const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
+  // The flight list's sort is remembered; its filters last until they are cleared (#203).
+  const flightSort = useBoard((s) => s.layouts.flightSort ?? 'start');
+  const endedOpen = useBoard((s) => s.layouts.endedOpen ?? true);
+  const [statusFilter, setStatusFilter] = useState<FlightBucket | null>(null);
+  const [flightQuery, setFlightQuery] = useState('');
+  const [pointerInList, setPointerInList] = useState(false);
+  const listChoice: ListChoice = { sort: flightSort, query: flightQuery, status: statusFilter };
+  const listFiltered = isFiltered(listChoice);
+  const listing = arrangeFlights(
+    flights,
+    listChoice,
+    useHeldBuckets(flights, pointerInList, `${flightSort}\n${statusFilter}\n${flightQuery}`),
+  );
   // The saved width may come from a wider window; what shows is the width that fits this one.
   const sidebarFitted = sidebarWidth(sidebar.width, useWindowWidth());
   // The width a drag of the sidebar's edge is at, until it ends and is saved.
@@ -436,6 +450,21 @@ export function Board({
     const f = flights.find((x) => x.id === id);
     return f ? flightLabel(f) : id;
   };
+  const flightRow = (f: FlightInfo) => (
+    <FlightRow
+      key={f.id}
+      flight={f}
+      api={api}
+      client={client}
+      onRemoveWorktree={onRemoveWorktree}
+      onStop={onStop}
+      onResume={onResumeExited}
+      onRestart={onRestartExited}
+      onClose={onCloseFlight}
+      overlap={overlapNote(overlapsBesideConflicts(overlaps.get(f.id), f), nameOf)}
+      conflict={conflictNote(f, nameOf)}
+    />
+  );
   // Close several exited flights at once, asking first about unsaved file tabs and worktrees.
   const closeExited = async (closing: FlightInfo[], what: string) => {
     if (!confirmCloseTabs(closing)) return;
@@ -610,55 +639,93 @@ export function Board({
                         setLaunchOpen(true);
                       }}
                     />
-                    <div className="section-label">
-                      Flights{' '}
-                      {flights.length > 0 && <span className="count">{flights.length}</span>}
-                    </div>
-                    <ul className="flights">
-                      {groupByConstellation(flights).map((g) => {
-                        const rows = g.flights.map((f) => (
-                          <FlightRow
-                            key={f.id}
-                            flight={f}
-                            api={api}
-                            client={client}
-                            onRemoveWorktree={onRemoveWorktree}
-                            onStop={onStop}
-                            onResume={onResumeExited}
-                            onRestart={onRestartExited}
-                            onClose={onCloseFlight}
-                            overlap={overlapNote(
-                              overlapsBesideConflicts(overlaps.get(f.id), f),
-                              nameOf,
-                            )}
-                            conflict={conflictNote(f, nameOf)}
-                          />
-                        ));
-                        if (!g.constellation) return rows;
-                        const groupId = g.constellation.id;
-                        const mission = missions.find((m) => m.id === groupId);
+                    <FlightListHead
+                      flights={flights}
+                      choice={listChoice}
+                      onSort={(flightSort) =>
+                        saveLayouts({ ...useBoard.getState().layouts, flightSort })
+                      }
+                      onStatus={setStatusFilter}
+                      onQuery={setFlightQuery}
+                    />
+                    {/* While the pointer is over the list, no change of status moves a row. */}
+                    <ul
+                      className="flights"
+                      onPointerEnter={() => setPointerInList(true)}
+                      onPointerLeave={() => setPointerInList(false)}
+                    >
+                      {listing.entries.map((entry) => {
+                        if (!entry.group) return flightRow(entry.flight);
+                        const { constellation, base, flights: members } = entry.group;
+                        const mission = missions.find((m) => m.id === constellation.id);
+                        // A filter shows the flights it matches, in a collapsed mission too.
                         const collapsed =
-                          mission !== undefined && missionCollapsed(missionsCollapsed, mission);
+                          !listFiltered &&
+                          mission !== undefined &&
+                          missionCollapsed(missionsCollapsed, mission);
                         return (
-                          <li key={g.constellation.id} className="constellation">
+                          <li key={constellation.id} className="constellation">
                             <ConstellationHead
                               onApprovePlan={approvePlan}
                               onChangePlan={actions.changePlan}
                               onAnswerPermission={actions.answerPermission}
                               onOpenMission={openMissionView}
-                              constellation={g.constellation}
-                              base={g.base}
-                              members={g.flights}
+                              constellation={constellation}
+                              base={base}
+                              members={members}
                               overlaps={overlaps}
                               collapsed={collapsed}
-                              onToggleCollapsed={() => toggleMission(groupId)}
+                              onToggleCollapsed={
+                                listFiltered ? null : () => toggleMission(constellation.id)
+                              }
                               onCloseMission={closeMission}
                             />
-                            {!collapsed && <ul>{rows}</ul>}
+                            {!collapsed && <ul>{entry.shown.map(flightRow)}</ul>}
                           </li>
                         );
                       })}
+                      {listing.ended.length > 0 && (
+                        <li className="ended-group">
+                          <button
+                            type="button"
+                            className="control-label section-toggle"
+                            aria-expanded={endedOpen || listFiltered}
+                            disabled={listFiltered}
+                            title={
+                              listFiltered
+                                ? 'Open while the list is filtered'
+                                : endedOpen
+                                  ? 'Hide the flights that have ended'
+                                  : 'Show the flights that have ended'
+                            }
+                            onClick={() =>
+                              saveLayouts({
+                                ...useBoard.getState().layouts,
+                                endedOpen: !endedOpen,
+                              })
+                            }
+                          >
+                            Ended <span className="count">{listing.ended.length}</span>
+                          </button>
+                          {(endedOpen || listFiltered) && <ul>{listing.ended.map(flightRow)}</ul>}
+                        </li>
+                      )}
                     </ul>
+                    {listFiltered && listing.entries.length + listing.ended.length === 0 && (
+                      <p className="flights-none">
+                        No flight matches.
+                        <button
+                          type="button"
+                          className="sidebar-link"
+                          onClick={() => {
+                            setStatusFilter(null);
+                            setFlightQuery('');
+                          }}
+                        >
+                          Show all
+                        </button>
+                      </p>
+                    )}
                     {exited.length > 0 && (
                       <button
                         type="button"

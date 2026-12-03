@@ -865,6 +865,13 @@ export const SidebarState = z.object({
 });
 export type SidebarState = z.infer<typeof SidebarState>;
 
+/**
+ * How the sidebar orders its flights: as they started, or by status (needs you, done, working,
+ * idle, ended last).
+ */
+export const FlightSort = z.enum(['start', 'status']);
+export type FlightSort = z.infer<typeof FlightSort>;
+
 /** The most saved layouts layouts.json holds. */
 export const MAX_SAVED_LAYOUTS = 50;
 /** What must differ between saved layouts' names: the names themselves, case included. */
@@ -894,6 +901,10 @@ export const LayoutsState = z.object({
       message: 'too many missions',
     })
     .optional(),
+  /** How the sidebar orders its flights; missing means as they started. */
+  flightSort: FlightSort.optional(),
+  /** Whether the sidebar's Ended group is open; missing means open. */
+  endedOpen: z.boolean().optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(MAX_SAVED_LAYOUTS)

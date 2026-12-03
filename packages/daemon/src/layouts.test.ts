@@ -210,6 +210,15 @@ describe('salvage', () => {
     );
   });
 
+  it("keeps the flight list's sort and its Ended group's open state, when valid", () => {
+    const out = salvageLayouts({ saved: 'x', flightSort: 'status', endedOpen: false });
+    expect(out.flightSort).toBe('status');
+    expect(out.endedOpen).toBe(false);
+    const bad = salvageLayouts({ saved: 'x', flightSort: 'name', endedOpen: 'no' });
+    expect(bad).not.toHaveProperty('flightSort');
+    expect(bad).not.toHaveProperty('endedOpen');
+  });
+
   it('keeps the missions collapsed in the sidebar, dropping entries that are not valid', () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     const out = salvageLayouts({
