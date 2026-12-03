@@ -57,6 +57,18 @@ describe('closedText', () => {
       closedText([flight('api', { worktree: tree }), flight('web', { worktree: tree }), docs]),
     ).toBe('Closed 3 flights. 2 worktrees stay.');
   });
+
+  it('does not say an ended mission’s worktrees stay: the daemon is removing them', () => {
+    const member = (id: string, mission: string) =>
+      flight(id, { worktree: tree, constellation: { id: mission, name: mission } });
+    const crew = [member('api', 'm1'), member('web', 'm1')];
+    expect(closedText(crew, ['m1'])).toBe('Closed 2 flights.');
+    // A mission still going keeps its worktrees, and so does a flight in no mission.
+    expect(closedText(crew, ['m2'])).toBe('Closed 2 flights. 2 worktrees stay.');
+    expect(closedText([...crew, flight('docs', { worktree: tree })], ['m1'])).toBe(
+      'Closed 3 flights. 1 worktree stays.',
+    );
+  });
 });
 
 describe('close with Undo', () => {

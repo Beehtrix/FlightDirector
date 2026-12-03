@@ -30,9 +30,15 @@ export interface CloseState {
 const shown = (all: FlightInfo[], hidden: readonly string[]): FlightInfo[] =>
   hidden.length === 0 ? all : all.filter((f) => !hidden.includes(f.id));
 
-/** What the Undo line says for these flights, and whether worktrees stay on disk. */
-export function closedText(closing: readonly FlightInfo[]): string {
-  const trees = closing.filter((f) => f.worktree && !f.worktreeRemoved).length;
+/**
+ * What the Undo line says for these flights, and whether worktrees stay on disk. `ended` holds the
+ * ids of the missions that landed or were abandoned: the daemon removes their worktrees itself,
+ * a moment after their flights stop, so the line does not say that those stay.
+ */
+export function closedText(closing: readonly FlightInfo[], ended: readonly string[] = []): string {
+  const trees = closing.filter(
+    (f) => f.worktree && !f.worktreeRemoved && !ended.includes(f.constellation?.id ?? ''),
+  ).length;
   const [only] = closing;
   if (closing.length === 1 && only) {
     return `Closed ${flightLabel(only)}.${trees ? ' Its worktree stays.' : ''}`;
@@ -55,7 +61,11 @@ export function flightsPushed(s: CloseState, all: FlightInfo[]): CloseState {
 }
 
 /** Close these flights in the app: they are hidden at once, and Undo is offered for them. */
-export function closeHidden(s: CloseState, closing: readonly FlightInfo[]): CloseState {
+export function closeHidden(
+  s: CloseState,
+  closing: readonly FlightInfo[],
+  ended: readonly string[] = [],
+): CloseState {
   const ids = closing.map((f) => f.id).filter((id) => !s.hidden.includes(id));
   if (ids.length === 0) return s;
   const hidden = [...s.hidden, ...ids];
@@ -63,7 +73,13 @@ export function closeHidden(s: CloseState, closing: readonly FlightInfo[]): Clos
     ...s,
     hidden,
     flights: shown(s.everyFlight, hidden),
-    undo: { ids, text: closedText(closing.filter((f) => ids.includes(f.id))) },
+    undo: {
+      ids,
+      text: closedText(
+        closing.filter((f) => ids.includes(f.id)),
+        ended,
+      ),
+    },
   };
 }
 

@@ -48,15 +48,12 @@ export function Switcher({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       pick(results[index]);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
     }
   };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the dimmed backdrop closes the dialog; Esc does the same from the keyboard
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc in the input closes it
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc anywhere in the dialog closes it
     <div className="switcher-backdrop" onClick={onClose}>
       <div
         ref={dialog}
@@ -66,7 +63,14 @@ export function Switcher({
         aria-modal="true"
         aria-label="Go to flight"
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          // On the dialog, not the input: a click on a row or the box moves focus off the input.
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            onClose();
+          }
+        }}
       >
         <input
           ref={input}

@@ -138,7 +138,7 @@ export function MissionPanel({
                   title={
                     m.flight
                       ? `Show ${m.name} on the board`
-                      : closed
+                      : closed || m.state === 'closed'
                         ? `${m.name} has no flight in the flight list any more`
                         : `${m.name} has not started yet`
                   }

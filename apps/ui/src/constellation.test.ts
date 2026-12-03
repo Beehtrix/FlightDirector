@@ -173,6 +173,15 @@ describe('the mission view', () => {
     ]);
   });
 
+  it('says a member whose flight was closed is closed, not that it never started', () => {
+    const mission = {
+      plan: { summary: '', members: ['api', 'web'].map((name) => ({ name, task: '', owns: [] })) },
+      started: [{ name: 'api', flightId: 'a' }],
+      owners: [],
+    } as unknown as Parameters<typeof crewRows>[0];
+    expect(crewRows(mission, []).map((r) => r.state)).toEqual(['closed', 'not started']);
+  });
+
   it('shows a member as setting up until its first edit, never as a stall', () => {
     const mission = {
       plan: {

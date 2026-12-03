@@ -44,6 +44,7 @@ import {
   mergeLog,
   missionCollapsed,
   missionFlightsToClose,
+  missionOver,
   overlapNote,
   overlapsBesideConflicts,
   pastMissions,
@@ -532,7 +533,13 @@ export function Board({
       if (panel) closedTiles.current.set(f.id, panel.group);
       if (api) removeFlightPanels(api, f.id);
     }
-    useBoard.setState((s) => closeHidden(s, closing));
+    useBoard.setState((s) =>
+      closeHidden(
+        s,
+        closing,
+        s.missions.filter(missionOver).map((m) => m.id),
+      ),
+    );
     if (fromList) listKeys.focus();
   };
   const undoClose = () => {

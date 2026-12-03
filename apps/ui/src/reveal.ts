@@ -1,6 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { showFlight } from './dock';
+import { showFlight, vacateFlightTile } from './dock';
 import { flightLabel } from './layout';
 import { useBoard } from './store';
 
@@ -20,9 +20,8 @@ export function revealFlight(
   else if (api) showFlight(api, flight, target);
 }
 
-/** Move a flight into its own window; its tile leaves the board. */
+/** Move a flight into its own window; its tile stays, empty, for when that window closes. */
 export function popOut(api: DockviewApi | null, flight: FlightInfo): void {
-  const panel = api?.getPanel(flight.id);
-  if (api && panel) api.removePanel(panel);
+  if (api) vacateFlightTile(api, flight.id);
   void window.fd.popout(flight.id, flightLabel(flight));
 }

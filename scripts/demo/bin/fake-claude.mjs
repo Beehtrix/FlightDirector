@@ -275,9 +275,11 @@ async function run(prompt) {
       ? await directorRun(prompt)
       : await taskRun(prompt, runs === 1 ? scenario : scenarios.followup);
   out(`\r\n${c.green('●')} ${summary}\r\n\r\n`);
-  await hook({ hook_event_name: 'Stop', last_assistant_message: summary });
+  // Ready for input before Stop is posted: the daemon types a waiting note (a plan approved while
+  // this turn ran) the moment the turn ends, which is before the hook's answer comes back.
   promptLine();
   busy = false;
+  await hook({ hook_event_name: 'Stop', last_assistant_message: summary });
 }
 
 // Typed input: a bracketed paste from the daemon, or keys from the tile. Enter submits. Like

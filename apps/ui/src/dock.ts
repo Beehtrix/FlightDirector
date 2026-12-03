@@ -116,7 +116,28 @@ export function removeFlightPanels(api: DockviewApi, flightId: string): void {
   }
 }
 
-/** Rebuild the board as a preset grid, keeping visible flights and filling with hidden ones. */
+/**
+ * A flight leaves its tile for a window of its own. A tile left with nothing in it gets an empty
+ * panel, so the layout keeps its shape and the flight has a tile to come back to when that window
+ * closes. Its diff and file tabs stay where they are.
+ */
+export function vacateFlightTile(api: DockviewApi, flightId: string): void {
+  const panel = api.getPanel(flightId);
+  if (!panel) return;
+  if (panel.group.panels.length === 1) {
+    api.addPanel({
+      ...emptyPanelOptions(),
+      position: { referenceGroup: panel.group, direction: 'within' },
+    });
+  }
+  api.removePanel(panel);
+}
+
+/**
+ * Rebuild the board as a preset grid, keeping visible flights and filling with hidden ones. Mission
+ * views belong to no flight, so they are kept too, as tabs of the first tile: in front there if one
+ * was the tab in use, behind the tile's flight otherwise.
+ */
 export function applyPreset(
   api: DockviewApi,
   preset: Preset,
@@ -124,6 +145,10 @@ export function applyPreset(
 ): void {
   const slots = assignSlots(preset, visibleFlights(api), flights);
   const byId = new Map(flights.map((f) => [f.id, f]));
+  const inUse = api.activePanel;
+  const missions = api.panels
+    .filter((p) => p.api.component === MISSION)
+    .map((p) => ({ id: p.id, title: p.title, params: p.params, front: p === inUse }));
   api.clear();
 
   const panels: IDockviewPanel[] = [];
@@ -142,7 +167,24 @@ export function applyPreset(
   for (const panel of panels) {
     panel.group.api.setSize({ width: api.width / cols, height: api.height / rows });
   }
-  panels[0]?.api.setActive();
+  const first = panels[0];
+  if (!first) return;
+  // With no flight for the first tile, a mission view takes the placeholder's place.
+  const placeholder = first.api.component === EMPTY;
+  let front = placeholder ? undefined : first;
+  for (const mission of missions) {
+    const panel = api.addPanel({
+      id: mission.id,
+      component: MISSION,
+      ...(mission.title === undefined ? {} : { title: mission.title }),
+      ...(mission.params === undefined ? {} : { params: mission.params }),
+      position: { referencePanel: first, direction: 'within' },
+    });
+    if (mission.front || !front) front = panel;
+  }
+  if (placeholder && missions.length > 0) api.removePanel(first);
+  // dockview activates every panel it adds, so the tab to end on is set last.
+  (front ?? first).api.setActive();
 }
 
 const DIRECTION: Record<Position, Direction> = {

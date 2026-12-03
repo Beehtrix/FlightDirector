@@ -225,8 +225,8 @@ export interface CrewRow {
   owns: string[];
   flight: FlightInfo | null;
   /**
-   * In words: not started, setting up (in a turn, with no file edited and no commit seen yet), or
-   * the flight's status.
+   * In words: not started, closed (it started, and its flight has left the flight list), setting
+   * up (in a turn, with no file edited and no commit seen yet), or the flight's status.
    */
   state: string;
 }
@@ -242,7 +242,10 @@ export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): 
     const ids = mission.started.filter((s) => sameName(s.name, m.name)).map((s) => s.flightId);
     const flight = [...flights].reverse().find((f) => ids.includes(f.id)) ?? null;
     const state = !flight
-      ? 'not started'
+      ? // A member that started and has no flight left was closed: it did start.
+        ids.length > 0
+        ? 'closed'
+        : 'not started'
       : flight.exit
         ? flight.stopped
           ? 'stopped'

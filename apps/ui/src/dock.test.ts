@@ -2,22 +2,26 @@ import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { describe, expect, it } from 'vitest';
 import {
+  applyPreset,
   DIFF,
   EMPTY,
   FILE,
   FLIGHT,
   fillEmptyTiles,
   flightPanels,
+  MISSION,
   openFile,
   removeFlightPanels,
   replaceFlightPanel,
   showFlight,
   showInEmptyTiles,
+  vacateFlightTile,
 } from './dock';
 
 /** The subset of dockview the dock helpers use, in memory: groups of panels, one active each. */
 interface FakePanel {
   id: string;
+  title?: string;
   params?: object;
   group: FakeGroup;
   api: {
@@ -30,11 +34,13 @@ interface FakePanel {
 interface FakeGroup {
   panels: FakePanel[];
   activePanel: FakePanel | undefined;
+  api: { setSize(size: object): void };
 }
 
 interface AddOptions {
   id: string;
   component: string;
+  title?: string;
   params?: object;
   position?: { referenceGroup?: FakeGroup; referencePanel?: FakePanel; direction?: string };
 }
@@ -45,7 +51,11 @@ function fakeDock() {
   const activated: string[] = [];
 
   const newGroup = (): FakeGroup => {
-    const group: FakeGroup = { panels: [], activePanel: undefined };
+    const group: FakeGroup = {
+      panels: [],
+      activePanel: undefined,
+      api: { setSize: () => undefined },
+    };
     groups.push(group);
     return group;
   };
@@ -78,10 +88,17 @@ function fakeDock() {
     get activePanel() {
       return activeGroup?.activePanel;
     },
+    width: 1200,
+    height: 800,
+    clear: () => {
+      groups.length = 0;
+      activeGroup = undefined;
+    },
     getPanel: (id: string) => api.panels.find((p) => p.id === id),
     addPanel: (options: AddOptions) => {
       const panel: FakePanel = {
         id: options.id,
+        title: options.title,
         params: options.params,
         group: undefined as unknown as FakeGroup,
         api: {
@@ -134,6 +151,80 @@ const flight = (id: string, exited = false): FlightInfo => ({
 
 const components = (fake: ReturnType<typeof fakeDock>['fake']) =>
   fake.groups.map((g) => g.panels.map((p) => `${p.api.component}:${p.id.split(':')[0]}`));
+
+describe('applyPreset', () => {
+  const mission = (fake: ReturnType<typeof fakeDock>['fake'], group: unknown) =>
+    fake.addPanel({
+      id: `${MISSION}:m1`,
+      component: MISSION,
+      title: 'Mission: Refunds',
+      params: { missionId: 'm1' },
+      position: { referenceGroup: group as never, direction: 'within' },
+    });
+
+  it('keeps a mission view that was the tab in use, in front of the first tile', () => {
+    const { api, fake } = fakeDock();
+    const a = flight('a');
+    showFlight(api, a);
+    mission(fake, fake.groups[0]);
+    applyPreset(api, 1, [a]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`, `${MISSION}:${MISSION}`]]);
+    const kept = fake.getPanel(`${MISSION}:m1`);
+    expect(kept).toMatchObject({ title: 'Mission: Refunds', params: { missionId: 'm1' } });
+    expect(fake.activePanel).toBe(kept);
+  });
+
+  it('keeps a mission view behind the flight when a flight was in use', () => {
+    const { api, fake } = fakeDock();
+    const [a, b] = [flight('a'), flight('b')];
+    showFlight(api, a);
+    mission(fake, fake.groups[0]);
+    showFlight(api, b, { group: undefined, position: 'right' });
+    applyPreset(api, 4, [a, b]);
+    expect(components(fake)).toEqual([
+      [`${FLIGHT}:b`, `${MISSION}:${MISSION}`],
+      [`${FLIGHT}:a`],
+      [`${EMPTY}:${EMPTY}`],
+      [`${EMPTY}:${EMPTY}`],
+    ]);
+    expect(fake.activePanel?.id).toBe('b');
+  });
+
+  it('gives a mission view the first tile when no flight takes it', () => {
+    const { api, fake } = fakeDock();
+    mission(fake, undefined);
+    applyPreset(api, 2, []);
+    expect(components(fake)).toEqual([[`${MISSION}:${MISSION}`], [`${EMPTY}:${EMPTY}`]]);
+    expect(fake.activePanel?.id).toBe(`${MISSION}:m1`);
+  });
+});
+
+describe('vacateFlightTile', () => {
+  it('leaves an empty tile where a popped-out flight was, for it to come back to', () => {
+    const { api, fake } = fakeDock();
+    const [a, b] = [flight('a'), flight('b')];
+    showFlight(api, a);
+    showFlight(api, b, { group: undefined, position: 'right' });
+    vacateFlightTile(api, 'a');
+    expect(components(fake)).toEqual([[`${EMPTY}:${EMPTY}`], [`${FLIGHT}:b`]]);
+    // Its window closed: the flight is new to the tiles again, and takes the tile it left.
+    fillEmptyTiles(api, [a]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`], [`${FLIGHT}:b`]]);
+  });
+
+  it("keeps the flight's diff tab, and adds no placeholder beside it", () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('a'));
+    fake.addPanel({
+      id: `${DIFF}:1`,
+      component: DIFF,
+      params: { flightId: 'a' },
+      position: { referenceGroup: fake.groups[0], direction: 'within' },
+    });
+    vacateFlightTile(api, 'a');
+    expect(components(fake)).toEqual([[`${DIFF}:${DIFF}`]]);
+  });
+});
 
 describe('showFlight', () => {
   it('only activates a flight that is already on the board', () => {

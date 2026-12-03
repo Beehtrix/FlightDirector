@@ -2364,11 +2364,23 @@ body,
 
 .settings {
   width: min(520px, 92vw);
+  /* Under the backdrop's 12vh: taller than the window, it scrolls instead of running off it. */
+  max-height: 86vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface-1);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
   outline: none;
+}
+
+/* The heading, with Close, stays in reach while the dialog scrolls. */
+.settings > .hotkeys-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-1);
 }
 
 /* Launch dialog */
@@ -3105,11 +3117,20 @@ body,
   align-self: center;
 }
 
-/* After .sidebar-link, which it also is. */
+/* After .sidebar-link, which it also is. Shown while the heading is pointed at or holds focus, as
+   a flight row's actions are: the rest of the time the mission's name and phase have its room
+   (at the default width it left the name about eight characters and the phase none). The "more"
+   menu beside it has Close mission too. */
 .constellation-head .mission-close {
+  display: none;
   flex: none;
   margin: 0;
   padding: 0;
+}
+
+.constellation-head:hover .mission-close,
+.constellation-head:focus-within .mission-close {
+  display: inline;
 }
 
 .flight-list li.constellation > ul {
