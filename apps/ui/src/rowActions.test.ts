@@ -1,6 +1,11 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { directFlightActions, flightActionGroups, missionActionGroups } from './rowActions';
+import {
+  directFlightActions,
+  flightActionGroups,
+  missionActionGroups,
+  shortcutAction,
+} from './rowActions';
 
 const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
   id: 'f1',
@@ -90,6 +95,24 @@ describe('directFlightActions', () => {
     expect(direct(flight({ exit, hasConversation: true, sessionId: 's1' }))).toEqual(['resume']);
     expect(direct(flight({ exit }))).toEqual(['restart']);
     expect(direct(flight({ exit, worktree, worktreeRemoved: true }))).toEqual([]);
+  });
+});
+
+describe('shortcutAction', () => {
+  it('renames with F2, unless the flight is in a mission', () => {
+    expect(shortcutAction(flightActionGroups(flight(), loose), 'F2')).toBe('rename');
+    expect(
+      shortcutAction(flightActionGroups(flight(), { popped: false, inMission: true }), 'F2'),
+    ).toBeNull();
+  });
+
+  it('closes with Delete only a flight that has ended', () => {
+    expect(shortcutAction(flightActionGroups(flight({ exit }), loose), 'Delete')).toBe('close');
+    expect(shortcutAction(flightActionGroups(flight(), loose), 'Delete')).toBeNull();
+  });
+
+  it('has no other keys', () => {
+    expect(shortcutAction(flightActionGroups(flight({ exit }), loose), 'Backspace')).toBeNull();
   });
 });
 

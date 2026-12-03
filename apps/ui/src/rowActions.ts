@@ -107,6 +107,18 @@ export function directFlightActions(
   return groups.flat().filter((a) => DIRECT.includes(a.id));
 }
 
+/**
+ * The action a key runs on a focused flight row (#205), when the flight offers it: F2 renames,
+ * and Delete closes a flight that has ended.
+ */
+export function shortcutAction(
+  groups: readonly MenuItem<FlightActionId>[][],
+  key: string,
+): FlightActionId | null {
+  const id = key === 'F2' ? 'rename' : key === 'Delete' ? 'close' : null;
+  return id !== null && groups.flat().some((a) => a.id === id) ? id : null;
+}
+
 export type MissionActionId = 'open' | 'collapse' | 'abandon' | 'close';
 
 /**

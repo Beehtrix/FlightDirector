@@ -66,6 +66,7 @@ function head(over: Partial<Props> = {}, missions: MissionInfo[] = [mission()]) 
     collapsed: false,
     onToggleCollapsed: vi.fn(),
     onCloseMission: vi.fn(),
+    tabStop: false,
     ...over,
   };
   render(<ConstellationHead {...props} />);
@@ -151,6 +152,25 @@ describe('ConstellationHead', () => {
     );
     click(find('.mission-close'));
     expect(props.onCloseMission).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  it("makes a mission's name the heading's only tab stop, and names it with its phase", () => {
+    head({ tabStop: true });
+    const name = find('.mission-open');
+    expect(name.tabIndex).toBe(0);
+    expect(name.dataset.row).toBe(`mission:${ID}`);
+    expect(name.getAttribute('aria-label')).toBe(
+      'Mission Checkout, The crew is working, 2 flights, expanded',
+    );
+    const stops = [...document.querySelectorAll<HTMLElement>('.constellation-head button')].filter(
+      (b) => b.tabIndex === 0,
+    );
+    expect(stops).toEqual([name]);
+  });
+
+  it('leaves the tab stop to another row of the list', () => {
+    head();
+    expect(find('.mission-open').tabIndex).toBe(-1);
   });
 
   it('shows a constellation without a mission as a plain heading', () => {

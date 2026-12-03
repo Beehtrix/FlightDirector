@@ -1,7 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { rowDetail, rowStatus } from './rowText';
+import { rowDetail, rowName, rowStatus } from './rowText';
 
 const MIN = 60_000;
+
+describe('rowName', () => {
+  const now = 100 * MIN;
+  const base = {
+    name: null,
+    cwd: 'C:\\Users\\Jane Doe\\work\\billing',
+    status: 'needs-you' as const,
+    statusSince: now - 12 * MIN,
+    exit: null,
+    stopped: false,
+    muted: false,
+    notice: 'Claude needs your permission to use Bash',
+    worktree: null,
+  };
+
+  it('names the flight, then its status and the time in it, what it asks, and where it is', () => {
+    expect(rowName(base, { now, placement: 'tab' })).toBe(
+      'billing, needs you for 12 min, Claude needs your permission to use Bash, in a tab',
+    );
+  });
+
+  it('adds the Director, muted, the notes, and the branch', () => {
+    expect(
+      rowName(
+        {
+          ...base,
+          name: 'Lead',
+          role: 'director',
+          status: 'working',
+          muted: true,
+          worktree: { path: 'C:\\wt\\lead', branch: 'flight/lead', repo: 'C:\\repo' },
+        },
+        { now, placement: 'shown', notes: ['Shares api.ts with web'] },
+      ),
+    ).toBe(
+      'Lead, Director, working for 12 min, muted, Shares api.ts with web, branch flight/lead, shown',
+    );
+  });
+
+  it('says how an ended flight ended', () => {
+    expect(
+      rowName(
+        { ...base, status: 'exited', exit: { exitCode: 0 }, stopped: true, notice: null },
+        { now, placement: 'hidden' },
+      ),
+    ).toBe('billing, stopped for 12 min, hidden');
+    expect(
+      rowName(
+        { ...base, status: 'error', exit: { exitCode: 1 }, notice: null },
+        { now, placement: 'hidden' },
+      ),
+    ).toBe('billing, error (code 1) for 12 min, hidden');
+  });
+});
 
 describe('rowStatus', () => {
   const now = 100 * MIN;

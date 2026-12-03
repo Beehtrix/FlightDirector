@@ -64,7 +64,17 @@ import {
 } from './dock';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { FlightRow } from './FlightRow';
-import { arrangeFlights, type FlightBucket, isFiltered, type ListChoice } from './flightList';
+import {
+  arrangeFlights,
+  ENDED_ROW,
+  type FlightBucket,
+  flightRowKey,
+  isFiltered,
+  type ListChoice,
+  listRows,
+  missionOfRow,
+  missionRowKey,
+} from './flightList';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
@@ -72,6 +82,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
+import { useListKeys } from './listKeys';
 import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
 import { PermissionCards } from './PermissionCards';
@@ -155,6 +166,24 @@ export function Board({
     flights,
     listChoice,
     useHeldBuckets(flights, pointerInList, `${flightSort}\n${statusFilter}\n${flightQuery}`),
+  );
+  // Whether a constellation is a mission, and if so whether its group shows. A filter shows the
+  // flights it matches, in a collapsed mission too.
+  const missionGroup = (constellationId: string) => {
+    const mission = missions.find((m) => m.id === constellationId);
+    if (!mission) return null;
+    return !listFiltered && missionCollapsed(missionsCollapsed, mission) ? 'collapsed' : 'open';
+  };
+  // The list's keys (#205): arrows between rows, one tab stop, Left and Right on a heading.
+  const listKeys = useListKeys(
+    listRows(listing, { mission: missionGroup, endedOpen, filtered: listFiltered }),
+    (key) => {
+      const missionId = missionOfRow(key);
+      if (missionId !== null) toggleMission(missionId);
+      else if (key === ENDED_ROW) {
+        saveLayouts({ ...useBoard.getState().layouts, endedOpen: !endedOpen });
+      }
+    },
   );
   // The saved width may come from a wider window; what shows is the width that fits this one.
   const sidebarFitted = sidebarWidth(sidebar.width, useWindowWidth());
@@ -270,6 +299,21 @@ export function Board({
     refocusSidebarToggle.current = false;
     el.focus();
   };
+  // The flight list hotkey: focus goes to the list's row, once the list shows if it was a rail.
+  const focusListPending = useRef(false);
+  const focusFlightList = () => {
+    if (!(useBoard.getState().layouts.sidebar ?? SIDEBAR_DEFAULT).collapsed) {
+      listKeys.focus();
+      return;
+    }
+    focusListPending.current = true;
+    toggleSidebar();
+  };
+  useEffect(() => {
+    if (!focusListPending.current || sidebar.collapsed) return;
+    focusListPending.current = false;
+    listKeys.focus();
+  });
 
   useInAppHotkeys(
     {
@@ -280,6 +324,7 @@ export function Board({
       gitPanel: togglePanel,
       filesPanel: () => showView('files'),
       sidebar: () => toggleSidebar(),
+      flightList: focusFlightList,
       quit: () => window.fd.quit(),
       preset1: () => preset(1),
       preset2: () => preset(2),
@@ -426,8 +471,12 @@ export function Board({
     replaceExited(flight, actions.restart, 'start the flight again');
 
   const closeFlight = async (flight: FlightInfo) => {
+    // Closed from the list (Delete on its row), focus stays in the list: taking the flight's tile
+    // away moves focus to the tile that shows next.
+    const fromList = listKeys.list.current?.contains(document.activeElement) ?? false;
     await actions.close(flight.id);
     if (api) removeFlightPanels(api, flight.id);
+    if (fromList) listKeys.focus();
   };
 
   // Closing takes the flight's file tabs with it, so ask first if any has unsaved edits.
@@ -466,6 +515,8 @@ export function Board({
       onResume={onResumeExited}
       onRestart={onRestartExited}
       onClose={onCloseFlight}
+      rowKey={flightRowKey(f.id)}
+      tabStop={listKeys.tabStop === flightRowKey(f.id)}
       overlap={overlapNote(overlapsBesideConflicts(overlaps.get(f.id), f), nameOf)}
       conflict={conflictNote(f, nameOf)}
     />
@@ -683,18 +734,17 @@ export function Board({
                     {/* While the pointer is over the list, no change of status moves a row. */}
                     <ul
                       className="flights"
+                      ref={listKeys.list}
                       onPointerEnter={() => setPointerInList(true)}
                       onPointerLeave={() => setPointerInList(false)}
+                      onKeyDown={listKeys.onKeyDown}
+                      onFocus={listKeys.onFocus}
+                      onBlur={listKeys.onBlur}
                     >
                       {listing.entries.map((entry) => {
                         if (!entry.group) return flightRow(entry.flight);
                         const { constellation, base, flights: members } = entry.group;
-                        const mission = missions.find((m) => m.id === constellation.id);
-                        // A filter shows the flights it matches, in a collapsed mission too.
-                        const collapsed =
-                          !listFiltered &&
-                          mission !== undefined &&
-                          missionCollapsed(missionsCollapsed, mission);
+                        const collapsed = missionGroup(constellation.id) === 'collapsed';
                         return (
                           <li key={constellation.id} className="constellation">
                             <ConstellationHead
@@ -711,6 +761,7 @@ export function Board({
                                 listFiltered ? null : () => toggleMission(constellation.id)
                               }
                               onCloseMission={closeMission}
+                              tabStop={listKeys.tabStop === missionRowKey(constellation.id)}
                             />
                             {!collapsed && <ul>{entry.shown.map(flightRow)}</ul>}
                           </li>
@@ -721,6 +772,8 @@ export function Board({
                           <button
                             type="button"
                             className="control-label section-toggle"
+                            data-row={listFiltered ? undefined : ENDED_ROW}
+                            tabIndex={listKeys.tabStop === ENDED_ROW ? 0 : -1}
                             aria-expanded={endedOpen || listFiltered}
                             disabled={listFiltered}
                             title={

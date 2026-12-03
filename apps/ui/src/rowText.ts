@@ -1,8 +1,9 @@
 // What a flight's row in the flight list says (docs/SPEC.md, Layouts), kept pure so it can be
 // tested.
 import type { FlightInfo } from '@fd/shared';
+import { flightLabel } from './layout';
 import { STATUS_LABEL } from './StatusDot';
-import { shortElapsed } from './time';
+import { elapsed, shortElapsed } from './time';
 
 /** The most of a notice or a last message a row carries; the row cuts it to its width. */
 const DETAIL_MAX = 140;
@@ -41,6 +42,48 @@ export function rowDetail(
 
 /** Where a flight is on screen. */
 export type Placement = 'shown' | 'tab' | 'hidden' | 'popped';
+
+/**
+ * A row's accessible name (#205), so a screen reader hears the flight and its status at once:
+ * its name, its status and the time in it, what it asks or last said, its notes (hooks missing,
+ * shared files, merged), its worktree's branch, and where it is.
+ */
+export function rowName(
+  flight: Pick<
+    FlightInfo,
+    | 'name'
+    | 'cwd'
+    | 'role'
+    | 'status'
+    | 'statusSince'
+    | 'exit'
+    | 'stopped'
+    | 'muted'
+    | 'notice'
+    | 'summary'
+    | 'worktree'
+  >,
+  at: { now: number; placement: Placement; notes?: readonly string[] },
+): string {
+  const time = elapsed(at.now - flight.statusSince);
+  const status = !flight.exit
+    ? STATUS_LABEL[flight.status]
+    : flight.stopped
+      ? 'stopped'
+      : `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`;
+  return [
+    flightLabel(flight),
+    flight.role === 'director' ? 'Director' : null,
+    `${status} for ${time}`,
+    flight.muted && !flight.exit ? 'muted' : null,
+    rowDetail(flight),
+    ...(at.notes ?? []),
+    flight.worktree ? `branch ${flight.worktree.branch}` : null,
+    PLACEMENT_TEXT[at.placement].label,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
 
 /** A placement in a word or two (for screen readers) and as its icon's tooltip. */
 export const PLACEMENT_TEXT: Record<Placement, { label: string; title: string }> = {

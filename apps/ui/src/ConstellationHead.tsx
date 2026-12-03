@@ -13,9 +13,11 @@ import {
   missionFlightsToClose,
   missionOver,
   missionPhaseText,
+  missionRowName,
   noteLine,
   overlapCount,
 } from './constellation';
+import { missionRowKey } from './flightList';
 import { Menu, useMenu } from './Menu';
 import { confirmAbandon, MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
@@ -31,7 +33,9 @@ const NO_NOTES: never[] = [];
  * notes its members posted on the board, opened on demand. A mission's heading also collapses its
  * group to one line (its name, phase, and how many flights need you), and closes an ended
  * mission's exited flights. Its menu (right-click, the Menu key, Shift+F10, or its "more" button)
- * has all of that and Abandon.
+ * has all of that and Abandon. A mission's name is the heading's row in the list's keys (#205):
+ * the one tab stop of the heading, with the arrow, Close mission, and "more" left to Left and
+ * Right and the menu.
  */
 export function ConstellationHead({
   constellation,
@@ -45,6 +49,7 @@ export function ConstellationHead({
   collapsed,
   onToggleCollapsed,
   onCloseMission,
+  tabStop,
 }: {
   constellation: ConstellationRef;
   base: string | null;
@@ -67,6 +72,8 @@ export function ConstellationHead({
   onToggleCollapsed: (() => void) | null;
   /** Remove an ended mission's exited flights from the list. */
   onCloseMission: (missionId: string) => void;
+  /** Whether Tab stops on a mission's heading: one row of the flight list does (#205). */
+  tabStop: boolean;
 }) {
   const notes = useBoard((s) => s.boardNotes[constellation.id] ?? NO_NOTES);
   // A constellation led by a Flight Director is a mission.
@@ -114,6 +121,7 @@ export function ConstellationHead({
           <button
             type="button"
             className="mission-toggle"
+            tabIndex={-1}
             aria-expanded={!collapsed}
             aria-label={`${mission.name}: ${collapsed ? 'show' : 'hide'} its flights`}
             title={
@@ -131,6 +139,9 @@ export function ConstellationHead({
           <button
             type="button"
             className="constellation-name mission-open"
+            data-row={missionRowKey(mission.id)}
+            tabIndex={tabStop ? 0 : -1}
+            aria-label={missionRowName(mission, members, collapsed)}
             title="Open the mission view: its plan, crew, permissions, and log"
             onClick={() => onOpenMission(mission.id, mission.name)}
           >
@@ -154,6 +165,7 @@ export function ConstellationHead({
           <button
             type="button"
             className="sidebar-link mission-close"
+            tabIndex={-1}
             title={
               closable < members.length
                 ? `Remove this mission's ${closable} exited flight${closable === 1 ? '' : 's'} from the list. A flight still running stays. The mission's log is kept.`
@@ -168,6 +180,7 @@ export function ConstellationHead({
           <button
             type="button"
             className="row-action row-more"
+            tabIndex={-1}
             aria-haspopup="menu"
             aria-expanded={menu.anchor !== null}
             aria-label={`Actions for the mission ${mission.name}`}

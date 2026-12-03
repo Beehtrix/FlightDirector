@@ -189,6 +189,27 @@ export function collapsedMissionLine(
   };
 }
 
+/**
+ * The accessible name of a mission's heading in the flight list (#205): the mission, its phase,
+ * how many of its flights need you, how many it has, and whether its group is open.
+ */
+export function missionRowName(
+  mission: Pick<MissionInfo, 'name' | 'phase' | 'base' | 'started'>,
+  members: readonly FlightInfo[],
+  collapsed: boolean,
+): string {
+  const line = collapsedMissionLine(mission, members);
+  return [
+    `Mission ${mission.name}`,
+    line.phase,
+    line.needs,
+    `${members.length} flight${members.length === 1 ? '' : 's'}`,
+    collapsed ? 'collapsed' : 'expanded',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /** The flights **Close mission** removes from the list: those of the mission that have exited. */
 export function missionFlightsToClose(
   missionId: string,

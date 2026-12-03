@@ -136,6 +136,118 @@ export function arrangeFlights(
 }
 
 /**
+ * A row of the list that takes the keyboard (#205): a flight, a mission's heading, or the Ended
+ * heading. The arrow keys move between them and only one is a tab stop.
+ */
+export interface ListRow {
+  key: string;
+  /** The heading it sits under, when that heading is a row. */
+  parent?: string;
+  /** For a heading: whether its group is open. */
+  open?: boolean;
+}
+
+export const flightRowKey = (flightId: string): string => `flight:${flightId}`;
+export const missionRowKey = (missionId: string): string => `mission:${missionId}`;
+/** The mission whose heading a row is, or null for any other row. */
+export const missionOfRow = (key: string): string | null =>
+  key.startsWith('mission:') ? key.slice('mission:'.length) : null;
+export const ENDED_ROW = 'ended';
+
+/**
+ * The list's rows from top to bottom, as they show. A constellation with no mission has no
+ * heading row (its heading does nothing), and neither has the Ended group while a filter holds it
+ * open. A collapsed group's flights are not rows.
+ */
+export function listRows(
+  listing: FlightListing,
+  at: {
+    /** Whether a constellation is a mission, and if so whether its group is open. */
+    mission: (constellationId: string) => 'open' | 'collapsed' | null;
+    endedOpen: boolean;
+    filtered: boolean;
+  },
+): ListRow[] {
+  const rows: ListRow[] = [];
+  for (const entry of listing.entries) {
+    if (!entry.group) {
+      rows.push({ key: flightRowKey(entry.flight.id) });
+      continue;
+    }
+    const state = at.mission(entry.group.constellation.id);
+    const parent = state === null ? undefined : missionRowKey(entry.group.constellation.id);
+    if (parent) rows.push({ key: parent, open: state === 'open' });
+    if (state === 'collapsed') continue;
+    for (const f of entry.shown) rows.push({ key: flightRowKey(f.id), parent });
+  }
+  if (listing.ended.length > 0) {
+    const parent = at.filtered ? undefined : ENDED_ROW;
+    if (parent) rows.push({ key: parent, open: at.endedOpen });
+    if (at.endedOpen || at.filtered) {
+      for (const f of listing.ended) rows.push({ key: flightRowKey(f.id), parent });
+    }
+  }
+  return rows;
+}
+
+/**
+ * What a key does on a row: move focus to another row, or open or close a heading's group. Up and
+ * Down move by one and stop at the ends; Home and End go to the ends. Left closes an open group,
+ * and on a flight in a group goes to its heading; Right opens a closed group, and on an open one
+ * goes to its first flight. Null when the key does nothing there.
+ */
+export function rowKeyAction(
+  rows: readonly ListRow[],
+  current: string,
+  key: string,
+): { focus: string } | { toggle: string } | null {
+  const i = rows.findIndex((r) => r.key === current);
+  const row = rows[i];
+  if (!row) return null;
+  const to = (j: number) => {
+    const next = rows[Math.max(0, Math.min(rows.length - 1, j))];
+    return next && next.key !== current ? { focus: next.key } : null;
+  };
+  switch (key) {
+    case 'ArrowDown':
+      return to(i + 1);
+    case 'ArrowUp':
+      return to(i - 1);
+    case 'Home':
+      return to(0);
+    case 'End':
+      return to(rows.length - 1);
+    case 'ArrowLeft':
+      if (row.open) return { toggle: row.key };
+      return row.parent ? { focus: row.parent } : null;
+    case 'ArrowRight':
+      if (row.open === false) return { toggle: row.key };
+      return row.open && rows[i + 1]?.parent === row.key ? to(i + 1) : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The row that takes focus when the focused one leaves the list (its flight was closed): the next
+ * one that is still there, else the one before it. Null when no row is left.
+ */
+export function rowAfter(
+  before: readonly string[],
+  now: readonly string[],
+  gone: string,
+): string | null {
+  const still = new Set(now);
+  const i = before.indexOf(gone);
+  if (i < 0) return now[0] ?? null;
+  return (
+    before.slice(i + 1).find((k) => still.has(k)) ??
+    before.slice(0, i).findLast((k) => still.has(k)) ??
+    null
+  );
+}
+
+/**
  * The buckets the list places its flights by. While `hold` (the pointer is over the list), a
  * flight keeps the bucket it had, so a change of status moves no row under the pointer: the row
  * shows its new status where it is, and moves once the pointer has left. New flights get their

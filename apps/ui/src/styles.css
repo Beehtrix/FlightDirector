@@ -1384,8 +1384,8 @@ body,
    row's right edge, over the end of its text only, so nothing else is covered while the pointer
    crosses the list. Shown once the pointer has rested on the row (.hovering, set by FlightRow
    after a short delay, so a quick click never hits a button it could not see), while focus is in
-   them, or while the menu is open. Hidden, they are transparent rather than gone, so Tab still
-   reaches them. */
+   them, or while the menu is open. They are not tab stops (#205): the list is one, and the row's
+   menu has every action. */
 .row-quick {
   position: absolute;
   z-index: 2;
@@ -3115,6 +3115,11 @@ body,
 .flight-row:hover {
   background: var(--surface-2);
   border-left-color: var(--text-3);
+}
+
+/* The row the arrow keys are on: its ring is drawn inside, where the list's edge cannot cut it. */
+.flight-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .flight-item:has(.flight-row.shown) .flight-row:hover {

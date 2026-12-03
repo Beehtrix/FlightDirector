@@ -14,6 +14,7 @@ import {
   missionCollapsed,
   missionFlightsToClose,
   missionOnBoard,
+  missionRowName,
   missionWhen,
   overlapCount,
   overlapNote,
@@ -337,6 +338,21 @@ describe('a collapsed mission', () => {
         flight('b', { status: 'needs-you' }),
       ]),
     ).toEqual({ phase: 'Landed on main', needsYou: 2, needs: '2 need you' });
+  });
+
+  it('names its heading for a screen reader, with its phase and whether it is open', () => {
+    const mission = {
+      name: 'Checkout',
+      phase: 'working' as const,
+      base: 'main',
+      started: [{ name: 'a', flightId: 'a' }],
+    };
+    expect(missionRowName(mission, [flight('a'), flight('b')], false)).toBe(
+      'Mission Checkout, The crew is working, 2 flights, expanded',
+    );
+    expect(missionRowName(mission, [flight('a', { status: 'needs-you' })], true)).toBe(
+      'Mission Checkout, The crew is working, 1 needs you, 1 flight, collapsed',
+    );
   });
 
   it('closes only its own exited flights', () => {

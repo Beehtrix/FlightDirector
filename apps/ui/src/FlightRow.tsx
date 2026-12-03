@@ -7,8 +7,13 @@ import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
 import { popOut, revealFlight } from './reveal';
-import { directFlightActions, type FlightActionId, flightActionGroups } from './rowActions';
-import { PLACEMENT_TEXT, type Placement, rowDetail, rowStatus } from './rowText';
+import {
+  directFlightActions,
+  type FlightActionId,
+  flightActionGroups,
+  shortcutAction,
+} from './rowActions';
+import { PLACEMENT_TEXT, type Placement, rowDetail, rowName, rowStatus } from './rowText';
 import {
   HOOKS_MISSING_HELP,
   HOOKS_MISSING_NOTE,
@@ -38,7 +43,8 @@ export interface RowHandlers {
 /**
  * One flight in the sidebar list: click or drag to show it. Its actions are in a menu (right-click,
  * the Menu key, Shift+F10, or the "more" button at its right edge), with the one used most as a
- * button beside that (#199).
+ * button beside that (#199). On the focused row F2 renames and Delete closes an ended flight; the
+ * list moves focus between rows (listKeys.ts, #205).
  */
 export function FlightRow({
   flight,
@@ -46,11 +52,17 @@ export function FlightRow({
   client,
   overlap,
   conflict,
+  rowKey,
+  tabStop,
   ...handlers
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
   client: DaemonClient;
+  /** Its key among the list's rows, for the arrow keys (listKeys.ts). */
+  rowKey: string;
+  /** Whether Tab stops on this row: one row of the list does (#205). */
+  tabStop: boolean;
   /** For a constellation member: files another member also edited (docs/SPEC.md). */
   overlap?: { text: string; title: string } | null;
   /** For a constellation member: branches its committed work would conflict with. */
@@ -76,6 +88,14 @@ export function FlightRow({
   // The time in its status counts up while nothing else changes.
   const now = useNow(30_000);
   const detail = rowDetail(flight);
+  const hooksMissing = flight.hooksMissing && !flight.exit;
+  const notes = [
+    hooksMissing && HOOKS_MISSING_NOTE,
+    showsSessionStartMissing(flight) && SESSION_START_MISSING_NOTE,
+    overlap?.text,
+    conflict?.text,
+    flight.merged && MERGED_NOTE,
+  ].filter((note): note is string => Boolean(note));
   return (
     <li
       className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''}`}
@@ -91,6 +111,15 @@ export function FlightRow({
       onContextMenu={menu.onContextMenu}
       onKeyDown={(e) => {
         menu.onKeyDown(e);
+        // On the row itself: F2 renames, and Delete closes a flight that has ended.
+        if (e.target === rowButton.current && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)) {
+          const shortcut = shortcutAction(actions.groups, e.key);
+          if (shortcut) {
+            e.preventDefault();
+            actions.run(shortcut);
+            return;
+          }
+        }
         // Esc leaves the buttons: focus goes back to the row, which hides them.
         if (e.key !== 'Escape' || !(e.target instanceof HTMLElement)) return;
         if (!e.target.closest('.row-quick')) return;
@@ -102,6 +131,9 @@ export function FlightRow({
         ref={rowButton}
         type="button"
         className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
+        data-row={rowKey}
+        tabIndex={tabStop ? 0 : -1}
+        aria-label={rowName(flight, { now, placement: state, notes })}
         draggable
         // Beside the sidebar, so it never covers the row's actions or the next flight.
         data-tip-side="right"
@@ -146,7 +178,7 @@ export function FlightRow({
           </span>
           {detail && <span className="detail">{detail}</span>}
         </span>
-        {flight.hooksMissing && !flight.exit && (
+        {hooksMissing && (
           <span className="hooks-missing" title={HOOKS_MISSING_HELP}>
             {HOOKS_MISSING_NOTE}
           </span>
@@ -180,15 +212,16 @@ export function FlightRow({
           />
         </div>
       ) : (
-        // At the row's right edge, over the end of its text only. Hidden, it is transparent rather
-        // than gone, so Tab still reaches it.
+        // At the row's right edge, over the end of its text only. No tab stops: the list is one,
+        // and the row's menu (the Menu key or Shift+F10) has every action.
         <div className="row-quick">
           {directFlightActions(actions.groups).map((a) => (
-            <ActionButton key={a.id} action={a} onRun={actions.run} />
+            <ActionButton key={a.id} action={a} onRun={actions.run} tabIndex={-1} />
           ))}
           <button
             type="button"
             className="row-action row-more"
+            tabIndex={-1}
             aria-haspopup="menu"
             aria-expanded={menu.anchor !== null}
             aria-label={`Actions for ${flightLabel(flight)}`}
@@ -295,14 +328,17 @@ function useFlightActions(
 function ActionButton({
   action,
   onRun,
+  tabIndex,
 }: {
   action: MenuItem<FlightActionId>;
   onRun: (id: FlightActionId) => void;
+  tabIndex?: number;
 }) {
   return (
     <button
       type="button"
       className="row-action"
+      tabIndex={tabIndex}
       aria-pressed={action.pressed}
       title={action.title}
       onClick={() => onRun(action.id)}

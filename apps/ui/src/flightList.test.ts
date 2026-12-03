@@ -2,10 +2,18 @@ import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   arrangeFlights,
+  ENDED_ROW,
   flightBucket,
+  flightRowKey,
   holdBuckets,
   type ListChoice,
+  type ListRow,
+  listRows,
   matchesFilter,
+  missionOfRow,
+  missionRowKey,
+  rowAfter,
+  rowKeyAction,
   statusChips,
 } from './flightList';
 
@@ -205,5 +213,109 @@ describe('holdBuckets', () => {
       ['a', 'done'],
       ['c', 'starting'],
     ]);
+  });
+});
+
+describe('listRows', () => {
+  const flights = [
+    flight('d', { constellation: mission }),
+    flight('m', { constellation: mission }),
+    flight('loose', { constellation: { id: 'c2', name: 'Pair' } }),
+    flight('a'),
+    ended('x'),
+  ];
+  const listing = arrangeFlights(flights, BY_START);
+  const at = (over: Partial<Parameters<typeof listRows>[1]> = {}) => ({
+    mission: (id: string) => (id === 'm1' ? ('open' as const) : null),
+    endedOpen: true,
+    filtered: false,
+    ...over,
+  });
+
+  it('lists headings and flights from top to bottom, each flight under its heading', () => {
+    expect(listRows(listing, at())).toEqual([
+      { key: 'mission:m1', open: true },
+      { key: 'flight:d', parent: 'mission:m1' },
+      { key: 'flight:m', parent: 'mission:m1' },
+      // A constellation with no mission: its heading is no row.
+      { key: 'flight:loose', parent: undefined },
+      { key: 'flight:a' },
+      { key: 'ended', open: true },
+      { key: 'flight:x', parent: 'ended' },
+    ]);
+  });
+
+  it('leaves out the flights of a collapsed group', () => {
+    const rows = listRows(listing, at({ mission: () => 'collapsed', endedOpen: false }));
+    expect(rows.map((r) => r.key)).toEqual(['mission:m1', 'mission:c2', 'flight:a', 'ended']);
+    expect(rows[0]?.open).toBe(false);
+  });
+
+  it('knows a mission heading from its key', () => {
+    expect(missionOfRow(missionRowKey('m1'))).toBe('m1');
+    expect(missionOfRow(flightRowKey('m1'))).toBeNull();
+    expect(missionOfRow(ENDED_ROW)).toBeNull();
+  });
+
+  it('has no Ended heading while a filter holds the group open', () => {
+    const rows = listRows(listing, at({ endedOpen: false, filtered: true }));
+    expect(rows.at(-1)).toEqual({ key: 'flight:x', parent: undefined });
+    expect(rows.some((r) => r.key === ENDED_ROW)).toBe(false);
+  });
+});
+
+describe('rowKeyAction', () => {
+  const rows: ListRow[] = [
+    { key: 'mission:m1', open: true },
+    { key: 'flight:d', parent: 'mission:m1' },
+    { key: 'flight:a' },
+    { key: 'ended', open: false },
+  ];
+
+  it('moves by one with Up and Down and stops at the ends', () => {
+    expect(rowKeyAction(rows, 'flight:d', 'ArrowDown')).toEqual({ focus: 'flight:a' });
+    expect(rowKeyAction(rows, 'flight:d', 'ArrowUp')).toEqual({ focus: 'mission:m1' });
+    expect(rowKeyAction(rows, 'mission:m1', 'ArrowUp')).toBeNull();
+    expect(rowKeyAction(rows, 'ended', 'ArrowDown')).toBeNull();
+  });
+
+  it('goes to the ends with Home and End', () => {
+    expect(rowKeyAction(rows, 'flight:a', 'Home')).toEqual({ focus: 'mission:m1' });
+    expect(rowKeyAction(rows, 'flight:a', 'End')).toEqual({ focus: 'ended' });
+    expect(rowKeyAction(rows, 'ended', 'End')).toBeNull();
+  });
+
+  it('closes an open group with Left and opens a closed one with Right', () => {
+    expect(rowKeyAction(rows, 'mission:m1', 'ArrowLeft')).toEqual({ toggle: 'mission:m1' });
+    expect(rowKeyAction(rows, 'ended', 'ArrowRight')).toEqual({ toggle: 'ended' });
+    expect(rowKeyAction(rows, 'ended', 'ArrowLeft')).toBeNull();
+  });
+
+  it('goes from a flight to its heading with Left, and into an open group with Right', () => {
+    expect(rowKeyAction(rows, 'flight:d', 'ArrowLeft')).toEqual({ focus: 'mission:m1' });
+    expect(rowKeyAction(rows, 'mission:m1', 'ArrowRight')).toEqual({ focus: 'flight:d' });
+    expect(rowKeyAction(rows, 'flight:a', 'ArrowLeft')).toBeNull();
+    expect(rowKeyAction(rows, 'flight:a', 'ArrowRight')).toBeNull();
+  });
+
+  it('does nothing for other keys or a row that is not in the list', () => {
+    expect(rowKeyAction(rows, 'flight:a', 'Enter')).toBeNull();
+    expect(rowKeyAction(rows, 'flight:gone', 'ArrowDown')).toBeNull();
+    expect(rowKeyAction([], 'flight:a', 'Home')).toBeNull();
+  });
+});
+
+describe('rowAfter', () => {
+  const before = ['a', 'b', 'c'];
+
+  it('is the next row that is still there, else the one before', () => {
+    expect(rowAfter(before, ['a', 'c'], 'b')).toBe('c');
+    expect(rowAfter(before, ['a', 'b'], 'c')).toBe('b');
+    expect(rowAfter(before, ['a'], 'b')).toBe('a');
+  });
+
+  it('is null when no row is left, and the first row for one it never knew', () => {
+    expect(rowAfter(before, [], 'b')).toBeNull();
+    expect(rowAfter(before, ['a', 'c'], 'z')).toBe('a');
   });
 });

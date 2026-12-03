@@ -226,6 +226,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 you point at it.
               </li>
               <li>
+                By keyboard: <code>{hotkeys.flightList}</code> moves focus to the flight list. Up
+                and Down move between rows, Home and End go to the ends, and Enter shows the flight.
+                Left and Right collapse and expand a mission or the Ended group. On a flight,{' '}
+                <code>F2</code> renames it and <code>Delete</code> closes it once it has ended. Tab
+                passes the whole list in one step.
+              </li>
+              <li>
                 <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong> silences
                 Houston for it (its tile still turns red). <strong>Pop out</strong> opens it in its
                 own window, for example on another monitor.
