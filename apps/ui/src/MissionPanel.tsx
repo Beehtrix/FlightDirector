@@ -1,6 +1,13 @@
 import type { FlightInfo, MissionLogEntry, MissionPlan, PermissionAnswer } from '@fd/shared';
 import { useEffect, useState } from 'react';
-import { crewRows, logLabel, missionPhaseText } from './constellation';
+import {
+  crewRows,
+  filterLog,
+  logKinds,
+  logLabel,
+  missionOnBoard,
+  missionPhaseText,
+} from './constellation';
 import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
@@ -24,12 +31,23 @@ export interface MissionActions {
 
 const NO_LOG: MissionLogEntry[] = [];
 
-const time = (at: number) =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** When a log line was written: the time, and the day too unless it is today. */
+function time(at: number): string {
+  const when = new Date(at);
+  const clock = when.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  if (when.toDateString() === new Date().toDateString()) return clock;
+  return `${when.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${clock}`;
+}
 
 /**
  * A mission at a glance (docs/SPEC.md, Flight Director, step 5), in a tile beside the flights:
- * the goal and phase, the plan, permissions waiting on you, the crew, and the log, newest first.
+ * the goal and phase, the plan, permissions waiting on you, the crew, and the log, newest first,
+ * all of it or one kind of line. A mission with no flight left in the flight list (opened from
+ * Mission history) is shown read-only: nothing here acts on it.
  */
 export function MissionPanel({
   missionId,
@@ -43,6 +61,7 @@ export function MissionPanel({
   const flights = useBoard((s) => s.flights);
   const log = useBoard((s) => s.missionLogs[missionId] ?? NO_LOG);
   const [error, setError] = useState<string | null>(null);
+  const [kind, setKind] = useState<MissionLogEntry['kind'] | null>(null);
 
   useEffect(() => {
     actions
@@ -57,6 +76,10 @@ export function MissionPanel({
   if (!mission) return <p className="empty">This mission is no longer known to FlightDirector.</p>;
   const director = flights.find((f) => f.id === mission.directorId);
   const crew = crewRows(mission, flights);
+  const closed = !missionOnBoard(mission.id, flights);
+  const kinds = logKinds(log);
+  // A kind whose lines are no longer in the log shows all of it again.
+  const shownKind = kinds.some((k) => k.kind === kind) ? kind : null;
   return (
     <div className="mission-panel">
       <header>
@@ -78,7 +101,13 @@ export function MissionPanel({
             Talk to the Director
           </button>
         )}
-        <MissionControls mission={mission} director={director} />
+        {closed ? (
+          <p className="mission-note">
+            A past mission, shown read-only: its flights are closed. Its log is kept.
+          </p>
+        ) : (
+          <MissionControls mission={mission} director={director} />
+        )}
       </header>
 
       <PermissionCards
@@ -104,12 +133,19 @@ export function MissionPanel({
                 <button
                   type="button"
                   disabled={!m.flight}
-                  title={m.flight ? `Show ${m.name} on the board` : `${m.name} has not started yet`}
+                  title={
+                    m.flight
+                      ? `Show ${m.name} on the board`
+                      : closed
+                        ? `${m.name} has no flight in the flight list any more`
+                        : `${m.name} has not started yet`
+                  }
                   onClick={() => m.flight && actions.showFlight(m.flight.id)}
                 >
                   {m.flight && <StatusDot status={m.flight.status} />}
                   <strong>{m.name}</strong>
-                  <span className="crew-state">{m.state}</span>
+                  {/* With its flights closed, whether a member ever started is no longer known. */}
+                  {!closed && <span className="crew-state">{m.state}</span>}
                 </button>
                 <p className="crew-task">{m.task}</p>
                 {m.owns.length > 0 && (
@@ -124,26 +160,41 @@ export function MissionPanel({
       </section>
 
       <section>
-        <h3>Log</h3>
+        <h3 className="log-head">
+          Log
+          {kinds.length > 1 && (
+            <select
+              className="flight-sort"
+              aria-label="Show log lines of one kind"
+              title="Show every line of the log, or only one kind (permissions, refused edits, the branch's commits, and so on)"
+              value={shownKind ?? ''}
+              onChange={(e) => setKind(kinds.find((k) => k.kind === e.target.value)?.kind ?? null)}
+            >
+              <option value="">All ({log.length})</option>
+              {kinds.map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {logLabel(k.kind)} ({k.count})
+                </option>
+              ))}
+            </select>
+          )}
+        </h3>
         {error && <p className="error">{error}</p>}
         {log.length === 0 ? (
           <p className="muted">Nothing yet.</p>
         ) : (
           <ol className="mission-log">
-            {log
-              .map((e, i) => ({ e, i }))
-              .reverse()
-              .map(({ e, i }) => (
-                // The log only grows at its end, so a line's place in it is a stable key.
-                <li key={i} className={`log-${e.kind}`}>
-                  <span className="log-when">{time(e.at)}</span>
-                  <span className="log-kind">{logLabel(e.kind)}</span>
-                  <span className="log-text">
-                    {e.member && <strong>{e.member} </strong>}
-                    {e.text}
-                  </span>
-                </li>
-              ))}
+            {filterLog(log, shownKind).map(({ entry: e, index }) => (
+              // The log only grows at its end, so a line's place in it is a stable key.
+              <li key={index} className={`log-${e.kind}`}>
+                <span className="log-when">{time(e.at)}</span>
+                <span className="log-kind">{logLabel(e.kind)}</span>
+                <span className="log-text">
+                  {e.member && <strong>{e.member} </strong>}
+                  {e.text}
+                </span>
+              </li>
+            ))}
           </ol>
         )}
       </section>

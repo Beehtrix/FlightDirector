@@ -3,7 +3,7 @@
 // missions/<id>.jsonl. Which flights are its Director and members is never stored: it is read
 // from the flights themselves (their constellation and role), so a resumed Director or member is
 // picked up without bookkeeping.
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BranchName,
@@ -223,6 +223,44 @@ export function missionsToForget(
 /** Lines kept per mission log read; older ones stay in the file. */
 export const MAX_LOG_READ = 2000;
 
+/** The most of a mission's log file one read takes, from its end. */
+export const MAX_LOG_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The log lines in the end of a log file, oldest first, at most `keep`. `cut` says the text
+ * starts part way into the file, so its first line is only the rest of one and is left out.
+ * A line that is not a log entry is skipped.
+ */
+export function parseLogTail(text: string, cut: boolean, keep = MAX_LOG_READ): MissionLogEntry[] {
+  const whole = cut ? text.slice(text.indexOf('\n') + 1 || text.length) : text;
+  return whole
+    .split('\n')
+    .filter(Boolean)
+    .slice(-keep)
+    .flatMap((l) => {
+      try {
+        const parsed = MissionLogEntry.safeParse(JSON.parse(l));
+        return parsed.success ? [parsed.data] : [];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/** The last `max` bytes of a file as text, and whether that left its start out. */
+async function readTail(file: string, max: number): Promise<{ text: string; cut: boolean }> {
+  const handle = await open(file, 'r');
+  try {
+    const { size } = await handle.stat();
+    const start = Math.max(0, size - max);
+    const bytes = Buffer.alloc(size - start);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, start);
+    return { text: bytes.subarray(0, bytesRead).toString('utf8'), cut: start > 0 };
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Every mission's record, and its log. Records live in one JSON file (in memory without one);
  * logs are appended to a file per mission.
@@ -335,22 +373,16 @@ export class MissionService {
     return line;
   }
 
-  /** A mission's log, oldest first (the last MAX_LOG_READ lines). Unreadable lines are skipped. */
+  /**
+   * A mission's log, oldest first: the last MAX_LOG_READ lines, from at most the last
+   * MAX_LOG_BYTES of its file. Unreadable lines are skipped. The file is named by the mission's
+   * id alone, so anything that is not an id reads as an empty log.
+   */
   async readLog(id: string): Promise<MissionLogEntry[]> {
     if (!this.#logDir) return (this.#memoryLogs.get(id) ?? []).slice(-MAX_LOG_READ);
-    const raw = await readFile(this.#logFile(id), 'utf8').catch(() => '');
-    return raw
-      .split('\n')
-      .filter(Boolean)
-      .slice(-MAX_LOG_READ)
-      .flatMap((l) => {
-        try {
-          const parsed = MissionLogEntry.safeParse(JSON.parse(l));
-          return parsed.success ? [parsed.data] : [];
-        } catch {
-          return [];
-        }
-      });
+    if (!MissionRecord.shape.id.safeParse(id).success) return [];
+    const tail = await readTail(this.#logFile(id), MAX_LOG_BYTES).catch(() => null);
+    return tail ? parseLogTail(tail.text, tail.cut) : [];
   }
 
   /** Resolves once every queued save has finished (daemon shutdown). */

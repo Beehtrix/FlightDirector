@@ -10,6 +10,8 @@ import { LandingService } from './landing.js';
 import { SettingsStore } from './layouts.js';
 import { DIRECTOR_NAME, MissionConflict, missionList, startMission } from './mission-start.js';
 import {
+  MAX_LOG_BYTES,
+  MAX_LOG_READ,
   type MissionRecord,
   MissionService,
   missionEnded,
@@ -17,6 +19,7 @@ import {
   missionPhase,
   missionRules,
   missionsToForget,
+  parseLogTail,
   repoMissionDefaults,
   salvageRecord,
 } from './missions.js';
@@ -294,6 +297,48 @@ describe('MissionService', () => {
     ]);
     expect(salvageRecord(null)).toBeNull();
     expect(salvageRecord({ ...record(), rules: [{ tool: 'Write' }] })?.rules).toBeUndefined();
+  });
+
+  it('reads only the end of a long log, by lines and by size', async () => {
+    const logs = path.join(dir, 'long logs');
+    mkdirSync(logs, { recursive: true });
+    const m = new MissionService(null, logs);
+    const line = (at: number, text = 'x') => JSON.stringify({ at, kind: 'git', text });
+    const lines = Array.from({ length: MAX_LOG_READ + 50 }, (_, i) => line(i));
+    writeFileSync(path.join(logs, `${ID}.jsonl`), `${lines.join('\n')}\n`);
+    const read = await m.readLog(ID);
+    expect(read).toHaveLength(MAX_LOG_READ);
+    expect([read[0]?.at, read.at(-1)?.at]).toEqual([50, MAX_LOG_READ + 49]);
+    // A file past the size limit is read from its end; the line the cut falls in is left out.
+    const big = Array.from({ length: 1500 }, (_, i) => line(i, 'é'.repeat(2000)));
+    writeFileSync(path.join(logs, `${ID}.jsonl`), `${big.join('\n')}\n`);
+    const tail = await m.readLog(ID);
+    expect(tail.length).toBeGreaterThan(0);
+    expect(tail.length).toBeLessThan(1500);
+    expect(tail.at(-1)?.at).toBe(1499);
+    expect(tail.every((e) => e.text === 'é'.repeat(2000))).toBe(true);
+    expect(Buffer.byteLength(big.slice(-tail.length).join('\n'))).toBeLessThanOrEqual(
+      MAX_LOG_BYTES,
+    );
+    // No log yet, and anything that is not a mission id (a path, say), read as empty.
+    expect(await m.readLog('7c9e6679-7425-40de-944b-e07fc1f90ae7')).toEqual([]);
+    writeFileSync(path.join(dir, 'outside.jsonl'), `${line(1)}\n`);
+    expect(await m.readLog('..\\outside')).toEqual([]);
+    expect(await m.readLog('../outside')).toEqual([]);
+    expect(await m.readLog('')).toEqual([]);
+  });
+
+  it('parses the end of a log, leaving out a first line that was cut', () => {
+    const a = JSON.stringify({ at: 1, kind: 'plan', text: 'a' });
+    const b = JSON.stringify({ at: 2, kind: 'git', text: 'b' });
+    expect(parseLogTail(`${a}\n${b}\n`, false).map((e) => e.at)).toEqual([1, 2]);
+    expect(parseLogTail(`${a}\n${b}\n`, true).map((e) => e.at)).toEqual([2]);
+    expect(parseLogTail(`"text":"half"}\n${a}\n{nope\n${b}`, true).map((e) => e.at)).toEqual([
+      1, 2,
+    ]);
+    expect(parseLogTail('no line break at all', true)).toEqual([]);
+    expect(parseLogTail(`${a}\n${b}\n`, false, 1).map((e) => e.at)).toEqual([2]);
+    expect(parseLogTail('', false)).toEqual([]);
   });
 
   it('keeps logs in memory without a folder', async () => {

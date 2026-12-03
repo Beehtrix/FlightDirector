@@ -195,6 +195,13 @@ describe('salvage', () => {
     expect(salvageLayouts({ saved: 'x', recentOpen: 'no' })).not.toHaveProperty('recentOpen');
   });
 
+  it("keeps the Mission history section's open state the same way", () => {
+    expect(salvageLayouts({ saved: 'x', missionHistoryOpen: true }).missionHistoryOpen).toBe(true);
+    expect(salvageLayouts({ saved: 'x', missionHistoryOpen: 1 })).not.toHaveProperty(
+      'missionHistoryOpen',
+    );
+  });
+
   it("keeps the sidebar's width and collapsed state, and drops one that is not valid", () => {
     const sidebar = { width: 300, collapsed: true };
     expect(salvageLayouts({ saved: 'x', sidebar }).sidebar).toEqual(sidebar);

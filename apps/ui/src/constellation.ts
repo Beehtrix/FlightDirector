@@ -275,3 +275,48 @@ export function logLabel(kind: MissionLogEntry['kind']): string {
     landing: 'Landing',
   }[kind];
 }
+
+type LogKind = MissionLogEntry['kind'];
+
+/** The kinds of line in a log, in the order they first appear, each with how many it has. */
+export function logKinds(log: readonly MissionLogEntry[]): { kind: LogKind; count: number }[] {
+  const counts = new Map<LogKind, number>();
+  for (const e of log) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  return [...counts].map(([kind, count]) => ({ kind, count }));
+}
+
+/**
+ * A log's lines of one kind (all of them with no kind), newest first. Each keeps its place in
+ * the whole log, which is a stable key since a log only grows at its end.
+ */
+export function filterLog(
+  log: readonly MissionLogEntry[],
+  kind: LogKind | null,
+): { entry: MissionLogEntry; index: number }[] {
+  return log
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => kind === null || entry.kind === kind)
+    .reverse();
+}
+
+/** Whether a mission still has a flight in the flight list (its group is how it is reached). */
+export const missionOnBoard = (missionId: string, flights: readonly FlightInfo[]): boolean =>
+  flights.some((f) => f.constellation?.id === missionId);
+
+/** When a past mission ended, as far as the board knows: when it landed, else when it started. */
+export const missionWhen = (m: Pick<MissionInfo, 'landedAt' | 'createdAt'>): number =>
+  m.landedAt ?? m.createdAt;
+
+/**
+ * The missions Mission history lists (docs/SPEC.md, Flight Director, step 5), newest first:
+ * every mission that is over (landed or abandoned), and every one with no flight left in the
+ * flight list, which nothing else on the board leads to.
+ */
+export function pastMissions(
+  missions: readonly MissionInfo[],
+  flights: readonly FlightInfo[],
+): MissionInfo[] {
+  return missions
+    .filter((m) => missionOver(m) || !missionOnBoard(m.id, flights))
+    .sort((a, b) => missionWhen(b) - missionWhen(a));
+}

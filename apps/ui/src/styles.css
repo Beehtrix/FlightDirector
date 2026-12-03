@@ -3337,6 +3337,22 @@ body,
   white-space: nowrap;
 }
 
+/* The log's heading, with the filter by kind at its right. */
+.mission-panel .log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Mission history: a past mission's name, and the day it ended. */
+.mission-history .history-how {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .mission-log {
   margin: 0;
   padding: 0;

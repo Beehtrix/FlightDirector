@@ -129,6 +129,9 @@ export function salvageLayouts(json: unknown): LayoutsState {
     ...(sidebar.success ? { sidebar: sidebar.data } : {}),
     ...(typeof o.recentOpen === 'boolean' ? { recentOpen: o.recentOpen } : {}),
     ...(typeof o.savedLaunchesOpen === 'boolean' ? { savedLaunchesOpen: o.savedLaunchesOpen } : {}),
+    ...(typeof o.missionHistoryOpen === 'boolean'
+      ? { missionHistoryOpen: o.missionHistoryOpen }
+      : {}),
     ...(collapsed.length ? { missionsCollapsed: Object.fromEntries(collapsed) } : {}),
     ...(flightSort.success ? { flightSort: flightSort.data } : {}),
     ...(typeof o.endedOpen === 'boolean' ? { endedOpen: o.endedOpen } : {}),

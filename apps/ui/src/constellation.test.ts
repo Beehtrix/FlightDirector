@@ -1,19 +1,24 @@
-import { type FlightInfo, MAX_MISSIONS_COLLAPSED } from '@fd/shared';
+import { type FlightInfo, MAX_MISSIONS_COLLAPSED, type MissionInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   appendLog,
   collapsedMissionLine,
   conflictNote,
   crewRows,
+  filterLog,
   groupByConstellation,
+  logKinds,
   logLabel,
   MISSION_LOG_KEEP,
   mergeLog,
   missionCollapsed,
   missionFlightsToClose,
+  missionOnBoard,
+  missionWhen,
   overlapCount,
   overlapNote,
   overlapsBesideConflicts,
+  pastMissions,
   toggleMissionCollapsed,
 } from './constellation';
 
@@ -170,6 +175,62 @@ describe('the mission view', () => {
   it('names each kind of log line', () => {
     expect(logLabel('refused')).toBe('Refused');
     expect(logLabel('git')).toBe('Branch');
+  });
+
+  it('filters the log by kind, newest first, keeping each line’s place', () => {
+    const log = [
+      { at: 1, kind: 'mission' as const, text: 'Started.' },
+      { at: 2, kind: 'permission' as const, text: 'Asks.' },
+      { at: 3, kind: 'git' as const, text: 'abc Merge api' },
+      { at: 4, kind: 'permission' as const, text: 'You allowed.' },
+    ];
+    expect(logKinds(log)).toEqual([
+      { kind: 'mission', count: 1 },
+      { kind: 'permission', count: 2 },
+      { kind: 'git', count: 1 },
+    ]);
+    expect(filterLog(log, null).map((l) => l.index)).toEqual([3, 2, 1, 0]);
+    expect(filterLog(log, 'permission').map((l) => [l.index, l.entry.text])).toEqual([
+      [3, 'You allowed.'],
+      [1, 'Asks.'],
+    ]);
+    expect(filterLog(log, 'refused')).toEqual([]);
+    expect(logKinds([])).toEqual([]);
+  });
+});
+
+describe('Mission history', () => {
+  const mission = (id: string, phase: MissionInfo['phase'], createdAt: number, landedAt = 0) =>
+    ({ id, name: id, phase, createdAt, landedAt: landedAt || null }) as unknown as MissionInfo;
+
+  it('lists missions that are over or have no flight left, newest first', () => {
+    const missions = [
+      mission('running', 'working', 50),
+      mission('landed-open', 'landed', 10, 40),
+      mission('closed', 'stopped', 30),
+      mission('abandoned', 'abandoned', 20),
+      mission('landed-old', 'landed', 1, 5),
+      mission('stopped-open', 'stopped', 45),
+    ];
+    const flights = [
+      flight('a', { constellation: { id: 'running', name: 'x' } }),
+      flight('b', { constellation: { id: 'landed-open', name: 'x' }, exit: { exitCode: 0 } }),
+      flight('c', { constellation: { id: 'stopped-open', name: 'x' }, exit: { exitCode: 0 } }),
+      flight('d'),
+    ];
+    // A stopped mission whose flights are still listed is reached through its group, and can
+    // still be resumed there, so it is not history yet.
+    expect(pastMissions(missions, flights).map((m) => m.id)).toEqual([
+      'landed-open',
+      'closed',
+      'abandoned',
+      'landed-old',
+    ]);
+    expect(pastMissions([], flights)).toEqual([]);
+    expect(missionOnBoard('closed', flights)).toBe(false);
+    expect(missionOnBoard('landed-open', flights)).toBe(true);
+    expect(missionWhen({ createdAt: 10, landedAt: 40 })).toBe(40);
+    expect(missionWhen({ createdAt: 10, landedAt: null })).toBe(10);
   });
 });
 

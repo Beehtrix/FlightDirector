@@ -906,6 +906,8 @@ export const LayoutsState = z.object({
   recentOpen: z.boolean().optional(),
   /** Whether the sidebar's Saved launches section is open; missing means open. */
   savedLaunchesOpen: z.boolean().optional(),
+  /** Whether the sidebar's Mission history section is open; missing means closed. */
+  missionHistoryOpen: z.boolean().optional(),
   /**
    * Missions whose group in the sidebar the user collapsed (true) or opened (false), by mission
    * id; a mission not listed is collapsed once it is over, open before.

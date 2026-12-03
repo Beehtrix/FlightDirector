@@ -764,6 +764,40 @@ describe('hooks API', () => {
     expect(await missions.readLog(id)).toHaveLength(3);
   });
 
+  it('reads the log of a mission it knows, past ones too, and of nothing else (#192)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [],
+      createdAt: 1,
+      landedAt: 2,
+    });
+    await missions.log(id, { kind: 'landing', text: 'Landed on main.' });
+    // A landed mission with no flight left is still listed, and its log still read.
+    expect((await (await call('GET', '/missions')).json())[0]).toMatchObject({
+      id,
+      phase: 'landed',
+    });
+    const log = await call('GET', `/missions/${id}/log`);
+    expect(log.status).toBe(200);
+    expect(await log.json()).toMatchObject([{ kind: 'landing', text: 'Landed on main.' }]);
+    for (const other of [
+      '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+      encodeURIComponent('..\\..\\flights'),
+      encodeURIComponent('../daemon'),
+    ]) {
+      expect((await call('GET', `/missions/${other}/log`)).status, other).toBe(404);
+    }
+  });
+
   it('takes a call off the waiting ones when its permission is answered in the app (#174)', async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     await missions.add({

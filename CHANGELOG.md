@@ -14,6 +14,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Close mission** on a landed or abandoned mission's heading removes its exited flights from the list in one click. The mission's log stays.
 - The list view has an **Activity** column: while a flight's turn runs, the tool Claude last started, which turn it is, and how long it has run; between turns, how many turns the flight has had.
 - An empty tile lists the flights that are in no tile, most urgent first. Click one to show it there.
+- **Mission history** in the sidebar lists past missions, newest first: those that landed or were abandoned, and those whose flights you have closed, which nothing led to before. Click one to open its mission view, read-only once its flights are closed: the goal, how it ended, the crew, and the log. It goes back as far as FlightDirector keeps missions (the newest 100 that ended).
+- The log in the mission view can show one kind of line (permissions, refused edits, the branch's commits, and so on) from the list in its heading, and a line from another day shows its date.
 - The flight list can be sorted by status, with the flights that need you first, then done, working, and idle (the sort is in the list's heading and is remembered). The count in the heading is now a chip per status ("2 need you", "3 working"): click one to show only those flights. The magnifier, or `/`, opens a box that filters by name, folder, or branch. Ended flights gather under an **Ended** group that collapses. A mission's flights stay together under its heading. No row moves while the pointer is over the list, so a click never lands on a flight that just changed places.
 
 ### Changed

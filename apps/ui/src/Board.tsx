@@ -44,6 +44,7 @@ import {
   missionFlightsToClose,
   overlapNote,
   overlapsBesideConflicts,
+  pastMissions,
   toggleMissionCollapsed,
 } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
@@ -71,6 +72,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
+import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { RecentFolders } from './RecentFolders';
@@ -135,6 +137,7 @@ export function Board({
   const gitPanel = useBoard((s) => s.layouts.gitPanel ?? SIDE_PANEL_DEFAULT);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
   const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
+  const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);
   const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
   const missions = useBoard((s) => s.missions);
   const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
@@ -638,6 +641,17 @@ export function Board({
                         setLaunchFolder(folder);
                         setLaunchOpen(true);
                       }}
+                    />
+                    <MissionHistory
+                      missions={pastMissions(missions, flights)}
+                      open={missionHistoryOpen}
+                      onToggle={() =>
+                        saveLayouts({
+                          ...useBoard.getState().layouts,
+                          missionHistoryOpen: !missionHistoryOpen,
+                        })
+                      }
+                      onOpen={openMissionView}
                     />
                     <FlightListHead
                       flights={flights}

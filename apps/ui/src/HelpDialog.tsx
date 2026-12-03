@@ -176,7 +176,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 landing, the mission offers <strong>Resume the Director</strong> and{' '}
                 <strong>Abandon mission...</strong> (nothing lands; unmerged work stays on its
                 branch). The mission view and its log, opened from the mission's name in the
-                sidebar, show every step.
+                sidebar, show every step; the list in the log's heading shows one kind of line.{' '}
+                <strong>Mission history</strong> in the sidebar lists past missions, and opens one
+                read-only once its flights are closed.
               </li>
               <li>
                 Under <strong>Advanced</strong>: the base branch, permission mode and model, how
