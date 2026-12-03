@@ -291,6 +291,9 @@ export type PermissionCard = z.infer<typeof PermissionCard>;
 /** How many cards of flights in no mission one `permissions` message carries. */
 export const MAX_FLIGHT_CARDS = 100;
 
+/** How many of one mission's cards its MissionInfo carries. */
+export const MAX_MISSION_CARDS = 100;
+
 /** The user's answer on a permission card. */
 export const PermissionAnswer = z.object({
   /**
@@ -322,7 +325,7 @@ export const MissionInfo = z.object({
   /** Who owns what: the plan's files, as changed by set_owner. */
   owners: z.array(z.object({ path: OwnedPath, member: FlightName })).max(2400),
   /** Permissions its flights are waiting on, oldest first. */
-  permissions: z.array(PermissionCard).max(100),
+  permissions: z.array(PermissionCard).max(MAX_MISSION_CARDS),
   createdAt: z.number(),
   landedAt: z.number().nullable(),
   /** Why the Director's last try to land was refused, while the mission has not landed. */

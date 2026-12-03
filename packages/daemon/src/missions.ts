@@ -10,6 +10,7 @@ import {
   ClaudeArgs,
   type FlightInfo,
   MAX_MEMBER_CAP,
+  MAX_MISSION_CARDS,
   type MissionInfo,
   MissionLogEntry,
   type MissionPhase,
@@ -164,7 +165,8 @@ export function missionInfo(
     approved: r.approved,
     started: startedMembers(members),
     owners: r.owners,
-    permissions: [...permissions],
+    // Oldest first, as many as the message carries: more would make the board drop every mission.
+    permissions: permissions.slice(0, MAX_MISSION_CARDS),
     createdAt: r.createdAt,
     landedAt: r.landedAt,
     ...(r.landRefused && r.landedAt === null ? { landRefused: r.landRefused } : {}),

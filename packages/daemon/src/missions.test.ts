@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type FlightInfo, MissionInfo } from '@fd/shared';
+import { type FlightInfo, MAX_MISSION_CARDS, MissionInfo } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type CreateOptions, FlightError, type FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
@@ -94,6 +94,21 @@ describe('missionPhase', () => {
     expect(
       missionInfo(record({ landRefused: 'Dirty.', landedAt: 9 }), [director]),
     ).not.toHaveProperty('landRefused');
+  });
+
+  it('carries no more permission cards than the board accepts, oldest first (#236)', () => {
+    const cards = Array.from({ length: MAX_MISSION_CARDS + 1 }, (_, i) => ({
+      id: `c${i}`,
+      flightId: 'm',
+      member: 'api',
+      tool: 'Bash',
+      summary: 'npm test',
+      askedAt: i,
+    }));
+    const info = missionInfo(record(), [], cards);
+    expect(info.permissions).toHaveLength(MAX_MISSION_CARDS);
+    expect(info.permissions[0]?.id).toBe('c0');
+    expect(MissionInfo.safeParse(info).success).toBe(true);
   });
 
   it('is stopped once its Director has ended without landing', () => {
