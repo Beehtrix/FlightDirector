@@ -58,6 +58,7 @@ pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) wit
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
 - Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
+- Every version gets a GitHub release, not only a tag. After the push: `gh release create vX.Y.Z --verify-tag --title "FlightDirector X.Y.Z" --notes-file <file>`, where the file holds that version's `CHANGELOG.md` section. No installer is attached.
 
 ## CI
 
