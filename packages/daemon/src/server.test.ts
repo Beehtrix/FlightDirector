@@ -5,9 +5,10 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import type { ServerMessage } from '@fd/shared';
+import { Diagnostics, type ServerMessage } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
+import { ErrorLog } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
 import { GitService, type RunGit } from './git.js';
@@ -30,6 +31,8 @@ let isDir: boolean;
 let spawnError: Error | null;
 /** Each spawned flight's own hook token, by flight id. */
 let hookTokens: Map<string, string>;
+/** The daemon errors the diagnostics report draws on. */
+let errorLog: ErrorLog;
 
 const SESSION = 'deadbeef-0000-4000-8000-000000000001';
 // A resumable flight from the previous run. Its folder only needs to be absolute; the test
@@ -121,6 +124,7 @@ beforeEach(async () => {
   memberGit = async () => '';
   spawnedArgs = [];
   hookTokens = new Map();
+  errorLog = new ErrorLog();
   ptys = [];
   isDir = true;
   spawnError = null;
@@ -153,6 +157,12 @@ beforeEach(async () => {
     missions,
     ownershipGit: (cwd, args) => memberGit(cwd, args),
     preflight: { missing: ['gh'] },
+    diagnostics: {
+      appVersion: '1.5.3',
+      errors: errorLog,
+      startedAt: Date.now(),
+      versionOf: async (tool) => (tool === 'git' ? '2.47.1' : null),
+    },
   });
   base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -190,6 +200,41 @@ describe('preflight API', () => {
   it('serves what the daemon did not find when it started', async () => {
     expect(await (await call('GET', '/preflight')).json()).toEqual({ missing: ['gh'] });
     expect((await call('POST', '/preflight', {})).status).toBe(405);
+  });
+});
+
+describe('diagnostics API', () => {
+  it('serves a report with no token, folder, or name of a flight in it', async () => {
+    const res = await call('POST', '/flights', { cwd: previous.cwd, name: 'payments-api' });
+    expect(res.status).toBe(201);
+    const hookToken = hookTokens.get((await res.json()).id) ?? '';
+    expect(hookToken).toHaveLength(64);
+    errorLog.add(
+      `daemon: the hook for payments-api failed in ${previous.cwd}: Bearer ${hookToken} is not ${TOKEN}`,
+    );
+
+    const out = await call('GET', '/diagnostics');
+    expect(out.status).toBe(200);
+    const { report } = Diagnostics.parse(await out.json());
+    expect(report).toContain('App: 1.5.3');
+    expect(report).toContain('Programs: claude found, git 2.47.1, curl found, gh not found');
+    expect(report).toContain('Flights: 1 (starting 1)');
+    expect(report).toContain('daemon: the hook for <flight> failed in <path>');
+    for (const secret of [
+      TOKEN,
+      hookToken,
+      previous.cwd,
+      os.tmpdir(),
+      'Jane Doe',
+      'payments-api',
+    ]) {
+      expect(report).not.toContain(secret);
+    }
+  });
+
+  it('is read-only and needs the token', async () => {
+    expect((await call('POST', '/diagnostics', {})).status).toBe(405);
+    expect((await call('GET', '/diagnostics', undefined, 'x'.repeat(64))).status).toBe(401);
   });
 });
 

@@ -2,6 +2,7 @@ import {
   type CreateFlightRequest,
   type CreateMissionRequest,
   DaemonConnection,
+  Diagnostics,
   DiffResponse,
   type DiffSpec,
   DirListing,
@@ -179,6 +180,8 @@ export interface LaunchApi {
   missionLog(missionId: string): Promise<MissionLogEntry[]>;
   /** What the last mission in this repo used, to start the next one from. */
   missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
+  /** The daemon's report for a bug report, with private details already removed. */
+  diagnostics(): Promise<string>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -250,6 +253,7 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       MissionLogEntry.array().parse(
         await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),
       ),
+    diagnostics: async () => Diagnostics.parse(await request(conn, 'GET', '/diagnostics')).report,
   };
 }
 

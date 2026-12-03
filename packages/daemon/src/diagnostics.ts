@@ -1,0 +1,387 @@
+// Copy diagnostics (docs/SPEC.md, Diagnostics): a short report for a bug report, built from the
+// daemon's own state, with private details replaced by placeholders so it can be posted in public.
+import { execFile } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { format } from 'node:util';
+import {
+  type FlightInfo,
+  FlightStatus,
+  landingBranch,
+  type MissionInfo,
+  MissionPhase,
+  memberBranch,
+  type Preflight,
+  ToolName,
+} from '@fd/shared';
+
+/** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
+const NAME_KINDS = ['user', 'host', 'mission', 'flight', 'repo', 'branch'] as const;
+type NameKind = (typeof NAME_KINDS)[number];
+
+/** What `redact` knows to be private, beyond what it recognizes by shape. */
+export interface PrivateDetails {
+  /** Secrets, replaced wherever they are: the daemon's token and each flight's hook token. */
+  tokens: readonly string[];
+  names: Readonly<Partial<Record<NameKind, readonly string[]>>>;
+  /**
+   * The daemon's own code folder. It is shown as `<app>` with the rest of the path kept, so a
+   * stack trace still says which of the app's files it is in.
+   */
+  appDir?: string;
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** One pattern for any of `values`, the longest first so a name inside another never wins. */
+const anyOf = (values: readonly string[]) =>
+  [...values]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join('|');
+
+const DRIVE = String.raw`[A-Za-z]:[\\/]`;
+/**
+ * Where a path starts: a drive (`C:\`, `C:/`), a share (`\\server\`, `//server/`), a file URL, the
+ * home folder (`~\`, `%USERPROFILE%\`), or an absolute path with forward slashes (`/c/Users/...`,
+ * `/home/...`).
+ */
+const PATH_START = [
+  String.raw`file:\/\/\/?(?:${DRIVE})?`,
+  `(?<![A-Za-z0-9])${DRIVE}`,
+  String.raw`\\\\[^\\/\s]+[\\/]`,
+  String.raw`(?<![:/\w])\/\/[^/\s]+\/`,
+  String.raw`~[\\/]`,
+  String.raw`%[A-Za-z0-9_()]+%[\\/]`,
+  String.raw`(?<![\w.:/<>-])\/[^\s/:*?"<>|]+\/`,
+].join('|');
+/**
+ * A path runs to the end of its line, to a character no Windows file name can hold, or to where
+ * the next path starts. Folder names hold spaces, quotes, commas, and brackets, so nothing less
+ * is sure to take all of it; what follows a path on its line is lost with it.
+ */
+const PATH = new RegExp(String.raw`(?:${PATH_START})(?:(?!${DRIVE})[^:*?"<>|\r\n])*`, 'g');
+/** Punctuation and spaces at the end of what PATH took, which are given back. */
+const PATH_END = /[\s'`()[\]{},.;!=-]*$/;
+
+/** The placeholders `redact` writes before it looks for names. */
+const PLACEHOLDER = '<(?:app|path|url|token|id|email|ref|name)>';
+
+/**
+ * Whether a long run of base64 or identifier characters looks random, not like words: it has a
+ * digit, or its letters change case far more often than CamelCase does (a third of the time).
+ */
+function looksRandom(run: string): boolean {
+  if (/\d/.test(run)) return true;
+  const changes = run.match(/[a-z](?=[A-Z])|[A-Z](?=[a-z])/g)?.length ?? 0;
+  return changes * 3 >= run.length;
+}
+
+/**
+ * `text` with everything private replaced by a placeholder: the known secrets, paths, URLs,
+ * anything shaped like a token (a bearer header, a GitHub or `sk-` key, an id, long hex or
+ * base64), email addresses, git refs, and the known names. Pure. Where it cannot tell, it removes
+ * more, not less.
+ */
+export function redact(text: string, details: PrivateDetails): string {
+  let out = text;
+  const tokens = details.tokens.filter((t) => t.length >= 8);
+  if (tokens.length) out = out.replace(new RegExp(anyOf(tokens), 'g'), '<token>');
+
+  if (details.appDir) {
+    const dir = details.appDir.replace(/[\\/]+$/, '');
+    const spellings = [
+      pathToFileURL(dir).href,
+      dir,
+      dir.replaceAll('\\', '/'),
+      dir.replaceAll('\\', '\\\\'),
+    ];
+    out = out.replace(new RegExp(anyOf(spellings), 'gi'), '<app>');
+  }
+
+  out = out
+    // Remote URLs name the repo and its owner, and a URL can carry a token.
+    .replace(/\b(?!file:)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, '<url>')
+    .replace(/[\w.-]+@[\w.-]+:[^\s"'<>]+/g, '<url>')
+    .replace(PATH, (found) => `<path>${PATH_END.exec(found)?.[0] ?? ''}`)
+    .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer <token>')
+    .replace(
+      /\b(token|secret|password|passwd|api[_-]?key)(["']?\s*[=:]\s*["']?)[^\s"',;&]+/gi,
+      '$1$2<token>',
+    )
+    .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/g, '<token>')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<id>')
+    .replace(/\b[0-9a-f]{16,}\b/gi, '<token>')
+    .replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, (run) => (looksRandom(run) ? '<token>' : run))
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '<email>')
+    .replace(/\brefs\/[^\s"'<>:]+/g, '<ref>')
+    .replace(
+      /\b(branch(?:es)?|ref|remote|tag)(\s+(?:named\s+)?)(['"`])[^'"`\r\n]+\3/gi,
+      '$1$2$3<name>$3',
+    );
+
+  const kinds = new Map<string, NameKind>();
+  for (const kind of NAME_KINDS) {
+    for (const name of details.names[kind] ?? []) {
+      const key = name.trim().toLowerCase();
+      // One character says nothing about anyone, and would be replaced all over the text.
+      if (key.length >= 2 && !kinds.has(key)) kinds.set(key, kind);
+    }
+  }
+  if (kinds.size === 0) return out;
+  // A name counts where it stands by itself, not inside a longer word ("shop" in "workshop"),
+  // and the placeholders put in above are stepped over, so a flight called "path" leaves them be.
+  const names = new RegExp(
+    `${PLACEHOLDER}|(?<![A-Za-z0-9])(?:${anyOf([...kinds.keys()])})(?![A-Za-z0-9])`,
+    'gi',
+  );
+  return out.replace(names, (found) => {
+    const kind = kinds.get(found.toLowerCase());
+    return kind ? `<${kind}>` : found;
+  });
+}
+
+/** The last part of a path written with either slash. */
+const baseName = (p: string) => path.win32.basename(p.replace(/[\\/]+$/, ''));
+
+/** The private names and secrets the daemon knows of, for `redact`. */
+export function privateDetails(known: {
+  tokens: readonly string[];
+  flights: readonly FlightInfo[];
+  missions: readonly Pick<MissionInfo, 'name' | 'base' | 'repo' | 'plan' | 'started'>[];
+  user: string;
+  home: string;
+  host: string;
+  appDir?: string;
+}): PrivateDetails {
+  const names: Record<NameKind, string[]> = {
+    user: [known.user, baseName(known.home)],
+    host: [known.host],
+    mission: [],
+    flight: [],
+    repo: [],
+    branch: [],
+  };
+  for (const f of known.flights) {
+    if (f.name) names.flight.push(f.name);
+    names.repo.push(baseName(f.cwd));
+    if (f.worktree) {
+      names.repo.push(baseName(f.worktree.repo), baseName(f.worktree.path));
+      names.branch.push(f.worktree.branch, ...(f.worktree.base ? [f.worktree.base] : []));
+    }
+    if (f.constellation) names.mission.push(f.constellation.name);
+  }
+  for (const m of known.missions) {
+    const members = [...(m.plan?.members ?? []), ...m.started].map((member) => member.name);
+    names.mission.push(m.name);
+    names.flight.push(...members);
+    names.repo.push(baseName(m.repo));
+    names.branch.push(
+      m.base,
+      landingBranch(m.name),
+      ...members.map((n) => memberBranch(m.name, n)),
+    );
+  }
+  return { tokens: known.tokens, names, ...(known.appDir ? { appDir: known.appDir } : {}) };
+}
+
+/** A daemon message kept for the report. */
+export interface LoggedError {
+  at: number;
+  text: string;
+}
+
+const MAX_ERRORS = 10;
+const MAX_ERROR_LINES = 6;
+const MAX_ERROR_CHARS = 1000;
+/** The most of one error the report holds, so ten of them stay under the protocol's 20,000. */
+const MAX_REPORT_ERROR = 1500;
+
+/** The daemon's last errors and warnings, in memory: this run's only (daemon.log has the rest). */
+export class ErrorLog {
+  readonly #entries: LoggedError[] = [];
+  readonly #now: () => number;
+
+  constructor(now: () => number = Date.now) {
+    this.#now = now;
+  }
+
+  /** Keep a message: its first lines only, so a long stack does not fill the report. */
+  add(text: string): void {
+    const short = text.split(/\r?\n/).slice(0, MAX_ERROR_LINES).join('\n');
+    this.#entries.push({ at: this.#now(), text: short.slice(0, MAX_ERROR_CHARS) });
+    if (this.#entries.length > MAX_ERRORS) this.#entries.shift();
+  }
+
+  /** Oldest first. */
+  list(): LoggedError[] {
+    return [...this.#entries];
+  }
+
+  /** Also keep whatever `target.error` and `target.warn` print from now on. */
+  capture(target: Pick<Console, 'error' | 'warn'>): void {
+    for (const method of ['error', 'warn'] as const) {
+      const print = target[method].bind(target);
+      target[method] = (...args: unknown[]) => {
+        try {
+          this.add(format(...args));
+        } catch {
+          // Keeping it failed; printing it matters more.
+        }
+        print(...args);
+      };
+    }
+  }
+}
+
+/** The version in what `git --version` or `gh --version` prints, or null. */
+export function parseToolVersion(stdout: string): string | null {
+  return /\bversion\s+(\d+(?:\.[0-9A-Za-z]+)*)/.exec(stdout)?.[1] ?? null;
+}
+
+/**
+ * The version of `git` or `gh`: one fixed read-only query, `--version`. `claude` and `curl` are
+ * never run for this (CLAUDE.md, no arbitrary command execution), so the report only says whether
+ * they were found.
+ */
+export function toolVersion(tool: 'git' | 'gh'): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      tool,
+      ['--version'],
+      { encoding: 'utf8', timeout: 5_000, windowsHide: true },
+      (err, stdout) => resolve(err ? null : parseToolVersion(stdout)),
+    );
+  });
+}
+
+/** "3 (working 2, idle 1)" in the order of `order`, or "0". */
+function tally<T extends string>(values: readonly T[], order: readonly T[]): string {
+  const parts = order
+    .map((v) => [v, values.filter((x) => x === v).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([v, n]) => `${v} ${n}`);
+  return parts.length ? `${values.length} (${parts.join(', ')})` : '0';
+}
+
+function duration(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+}
+
+/** Everything the report says. Only `errors` is free text; the rest is counts and fixed words. */
+export interface DiagnosticsFacts {
+  /** The app's version, from Electron main; null when the daemon was started without it. */
+  appVersion: string | null;
+  /** The Windows edition, build, and CPU kind: "Windows 11 Pro 10.0.26100 x64". */
+  system: string;
+  node: string;
+  preflight: Preflight;
+  versions: { git: string | null; gh: string | null };
+  flights: readonly Pick<FlightInfo, 'status' | 'exit' | 'hooksMissing'>[];
+  missions: readonly Pick<MissionInfo, 'phase'>[];
+  errors: readonly LoggedError[];
+  uptimeMs: number;
+  details: PrivateDetails;
+}
+
+/** The report as text. Every free-text line in it has been through `redact`. */
+export function diagnosticsReport(facts: DiagnosticsFacts): string {
+  const { preflight, versions, flights, details } = facts;
+  const clean = (text: string) => redact(text, details);
+  const programs = ToolName.options.map((tool) => {
+    if (preflight.missing.includes(tool)) return `${tool} not found`;
+    const version = tool === 'git' || tool === 'gh' ? versions[tool] : null;
+    return version ? `${tool} ${clean(version)}` : `${tool} found`;
+  });
+  const running = flights.filter((f) => f.exit === null);
+  const unhooked = running.filter((f) => f.hooksMissing).length;
+  const hooks = [
+    `${running.length} running flight${running.length === 1 ? '' : 's'}`,
+    `${unhooked} with no hook event yet`,
+    ...(preflight.missing.includes('curl') ? ['SessionStart cannot arrive without curl'] : []),
+  ];
+  const version = facts.appVersion && /^\d+\.\d+\.\d+$/.test(facts.appVersion);
+  const lines = [
+    'FlightDirector diagnostics',
+    `App: ${version ? facts.appVersion : 'unknown version'}`,
+    `System: ${clean(facts.system)}, Node ${clean(facts.node)}`,
+    `Programs: ${programs.join(', ')}`,
+    `Hooks: ${hooks.join(', ')}`,
+    `Flights: ${tally(
+      flights.map((f) => f.status),
+      FlightStatus.options,
+    )}`,
+    `Missions: ${tally(
+      facts.missions.map((m) => m.phase),
+      MissionPhase.options,
+    )}`,
+    `Daemon: running for ${duration(facts.uptimeMs)}`,
+    facts.errors.length
+      ? `Last daemon errors (${facts.errors.length}, oldest first):`
+      : 'Last daemon errors: none since the daemon started',
+    ...facts.errors.map(
+      // Cut again: a placeholder can be longer than what it stands for.
+      (e) =>
+        `- ${new Date(e.at).toISOString()} ${clean(e.text).slice(0, MAX_REPORT_ERROR).replaceAll('\n', '\n  ')}`,
+    ),
+    'Paths, names, and tokens were replaced by placeholders such as <path>.',
+  ];
+  return lines.join('\n');
+}
+
+/** What main.ts gives the server for the report; the server adds its token, flights, and missions. */
+export interface DiagnosticsSource {
+  appVersion: string | null;
+  errors: ErrorLog;
+  startedAt: number;
+  versionOf: (tool: 'git' | 'gh') => Promise<string | null>;
+  appDir?: string;
+}
+
+/** The signed-in user's name; empty where the system has none (the home folder still names it). */
+function userName(): string {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return '';
+  }
+}
+
+/** The report for this daemon, now. Only the two `--version` queries are run, for tools found. */
+export async function daemonDiagnostics(
+  source: DiagnosticsSource,
+  state: {
+    tokens: readonly string[];
+    flights: readonly FlightInfo[];
+    missions: readonly MissionInfo[];
+    preflight: Preflight;
+  },
+  now: number = Date.now(),
+): Promise<string> {
+  const found = (tool: 'git' | 'gh') =>
+    state.preflight.missing.includes(tool) ? null : source.versionOf(tool).catch(() => null);
+  const [git, gh] = await Promise.all([found('git'), found('gh')]);
+  return diagnosticsReport({
+    appVersion: source.appVersion,
+    system: `${os.version()} ${os.release()} ${os.arch()}`,
+    node: process.versions.node,
+    preflight: state.preflight,
+    versions: { git, gh },
+    flights: state.flights,
+    missions: state.missions,
+    errors: source.errors.list(),
+    uptimeMs: now - source.startedAt,
+    details: privateDetails({
+      tokens: state.tokens,
+      flights: state.flights,
+      missions: state.missions,
+      user: userName(),
+      home: os.homedir(),
+      host: os.hostname(),
+      ...(source.appDir ? { appDir: source.appDir } : {}),
+    }),
+  });
+}

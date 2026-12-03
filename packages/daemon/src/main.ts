@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
 import { ConflictWatch, isAncestorWith, revParseWith, wireConflictWatch } from './conflicts.js';
+import { ErrorLog, toolVersion } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
@@ -24,6 +25,10 @@ import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 // Electron main passes its userData folder. Without it, layouts, flights, settings, and launches
 // are kept in memory only, and hook settings files go to the temp folder.
 const dataDir = process.env.FD_DATA_DIR;
+const startedAt = Date.now();
+// Kept from the first line on, so the diagnostics report has what went wrong while starting too.
+const errors = new ErrorLog();
+errors.capture(console);
 
 const token = generateToken();
 let daemonUrl = '';
@@ -99,6 +104,15 @@ const server = createDaemonServer(token, {
   missions,
   permissions,
   preflight,
+  diagnostics: {
+    // Electron main passes the app's version; the daemon has none of its own.
+    appVersion: process.env.FD_APP_VERSION ?? null,
+    errors,
+    startedAt,
+    versionOf: toolVersion,
+    // This package's folder (the parent of dist), so a stack keeps the daemon's own file names.
+    appDir: path.dirname(import.meta.dirname),
+  },
 });
 
 listenLocal(server).then(

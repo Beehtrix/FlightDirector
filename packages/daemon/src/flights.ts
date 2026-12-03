@@ -331,6 +331,11 @@ export class FlightRegistry {
     return { ...flight.info };
   }
 
+  /** Every flight's hook token, only to take them out of the diagnostics report. */
+  hookTokens(): string[] {
+    return [...this.#flights.values()].map((f) => f.hookToken);
+  }
+
   /** Whether `token` is this flight's hook token. False for an unknown flight. */
   hookTokenMatches(flightId: string, token: string | null): boolean {
     const flight = this.#flights.get(flightId);

@@ -19,7 +19,13 @@ export interface DaemonProcess {
 export function startDaemon(log: DaemonLog): Promise<DaemonProcess> {
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
   const child = spawn(process.execPath, [entry], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FD_DATA_DIR: app.getPath('userData') },
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      FD_DATA_DIR: app.getPath('userData'),
+      // For the diagnostics report: the daemon has no version of its own.
+      FD_APP_VERSION: app.getVersion(),
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });

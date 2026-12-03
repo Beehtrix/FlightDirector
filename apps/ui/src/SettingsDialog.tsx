@@ -70,6 +70,21 @@ export function SettingsDialog({
     const { missionDefaults: _old, ...rest } = settings;
     void onSaveSettings(Object.keys(next).length ? { ...rest, missionDefaults: next } : rest);
   };
+  const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
+  // The daemon builds and redacts the report; the page only puts it on the clipboard.
+  const copyDiagnostics = () => {
+    launches
+      .diagnostics()
+      .then((report) => navigator.clipboard.writeText(report))
+      .then(
+        () => setCopied({ ok: true, text: 'Copied. Paste it into your bug report.' }),
+        (err: unknown) =>
+          setCopied({
+            ok: false,
+            text: `Could not copy the diagnostics: ${err instanceof Error ? err.message : String(err)}`,
+          }),
+      );
+  };
   const [trees, setTrees] = useState<LaunchWorktree[] | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
 
@@ -378,7 +393,11 @@ export function SettingsDialog({
 
         <section>
           <h3>Logs</h3>
-          <p className="muted">The daemon's messages and errors are kept in daemon.log.</p>
+          <p className="muted">
+            The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
+            diagnostics instead: versions, counts, and the last daemon errors, with folder paths,
+            names, and tokens removed.
+          </p>
           <div className="row">
             <button
               type="button"
@@ -387,6 +406,18 @@ export function SettingsDialog({
             >
               Open logs folder
             </button>
+            <button
+              type="button"
+              title="Put a short report on the clipboard to paste into a bug report. Paths, repo, branch, flight, and mission names, and tokens are replaced by placeholders."
+              onClick={copyDiagnostics}
+            >
+              Copy diagnostics
+            </button>
+            {copied && (
+              <span className={copied.ok ? 'muted' : 'error'} role="status">
+                {copied.text}
+              </span>
+            )}
           </div>
         </section>
 

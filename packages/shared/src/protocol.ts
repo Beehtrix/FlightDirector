@@ -1108,3 +1108,10 @@ export type ToolName = z.infer<typeof ToolName>;
 /** What GET /preflight serves: the programs the daemon did not find. */
 export const Preflight = z.object({ missing: z.array(ToolName).max(ToolName.options.length) });
 export type Preflight = z.infer<typeof Preflight>;
+
+/**
+ * What GET /diagnostics serves (docs/SPEC.md, Diagnostics): a short report for a bug report, as
+ * text, with paths, names, and tokens already replaced by placeholders.
+ */
+export const Diagnostics = z.object({ report: z.string().max(20_000) });
+export type Diagnostics = z.infer<typeof Diagnostics>;

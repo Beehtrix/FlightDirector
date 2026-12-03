@@ -288,7 +288,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               Version and updates (<strong>Update ready</strong> appears in the sidebar when a new
               build is available), toasts for finished runs, font size, where launch worktrees go
               and which are still on disk, what new missions start with, the logs folder, and
-              hotkeys.
+              hotkeys. <strong>Copy diagnostics</strong> puts a short report for a bug report on the
+              clipboard, with folder paths, names, and tokens removed.
             </p>
           </Topic>
 

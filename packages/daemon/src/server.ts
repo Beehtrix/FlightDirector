@@ -3,6 +3,7 @@ import {
   ClientMessage,
   CreateFlightRequest,
   CreateMissionRequest,
+  type Diagnostics,
   DiffSpec,
   type FlightInfo,
   type FlightRecord,
@@ -29,6 +30,7 @@ import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { outputGate } from './backpressure.js';
 import { handleMcp, NoteBoard } from './board.js';
+import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import {
   abandonMission,
   callDirectorTool,
@@ -108,6 +110,8 @@ export interface DaemonServices {
   ownershipGit?: RunGit;
   /** The programs not found when the daemon started; none when omitted. */
   preflight?: Preflight;
+  /** What the diagnostics report needs from main.ts; no version, errors, or queries when omitted. */
+  diagnostics?: DiagnosticsSource;
 }
 
 /**
@@ -283,7 +287,21 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const refusals = new RefusedEdits();
   const stores = { outbox, refusals, reports };
   const { cleanup } = wireMissionCleanup(directorServices({ ...services, ...stores }));
-  const full = { ...services, ...stores, inbox, cleanup };
+  const diagnostics: DiagnosticsSource = given.diagnostics ?? {
+    appVersion: null,
+    errors: new ErrorLog(),
+    startedAt: Date.now(),
+    versionOf: async () => null,
+  };
+  // The report for Copy diagnostics, with this run's token and every hook token taken out.
+  const report = () =>
+    daemonDiagnostics(diagnostics, {
+      tokens: [token, ...given.registry.hookTokens()],
+      flights: given.registry.list(),
+      missions: missionList(services),
+      preflight: given.preflight ?? { missing: [] },
+    });
+  const full = { ...services, ...stores, inbox, cleanup, report };
   const { registry, resume, notes, missions } = services;
   // Missions reach every window whenever one changes, or one of their flights does.
   let lastMissions = '[]';
@@ -439,6 +457,8 @@ type Services = DaemonServices & {
   reports: MemberReports;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
+  /** The diagnostics report, already redacted. */
+  report: () => Promise<string>;
 };
 
 /** One HTTP request, as every route handler gets it. */
@@ -1037,6 +1057,9 @@ async function handleFixedRoute(
     case 'GET /preflight':
       sendJson(res, 200, services.preflight ?? ({ missing: [] } satisfies Preflight));
       return;
+    case 'GET /diagnostics':
+      sendJson(res, 200, { report: await services.report() } satisfies Diagnostics);
+      return;
     case 'GET /recent':
       sendJson(res, 200, await recent.list());
       return;
@@ -1073,6 +1096,7 @@ async function handleFixedRoute(
   }
   if (
     [
+      '/diagnostics',
       '/flights',
       '/launches',
       '/layouts',
