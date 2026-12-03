@@ -212,6 +212,14 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             <ul>
               <li>
                 Click a flight to show it in the active tile, or drag it onto any tile or edge.
+                While you drag, every tile is outlined, and the one under the pointer shows where
+                the flight would go.
+              </li>
+              <li>
+                With the list sorted by start, drag a flight onto another row to move it there: a
+                line shows where it would land. <code>Alt+Up</code> and <code>Alt+Down</code> move
+                the focused row. The order is remembered. A mission's flights stay together under
+                its heading, and ended flights stay in the Ended group.
               </li>
               <li>
                 A row says how long the flight has been in its status ("needs you 12m"), then the

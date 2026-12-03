@@ -78,6 +78,7 @@ import {
   missionOfRow,
   missionRowKey,
 } from './flightList';
+import { movedOrder } from './flightOrder';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
@@ -87,6 +88,7 @@ import { ListFoot } from './ListFoot';
 import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
 import { useListKeys } from './listKeys';
+import { useListReorder } from './listReorder';
 import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
 import { PermissionCards } from './PermissionCards';
@@ -169,11 +171,21 @@ export function Board({
   const [pointerInList, setPointerInList] = useState(false);
   const listChoice: ListChoice = { sort: flightSort, query: flightQuery, status: statusFilter };
   const listFiltered = isFiltered(listChoice);
+  // The order the rows were dragged into, used while the list is sorted by start (#208).
+  const flightOrder = useBoard((s) => s.layouts.flightOrder);
   const listing = arrangeFlights(
     flights,
     listChoice,
     useHeldBuckets(flights, pointerInList, `${flightSort}\n${statusFilter}\n${flightQuery}`),
+    flightOrder,
   );
+  const reorder = useListReorder(listing, flightSort === 'start', (flightId, place) => {
+    const state = useBoard.getState();
+    saveLayouts({
+      ...state.layouts,
+      flightOrder: movedOrder(state.flights, state.layouts.flightOrder, flightId, place),
+    });
+  });
   // Whether a constellation is a mission, and if so whether its group shows. A filter shows the
   // flights it matches, in a collapsed mission too.
   const missionGroup = (constellationId: string) => {
@@ -574,6 +586,8 @@ export function Board({
       rowKey={flightRowKey(f.id)}
       selected={selection.has(f.id)}
       onSelect={(flight, how) => selection.select(flight.id, how)}
+      onDrag={reorder.onDrag}
+      dropLine={reorder.lineOn(f.id)}
       tabStop={listKeys.tabStop === flightRowKey(f.id)}
       overlap={overlapNote(overlapsBesideConflicts(overlaps.get(f.id), f), nameOf)}
       conflict={conflictNote(f, nameOf)}
@@ -666,7 +680,8 @@ export function Board({
         <BoardHiddenContext.Provider value={boardHidden}>
           <OpenFileContext.Provider value={onOpenFile}>
             <MissionContext.Provider value={missionActions}>
-              <div className="board">
+              {/* While a flight's row is dragged, every tile is marked as a place to drop it. */}
+              <div className={`board ${reorder.dragged === null ? '' : 'dragging-flight'}`}>
                 {sidebar.collapsed && (
                   <aside className="flight-rail" aria-label="Flights">
                     <button
@@ -810,8 +825,12 @@ export function Board({
                           clearSelection();
                           return;
                         }
-                        listKeys.onKeyDown(e);
+                        // Alt+Up and Alt+Down move the row; the plain arrows move focus.
+                        if (!reorder.onKeyDown(e)) listKeys.onKeyDown(e);
                       }}
+                      onDragOver={reorder.onDragOver}
+                      onDragLeave={reorder.onDragLeave}
+                      onDrop={reorder.onDrop}
                       onFocus={listKeys.onFocus}
                       onBlur={listKeys.onBlur}
                     >

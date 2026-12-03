@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DaemonClient } from './client';
 import { FlightRow } from './FlightRow';
 import { arrangeFlights, ENDED_ROW, flightRowKey, listRows } from './flightList';
+import { movedOrder } from './flightOrder';
 import { CONFIRM_MS } from './InlineConfirm';
 import { useListKeys } from './listKeys';
+import { useListReorder } from './listReorder';
 import { revealFlight } from './reveal';
 import { rowFlights } from './selection';
 import { click, find, press, render } from './testDom';
@@ -49,20 +51,26 @@ const nothing = () => {};
 /** The flight list as the sidebar builds it: rows, an Ended group, and the list's keys. */
 function List({
   flights = FLIGHTS,
+  sort = 'start',
   onClose = nothing,
   onStop = nothing,
   onRemoveWorktree = nothing,
 }: {
   flights?: FlightInfo[];
+  sort?: 'start' | 'status';
   onClose?: (flight: FlightInfo) => void;
   onStop?: (flight: FlightInfo) => void;
   onRemoveWorktree?: (flight: FlightInfo) => void;
 }) {
   const [endedOpen, setEndedOpen] = useState(true);
-  const listing = arrangeFlights(flights, { sort: 'start', query: '', status: null });
+  const [order, setOrder] = useState<string[]>();
+  const listing = arrangeFlights(flights, { sort, query: '', status: null }, undefined, order);
   const rows = listRows(listing, { mission: () => null, endedOpen, filtered: false });
   const keys = useListKeys(rows, () => setEndedOpen((open) => !open));
   const selection = useSelection(rowFlights(rows));
+  const reorder = useListReorder(listing, sort === 'start', (id, place) =>
+    setOrder(movedOrder(flights, order, id, place)),
+  );
   const row = (f: FlightInfo) => (
     <FlightRow
       key={f.id}
@@ -73,6 +81,8 @@ function List({
       tabStop={keys.tabStop === flightRowKey(f.id)}
       selected={selection.has(f.id)}
       onSelect={(picked, how) => selection.select(picked.id, how)}
+      onDrag={reorder.onDrag}
+      dropLine={reorder.lineOn(f.id)}
       onRemoveWorktree={onRemoveWorktree}
       onStop={onStop}
       onResume={nothing}
@@ -85,9 +95,14 @@ function List({
       className="flights"
       data-selected={selection.ids.join(' ')}
       ref={keys.list}
-      onKeyDown={keys.onKeyDown}
+      onKeyDown={(e) => {
+        if (!reorder.onKeyDown(e)) keys.onKeyDown(e);
+      }}
       onFocus={keys.onFocus}
       onBlur={keys.onBlur}
+      onDragOver={reorder.onDragOver}
+      onDragLeave={reorder.onDragLeave}
+      onDrop={reorder.onDrop}
     >
       {listing.entries.map((e) => (e.group ? null : row(e.flight)))}
       {listing.ended.length > 0 && (
@@ -456,6 +471,114 @@ describe('selecting flights in the list', () => {
     key('Escape');
     expect(key('Delete')).toBe(false);
     expect(onClose).toHaveBeenCalledExactlyOnceWith(FLIGHTS[2]);
+  });
+});
+
+describe('reordering the flight list', () => {
+  const shown = () =>
+    [...document.querySelectorAll<HTMLElement>('.flights [data-row^="flight:"]')].map((el) =>
+      el.dataset.row?.slice('flight:'.length),
+    );
+  /** A drag event as the browser sends it, with what the row put in it. jsdom has no DragEvent. */
+  const drag = (type: string, target: Element, clientY = 0) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+    const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), dropEffect: 'none' };
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    let unhandled = true;
+    act(() => {
+      unhandled = target.dispatchEvent(event);
+    });
+    return { unhandled, dataTransfer };
+  };
+  const lineOn = (id: string) =>
+    [...(rowOf(id).closest('li')?.classList ?? [])].find((c) => c.startsWith('drop-'));
+
+  beforeEach(() => {
+    vi.mocked(revealFlight).mockClear();
+  });
+
+  it('moves the focused row with Alt+Down and Alt+Up, and keeps focus on it', () => {
+    render(<List flights={MANY} />);
+    click(rowOf('a'));
+    expect(press(rowOf('a'), 'ArrowDown', { altKey: true })).toBe(false);
+    expect(shown()).toEqual(['b', 'a', 'c', 'd']);
+    expect(focused()).toBe('flight:a');
+    press(rowOf('a'), 'ArrowDown', { altKey: true });
+    press(rowOf('a'), 'ArrowUp', { altKey: true });
+    press(rowOf('b'), 'ArrowUp', { altKey: true });
+    expect(shown()).toEqual(['b', 'a', 'c', 'd']);
+    // The plain arrows still move focus, from where the row now is.
+    key('ArrowDown');
+    expect(focused()).toBe('flight:c');
+  });
+
+  it('moves a row among the ended flights only within the Ended group', () => {
+    const flights = [...FLIGHTS, flight('older', { status: 'exited', exit: { exitCode: 0 } })];
+    render(<List flights={flights} />);
+    press(rowOf('older'), 'ArrowUp', { altKey: true });
+    expect(shown()).toEqual(['api', 'web', 'older', 'old']);
+    press(rowOf('older'), 'ArrowUp', { altKey: true });
+    expect(shown()).toEqual(['api', 'web', 'older', 'old']);
+  });
+
+  it('takes Alt+Down and moves nothing while the list is sorted by status', () => {
+    render(<List flights={MANY} sort="status" />);
+    expect(press(rowOf('a'), 'ArrowDown', { altKey: true })).toBe(false);
+    expect(shown()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('carries the flight and a drag image, and shows a line where the row would land', () => {
+    render(<List flights={MANY} />);
+    const { dataTransfer } = drag('dragstart', rowOf('a'));
+    expect(dataTransfer.setData).toHaveBeenCalledExactlyOnceWith('application/x-fd-flight', 'a');
+    expect(dataTransfer.setDragImage).toHaveBeenCalledTimes(1);
+    // jsdom lays nothing out: every row is at 0, so 1 is past its middle and 0 is not.
+    expect(drag('dragover', rowOf('c'), 1).unhandled).toBe(false);
+    expect(lineOn('c')).toBe('drop-after');
+    drag('dragover', rowOf('c'), 0);
+    expect(lineOn('c')).toBe('drop-before');
+    // Just before the row below is where it is already: no line, and no drop.
+    expect(drag('dragover', rowOf('b'), 0).unhandled).toBe(true);
+    expect(lineOn('b')).toBeUndefined();
+    expect(lineOn('c')).toBeUndefined();
+  });
+
+  it('moves the row on drop, and clears the line', () => {
+    render(<List flights={MANY} />);
+    drag('dragstart', rowOf('a'));
+    drag('dragover', rowOf('c'), 1);
+    expect(drag('drop', rowOf('c'), 1).unhandled).toBe(false);
+    expect(shown()).toEqual(['b', 'c', 'a', 'd']);
+    expect(lineOn('c')).toBeUndefined();
+    drag('dragend', rowOf('a'));
+    // A plain click still shows the flight.
+    click(rowOf('a'));
+    expect(revealFlight).toHaveBeenCalledExactlyOnceWith(null, MANY[0]);
+  });
+
+  it('shows no line once the drag has left the list or ended', () => {
+    render(<List flights={MANY} />);
+    drag('dragstart', rowOf('a'));
+    drag('dragover', rowOf('c'), 1);
+    drag('dragleave', find('.flights'));
+    expect(lineOn('c')).toBeUndefined();
+    drag('dragover', rowOf('d'), 1);
+    expect(lineOn('d')).toBe('drop-after');
+    drag('dragend', rowOf('a'));
+    expect(lineOn('d')).toBeUndefined();
+    // With no row being dragged (a file from Explorer, say), the list takes nothing.
+    expect(drag('dragover', rowOf('c'), 1).unhandled).toBe(true);
+  });
+
+  it('lets a running flight land only among running flights, and never while sorted by status', () => {
+    const { rerender } = render(<List />);
+    drag('dragstart', rowOf('api'));
+    expect(drag('dragover', rowOf('old'), 1).unhandled).toBe(true);
+    expect(drag('dragover', rowOf('web'), 1).unhandled).toBe(false);
+    drag('dragend', rowOf('api'));
+    rerender(<List sort="status" />);
+    drag('dragstart', rowOf('web'));
+    expect(drag('dragover', rowOf('api'), 0).unhandled).toBe(true);
   });
 });
 

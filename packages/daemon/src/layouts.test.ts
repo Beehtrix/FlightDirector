@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   LaunchesState,
   LayoutsState,
+  MAX_FLIGHT_ORDER,
   MAX_MISSION_TEMPLATES,
   MAX_SAVED_LAUNCHES,
   MAX_SAVED_LAYOUTS,
@@ -224,6 +225,17 @@ describe('salvage', () => {
     const bad = salvageLayouts({ saved: 'x', flightSort: 'name', endedOpen: 'no' });
     expect(bad).not.toHaveProperty('flightSort');
     expect(bad).not.toHaveProperty('endedOpen');
+  });
+
+  it("keeps the flight list's dragged order: valid ids, each once, up to the cap", () => {
+    const out = salvageLayouts({ saved: 'x', flightOrder: ['b', 'a', 7, 'b', 'no/slash', 'c'] });
+    expect(out.flightOrder).toEqual(['b', 'a', 'c']);
+    const many = Array.from({ length: MAX_FLIGHT_ORDER + 3 }, (_, i) => `f${i}`);
+    expect(salvageLayouts({ saved: 'x', flightOrder: many }).flightOrder).toHaveLength(
+      MAX_FLIGHT_ORDER,
+    );
+    expect(salvageLayouts({ saved: 'x', flightOrder: 'a' })).not.toHaveProperty('flightOrder');
+    expect(salvageLayouts({ saved: 'x', flightOrder: [] })).not.toHaveProperty('flightOrder');
   });
 
   it('keeps the missions collapsed in the sidebar, dropping entries that are not valid', () => {

@@ -1,11 +1,13 @@
 import path from 'node:path';
 import {
+  FlightId,
   FlightSort,
   GitPanelState,
   LaunchesState,
   LayoutsState,
   launchNameKey,
   layoutNameKey,
+  MAX_FLIGHT_ORDER,
   MAX_MISSIONS_COLLAPSED,
   MAX_SAVED_LAUNCHES,
   MAX_SAVED_LAYOUTS,
@@ -123,6 +125,13 @@ export function salvageLayouts(json: unknown): LayoutsState {
     )
     .slice(-MAX_MISSIONS_COLLAPSED);
   const flightSort = FlightSort.safeParse(o.flightSort);
+  const flightOrder = [
+    ...new Set(
+      (Array.isArray(o.flightOrder) ? o.flightOrder : []).filter(
+        (id): id is string => FlightId.safeParse(id).success,
+      ),
+    ),
+  ].slice(0, MAX_FLIGHT_ORDER);
   return {
     last: last.success ? last.data : null,
     ...(gitPanel.success ? { gitPanel: gitPanel.data } : {}),
@@ -134,6 +143,7 @@ export function salvageLayouts(json: unknown): LayoutsState {
       : {}),
     ...(collapsed.length ? { missionsCollapsed: Object.fromEntries(collapsed) } : {}),
     ...(flightSort.success ? { flightSort: flightSort.data } : {}),
+    ...(flightOrder.length ? { flightOrder } : {}),
     ...(typeof o.endedOpen === 'boolean' ? { endedOpen: o.endedOpen } : {}),
     saved,
   };

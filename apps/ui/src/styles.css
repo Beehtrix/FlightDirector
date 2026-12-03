@@ -3179,6 +3179,66 @@ body,
   background: var(--surface-3);
 }
 
+/* Dragging a flight's row (#208). A grip in the row's left margin shows with its buttons, once
+   the pointer has rested on it: the row can be dragged to a tile, or up and down the list. */
+.row-grip {
+  position: absolute;
+  top: 10px;
+  left: 5px;
+  display: flex;
+  color: var(--text-3);
+  opacity: 0;
+  cursor: grab;
+  transition: opacity 90ms ease-in;
+}
+
+.flight-item.hovering .row-grip {
+  opacity: 1;
+}
+
+/* What the drag carries: the row's status dot and name. Drawn off screen for the browser to
+   copy (dragImage.ts). */
+.drag-chip {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  max-width: 240px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.drag-chip .name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Where a dragged row would land in the list: a line above or below the row under the pointer. */
+.flight-item.drop-before::before,
+.flight-item.drop-after::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  left: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fd-select);
+  pointer-events: none;
+}
+
+.flight-item.drop-before::before {
+  top: -1px;
+}
+
+.flight-item.drop-after::after {
+  bottom: -1px;
+}
+
 /* The selection bar (BulkBar, #206), below the part that scrolls like the Undo line under it. Its
    buttons wrap, so it fits the narrowest sidebar. */
 .bulk-bar {
@@ -3357,7 +3417,7 @@ body,
   --dv-tab-divider-color: var(--line);
   --dv-separator-border: transparent;
   --dv-paneview-header-border-color: var(--line);
-  --dv-drag-over-background-color: rgba(233, 236, 239, 0.08);
+  --dv-drag-over-background-color: rgba(233, 236, 239, 0.16);
   --dv-drag-over-border-color: var(--fd-select-quiet);
 }
 
@@ -3371,6 +3431,14 @@ body,
 
 .dock .dv-groupview.dv-active-group {
   border-color: var(--bezel-active);
+}
+
+/* While a flight's row is dragged (#208), every tile's bezel lights up, dashed, as a place to
+   drop it. The tile under the pointer shows dockview's own overlay: the whole tile, or the edge
+   it would split at. */
+.board.dragging-flight .dock .dv-groupview {
+  border-style: dashed;
+  border-color: var(--fd-select);
 }
 
 /* A screen with a flight that needs you is framed in red, like the flagged screen in the mark.

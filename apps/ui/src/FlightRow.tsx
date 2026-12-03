@@ -3,6 +3,7 @@ import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
+import { setFlightDragImage } from './dragImage';
 import { InlineConfirm } from './InlineConfirm';
 import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
@@ -46,7 +47,8 @@ export interface RowHandlers {
 }
 
 /**
- * One flight in the sidebar list: click or drag to show it. Its actions are in a menu (right-click,
+ * One flight in the sidebar list: click or drag to show it; a grip shows on hover, and the drag
+ * carries a chip with its status dot and name (#208). Its actions are in a menu (right-click,
  * the Menu key, Shift+F10, or the "more" button at its right edge), with the one used most as a
  * button beside that (#199). On the focused row F2 renames and Delete closes an ended flight; the
  * list moves focus between rows (listKeys.ts, #205). Ctrl+click, Shift+click, and Space select it
@@ -62,6 +64,8 @@ export function FlightRow({
   tabStop,
   selected = false,
   onSelect,
+  onDrag,
+  dropLine = null,
   ...handlers
 }: {
   flight: FlightInfo;
@@ -78,6 +82,10 @@ export function FlightRow({
    * the anchor to it; a plain click shows the flight as ever and makes it the anchor.
    */
   onSelect?: (flight: FlightInfo, how: SelectHow) => void;
+  /** Its drag began (its flight's id) or ended (null), for the list and the tiles to show it. */
+  onDrag?: (flightId: string | null) => void;
+  /** A line above or below it: where the row being dragged would land (#208). */
+  dropLine?: 'before' | 'after' | null;
   /** For a constellation member: files another member also edited (docs/SPEC.md). */
   overlap?: { text: string; title: string } | null;
   /** For a constellation member: branches its committed work would conflict with. */
@@ -113,7 +121,7 @@ export function FlightRow({
   ].filter((note): note is string => Boolean(note));
   return (
     <li
-      className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''} ${selected ? 'selected' : ''}`}
+      className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''} ${selected ? 'selected' : ''} ${dropLine ? `drop-${dropLine}` : ''}`}
       onPointerEnter={(e) => {
         if (e.pointerType === 'touch') return;
         clearTimeout(hoverTimer.current);
@@ -169,7 +177,10 @@ export function FlightRow({
         onDragStart={(e) => {
           e.dataTransfer.setData(FLIGHT_MIME, flight.id);
           e.dataTransfer.effectAllowed = 'move';
+          setFlightDragImage(e.dataTransfer, e.currentTarget.querySelector('.name'));
+          onDrag?.(flight.id);
         }}
+        onDragEnd={() => onDrag?.(null)}
         // A button's own Space is its click, on the way up; Space selects here instead.
         onKeyUp={(e) => {
           if (e.key === ' ' && onSelect) e.preventDefault();
@@ -181,6 +192,16 @@ export function FlightRow({
           revealFlight(api, flight);
         }}
       >
+        <span className="row-grip">
+          <svg viewBox="0 0 6 12" width="6" height="12" fill="currentColor" aria-hidden="true">
+            <circle cx="1.5" cy="2" r="1" />
+            <circle cx="4.5" cy="2" r="1" />
+            <circle cx="1.5" cy="6" r="1" />
+            <circle cx="4.5" cy="6" r="1" />
+            <circle cx="1.5" cy="10" r="1" />
+            <circle cx="4.5" cy="10" r="1" />
+          </svg>
+        </span>
         <span className="row-top">
           <span className="name">
             <StatusDot status={flight.status} />

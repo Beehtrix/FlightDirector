@@ -901,6 +901,9 @@ export const layoutNameKey = (name: string): string => name;
 /** The most missions layouts.json remembers a collapsed state for. */
 export const MAX_MISSIONS_COLLAPSED = 200;
 
+/** The most flights layouts.json remembers a place in the sidebar for. */
+export const MAX_FLIGHT_ORDER = 500;
+
 export const LayoutsState = z.object({
   /** The board as last seen, restored on open. */
   last: DockLayout.nullable(),
@@ -926,6 +929,11 @@ export const LayoutsState = z.object({
     .optional(),
   /** How the sidebar orders its flights; missing means as they started. */
   flightSort: FlightSort.optional(),
+  /**
+   * The order the user dragged the sidebar's flights into, by flight id, used while it is sorted
+   * by start; a flight not listed comes after these, in start order.
+   */
+  flightOrder: z.array(FlightId).max(MAX_FLIGHT_ORDER).optional(),
   /** Whether the sidebar's Ended group is open; missing means open. */
   endedOpen: z.boolean().optional(),
   saved: z

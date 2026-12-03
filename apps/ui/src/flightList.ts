@@ -3,6 +3,7 @@
 
 import type { FlightInfo, FlightSort } from '@fd/shared';
 import { type FlightGroup, groupByConstellation } from './constellation';
+import { orderFlights } from './flightOrder';
 import { urgency } from './fuzzy';
 import { flightLabel } from './layout';
 
@@ -100,12 +101,15 @@ export interface FlightListing {
  * most urgent member, and its members are sorted the same way; ties keep the start order. A filter
  * keeps the flights that match, and a constellation only while one of its members does.
  *
- * `held` gives the bucket to place a flight by in place of its own (see holdBuckets).
+ * `held` gives the bucket to place a flight by in place of its own (see holdBuckets). `order` is
+ * the order the user dragged the flights in no constellation into (flightOrder.ts), used while the
+ * list is sorted by start.
  */
 export function arrangeFlights(
   flights: readonly FlightInfo[],
   choice: ListChoice,
   held?: ReadonlyMap<string, FlightBucket>,
+  order?: readonly string[],
 ): FlightListing {
   const bucketOf = (f: FlightInfo) => held?.get(f.id) ?? flightBucket(f);
   const rank = (f: FlightInfo) => bucketRank(bucketOf(f));
@@ -126,7 +130,7 @@ export function arrangeFlights(
       });
       continue;
     }
-    for (const flight of shown) {
+    for (const flight of byStatus ? shown : orderFlights(shown, order)) {
       if (bucketOf(flight) === 'ended') ended.push(flight);
       else placed.push({ entry: { flight }, rank: rank(flight) });
     }
