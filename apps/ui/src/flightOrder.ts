@@ -90,3 +90,33 @@ export function movedOrder(
   ).map((f) => f.id);
   return moveId(now, flightId, place.target, place.after).slice(0, MAX_FLIGHT_ORDER);
 }
+
+/**
+ * The order once a flight resumed or started again as a new flight: the new id takes the old
+ * one's place, so it keeps the place it was dragged to. Null when the old id is not in the order.
+ */
+export function replacedInOrder(
+  order: readonly string[] | undefined,
+  oldId: string,
+  newId: string,
+): string[] | null {
+  if (!order?.includes(oldId)) return null;
+  return order.map((id) => (id === oldId ? newId : id));
+}
+
+/**
+ * Every flight in the order the list shows them sorted by start (arrangeFlights): constellations'
+ * flights first, then the rest in the order they were dragged into. For the collapsed rail.
+ */
+export function listOrder(
+  flights: readonly FlightInfo[],
+  order: readonly string[] | undefined,
+): FlightInfo[] {
+  return [
+    ...flights.filter((f) => f.constellation),
+    ...orderFlights(
+      flights.filter((f) => !f.constellation),
+      order,
+    ),
+  ];
+}

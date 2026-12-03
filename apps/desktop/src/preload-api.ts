@@ -46,6 +46,11 @@ export interface FdApi {
   onFocusFlight(listener: (flightId: unknown) => void): () => void;
   /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
   onNextFlight(listener: () => void): () => void;
+  /**
+   * Quit was confirmed: send the closes waiting on Undo. Electron main waits (a short while) for
+   * the promise before it stops the daemon. Returns a function that stops listening.
+   */
+  onFlushCloses(listener: () => Promise<void>): () => void;
   /** The board window was hidden (closed to the tray) or shown again. Returns a function that stops listening. */
   onBoardHidden(listener: (hidden: unknown) => void): () => void;
 }

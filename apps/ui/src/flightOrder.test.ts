@@ -1,7 +1,15 @@
 import { type FlightInfo, MAX_FLIGHT_ORDER } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import { arrangeFlights, type ListChoice } from './flightList';
-import { dropPlace, movedOrder, moveId, orderFlights, stepPlace } from './flightOrder';
+import {
+  dropPlace,
+  listOrder,
+  movedOrder,
+  moveId,
+  orderFlights,
+  replacedInOrder,
+  stepPlace,
+} from './flightOrder';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -189,5 +197,21 @@ describe('movedOrder', () => {
     const saved = movedOrder(many, undefined, 'f3', { target: 'f0', after: false });
     expect(saved).toHaveLength(MAX_FLIGHT_ORDER);
     expect(saved.slice(0, 2)).toEqual(['f3', 'f0']);
+  });
+});
+
+describe('replacedInOrder (#239)', () => {
+  it('gives a resumed flight the place of the one it replaces', () => {
+    expect(replacedInOrder(['a', 'old', 'b'], 'old', 'new')).toEqual(['a', 'new', 'b']);
+    expect(replacedInOrder(['a', 'b'], 'old', 'new')).toBeNull();
+    expect(replacedInOrder(undefined, 'old', 'new')).toBeNull();
+  });
+});
+
+describe('listOrder (#239)', () => {
+  it('puts constellations first, then the rest in the dragged order', () => {
+    const member = { ...flight('m'), constellation: { id: 'c1', name: 'Checkout' } };
+    const all = [flight('a'), member, flight('b'), flight('c')];
+    expect(listOrder(all, ['c', 'a']).map((f) => f.id)).toEqual(['m', 'c', 'a', 'b']);
   });
 });

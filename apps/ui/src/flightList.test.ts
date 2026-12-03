@@ -151,6 +151,13 @@ describe('arrangeFlights', () => {
     ]);
   });
 
+  it('ranks a mission with a plan to approve as needing you (#239)', () => {
+    const calm = flights.map((f) => (f.id === 'm-api' ? { ...f, status: 'working' as const } : f));
+    expect(
+      ids(arrangeFlights(calm, BY_STATUS, undefined, undefined, new Set(['m1']))).entries,
+    ).toEqual(['m1[m-dir,m-api,m-old]', 'c', 'd', 'b', 'a']);
+  });
+
   it('keeps the start order among flights of one status', () => {
     const same = [flight('z', { status: 'working' }), flight('a', { status: 'working' })];
     expect(ids(arrangeFlights(same, BY_STATUS)).entries).toEqual(['z', 'a']);

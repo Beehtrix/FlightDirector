@@ -42,6 +42,15 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:next-flight', handler);
     return () => ipcRenderer.off('fd:next-flight', handler);
   },
+  onFlushCloses: (listener: () => Promise<void>): (() => void) => {
+    const handler = () => {
+      void listener()
+        .catch(() => {})
+        .finally(() => ipcRenderer.send('fd:closes-flushed'));
+    };
+    ipcRenderer.on('fd:flush-closes', handler);
+    return () => ipcRenderer.off('fd:flush-closes', handler);
+  },
   onBoardHidden: (listener: (hidden: unknown) => void): (() => void) => {
     const handler = (_event: unknown, hidden: unknown) => listener(hidden);
     ipcRenderer.on('fd:board-hidden', handler);

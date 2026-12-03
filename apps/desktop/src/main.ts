@@ -194,12 +194,33 @@ app
         ) {
           return;
         }
+        await flushCloses();
         quitting = true;
         app.quit();
       } finally {
         asking = false;
       }
     };
+    // The board sends the closes still waiting on Undo, so a flight closed just before Quit is
+    // not offered for resume. Up to two seconds: a page that does not answer does not hold Quit.
+    const flushCloses = () =>
+      new Promise<void>((resolve) => {
+        if (win.isDestroyed()) {
+          resolve();
+          return;
+        }
+        const finish = () => {
+          clearTimeout(timer);
+          ipcMain.off('fd:closes-flushed', answered);
+          resolve();
+        };
+        const answered = (event: Electron.IpcMainEvent) => {
+          if (fromWindow(event, win.webContents)) finish();
+        };
+        const timer = setTimeout(finish, 2000);
+        ipcMain.on('fd:closes-flushed', answered);
+        win.webContents.send('fd:flush-closes');
+      });
     // Links out from the git panel. Only GitHub https URLs, so a page can never make the app open
     // an arbitrary program or file.
     ipcMain.on('fd:open-external', (event, raw: unknown) => {

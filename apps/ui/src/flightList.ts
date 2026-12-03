@@ -103,13 +103,15 @@ export interface FlightListing {
  *
  * `held` gives the bucket to place a flight by in place of its own (see holdBuckets). `order` is
  * the order the user dragged the flights in no constellation into (flightOrder.ts), used while the
- * list is sorted by start.
+ * list is sorted by start. `waiting` holds the constellations whose mission waits on the user
+ * itself (a plan to approve): sorted by status, each ranks as needing you, whatever its flights do.
  */
 export function arrangeFlights(
   flights: readonly FlightInfo[],
   choice: ListChoice,
   held?: ReadonlyMap<string, FlightBucket>,
   order?: readonly string[],
+  waiting?: ReadonlySet<string>,
 ): FlightListing {
   const bucketOf = (f: FlightInfo) => held?.get(f.id) ?? flightBucket(f);
   const rank = (f: FlightInfo) => bucketRank(bucketOf(f));
@@ -126,7 +128,9 @@ export function arrangeFlights(
       if (byStatus) shown.sort((a, b) => rank(a) - rank(b));
       placed.push({
         entry: { group: { ...group, constellation: group.constellation }, shown },
-        rank: Math.min(...shown.map(rank)),
+        rank: waiting?.has(group.constellation.id)
+          ? bucketRank('needs-you')
+          : Math.min(...shown.map(rank)),
       });
       continue;
     }

@@ -79,7 +79,7 @@ import {
   missionOfRow,
   missionRowKey,
 } from './flightList';
-import { movedOrder } from './flightOrder';
+import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
@@ -179,6 +179,7 @@ export function Board({
     listChoice,
     useHeldBuckets(flights, pointerInList, `${flightSort}\n${statusFilter}\n${flightQuery}`),
     flightOrder,
+    new Set(missions.filter((m) => m.phase === 'approval').map((m) => m.id)),
   );
   const reorder = useListReorder(listing, flightSort === 'start', (flightId, place) => {
     const state = useBoard.getState();
@@ -355,10 +356,8 @@ export function Board({
       filesPanel: () => showView('files'),
       sidebar: () => toggleSidebar(),
       flightList: focusFlightList,
-      quit: () => {
-        flushClose();
-        window.fd.quit();
-      },
+      // The closes waiting on Undo are sent only once the quit is confirmed (onFlushCloses).
+      quit: () => window.fd.quit(),
       preset1: () => preset(1),
       preset2: () => preset(2),
       preset4: () => preset(4),
@@ -485,6 +484,10 @@ export function Board({
     start(flight.id)
       .then((next) => {
         if (api) replaceFlightPanel(api, flight.id, next);
+        // The new flight keeps the place the old one was dragged to in the list.
+        const { layouts } = useBoard.getState();
+        const flightOrder = replacedInOrder(layouts.flightOrder, flight.id, next.id);
+        if (flightOrder) saveLayouts({ ...layouts, flightOrder });
       }, failed(what))
       .finally(() => replacing.current.delete(flight.id));
   };
@@ -499,24 +502,31 @@ export function Board({
   // the close is not sent at once: the flights leave the list and the tiles now, and the daemon
   // is told when the time for Undo is over, when another close takes its place, or when the page
   // goes (a reload, a reconnect, Quit). Undo shows them again; nothing is started again.
-  const flushClose = useCallback(() => {
+  // Resolves once the daemon has answered every close it sent.
+  const flushClose = useCallback(async () => {
     const waiting = useBoard.getState().undo;
     if (!waiting) return;
     useBoard.setState(closeSent);
-    for (const id of waiting.ids) {
-      actions.close(id).catch((err: unknown) => {
-        useBoard.setState((s) => closeFailed(s, id));
-        setListError(
-          `Could not close a flight: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      });
-    }
+    await Promise.all(
+      waiting.ids.map((id) =>
+        actions.close(id).catch((err: unknown) => {
+          useBoard.setState((s) => closeFailed(s, id));
+          setListError(
+            `Could not close a flight: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }),
+      ),
+    );
   }, [actions]);
   useEffect(() => {
-    window.addEventListener('pagehide', flushClose);
+    const onPageHide = () => void flushClose();
+    window.addEventListener('pagehide', onPageHide);
+    // Quit, from anywhere (the tray too), waits for these before it stops the daemon.
+    const stopFlushing = window.fd.onFlushCloses(flushClose);
     return () => {
-      window.removeEventListener('pagehide', flushClose);
-      flushClose();
+      window.removeEventListener('pagehide', onPageHide);
+      stopFlushing();
+      void flushClose();
     };
   }, [flushClose]);
   // The tiles the flights that wait on Undo were in, to put them back.
@@ -701,7 +711,7 @@ export function Board({
                       &raquo;
                     </button>
                     <FlightRail
-                      flights={flights}
+                      flights={listOrder(flights, flightOrder)}
                       onShow={(flight) => {
                         setListView(false);
                         revealFlight(api, flight);
