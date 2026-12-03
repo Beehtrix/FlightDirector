@@ -22,6 +22,7 @@ import {
   MissionLogEntry,
   type MissionPlan,
   type PermissionAnswer,
+  Preflight,
   type PromptFlightsRequest,
   PromptFlightsResponse,
   PrResponse,
@@ -350,6 +351,11 @@ export function gitApi(conn: DaemonConnection): GitApi {
         ),
       ),
   };
+}
+
+/** The programs the daemon did not find when it started. */
+export async function getPreflight(conn: DaemonConnection): Promise<Preflight> {
+  return Preflight.parse(await request(conn, 'GET', '/preflight'));
 }
 
 export async function getSettings(conn: DaemonConnection): Promise<Settings> {

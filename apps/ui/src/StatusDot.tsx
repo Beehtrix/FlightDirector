@@ -1,4 +1,4 @@
-import type { FlightStatus } from '@fd/shared';
+import type { FlightInfo, FlightStatus } from '@fd/shared';
 
 export const STATUS_LABEL: Record<FlightStatus, string> = {
   starting: 'starting',
@@ -16,6 +16,24 @@ export const HOOKS_MISSING_NOTE = 'No status from Claude: hooks are not reaching
 /** Where to look when hooks are missing: what FlightDirector's hooks need. */
 export const HOOKS_MISSING_HELP =
   'Status comes from Claude Code hooks. If Claude is asking whether to trust this folder, answer that first: hooks start once it is trusted. Otherwise check that Git for Windows (for its curl and Git Bash) is installed, and that hooks are not turned off in your Claude settings (disableAllHooks or managed-only hooks).';
+
+/**
+ * Whether to say a flight's SessionStart hook cannot arrive (FlightInfo.sessionStartMissing):
+ * while it still shows starting, and unless the wider hooks-missing note already shows.
+ */
+export function showsSessionStartMissing(flight: FlightInfo): boolean {
+  return (
+    flight.sessionStartMissing === true &&
+    flight.status === 'starting' &&
+    !flight.hooksMissing &&
+    !flight.exit
+  );
+}
+
+export const SESSION_START_MISSING_NOTE = 'No curl: Claude cannot say this session started';
+
+export const SESSION_START_MISSING_HELP =
+  'FlightDirector found no curl when it started, and Claude needs it to report that a session started. The flight shows starting until its first prompt, and a first prompt from a launch is not typed for you: use Send first prompt once Claude is ready. Git for Windows brings curl; quit FlightDirector and start it again after installing.';
 
 /** A colored dot for a flight's status; the label is its accessible name. */
 export function StatusDot({ status }: { status: FlightStatus }) {

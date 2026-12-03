@@ -227,6 +227,32 @@ body,
   font-size: 22px;
 }
 
+/* Programs the daemon did not find at start: a warning, so amber; the optional one stays quiet. */
+.board-empty .preflight {
+  max-width: 560px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 12px;
+}
+
+.board-empty .preflight ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--amber);
+}
+
+.board-empty .preflight li + li {
+  margin-top: 6px;
+}
+
+.board-empty .preflight li.optional {
+  color: var(--text-3);
+}
+
+.board-empty .preflight p {
+  margin: 8px 0 0;
+}
+
 /* Settings: the brand line above the sections. */
 .settings-brand {
   display: flex;

@@ -11,7 +11,15 @@ import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellat
 import { FlightRowActions, MERGED_NOTE, type RowHandlers } from './FlightRow';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
-import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
+import {
+  HOOKS_MISSING_HELP,
+  HOOKS_MISSING_NOTE,
+  SESSION_START_MISSING_HELP,
+  SESSION_START_MISSING_NOTE,
+  STATUS_LABEL,
+  StatusDot,
+  showsSessionStartMissing,
+} from './StatusDot';
 import { useBoard } from './store';
 import { relativeTime, useNow } from './time';
 
@@ -216,6 +224,11 @@ export function ListView({
                 {f.hooksMissing && !f.exit && (
                   <div className="hooks-missing" title={HOOKS_MISSING_HELP}>
                     {HOOKS_MISSING_NOTE}
+                  </div>
+                )}
+                {showsSessionStartMissing(f) && (
+                  <div className="hooks-missing" title={SESSION_START_MISSING_HELP}>
+                    {SESSION_START_MISSING_NOTE}
                   </div>
                 )}
                 {(f.status === 'done' || f.status === 'idle') && f.summary && (

@@ -479,6 +479,12 @@ export const FlightInfo = z.object({
   hooksMissing: z.boolean(),
   /** A launch's first prompt is still waiting for SessionStart, so it has not been typed yet. */
   promptPending: z.boolean(),
+  /**
+   * No `curl` was found when the daemon started, so this flight's SessionStart hook cannot reach
+   * it: a first prompt is not typed for it, and it shows starting until its first prompt. Gone if
+   * a SessionStart arrives after all.
+   */
+  sessionStartMissing: z.boolean().optional(),
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
 });
@@ -1039,3 +1045,14 @@ export const RecentFolder = z.object({
 });
 export type RecentFolder = z.infer<typeof RecentFolder>;
 export const RecentFolderList = z.array(RecentFolder);
+
+// Preflight (docs/SPEC.md, Hook wiring): the programs FlightDirector needs, looked for once when
+// the daemon starts.
+
+/** `gh` is optional: only pull request info in the Git view needs it. */
+export const ToolName = z.enum(['claude', 'git', 'curl', 'gh']);
+export type ToolName = z.infer<typeof ToolName>;
+
+/** What GET /preflight serves: the programs the daemon did not find. */
+export const Preflight = z.object({ missing: z.array(ToolName).max(ToolName.options.length) });
+export type Preflight = z.infer<typeof Preflight>;

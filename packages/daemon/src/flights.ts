@@ -185,6 +185,7 @@ export class FlightRegistry {
   readonly #isDirectory: (p: string) => boolean;
   readonly #now: () => number;
   readonly #later: (fn: () => void, ms: number) => void;
+  readonly #noSessionStart: boolean;
   #colorIndex = 0;
 
   constructor(
@@ -192,7 +193,10 @@ export class FlightRegistry {
     isDirectory: (p: string) => boolean = defaultIsDirectory,
     now: () => number = Date.now,
     later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
+    /** The preflight found no curl, so no flight's SessionStart hook can reach the daemon. */
+    noSessionStart = false,
   ) {
+    this.#noSessionStart = noSessionStart;
     this.#spawn = spawn;
     this.#isDirectory = isDirectory;
     this.#now = now;
@@ -267,6 +271,8 @@ export class FlightRegistry {
         crashSeen: false,
         hooksMissing: false,
         promptPending: options.prompt !== undefined,
+        // Known at once, so a first prompt can be sent by hand without the HOOKS_MISSING_MS wait.
+        ...(this.#noSessionStart ? { sessionStartMissing: true } : {}),
       },
       hookToken,
       prompt: options.prompt ?? null,
@@ -332,7 +338,14 @@ export class FlightRegistry {
       flight.info.hooksMissing = false;
       changed = true;
     }
-    if (payload.hook_event_name === 'SessionStart' && this.#typePrompt(flight)) changed = true;
+    if (payload.hook_event_name === 'SessionStart') {
+      // It arrived after all (a curl the preflight did not see).
+      if (flight.info.sessionStartMissing) {
+        delete flight.info.sessionStartMissing;
+        changed = true;
+      }
+      if (this.#typePrompt(flight)) changed = true;
+    }
     const file = touchedFile(flight.info.worktree?.path ?? flight.info.cwd, payload);
     const touched = file === null ? null : addTouched(flight.info.touched ?? [], file);
     if (touched) {

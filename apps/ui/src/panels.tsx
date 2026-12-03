@@ -22,6 +22,7 @@ import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams, MISSION } fr
 import type { FileParams } from './FilePanel';
 import { flightLabel } from './layout';
 import { MissionPanel } from './MissionPanel';
+import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
@@ -168,11 +169,25 @@ export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
 }
 
 export function Watermark() {
+  // Programs the daemon did not find when it started; nothing is shown when none is missing.
+  const notes = preflightNotes(useBoard((s) => s.missingTools));
   return (
     <div className="board-empty">
       <img src={markUrl} alt="" />
       <span className="wordmark">FLIGHT DIRECTOR</span>
       <p>No flights yet. Click + Flight to start one in a folder, or Launch for several.</p>
+      {notes.length > 0 && (
+        <div className="preflight">
+          <ul>
+            {notes.map((note) => (
+              <li key={note.tool} className={note.tool === 'gh' ? 'optional' : undefined}>
+                {note.text}
+              </li>
+            ))}
+          </ul>
+          <p>{PREFLIGHT_RESTART}</p>
+        </div>
+      )}
     </div>
   );
 }

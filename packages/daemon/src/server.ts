@@ -14,6 +14,7 @@ import {
   MissionApproveRequest,
   MissionChangeRequest,
   PermissionAnswer,
+  type Preflight,
   PromptFlightsRequest,
   type PromptFlightsResponse,
   parseMessage,
@@ -105,6 +106,8 @@ export interface DaemonServices {
   landing?: LandingService;
   /** Read-only git for the ownership check after a member's turn; the real one when omitted. */
   ownershipGit?: RunGit;
+  /** The programs not found when the daemon started; none when omitted. */
+  preflight?: Preflight;
 }
 
 /**
@@ -1021,6 +1024,9 @@ async function handleFixedRoute(
       sendJson(res, 200, body);
       return;
     }
+    case 'GET /preflight':
+      sendJson(res, 200, services.preflight ?? ({ missing: [] } satisfies Preflight));
+      return;
     case 'GET /recent':
       sendJson(res, 200, await recent.list());
       return;
@@ -1060,6 +1066,7 @@ async function handleFixedRoute(
       '/flights',
       '/launches',
       '/layouts',
+      '/preflight',
       '/prompt',
       '/recent',
       '/resumable',

@@ -12,6 +12,7 @@ import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
 import { PermissionDesk } from './permissions.js';
 import { listenLocal } from './port.js';
+import { runPreflight } from './preflight.js';
 import { createClaudeSpawner } from './pty.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
@@ -26,11 +27,17 @@ const dataDir = process.env.FD_DATA_DIR;
 
 const token = generateToken();
 let daemonUrl = '';
+// Looked up once: the daemon's PATH does not change while it runs.
+const preflight = runPreflight();
 const registry = new FlightRegistry(
   createClaudeSpawner({
     daemonUrl: () => daemonUrl,
     hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
   }),
+  undefined,
+  undefined,
+  undefined,
+  preflight.missing.includes('curl'),
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
@@ -91,6 +98,7 @@ const server = createDaemonServer(token, {
   conflictWatch,
   missions,
   permissions,
+  preflight,
 });
 
 listenLocal(server).then(

@@ -741,6 +741,33 @@ describe('launch options', () => {
     expect(registry.info(quiet.id)).toMatchObject({ hooksMissing: false, status: 'idle' });
   });
 
+  it('says at once when SessionStart cannot arrive, until one does', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      () => {},
+      true,
+    );
+    const { id, sessionStartMissing, hooksMissing } = registry.create(CWD, { prompt: 'fix it' });
+    expect({ sessionStartMissing, hooksMissing }).toEqual({
+      sessionStartMissing: true,
+      hooksMissing: false,
+    });
+    // The other hooks need no curl: one arriving leaves the flag as it is.
+    registry.hook(id, { hook_event_name: 'Notification' });
+    expect(registry.info(id).sessionStartMissing).toBe(true);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(registry.info(id).sessionStartMissing).toBeUndefined();
+    expect(pty.writes).toEqual(['\u001b[200~fix it\u001b[201~']);
+    const found = new FlightRegistry(
+      () => new FakePty(),
+      () => true,
+    );
+    expect(found.create(CWD).sessionStartMissing).toBeUndefined();
+  });
+
   function promptRegistry() {
     const pty = new FakePty();
     const timers: (() => void)[] = [];

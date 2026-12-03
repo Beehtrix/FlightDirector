@@ -5,7 +5,15 @@ import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
 import { flightLabel, flightTitle } from './layout';
 import { popOut, revealFlight } from './reveal';
-import { HOOKS_MISSING_HELP, HOOKS_MISSING_NOTE, STATUS_LABEL, StatusDot } from './StatusDot';
+import {
+  HOOKS_MISSING_HELP,
+  HOOKS_MISSING_NOTE,
+  SESSION_START_MISSING_HELP,
+  SESSION_START_MISSING_NOTE,
+  STATUS_LABEL,
+  StatusDot,
+  showsSessionStartMissing,
+} from './StatusDot';
 import { useBoard } from './store';
 
 /** How long the pointer rests on a row before its actions show (#147). */
@@ -120,6 +128,11 @@ export function FlightRow({
             {HOOKS_MISSING_NOTE}
           </span>
         )}
+        {showsSessionStartMissing(flight) && (
+          <span className="hooks-missing" title={SESSION_START_MISSING_HELP}>
+            {SESSION_START_MISSING_NOTE}
+          </span>
+        )}
         {overlap && (
           <span className="overlap" title={overlap.title}>
             {overlap.text}
@@ -222,7 +235,7 @@ export function FlightRowActions({
         ))}
       {!flight.exit && (
         <>
-          {flight.hooksMissing && flight.promptPending && (
+          {(flight.hooksMissing || flight.sessionStartMissing) && flight.promptPending && (
             <button
               type="button"
               className="row-action"

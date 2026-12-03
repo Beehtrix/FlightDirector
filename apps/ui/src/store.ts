@@ -7,6 +7,7 @@ import type {
   MissionInfo,
   MissionLogEntry,
   Settings,
+  ToolName,
   UpdateStatus,
 } from '@fd/shared';
 import { create } from 'zustand';
@@ -47,6 +48,8 @@ interface BoardState {
   disconnected: boolean;
   /** Errors the daemon hit and carried on from, until the notice is dismissed. */
   daemonError: DaemonError | null;
+  /** Programs the daemon did not find when it started (its preflight); the empty board says so. */
+  missingTools: ToolName[];
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -67,6 +70,7 @@ export const useBoard = create<BoardState>()(() => ({
   missionLogs: {},
   disconnected: false,
   daemonError: null,
+  missingTools: [],
 }));
 
 /**

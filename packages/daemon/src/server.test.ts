@@ -152,6 +152,7 @@ beforeEach(async () => {
     recent: new RecentStore(path.join(dataDir, 'recent.json')),
     missions,
     ownershipGit: (cwd, args) => memberGit(cwd, args),
+    preflight: { missing: ['gh'] },
   });
   base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -182,6 +183,13 @@ describe('layouts API', () => {
     expect((await call('POST', '/layouts', {})).status).toBe(405);
     expect((await call('GET', '/nope')).status).toBe(404);
     expect((await call('GET', '/layouts', undefined, 'x'.repeat(64))).status).toBe(401);
+  });
+});
+
+describe('preflight API', () => {
+  it('serves what the daemon did not find when it started', async () => {
+    expect(await (await call('GET', '/preflight')).json()).toEqual({ missing: ['gh'] });
+    expect((await call('POST', '/preflight', {})).status).toBe(405);
   });
 });
 

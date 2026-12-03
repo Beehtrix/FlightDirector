@@ -23,6 +23,7 @@ import {
   flightActions,
   getConnection,
   getLayouts,
+  getPreflight,
   getResumable,
   getSettings,
   gitApi,
@@ -74,6 +75,13 @@ function App() {
       ]);
       if (cancelled) return;
       useBoard.setState({ layouts, resumable, settings, disconnected: false });
+      // What the daemon did not find shows in the empty board; the board works without knowing.
+      getPreflight(conn).then(
+        (preflight) => {
+          if (!cancelled) useBoard.setState({ missingTools: preflight.missing });
+        },
+        (err: unknown) => console.error('could not read the preflight:', err),
+      );
 
       // Global hotkeys are registered by Electron main; it reports the ones another app holds.
       const applyGlobal = async (s: Settings) => {
