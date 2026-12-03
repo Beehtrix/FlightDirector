@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assignSlots,
   flightTitle,
+  hiddenFlights,
   initialPreset,
   presetPlacements,
   presetShape,
@@ -175,6 +176,15 @@ describe('assignSlots', () => {
 
   it('drops visible flights the daemon no longer has and extra visible flights', () => {
     expect(assignSlots(2, ['gone', 'e', 'b', 'c'], flights)).toEqual(['e', 'b']);
+  });
+});
+
+describe('hiddenFlights', () => {
+  it('is the flights in no tile and in no pop-out window', () => {
+    const flights = [flight('a'), flight('b'), flight('c'), flight('d')];
+    const inTiles = new Set(['a', 'empty:1', 'diff:c']);
+    expect(hiddenFlights(flights, inTiles, ['d']).map((f) => f.id)).toEqual(['b', 'c']);
+    expect(hiddenFlights(flights, new Set(['a', 'b', 'c', 'd']), [])).toEqual([]);
   });
 });
 

@@ -57,7 +57,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 
 ![List view: every flight with its status, time in that status, the permission message when blocked, and its folder](docs/images/list.png)
 
-**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked and the start of Claude's last message when a run has finished.
+**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked the start of Claude's last message when a run has finished, and what each flight is doing: the tool its turn is on, how long the turn has run, and its turns so far.
 
 The screenshots and demos use demo projects. Claude Code's account line (plan and organization) is removed from them.
 

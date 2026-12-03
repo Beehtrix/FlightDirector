@@ -90,6 +90,18 @@ export function unplaced(
   return flights.filter((f) => !placed.has(f.id));
 }
 
+/**
+ * The flights an empty tile offers: those in no tile (`inTiles` holds every panel's id, and a
+ * flight's panel has the flight's id) and not in a pop-out window.
+ */
+export function hiddenFlights(
+  flights: readonly FlightInfo[],
+  inTiles: ReadonlySet<string>,
+  poppedOut: readonly FlightId[],
+): FlightInfo[] {
+  return flights.filter((f) => !inTiles.has(f.id) && !poppedOut.includes(f.id));
+}
+
 export type Placement =
   | { slot: 0 }
   | { slot: number; reference: number; direction: 'right' | 'below' };

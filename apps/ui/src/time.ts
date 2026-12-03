@@ -1,3 +1,4 @@
+import type { FlightInfo } from '@fd/shared';
 import { useEffect, useState } from 'react';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -14,6 +15,33 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   const d = new Date(ms);
   // Local time, as git log shows it in the flight's terminal.
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** How long something has run, to the minute: "under 1 min", "12 min", "1 h 5 min". */
+export function elapsed(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return 'under 1 min';
+  if (min < 60) return `${min} min`;
+  return min % 60 === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+/**
+ * A flight's activity for the list view (FlightInfo.turnSince, tool, turns): while a turn runs,
+ * the tool Claude last started and which turn it is and for how long; otherwise how many turns it
+ * has had. Null where there is nothing to say.
+ */
+export function flightActivity(
+  flight: Pick<FlightInfo, 'exit' | 'turnSince' | 'tool' | 'turns'>,
+  now: number,
+): { tool: string | null; turn: string | null } {
+  const turns = flight.turns ?? 0;
+  if (!flight.exit && flight.turnSince !== undefined) {
+    return {
+      tool: flight.tool ?? null,
+      turn: `Turn ${Math.max(1, turns)}, ${elapsed(now - flight.turnSince)}`,
+    };
+  }
+  return { tool: null, turn: turns === 0 ? null : turns === 1 ? '1 turn' : `${turns} turns` };
 }
 
 /** The current time, updated every `intervalMs` while the component is mounted. */

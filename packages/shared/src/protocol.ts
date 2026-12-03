@@ -416,6 +416,9 @@ export const FlightStatus = z.enum([
 ]);
 export type FlightStatus = z.infer<typeof FlightStatus>;
 
+/** The most characters of a tool's name a hook payload and a flight carry. */
+export const MAX_TOOL_NAME = 128;
+
 export const FlightInfo = z.object({
   id: FlightId,
   cwd: z.string(),
@@ -487,6 +490,18 @@ export const FlightInfo = z.object({
   sessionStartMissing: z.boolean().optional(),
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
+  /**
+   * When the turn that is running began (its UserPromptSubmit hook, ms since epoch); gone once the
+   * turn has ended.
+   */
+  turnSince: z.number().optional(),
+  /**
+   * The tool Claude last started in the running turn (its newest PreToolUse hook), e.g. Bash; gone
+   * once the turn has ended.
+   */
+  tool: z.string().max(MAX_TOOL_NAME).optional(),
+  /** Turns so far: the prompts Claude has taken since this flight started. */
+  turns: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
@@ -520,7 +535,7 @@ export const HookPayload = z.looseObject({
   // Display only (the Houston toast): anything but text is dropped, not the whole event.
   message: clipped(4096).catch(undefined),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
-  tool_name: clipped(128),
+  tool_name: clipped(MAX_TOOL_NAME),
   /**
    * PostToolUse: the tool's input, read only for the file an edit tool wrote. Anything else, or a
    * malformed value, is dropped rather than failing the hook.

@@ -416,7 +416,9 @@ describe('FlightRegistry', () => {
     });
     registry.hook(id, { hook_event_name: 'PostToolUse', ...read });
     expect(registry.info(id).status).toBe('needs-you');
-    expect(sub.msgs).toHaveLength(1);
+    // One push beside the list sent on subscribing: the tool the turn is on is now Read.
+    expect(sub.msgs).toHaveLength(2);
+    expect(registry.info(id).tool).toBe('Read');
 
     registry.hook(id, { hook_event_name: 'PostToolUse', ...push });
     expect(registry.info(id)).toMatchObject({ status: 'working', notice: null });
@@ -486,6 +488,44 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]).toMatchObject({ status: 'done', summary: 'All tests pass.' });
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
     expect(registry.list()[0]?.summary).toBeUndefined();
+  });
+
+  it('keeps the running turn, its tool, and the count of turns from hooks (#197)', () => {
+    const { registry, clock } = setup();
+    const { id } = registry.create(CWD);
+    expect(registry.info(id)).not.toHaveProperty('turns');
+    clock.now = 2000;
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id)).toMatchObject({ turnSince: 2000, turns: 1 });
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+    expect(registry.info(id).tool).toBe('Bash');
+    // The same tool again, and a tool finishing, push nothing.
+    registry.hook(id, { hook_event_name: 'PostToolUse', tool_name: 'Bash' });
+    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+    expect(sub.msgs).toHaveLength(2);
+    registry.hook(id, { hook_event_name: 'Stop' });
+    const done = registry.info(id);
+    expect(done).toMatchObject({ status: 'done', turns: 1 });
+    expect(done).not.toHaveProperty('turnSince');
+    expect(done).not.toHaveProperty('tool');
+    clock.now = 9000;
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id)).toMatchObject({ turnSince: 9000, turns: 2 });
+  });
+
+  it('ends the turn when the flight exits mid-turn', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+    ptys[0]?.emitExit(1);
+    await vi.waitFor(() => expect(registry.info(id).status).toBe('error'));
+    const info = registry.info(id);
+    expect(info).toMatchObject({ turns: 1 });
+    expect(info).not.toHaveProperty('turnSince');
+    expect(info).not.toHaveProperty('tool');
   });
 
   it('summarize cuts a long first line and ignores empty messages', () => {

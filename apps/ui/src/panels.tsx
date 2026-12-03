@@ -18,9 +18,19 @@ import {
   TilesCoveredContext,
 } from './boardContext';
 import type { DiffParams } from './DiffPanel';
-import { DIFF, EMPTY, FILE, FLIGHT, FLIGHT_MIME, type FlightParams, MISSION } from './dock';
+import {
+  DIFF,
+  EMPTY,
+  FILE,
+  FLIGHT,
+  FLIGHT_MIME,
+  type FlightParams,
+  MISSION,
+  showFlight,
+} from './dock';
 import type { FileParams } from './FilePanel';
-import { flightLabel } from './layout';
+import { rankFlights } from './fuzzy';
+import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
 import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -192,8 +202,47 @@ export function Watermark() {
   );
 }
 
-function EmptyPanel() {
-  return <p className="empty">Empty tile. Pick a flight from the list or drag one here.</p>;
+/** An empty tile. It lists the flights that are in no tile, most urgent first: a click shows one here. */
+function EmptyPanel({ api, containerApi }: IDockviewPanelProps) {
+  const flights = useBoard((s) => s.flights);
+  const poppedOut = useBoard((s) => s.poppedOut);
+  // Which flights have a tile changes with the layout.
+  const [, setLayoutTick] = useState(0);
+  useEffect(() => {
+    const sub = containerApi.onDidLayoutChange(() => setLayoutTick((t) => t + 1));
+    return () => sub.dispose();
+  }, [containerApi]);
+  const inTiles = new Set(containerApi.panels.map((p) => p.id));
+  const hidden = rankFlights(hiddenFlights(flights, inTiles, poppedOut), '');
+  return (
+    <div className="empty-tile">
+      <p className="empty">
+        {hidden.length > 0
+          ? 'Empty tile. Pick a flight here or from the list, or drag one in.'
+          : 'Empty tile. Pick a flight from the list or drag one here.'}
+      </p>
+      {hidden.length > 0 && (
+        <ul aria-label="Flights that are in no tile">
+          {hidden.map((f) => (
+            <li key={f.id}>
+              <button
+                type="button"
+                className="list-name"
+                title={`Show ${flightLabel(f)} in this tile`}
+                onClick={() =>
+                  showFlight(containerApi, f, { group: api.group, position: 'center' })
+                }
+              >
+                <StatusDot status={f.status} />
+                <span className="accent" style={{ background: f.color }} aria-hidden="true" />
+                {flightLabel(f)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export const components = {

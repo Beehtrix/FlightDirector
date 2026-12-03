@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { relativeTime } from './time';
+import { elapsed, flightActivity, relativeTime } from './time';
+
+describe('elapsed', () => {
+  it('says how long to the minute', () => {
+    expect(elapsed(0)).toBe('under 1 min');
+    expect(elapsed(59_999)).toBe('under 1 min');
+    expect(elapsed(12 * 60_000 + 30_000)).toBe('12 min');
+    expect(elapsed(60 * 60_000)).toBe('1 h');
+    expect(elapsed(65 * 60_000)).toBe('1 h 5 min');
+    // A turn that started after the clock last ticked.
+    expect(elapsed(-5000)).toBe('under 1 min');
+  });
+});
+
+describe('flightActivity', () => {
+  const now = 10 * 60_000;
+
+  it('names the tool and the turn while a turn runs', () => {
+    expect(
+      flightActivity({ exit: null, turnSince: now - 3 * 60_000, tool: 'Bash', turns: 4 }, now),
+    ).toEqual({ tool: 'Bash', turn: 'Turn 4, 3 min' });
+    expect(flightActivity({ exit: null, turnSince: now, turns: 1 }, now)).toEqual({
+      tool: null,
+      turn: 'Turn 1, under 1 min',
+    });
+  });
+
+  it('counts the turns between turns, and says nothing before the first', () => {
+    expect(flightActivity({ exit: null, turns: 1 }, now)).toEqual({ tool: null, turn: '1 turn' });
+    expect(flightActivity({ exit: { exitCode: 0 }, turns: 7 }, now).turn).toBe('7 turns');
+    expect(flightActivity({ exit: null }, now)).toEqual({ tool: null, turn: null });
+  });
+});
 
 describe('relativeTime', () => {
   const now = Date.UTC(2026, 10, 29, 12, 0, 0);

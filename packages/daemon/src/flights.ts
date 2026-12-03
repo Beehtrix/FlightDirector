@@ -21,6 +21,7 @@ import {
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
+import { type Activity, nextActivity, turnEnded } from './activity.js';
 import { generateToken, tokensMatch } from './auth.js';
 import {
   ASK_TOOL,
@@ -56,6 +57,18 @@ export interface Subscriber {
 
 /** How much of Claude's last message a finished flight shows. */
 export const SUMMARY_LENGTH = 200;
+
+/** Put a flight's activity (activity.ts) on its info; returns whether anything changed. */
+function setActivity(info: FlightInfo, next: Activity): boolean {
+  let changed = false;
+  for (const key of ['turnSince', 'tool', 'turns'] as const) {
+    if (info[key] === next[key]) continue;
+    changed = true;
+    if (next[key] === undefined) delete info[key];
+    else Object.assign(info, { [key]: next[key] });
+  }
+  return changed;
+}
 
 /** One line from Claude's last message: its first non-empty line, cut to SUMMARY_LENGTH. */
 export function summarize(message: string): string | undefined {
@@ -301,6 +314,7 @@ export class FlightRegistry {
         flight.info.exit = exit;
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
+        setActivity(flight.info, turnEnded(flight.info));
         this.#pushList();
       });
     });
@@ -354,6 +368,12 @@ export class FlightRegistry {
     }
     flight.waiting = nextWaiting(flight.waiting, payload);
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
+    // The turn, its tool, and the count of turns, for the list view.
+    if (
+      setActivity(flight.info, nextActivity(flight.info, payload, flight.info.status, this.#now()))
+    ) {
+      changed = true;
+    }
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;
       flight.draftAt = 0;

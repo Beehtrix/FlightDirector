@@ -12,6 +12,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - `Ctrl+Alt+S`, or the button beside **Launch**, collapses the flight list to a narrow rail of status dots, one per flight, with the flights that need you first. Click a dot to go to that flight. The hotkey can be changed in the Hotkeys dialog.
 - A mission in the flight list collapses to one line with the arrow on its heading: its name, its phase, and how many of its flights need you, in red while any does. A landed or abandoned mission collapses by itself, and what you chose for each mission is remembered.
 - **Close mission** on a landed or abandoned mission's heading removes its exited flights from the list in one click. The mission's log stays.
+- The list view has an **Activity** column: while a flight's turn runs, the tool Claude last started, which turn it is, and how long it has run; between turns, how many turns the flight has had.
+- An empty tile lists the flights that are in no tile, most urgent first. Click one to show it there.
 - The flight list can be sorted by status, with the flights that need you first, then done, working, and idle (the sort is in the list's heading and is remembered). The count in the heading is now a chip per status ("2 need you", "3 working"): click one to show only those flights. The magnifier, or `/`, opens a box that filters by name, folder, or branch. Ended flights gather under an **Ended** group that collapses. A mission's flights stay together under its heading. No row moves while the pointer is over the list, so a click never lands on a flight that just changed places.
 
 ### Changed

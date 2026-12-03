@@ -21,7 +21,7 @@ import {
   showsSessionStartMissing,
 } from './StatusDot';
 import { useBoard } from './store';
-import { relativeTime, useNow } from './time';
+import { flightActivity, relativeTime, useNow } from './time';
 
 /** Flights a follow-up prompt reaches: Claude is waiting for the next prompt. */
 const promptable = (f: FlightInfo) => !f.exit && (f.status === 'idle' || f.status === 'done');
@@ -70,6 +70,21 @@ function MemberNotes({
       )}
       {flight.merged && <div className="merged">{MERGED_NOTE}</div>}
     </>
+  );
+}
+
+/** What a flight is doing: the tool its running turn is on, which turn, and for how long. */
+function ActivityCell({ flight, now }: { flight: FlightInfo; now: number }) {
+  const { tool, turn } = flightActivity(flight, now);
+  return (
+    <td className="activity">
+      {tool && (
+        <div className="tool" title={`The tool Claude last started in this turn: ${tool}`}>
+          {tool}
+        </div>
+      )}
+      {turn && <div className="turn">{turn}</div>}
+    </td>
   );
 }
 
@@ -186,6 +201,7 @@ export function ListView({
             <th>Flight</th>
             <th>Status</th>
             <th>Since</th>
+            <th>Activity</th>
             <th>Folder</th>
             <th>
               <span className="sr-only">Actions</span>
@@ -236,6 +252,7 @@ export function ListView({
                 )}
               </td>
               <td className="since">{relativeTime(f.statusSince, now)}</td>
+              <ActivityCell flight={f} now={now} />
               <td className="folder" title={f.cwd}>
                 {f.cwd}
               </td>

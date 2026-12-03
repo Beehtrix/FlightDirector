@@ -350,6 +350,28 @@ body,
   color: var(--text-3);
 }
 
+/* An empty tile, with the flights that are in no tile to pick from (#197). */
+.empty-tile {
+  height: 100%;
+  overflow: auto;
+}
+
+.empty-tile ul {
+  margin: 0;
+  padding: 0 16px 12px;
+  list-style: none;
+}
+
+.empty-tile li {
+  padding: 3px 0;
+}
+
+.empty-tile .list-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* The empty board: the mark and wordmark, quiet, with what to do next. */
 .board-empty {
   display: flex;
@@ -1665,6 +1687,25 @@ body,
 .list-view .since {
   color: var(--text-3);
   white-space: nowrap;
+}
+
+/* What a flight is doing (#197): the tool its turn is on, and the turn under it. */
+.list-view .activity {
+  white-space: nowrap;
+}
+
+.list-view .activity .tool {
+  max-width: 22ch;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.list-view .activity .turn {
+  color: var(--text-3);
+  font-size: 11px;
 }
 
 .list-view .folder {
@@ -3102,8 +3143,9 @@ body,
   border-color: var(--bezel-active);
 }
 
-/* A screen with a flight that needs you is framed in red, like the flagged screen in the mark. */
-.dock .dv-groupview:has(.status-needs-you) {
+/* A screen with a flight that needs you is framed in red, like the flagged screen in the mark.
+   The dots an empty tile lists are other flights', so they frame nothing. */
+.dock .dv-groupview:has(.status-needs-you:not(.empty-tile *)) {
   border-color: var(--red);
   box-shadow: inset 0 0 0 1px var(--red);
 }
