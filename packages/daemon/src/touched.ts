@@ -1,5 +1,7 @@
 // The files each flight edits (docs/SPEC.md, Constellation, step 2), read from its PostToolUse
-// hooks. No git runs and no file reads: only the path the edit tool reports.
+// hooks. No git runs and no file reads: only the path the edit tool reports, with the links and
+// junctions in its folders followed.
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { type HookPayload, MAX_TOUCHED } from '@fd/shared';
 
@@ -22,18 +24,58 @@ export function readings(reported: string): string[] {
 }
 
 /**
+ * `target` with every link and junction followed: the real path of the nearest folder of it that
+ * exists, with the rest (the parts not made yet) joined on. Null when that cannot be read.
+ */
+export function realPath(target: string): string | null {
+  const rest: string[] = [];
+  let existing = path.resolve(target);
+  for (;;) {
+    try {
+      return path.join(realpathSync.native(existing), ...rest);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const parent = path.dirname(existing);
+      if ((code !== 'ENOENT' && code !== 'ENOTDIR') || parent === existing) return null;
+      rest.unshift(path.basename(existing));
+      existing = parent;
+    }
+  }
+}
+
+/** `rel` if it names something below its base (not the base itself, nor anything outside). */
+const below = (rel: string) =>
+  rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) ? rel : null;
+
+/**
+ * Where `reading` (a path as an edit tool reported it) is inside `root`, relative to it: null
+ * when it is outside, as written or once links and junctions are followed (a junction in the
+ * worktree that leads elsewhere is outside), or when that cannot be told. Only the folders that
+ * exist are read; no file is. A root that cannot be read at all has no links to follow, so the
+ * path as written decides.
+ */
+export function insideRoot(root: string, reading: string): string | null {
+  const written = below(path.relative(root, path.resolve(root, reading)));
+  if (!written) return null;
+  const realRoot = realPath(root);
+  if (!realRoot) return written;
+  const realTarget = realPath(path.resolve(root, reading));
+  return realTarget ? below(path.relative(realRoot, realTarget)) : null;
+}
+
+/**
  * The file an edit tool call writes (any hook event that carries the call: PreToolUse before it,
- * PostToolUse after), relative to `root` (the flight's worktree, or its folder) and '/'-separated,
- * or null when the call is not an edit or the file is outside `root`.
+ * PostToolUse after), relative to `root` (the flight's worktree, or its folder) where it really
+ * is (see insideRoot) and '/'-separated, or null when the call is not an edit or the file is
+ * outside `root`.
  */
 export function editTarget(root: string, payload: HookPayload): string | null {
   if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
   const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
   if (!reported) return null;
   for (const reading of readings(reported)) {
-    const rel = path.relative(root, path.resolve(root, reading));
-    const outside = rel === '..' || rel.startsWith(`..${path.sep}`);
-    if (rel && !outside && !path.isAbsolute(rel)) return rel.split(path.sep).join('/');
+    const rel = insideRoot(root, reading);
+    if (rel) return rel.split(path.sep).join('/');
   }
   return null;
 }

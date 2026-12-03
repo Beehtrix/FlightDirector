@@ -13,7 +13,7 @@ import {
   type PermissionCard,
 } from '@fd/shared';
 import { z } from 'zod';
-import { EDIT_TOOLS, readings } from './touched.js';
+import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
 
 /** How long a request is held: just under Claude Code's 600 second hook timeout. */
 export const HOLD_MS = 590_000;
@@ -302,8 +302,9 @@ export const flightRoot = (flight: FlightInfo): string =>
 
 /**
  * Whether an edit call writes a file inside `root` (the worktree of the flight that asks): every
- * path it names, in every way it can be read, is a file under `root` and not in `.git`. Only the
- * path as written is looked at (no file is read). No root, no path, or any doubt: not inside.
+ * path it names, in every way it can be read, is a file under `root` and not in `.git`, as written
+ * and with links and junctions followed (see insideRoot; no file is read). No root, no path, or
+ * any doubt: not inside.
  */
 export function editsInside(root: string | undefined, input: Input): boolean {
   const named = [input?.file_path, input?.notebook_path].filter((p) => p !== undefined);
@@ -313,13 +314,14 @@ export function editsInside(root: string | undefined, input: Input): boolean {
       typeof reported === 'string' &&
       reported.length > 0 &&
       readings(reported).every((reading) => {
-        const rel = path.relative(root, path.resolve(root, reading));
-        if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-          return false;
-        }
+        // Inside as written and where it really is (a junction out of the worktree is outside).
+        const rel = insideRoot(root, reading);
+        if (!rel) return false;
         // Windows opens `.git.`, `.git ` and the short name `GIT~1` as `.git` too.
-        const top = (rel.split(path.sep)[0] ?? '').replace(/[. ]+$/, '').toLowerCase();
-        return top !== '.git' && !/^git~\d/.test(top);
+        return [path.relative(root, path.resolve(root, reading)), rel].every((r) => {
+          const top = (r.split(path.sep)[0] ?? '').replace(/[. ]+$/, '').toLowerCase();
+          return top !== '.git' && !/^git~\d/.test(top);
+        });
       }),
   );
 }

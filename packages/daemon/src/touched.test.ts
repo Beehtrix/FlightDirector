@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MAX_TOUCHED } from '@fd/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { editsInside } from './permissions.js';
 import { addTouched, touchedFile } from './touched.js';
 
 const root = path.resolve('C:\\Users\\Jane Doe\\.flights\\shop\\api');
@@ -68,6 +71,34 @@ describe('touchedFile', () => {
     expect(touchedFile(root, post('Edit', { file_path: 'D:\\elsewhere\\a.ts' }))).toBeNull();
     expect(touchedFile(root, post('Edit', { file_path: root }))).toBeNull();
     expect(touchedFile(root, post('Edit'))).toBeNull();
+  });
+});
+
+describe('a junction in the worktree (#232)', () => {
+  let tmp: string;
+  let wt: string;
+  beforeEach(() => {
+    tmp = mkdtempSync(path.join(tmpdir(), 'fd-touched-'));
+    wt = path.join(tmp, 'wt');
+    mkdirSync(path.join(wt, 'src'), { recursive: true });
+    mkdirSync(path.join(wt, '.git'));
+    mkdirSync(path.join(tmp, 'elsewhere'));
+    symlinkSync(path.join(tmp, 'elsewhere'), path.join(wt, 'out'), 'junction');
+    symlinkSync(path.join(wt, 'src'), path.join(wt, 'in'), 'junction');
+    symlinkSync(path.join(wt, '.git'), path.join(wt, 'g'), 'junction');
+  });
+  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+  it('is followed: out of the worktree is outside, within it is the real file', () => {
+    const edit = (...parts: string[]) => post('Edit', { file_path: path.join(wt, ...parts) });
+    expect(touchedFile(wt, edit('out', 'a.ts'))).toBeNull();
+    expect(touchedFile(wt, edit('out', 'new', 'a.ts'))).toBeNull();
+    expect(touchedFile(wt, edit('in', 'a.ts'))).toBe('src/a.ts');
+    expect(touchedFile(wt, edit('src', 'new', 'b.ts'))).toBe('src/new/b.ts');
+    expect(editsInside(wt, { file_path: path.join(wt, 'out', 'a.ts') })).toBe(false);
+    expect(editsInside(wt, { file_path: path.join(wt, 'g', 'config') })).toBe(false);
+    expect(editsInside(wt, { file_path: path.join(wt, 'in', 'a.ts') })).toBe(true);
+    expect(editsInside(wt, { file_path: path.join(wt, 'src', 'a.ts') })).toBe(true);
   });
 });
 
