@@ -234,6 +234,24 @@ describe('MissionService', () => {
     await expect(b.update('missing', (r) => r)).rejects.toThrow(/unknown mission/);
   });
 
+  it('deletes a forgotten mission’s own log, and no other file (#240)', async () => {
+    const file = path.join(dir, 'forget.json');
+    const logs = path.join(dir, 'forget-logs');
+    const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    const m = new MissionService(file, logs);
+    await m.load();
+    await m.add(record());
+    await m.add(record({ id: other }));
+    await m.log(ID, { kind: 'plan', text: 'a' });
+    await m.log(other, { kind: 'plan', text: 'b' });
+    writeFileSync(path.join(logs, 'notes.txt'), 'keep');
+    await m.remove([ID, 'not-a-mission']);
+    expect(m.get(ID)).toBeUndefined();
+    expect(existsSync(path.join(logs, `${ID}.jsonl`))).toBe(false);
+    expect(existsSync(path.join(logs, `${other}.jsonl`))).toBe(true);
+    expect(existsSync(path.join(logs, 'notes.txt'))).toBe(true);
+  });
+
   it('never saves over a missions.json it could not read, and keeps its missions once it can', async () => {
     const file = path.join(dir, 'held.json');
     const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';

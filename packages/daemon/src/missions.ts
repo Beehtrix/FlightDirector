@@ -3,7 +3,7 @@
 // missions/<id>.jsonl. Which flights are its Director and members is never stored: it is read
 // from the flights themselves (their constellation and role), so a resumed Director or member is
 // picked up without bookkeeping.
-import { appendFile, mkdir, open } from 'node:fs/promises';
+import { appendFile, mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BranchName,
@@ -340,11 +340,22 @@ export class MissionService {
     await this.#save();
   }
 
-  /** Forgets missions (their log files stay on disk). */
+  /**
+   * Forgets missions, and deletes each one's own log file (#240): only `<id>.jsonl` in the
+   * missions folder, for an id of a record it had. A log that cannot be deleted is reported.
+   */
   async remove(ids: readonly string[]): Promise<void> {
-    if (!this.#records.some((r) => ids.includes(r.id))) return;
-    this.#records = this.#records.filter((r) => !ids.includes(r.id));
+    const gone = this.#records.filter((r) => ids.includes(r.id)).map((r) => r.id);
+    if (gone.length === 0) return;
+    this.#records = this.#records.filter((r) => !gone.includes(r.id));
     await this.#save();
+    for (const id of gone) {
+      this.#memoryLogs.delete(id);
+      if (!this.#logDir || !MissionRecord.shape.id.safeParse(id).success) continue;
+      await rm(this.#logFile(id), { force: true }).catch((err: unknown) =>
+        console.error(`daemon: could not delete mission log ${id}:`, err),
+      );
+    }
   }
 
   /** Changes one mission's record; throws for an unknown id. */
