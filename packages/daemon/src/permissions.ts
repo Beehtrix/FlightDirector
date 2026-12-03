@@ -278,7 +278,17 @@ export function ruleWords(command: string): string[] | null {
   const words = trimmed.split(/[ \t]+/);
   const [program = '', second] = words;
   if (program.includes('=') || runsAnother(program) || runsInlineCode(words)) return null;
+  // A quoted program may hold spaces the split above cuts through, and a git reached through a
+  // folder is still git: a rule for either would name no subcommand and cover every one, so
+  // none is made.
+  if (/["']/.test(program)) return null;
   const first = programName(program);
+  if (
+    !WITH_SUBCOMMAND.has(first) &&
+    WITH_SUBCOMMAND.has(programName(program.split(/[\\/]/).pop() ?? ''))
+  ) {
+    return null;
+  }
   if (!WITH_SUBCOMMAND.has(first)) return [first];
   // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
   if (!second || second.startsWith('-')) return null;

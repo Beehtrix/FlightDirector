@@ -142,6 +142,26 @@ describe('what a permission is for', () => {
     expect(ruleText(rule)).toContain('every plain git status command');
   });
 
+  it('makes no rule for git and the like written with a folder or in quotes (#231)', () => {
+    for (const command of [
+      'C:\\tools\\git.exe status',
+      '/usr/bin/git status',
+      '"git" status',
+      "'C:\\Program Files\\Git\\cmd\\git.exe' push",
+      './node_modules/.bin/pnpm install',
+    ]) {
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+    }
+    // A rule saved before the fix that names such a spelling is refused when read back.
+    for (const words of [['c:\\tools\\git'], ['"git"'], ['/usr/bin/npm']]) {
+      expect(PermissionRule.safeParse({ tool: 'Bash', words }).success, words[0]).toBe(false);
+    }
+    expect(ruleFor('Bash', { command: 'C:\\tools\\ls.exe src' })).toEqual({
+      tool: 'Bash',
+      words: ['c:\\tools\\ls'],
+    });
+  });
+
   it('makes no rule for code handed to a runtime, and lets no rule cover it', () => {
     for (const command of [
       'node -e x=1',

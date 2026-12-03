@@ -48,6 +48,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - In the mission view, a member whose flight you closed reads "closed" instead of "not started".
 - Closing the flights of a mission that landed or was abandoned no longer says their worktrees stay: the mission's cleanup removes them.
 - `Esc` closes the flight switcher after a click inside it, not only while the caret is in its box.
+- **Allow like this** is no longer offered for a command whose program is in quotes, or is `git`, `npm`, and the like reached through a folder (`C:\tools\git.exe push`). The rule it made named no subcommand, so it covered every one. A saved rule of that kind is dropped when the mission is read back.
 
 ## 1.5.3 (2026-12-02)
 
