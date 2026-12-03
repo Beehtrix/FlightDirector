@@ -28,6 +28,8 @@ let registry: FlightRegistry;
 let spawnedArgs: string[][];
 let dataDir: string;
 let isDir: boolean;
+/** The folder check, when a test answers it itself; `isDir` at once otherwise. */
+let folderCheck: (() => Promise<boolean>) | null;
 let spawnError: Error | null;
 /** Each spawned flight's own hook token, by flight id. */
 let hookTokens: Map<string, string>;
@@ -127,6 +129,7 @@ beforeEach(async () => {
   errorLog = new ErrorLog();
   ptys = [];
   isDir = true;
+  folderCheck = null;
   spawnError = null;
   registry = new FlightRegistry(
     ({ args, flightId, hookToken }) => {
@@ -137,7 +140,7 @@ beforeEach(async () => {
       ptys.push(pty);
       return pty;
     },
-    () => isDir,
+    () => (folderCheck ? folderCheck() : isDir),
   );
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'fd server '));
   const flightsFile = path.join(dataDir, 'flights.json');
@@ -171,6 +174,22 @@ afterEach(async () => {
   await close();
   await rm(dataDir, { recursive: true, force: true });
 });
+
+/**
+ * A folder that is slow to answer (a network path): every check waits until the test answers,
+ * so requests can be held at it together. Checks after the answer are answered at once.
+ */
+function slowFolder() {
+  const waiting: ((is: boolean) => void)[] = [];
+  folderCheck = () => new Promise((resolve) => waiting.push(resolve));
+  return {
+    asked: () => waiting.length,
+    answer: () => {
+      folderCheck = null;
+      for (const resolve of waiting.splice(0)) resolve(true);
+    },
+  };
+}
 
 function call(method: string, path: string, body?: unknown, token = TOKEN) {
   return fetch(`${base}${path}`, {
@@ -930,6 +949,42 @@ describe('hooks API', () => {
     expect(status()).toBe('needs-you');
   });
 
+  it('raises no card for a permission asked by a flight that has exited (#186)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const web = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      name: 'web',
+    });
+    const own = hookTokens.get(web.id) as string;
+    expect((await call('POST', `/flights/${web.id}/stop`)).status).toBe(200);
+    await vi.waitFor(() => expect(registry.info(web.id).exit).not.toBeNull());
+    // A hook that was on its way when the flight ended: no decision at once, nothing held.
+    const late = await call(
+      'POST',
+      `/hooks/${web.id}`,
+      { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } },
+      own,
+    );
+    expect(await late.json()).toEqual({});
+    expect((await (await call('GET', '/missions')).json())[0].permissions).toEqual([]);
+    const log = await missions.readLog(id);
+    expect(log.filter((entry) => entry.kind === 'permission')).toEqual([]);
+  });
+
   it("answers a Director tool that throws as that tool's error, not a broken server", async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     await missions.add({
@@ -1066,6 +1121,17 @@ describe('resume API', () => {
     spawnError = null;
     expect((await call('POST', '/resumable/old-1/resume')).status).toBe(201);
     expect(await (await call('GET', '/resumable')).json()).toEqual([]);
+  });
+
+  it('resumes an offer once when two requests wait on a slow folder together (#186)', async () => {
+    const folder = slowFolder();
+    const both = [call('POST', '/resumable/old-1/resume'), call('POST', '/resumable/old-1/resume')];
+    await vi.waitFor(() => expect(folder.asked()).toBe(2));
+    folder.answer();
+    const answers = await Promise.all(both);
+    expect(answers.map((r) => r.status).sort()).toEqual([201, 404]);
+    expect(spawnedArgs).toEqual([['--resume', SESSION, '--model', 'opus']]);
+    expect(registry.list()).toHaveLength(1);
   });
 
   it('dismisses one or all', async () => {
@@ -1533,6 +1599,49 @@ describe('stop, resume, and close', () => {
     expect(answers.map((r) => r.status).sort()).toEqual([201, 404]);
     expect(spawnedArgs.length).toBe(spawned + 1);
     expect(registry.list()).toHaveLength(1);
+  });
+
+  it('starts one flight when two requests wait on a slow folder together (#186)', async () => {
+    for (const action of ['restart', 'resume']) {
+      const first = registry.create(previous.cwd, { name: 'api' });
+      registry.hook(first.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
+      await call('POST', `/flights/${first.id}/stop`);
+      await exited(first.id);
+      const spawned = spawnedArgs.length;
+      // Both requests pass every check, then wait for the folder to answer.
+      const folder = slowFolder();
+      const both = [
+        call('POST', `/flights/${first.id}/${action}`),
+        call('POST', `/flights/${first.id}/${action}`),
+      ];
+      await vi.waitFor(() => expect(folder.asked()).toBe(2));
+      folder.answer();
+      const answers = await Promise.all(both);
+      expect(answers.map((r) => r.status).sort(), action).toEqual([201, 404]);
+      expect(spawnedArgs.length, action).toBe(spawned + 1);
+      expect(registry.list(), action).toHaveLength(1);
+      registry.stop(registry.list()[0]?.id ?? '');
+      await vi.waitFor(() => expect(registry.list()[0]?.exit).not.toBeNull());
+      registry.remove(registry.list()[0]?.id ?? '');
+    }
+  });
+
+  it('answers other requests while a folder is slow to answer (#186)', async () => {
+    const folder = slowFolder();
+    const starting = call('POST', '/flights', { cwd: previous.cwd });
+    await vi.waitFor(() => expect(folder.asked()).toBe(1));
+    expect((await call('GET', '/flights')).status).toBe(200);
+    expect(registry.list()).toEqual([]);
+    folder.answer();
+    expect((await starting).status).toBe(201);
+  });
+
+  it('keeps the error for a folder that is not there', async () => {
+    isDir = false;
+    const res = await call('POST', '/flights', { cwd: previous.cwd });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: `cwd is not a directory: ${previous.cwd}` });
+    expect(spawnedArgs).toEqual([]);
   });
 });
 

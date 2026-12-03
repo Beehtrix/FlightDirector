@@ -172,8 +172,9 @@ async function answerPermission(
 ): Promise<void> {
   const me = services.registry.list().find((f) => f.id === flightId);
   const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
-  // A question to the user is not a permission: it is answered in the tile, so no card.
-  if (!me || !mission || payload.tool_name === ASK_TOOL) {
+  // A question to the user is not a permission: it is answered in the tile, so no card. Nor does
+  // a flight that has exited get one: a hook that arrives late has no prompt left to answer.
+  if (!me || me.exit || !mission || payload.tool_name === ASK_TOOL) {
     sendJson(res, 200, {});
     return;
   }
@@ -253,6 +254,7 @@ function directorServices(
     reports: services.reports,
     resumable: () => services.resume.pending(),
     create: async (cwd, options) => {
+      await registry.requireFolder(cwd);
       const flight = registry.create(cwd, options);
       await recent
         .add(recentFolder(flight))
@@ -672,18 +674,22 @@ async function handleBoard(
 }
 
 /**
- * Start a flight and put its folder at the top of Recent. `claim` runs as soon as the flight
- * has started and before anything is awaited, so a second request for the same resume or
- * restart finds the old flight or offer already gone instead of starting a second claude.
+ * Start a flight and put its folder at the top of Recent. The folder check is awaited, so two
+ * requests for the same resume or restart can both be waiting on it: `claim.still` runs after
+ * it and throws if the old flight or offer has gone meanwhile. `claim.take` runs as soon as the
+ * flight has started, with nothing awaited between the two, so the second request finds it gone
+ * instead of starting a second claude.
  */
 async function startFlight(
   { registry, recent }: Services,
   cwd: string,
   options: Parameters<FlightRegistry['create']>[1],
-  claim?: () => void,
+  claim?: { still: () => void; take: () => void },
 ): Promise<FlightInfo> {
+  await registry.requireFolder(cwd);
+  claim?.still();
   const flight = registry.create(cwd, options);
-  claim?.();
+  claim?.take();
   await recent
     .add(recentFolder(flight))
     .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
@@ -880,10 +886,12 @@ async function handleFiles(
 }
 
 /** The resume offers as the banner gets them: one whose folder no longer exists says so. */
-function resumeOffers({ resume, registry }: Services): FlightRecord[] {
-  return resume
-    .pending()
-    .map((r) => (registry.isDirectory(r.cwd) ? r : { ...r, folderGone: true }));
+function resumeOffers({ resume, registry }: Services): Promise<FlightRecord[]> {
+  return Promise.all(
+    resume
+      .pending()
+      .map(async (r) => ((await registry.isDirectory(r.cwd)) ? r : { ...r, folderGone: true })),
+  );
 }
 
 /**
@@ -909,7 +917,7 @@ async function handleResumable(
       sendJson(res, 404, { error: `nothing to resume with id ${id}` });
       return;
     }
-    if (!services.registry.isDirectory(record.cwd)) {
+    if (!(await services.registry.isDirectory(record.cwd))) {
       sendJson(res, 409, { error: `this flight's folder is gone: ${record.cwd}` });
       return;
     }
@@ -919,19 +927,27 @@ async function handleResumable(
         services,
         record.cwd,
         resumeOptions(record, record.sessionId),
-        () => resume.take(id),
+        {
+          // Resumed or dismissed by another request while the folder was being checked.
+          still: () => {
+            if (!resume.pending().some((r) => r.id === id)) {
+              throw new UnknownFlightError(`nothing to resume with id ${id}`);
+            }
+          },
+          take: () => resume.take(id),
+        },
       );
       sendJson(res, 201, flight);
     } catch (err) {
       if (!(err instanceof FlightError)) throw err;
-      sendJson(res, 400, { error: err.message });
+      sendJson(res, err instanceof UnknownFlightError ? 404 : 400, { error: err.message });
     }
     return;
   }
   if (!match[2] && req.method === 'DELETE') {
     await resume.dismiss(id);
     cleanupEnded(services);
-    sendJson(res, 200, resumeOffers(services));
+    sendJson(res, 200, await resumeOffers(services));
     return;
   }
   sendJson(res, 405, { error: 'method not allowed' });
@@ -962,9 +978,11 @@ async function handleFlightAction(
         sendJson(res, 409, { error: worktreeGone(old) });
         return;
       }
-      const next = await startFlight(services, old.cwd, restartOptions(old), () =>
-        registry.remove(id),
-      );
+      const next = await startFlight(services, old.cwd, restartOptions(old), {
+        // Throws (a 404) when another request has already started it again.
+        still: () => void registry.info(id),
+        take: () => registry.remove(id),
+      });
       sendJson(res, 201, next);
     } else {
       const old = registry.info(id);
@@ -977,9 +995,10 @@ async function handleFlightAction(
         sendJson(res, 409, { error: worktreeGone(old) });
         return;
       }
-      const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), () =>
-        registry.remove(id),
-      );
+      const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), {
+        still: () => void registry.info(id),
+        take: () => registry.remove(id),
+      });
       sendJson(res, 201, next);
     }
   } catch (err) {
@@ -1026,7 +1045,7 @@ async function handleFixedRoute(
       return;
     }
     case 'GET /resumable':
-      sendJson(res, 200, resumeOffers(services));
+      sendJson(res, 200, await resumeOffers(services));
       return;
     case 'DELETE /resumable':
       await resume.dismiss();

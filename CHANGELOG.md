@@ -25,6 +25,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - A flight's actions are in a menu: right-click its row in the flight list, press the Menu key or `Shift+F10` on it, or use the button at the row's right edge. The actions that end or remove something come last. Only **Stop** (or **Resume** or **Start again** on an exited flight) is still a button on the row, at its right edge, so pointing at a row no longer covers it. A mission's heading has a menu too: open the mission view, collapse it, abandon it, or close it once it is over.
 - **Allow like this** on a mission's permission card is narrower and lasts through a restart. For `Edit`, `Write`, and the other edit tools it now covers only files inside the worktree of the flight that asks (it used to cover every edit anywhere); an edit outside it always asks. It is no longer offered for code handed to a runtime on the command line (`node -e`, `python -c`, `perl -e`, and the like), and an earlier answer for `node` or `python` does not cover such a command. Your answers are kept with the mission, so restarting FlightDirector in the middle of a mission does not ask again, and they end when the mission lands or is abandoned.
 
+### Fixed
+
+- Starting, resuming, or starting again a flight in a folder that is slow to answer (a network path that has gone away) no longer holds up every other flight while FlightDirector waits for it. The folder is checked in the background for up to 3 seconds, and one that has not answered by then is treated as not there.
+- A permission request that arrives from a mission flight after it has exited no longer raises a card.
+
 ## 1.5.3 (2026-12-02)
 
 ### Changed

@@ -105,14 +105,16 @@ describe('FlightRegistry', () => {
     expect(spawned).toEqual([]);
   });
 
-  it('rejects relative or missing directories', () => {
+  it('rejects relative or missing directories', async () => {
     const { registry } = setup();
     expect(() => registry.create('relative\\dir')).toThrow(FlightError);
+    await expect(registry.requireFolder(CWD)).resolves.toBeUndefined();
     const missing = new FlightRegistry(
       () => new FakePty(),
       () => false,
     );
-    expect(() => missing.create(CWD)).toThrow(/not a directory/);
+    await expect(missing.requireFolder(CWD)).rejects.toThrow(/cwd is not a directory/);
+    expect(await missing.isDirectory(CWD)).toBe(false);
   });
 
   it('sends a snapshot of earlier output on attach, then streams live output', async () => {

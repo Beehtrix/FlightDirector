@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { statSync } from 'node:fs';
 import path from 'node:path';
 import {
   type ConstellationRef,
@@ -23,6 +22,7 @@ import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
 import { type Activity, nextActivity, turnEnded } from './activity.js';
 import { generateToken, tokensMatch } from './auth.js';
+import { isDirectoryWithin } from './folder-check.js';
 import {
   ASK_TOOL,
   BLOCKING_NOTIFICATIONS,
@@ -195,7 +195,7 @@ export class FlightRegistry {
   readonly #changeListeners = new Set<() => void>();
   readonly #hookListeners = new Set<(flightId: string, payload: HookPayload) => void>();
   readonly #spawn: SpawnPty;
-  readonly #isDirectory: (p: string) => boolean;
+  readonly #isDirectory: (p: string) => boolean | Promise<boolean>;
   readonly #now: () => number;
   readonly #later: (fn: () => void, ms: number) => void;
   readonly #noSessionStart: boolean;
@@ -203,7 +203,7 @@ export class FlightRegistry {
 
   constructor(
     spawn: SpawnPty,
-    isDirectory: (p: string) => boolean = defaultIsDirectory,
+    isDirectory: (p: string) => boolean | Promise<boolean> = isDirectoryWithin,
     now: () => number = Date.now,
     later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
     /** The preflight found no curl, so no flight's SessionStart hook can reach the daemon. */
@@ -217,18 +217,29 @@ export class FlightRegistry {
   }
 
   /** Whether a flight could start in this folder: it exists and is a directory. */
-  isDirectory(p: string): boolean {
+  async isDirectory(p: string): Promise<boolean> {
     return this.#isDirectory(p);
   }
 
-  /** Start a flight in `cwd`. */
+  /**
+   * Refuses a folder no flight could start in. Awaited before `create`, which stays synchronous:
+   * the check is timed and off the event loop, since a dead network path can take a minute to
+   * answer. A caller that must not start twice checks again after this (server.ts, startFlight).
+   */
+  async requireFolder(cwd: string): Promise<void> {
+    // A relative path is create's own error.
+    if (path.isAbsolute(cwd) && !(await this.#isDirectory(cwd))) {
+      throw new FlightError(`cwd is not a directory: ${cwd}`);
+    }
+  }
+
+  /** Start a flight in `cwd`, a folder `requireFolder` has passed. */
   create(cwd: string, options: CreateOptions = {}): FlightInfo {
     const { args = [], resumeSessionId, muted = false } = options;
     if (!path.isAbsolute(cwd)) throw new FlightError(`cwd must be an absolute path: ${cwd}`);
     // Every start path (new, launch, resume) comes through here, so the allowlist holds for all.
     const argsError = claudeArgsError(args);
     if (argsError) throw new FlightError(argsError);
-    if (!this.#isDirectory(cwd)) throw new FlightError(`cwd is not a directory: ${cwd}`);
 
     const id = randomUUID();
     const hookToken = generateToken();
@@ -823,12 +834,4 @@ function guarded(run: () => void): void {
 
 function broadcast(flight: Flight, msg: ServerMessage): void {
   for (const sub of flight.subscribers) sub.send(msg);
-}
-
-function defaultIsDirectory(p: string): boolean {
-  try {
-    return statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
 }
