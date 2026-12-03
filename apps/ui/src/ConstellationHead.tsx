@@ -99,7 +99,7 @@ export function ConstellationHead({
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: opens the menu its "more" button also opens, for right-click and the Menu key */}
       <div
-        className={`constellation-head${line ? 'collapsed' : ''} ${line?.needs ? 'needs-you' : ''}`}
+        className={`constellation-head${line ? ' collapsed' : ''}${line?.needs ? ' needs-you' : ''}`}
         onContextMenu={mission ? menu.onContextMenu : undefined}
         onKeyDown={mission ? menu.onKeyDown : undefined}
         title={

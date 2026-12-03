@@ -2800,7 +2800,7 @@ body,
 }
 
 /* A mission's disclosure arrow (#202). Collapsed, its heading is the whole group: one line with
-   its name, phase, and how many flights need you, wrapping only in a narrow sidebar. */
+   its name, phase, and how many flights need you; the phase is cut when the sidebar is narrow. */
 .mission-toggle {
   flex: none;
   padding: 0 2px;
@@ -2826,11 +2826,15 @@ body,
 }
 
 .constellation-head.collapsed {
-  flex-wrap: wrap;
   padding-bottom: 4px;
 }
 
 .constellation-head .collapsed-phase {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-2);
   font-size: 11px;
 }
