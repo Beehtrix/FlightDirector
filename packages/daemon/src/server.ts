@@ -1023,8 +1023,9 @@ async function handleFlightAction(
         return;
       }
       const next = await startFlight(services, old.cwd, restartOptions(old), {
-        // Throws (a 404) when another request has already started it again.
-        still: () => void registry.info(id),
+        // Throws (a 404) when another request has already started it again, and (a 409) when
+        // its worktree was removed while its folder was checked.
+        still: () => stillStartable(registry, id),
         take: () => registry.remove(id),
       });
       sendJson(res, 201, next);
@@ -1040,7 +1041,7 @@ async function handleFlightAction(
         return;
       }
       const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), {
-        still: () => void registry.info(id),
+        still: () => stillStartable(registry, id),
         take: () => registry.remove(id),
       });
       sendJson(res, 201, next);
@@ -1479,6 +1480,15 @@ export function hookEventInHead(head: string): string | null {
 /** Why a flight whose worktree was removed cannot resume or start again. */
 function worktreeGone(flight: FlightInfo): string {
   return `this flight's worktree was removed: ${flight.cwd}`;
+}
+
+/**
+ * Throws unless the exited flight `id` can still be started again after the folder check's wait:
+ * not taken by another request (UnknownFlightError) and its worktree not removed meanwhile.
+ */
+function stillStartable(registry: FlightRegistry, id: string): void {
+  const info = registry.info(id);
+  if (info.worktreeRemoved) throw new FlightError(worktreeGone(info));
 }
 
 /** The flight with this id, or null after answering 404. */

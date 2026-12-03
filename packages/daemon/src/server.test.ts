@@ -1517,6 +1517,23 @@ describe('worktree launch and removal', () => {
     expect(registry.list().map((f) => f.id)).toEqual([flight.id]);
   });
 
+  it('will not start a flight whose worktree was removed while its folder was checked (#239)', async () => {
+    for (const action of ['resume', 'restart']) {
+      const flight = await launch(action);
+      registry.hook(flight.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
+      await stop(flight.id);
+      const folder = slowFolder();
+      const started = call('POST', `/flights/${flight.id}/${action}`);
+      await vi.waitFor(() => expect(folder.asked()).toBe(1));
+      registry.clearWorktree(flight.id);
+      folder.answer();
+      const res = await started;
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(`this flight's worktree was removed: ${flight.cwd}`);
+      expect(registry.list().some((f) => f.id === flight.id)).toBe(true);
+    }
+  });
+
   it('shows no repo in the Git view once a flight’s worktree was removed (#235)', async () => {
     const flight = await launch('api');
     await stop(flight.id);
