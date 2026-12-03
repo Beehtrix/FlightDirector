@@ -37,7 +37,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 
 ## Flights: your own sessions side by side
 
-![The board: four flights in tiles. billing-api needs you (red), web-dashboard is working, and the other two are idle. The side panel shows the focused flight's files.](docs/images/board.png)
+![The board: four flights in tiles. billing-service needs you (red), with its permission card under Waiting on you at the top of the flight list, and the other three are working. The side panel shows the focused flight's Git view.](docs/images/board.png)
 
 - **One board for every session.** 1, 2, 4, or 8 terminal tiles, or your own layout. Drag, split, and tab them, or pop one out to another monitor.
 - **You always know who needs you.** A flight that stops to ask turns red and raises a Windows toast. `Ctrl+Alt+F12` jumps to the next one from any app.
@@ -52,10 +52,10 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 
 | | |
 | --- | --- |
-| ![Files view: the flight's folder as a tree with git colors, and a file open in the editor](docs/images/files.png) | ![Git panel: branch, changes, and commits, with a Monaco diff open next to the terminals](docs/images/git.png) |
+| ![Files view: the flight's folder as a tree with git colors, and a changed file open in the editor in a tile](docs/images/files.png) | ![Git panel: the worktree flight's branch, changes, and commits, with the diff of a changed file open in its tile next to the terminals](docs/images/git.png) |
 | **Files**: the focused flight's folder with git colors. Click a file to open it in a simple editor; `Ctrl+S` saves. | **Git**: branch, changes, and commits. Click a change for a read-only diff. |
 
-![List view: every flight with its status, time in that status, the permission message when blocked, and its folder](docs/images/list.png)
+![List view beside the side panel: every flight with its status, the start of its last message, its turns, and its actions](docs/images/list.png)
 
 **List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked the start of Claude's last message when a run has finished, and what each flight is doing: the tool its turn is on, how long the turn has run, and its turns so far.
 
@@ -283,7 +283,7 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 | `pnpm demo` | After `pnpm build`: an isolated FlightDirector with demo repos in a temp folder and a stand-in for `claude`. It never touches your own data or a running app. |
 | `pnpm demo:drive` | The scripted tour of that demo (a mission, then flights), for recordings. Starts its own instance if none is running. |
-| `pnpm demo:shots` | Retake the mission screenshots in `docs/images` (plan card, permission card, mission view) from a fresh demo instance. Look at each before committing. |
+| `pnpm demo:shots` | Retake the README screenshots in `docs/images` (plan card, permission card, mission view, board, Git, Files, list view) from a fresh demo instance. Look at each before committing. |
 | `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Two flights must reach done, one through needs-you. Not part of `pnpm verify`. |
 
 </details>

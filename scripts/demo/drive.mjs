@@ -5,7 +5,8 @@
 //   pnpm demo:drive flights            only the named parts (mission, flights)
 //   pnpm demo:drive --frames <folder>  also save every frame the page paints, with frames.txt
 //                                      (an ffmpeg concat list) and markers.json, for a recording
-//   pnpm demo:shots (--shots)          retake docs/images/mission-*.png from a fresh instance
+//   pnpm demo:shots (--shots)          retake the README screenshots in docs/images (the mission's,
+//                                      then board, git, files, and list) from a fresh instance
 //
 // Protocol input does not move the OS cursor, so the tour draws its own in the page.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -128,6 +129,7 @@ async function tour(cdp) {
       await waitFor(rowIs('billing-service', 'needs-you'), 'billing-service to need you', 60000);
       mark('billing-service needs you: red, with a card under Waiting on you');
       await beat(2000);
+      await still('board');
       await allow('billing-service');
       mark('Allowed on the card');
       const morning = ['deploy-cli', 'docs-site', 'mobile-app', 'billing-service'];
@@ -147,6 +149,22 @@ async function tour(cdp) {
       );
       mark('The diff of theme.ts');
       await beat(3000);
+      await still('git');
+      if (!shots) return;
+
+      // Only for the screenshots: the Files view with a file open, then the list view.
+      const treeItem = (name) =>
+        `[...document.querySelectorAll('.tree button')].find((b) => b.querySelector('.tree-name')?.textContent === ${JSON.stringify(name)})`;
+      await click(button('4'), 'layout 4');
+      await click(`(${row('mobile-app')})?.querySelector('.name')`, 'the mobile-app row');
+      await click(button('Files', within('.panel-tabs')), 'the Files view');
+      await click(treeItem('src'), 'src in the Files view');
+      await click(treeItem('theme.ts'), 'theme.ts in the Files view');
+      await waitFor("!!document.querySelector('.monaco-editor')", 'the editor');
+      await still('files');
+      await click(button('List'), 'the list view');
+      await waitFor("!!document.querySelector('.list-view')", 'the list view');
+      await still('list');
     },
 
     async mission() {
@@ -183,6 +201,16 @@ async function tour(cdp) {
       mark('The mission view: the goal, the crew, and the log');
       await still('mission-view');
       await beat(3000);
+      if (!shots) return;
+      // The flights' screenshots come next, on a board without the mission's view and members:
+      // both are closed (the Director stays, under the mission's one-line heading).
+      await js(
+        "[...document.querySelectorAll('.dv-tab')].find((t) => t.textContent.includes('Mission'))?.querySelector('.dv-default-tab-action')?.click()",
+      );
+      await js(
+        "[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Close mission')?.click()",
+      );
+      await sleep(500);
     },
   };
 
@@ -209,7 +237,7 @@ async function tour(cdp) {
       });
     }
     // The mission goes first: its form offers the most recent repos, and the flights add more.
-    for (const part of shots ? ['mission'] : parts.length ? parts : ['mission', 'flights']) {
+    for (const part of shots || parts.length === 0 ? ['mission', 'flights'] : parts) {
       if (!steps[part]) throw new Error(`No part named ${part}. Parts: ${Object.keys(steps)}.`);
       await steps[part]();
     }

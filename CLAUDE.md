@@ -45,7 +45,7 @@ pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icon
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
 pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector
 pnpm demo:drive      # the scripted tour over the DevTools port (mission, then flights); starts its own instance if pnpm demo is not running
-pnpm demo:shots      # retake docs/images/mission-*.png from a fresh demo instance; look at each before committing
+pnpm demo:shots      # retake the README screenshots in docs/images from a fresh demo instance; look at each before committing
 pnpm e2e             # smoke test of the built app with the stand-in claude: two flights reach done, one through needs-you; Windows only, not part of verify
 ```
 
