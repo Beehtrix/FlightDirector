@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ABSOLUTE_PATH, Settings } from './hotkeys.js';
+import { ABSOLUTE_PATH, PERMISSION_MODES, Settings } from './hotkeys.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
 
@@ -54,6 +54,9 @@ export function claudeArgsError(args: readonly string[]): string | null {
     // line an npm claude.cmd shim runs under cmd.exe.
     if ([...value].some((c) => c < ' ' || c === '\x7f')) {
       return `${flag} has a control character in its value`;
+    }
+    if (flag === '--permission-mode' && !(PERMISSION_MODES as readonly string[]).includes(value)) {
+      return `--permission-mode not allowed: ${value} (one of ${PERMISSION_MODES.join(', ')})`;
     }
     if (flag === '--add-dir' && !ABSOLUTE_PATH.test(value)) {
       return `--add-dir must be an absolute path: ${value}`;

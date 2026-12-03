@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- FlightDirector refuses `--permission-mode bypassPermissions` (and `dontAsk`) from any source, not only in its dialogs, so no flight or mission crew starts with prompts switched off. A hand-edited saved launch that names one of them is left out when the app reads it.
+
 ## 1.6.0 (2026-12-03)
 
 ### Added

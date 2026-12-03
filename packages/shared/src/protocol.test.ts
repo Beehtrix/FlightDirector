@@ -84,6 +84,15 @@ describe('claudeArgsError', () => {
     expect(claudeArgsError(args)).toMatch(/not allowed/);
   });
 
+  it('allows only the permission modes the dialogs offer (#172)', () => {
+    for (const mode of ['manual', 'acceptEdits', 'auto', 'plan']) {
+      expect(claudeArgsError(['--permission-mode', mode])).toBeNull();
+    }
+    for (const mode of ['bypassPermissions', 'dontAsk', 'BYPASSPERMISSIONS', 'default ']) {
+      expect(claudeArgsError(['--permission-mode', mode])).toMatch(/not allowed/);
+    }
+  });
+
   it('rejects the --flag=value form', () => {
     expect(claudeArgsError(['--model=opus'])).toMatch(/not allowed/);
   });
