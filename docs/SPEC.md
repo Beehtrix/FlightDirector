@@ -323,10 +323,12 @@ pnpm build
 pnpm demo         # the isolated instance, until you quit it from the tray or press Ctrl+C
 pnpm demo:drive   # the scripted tour, on that instance, or on its own if none is running
 pnpm e2e          # the smoke test, on its own instance
+pnpm demo:shots   # retake the mission screenshots in docs\images, on its own instance
 ```
 
 - `pnpm demo` uses DevTools port 9343 (`FD_DEMO_PORT` changes it); scripts that start their own instance use the next port.
 - `pnpm demo:drive` runs a mission from goal to landing (plan card, a permission card, the mission view), then flights: one from Recent, a saved launch of four where one needs you and is answered on its card under Waiting on you, and the Git panel on a worktree flight. `pnpm demo:drive mission` or `flights` runs one part. `--frames <folder>` also saves every frame the page paints, with an ffmpeg concat list (`frames.txt`) and the tour's markers, so a recording is one command and never films the screen.
+- `pnpm demo:shots` runs the mission part of the tour on a fresh instance, with the page held at 1384 by 841 at scale 1 and no drawn cursor, and writes `docs\images\mission-plan.png` (the plan card waiting for approval), `mission-permission.png` (a member's permission card), and `mission-view.png` (the mission view after landing: goal, crew, log). The stand-in shows folders relative to the demo repos and the pointer is moved off the list first, so no path from the machine is in a picture. Run it after a UI change that dates them, and look at each image before committing it.
 - `pnpm e2e` is opt-in and not part of `pnpm verify`. It starts a saved launch of two flights and checks in the page that both reach `working` and `done` and that one reaches `needs-you` and goes on once its card is allowed, so it fails when hook delivery or a status transition breaks. It exits non-zero on failure, and always stops its instance and deletes its temp folder.
 
 ## Milestones

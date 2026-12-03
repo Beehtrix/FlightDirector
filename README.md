@@ -31,7 +31,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 | ![The plan card under a mission in the sidebar: three members, each with its task and the files it owns, and Approve and Change buttons](docs/images/mission-plan.png) | ![A permission card: the member api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny, while its tile shows Claude's own prompt](docs/images/mission-permission.png) |
 | **The plan.** Each member, its task, and its files. Approve it, or tell the Director what to change. | **A permission.** Who wants to run what. Only you can answer; no agent can. |
 
-![The mission view after landing: the goal, the crew and what each did, and the log from the first plan to the landing and cleanup](docs/images/mission-view.png)
+![The mission view after landing, beside a member's tile: the goal, the crew with each member's task and the files it owns, and the log, newest first, from the cleanup and the landing back to the members' turns](docs/images/mission-view.png)
 
 **The mission view**: the goal, the crew, and a log of every step, kept after the mission ends. If a mission gets stuck, it says why, and you can resume its Director or abandon it.
 
@@ -283,6 +283,7 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
 | `pnpm demo` | After `pnpm build`: an isolated FlightDirector with demo repos in a temp folder and a stand-in for `claude`. It never touches your own data or a running app. |
 | `pnpm demo:drive` | The scripted tour of that demo (a mission, then flights), for recordings. Starts its own instance if none is running. |
+| `pnpm demo:shots` | Retake the mission screenshots in `docs/images` (plan card, permission card, mission view) from a fresh demo instance. Look at each before committing. |
 | `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Two flights must reach done, one through needs-you. Not part of `pnpm verify`. |
 
 </details>

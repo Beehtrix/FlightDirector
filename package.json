@@ -21,6 +21,7 @@
     "brand": "node scripts/brand.mjs",
     "demo": "node scripts/demo/demo.mjs",
     "demo:drive": "node scripts/demo/drive.mjs",
+    "demo:shots": "node scripts/demo/drive.mjs --shots",
     "e2e": "node scripts/demo/e2e.mjs"
   },
   "devDependencies": {

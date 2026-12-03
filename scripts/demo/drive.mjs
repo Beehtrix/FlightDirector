@@ -5,15 +5,27 @@
 //   pnpm demo:drive flights            only the named parts (mission, flights)
 //   pnpm demo:drive --frames <folder>  also save every frame the page paints, with frames.txt
 //                                      (an ffmpeg concat list) and markers.json, for a recording
+//   pnpm demo:shots (--shots)          retake docs/images/mission-*.png from a fresh instance
 //
 // Protocol input does not move the OS cursor, so the tour draws its own in the page.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { button, connect, DEMO_PORT, demoRunning, row, rowIs, sleep, withDemo } from './lib.mjs';
 
 const args = process.argv.slice(2);
+const shots = args.includes('--shots');
 const framesDir = args.includes('--frames') ? args[args.indexOf('--frames') + 1] : null;
 const parts = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--frames');
+const images = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'docs',
+  'images',
+);
+// The size of the mission screenshots in docs/images.
+const SHOT = { width: 1384, height: 841 };
 const GOAL = 'Add refunds: an API endpoint, a form on the order page, and docs for both.';
 
 const t0 = Date.now();
@@ -47,19 +59,22 @@ const blocked = "(document.querySelector('.mission-blocked')?.textContent ?? '')
 
 async function tour(cdp) {
   const { js, waitFor, send } = cdp;
-  await js(CURSOR);
+  if (!shots) await js(CURSOR);
 
-  /** Clicks like a person: the cursor glides there first. */
+  /** Clicks like a person: the cursor glides there first (not for screenshots). */
   async function click(expression, label) {
     const p = await cdp.center(expression, label);
-    await js(
-      `document.getElementById('demo-cursor').style.transform = 'translate(${p.x - 3}px, ${p.y - 2}px)'`,
-    );
-    await sleep(550);
+    if (!shots) {
+      await js(
+        `document.getElementById('demo-cursor').style.transform = 'translate(${p.x - 3}px, ${p.y - 2}px)'`,
+      );
+      await sleep(550);
+    }
     await cdp.clickAt(p);
     await sleep(200);
   }
   async function type(text) {
+    if (shots) return send('Input.insertText', { text });
     for (const ch of text) {
       await send('Input.insertText', { text: ch });
       await sleep(25 + Math.random() * 30);
@@ -70,10 +85,25 @@ async function tour(cdp) {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...key });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
   }
-  /** A pause for the viewer. */
-  const beat = sleep;
-  async function allow(label) {
+  /** A pause for the viewer; screenshots do not need it. */
+  const beat = (ms) => (shots ? undefined : sleep(ms));
+  async function still(name) {
+    if (!shots) return;
+    // Off whatever was clicked last, so no tooltip (a row's shows its folder) is in the picture.
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: SHOT.width / 2,
+      y: SHOT.height / 2,
+    });
+    // Let the terminals and the list finish painting.
+    await sleep(1200);
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(path.join(images, `${name}.png`), Buffer.from(data, 'base64'));
+    console.log(`        saved docs/images/${name}.png`);
+  }
+  async function allow(label, shot) {
     await waitFor(`!!document.querySelector('${card}')`, `${label}: its permission card`, 60000);
+    if (shot) await still(shot);
     await click(button('Allow', within(card)), 'Allow');
   }
 
@@ -131,9 +161,10 @@ async function tour(cdp) {
       await waitFor("!!document.querySelector('.plan-card')", 'the plan card', 60000);
       mark('The Flight Director proposes a plan');
       await beat(2500);
+      await still('mission-plan');
       await click(button('Approve', within('.plan-card')), 'Approve');
       mark('Approved: the crew starts');
-      await allow('the member api');
+      await allow('the member api', 'mission-permission');
       mark('A member needed a permission: allowed on its card');
       // Any later card is allowed too, so the tour never stalls.
       const end = Date.now() + 120000;
@@ -150,6 +181,7 @@ async function tour(cdp) {
       await click("document.querySelector('.mission-open')", 'the mission name');
       await waitFor("!!document.querySelector('.mission-panel .mission-log')", 'the mission view');
       mark('The mission view: the goal, the crew, and the log');
+      await still('mission-view');
       await beat(3000);
     },
   };
@@ -168,8 +200,16 @@ async function tour(cdp) {
     }
   })();
   try {
+    if (shots) {
+      // The page at a fixed size and scale, whatever the window and the display are.
+      await send('Emulation.setDeviceMetricsOverride', {
+        ...SHOT,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+    }
     // The mission goes first: its form offers the most recent repos, and the flights add more.
-    for (const part of parts.length ? parts : ['mission', 'flights']) {
+    for (const part of shots ? ['mission'] : parts.length ? parts : ['mission', 'flights']) {
       if (!steps[part]) throw new Error(`No part named ${part}. Parts: ${Object.keys(steps)}.`);
       await steps[part]();
     }
@@ -190,7 +230,9 @@ async function tour(cdp) {
 }
 
 try {
-  if (await demoRunning(DEMO_PORT)) {
+  if (shots) {
+    await withDemo(DEMO_PORT + 1, {}, tour);
+  } else if (await demoRunning(DEMO_PORT)) {
     const cdp = await connect(DEMO_PORT);
     try {
       await tour(cdp);
