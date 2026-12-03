@@ -2,9 +2,11 @@
 import type { FlightInfo, MissionInfo } from '@fd/shared';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MissionContext } from './boardContext';
 import { ConstellationHead } from './ConstellationHead';
+import type { MissionActions } from './MissionPanel';
 import { useBoard } from './store';
-import { click, find, render } from './testDom';
+import { click, find, press, render } from './testDom';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -52,8 +54,11 @@ const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
 
 type Props = ComponentProps<typeof ConstellationHead>;
 
+const abandon = vi.fn(async (_id: string) => {});
+
 function head(over: Partial<Props> = {}, missions: MissionInfo[] = [mission()]) {
   useBoard.setState({ missions });
+  abandon.mockClear();
   const props: Props = {
     constellation: { id: ID, name: 'Checkout' },
     base: 'main',
@@ -66,12 +71,33 @@ function head(over: Partial<Props> = {}, missions: MissionInfo[] = [mission()]) 
     collapsed: false,
     onToggleCollapsed: vi.fn(),
     onCloseMission: vi.fn(),
+    onError: vi.fn(),
     tabStop: false,
     ...over,
   };
-  render(<ConstellationHead {...props} />);
+  render(
+    <MissionContext.Provider value={{ abandon } as unknown as MissionActions}>
+      <ConstellationHead {...props} />
+    </MissionContext.Provider>,
+  );
   return props;
 }
+
+const pickAbandon = () => {
+  click(find('.row-more'));
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (i) => i.textContent === 'Abandon mission...',
+  );
+  if (!item) throw new Error('no Abandon in the menu');
+  click(item);
+};
+const answer = (text: string) => {
+  const button = [...document.querySelectorAll<HTMLElement>('.confirm-inline button')].find(
+    (b) => b.textContent === text,
+  );
+  if (!button) throw new Error(`no ${text} to answer with`);
+  click(button);
+};
 
 afterEach(() => useBoard.setState({ missions: [] }));
 
@@ -152,6 +178,47 @@ describe('ConstellationHead', () => {
     );
     click(find('.mission-close'));
     expect(props.onCloseMission).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  it('asks on the heading before Abandon, and abandons only on Yes', () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    head();
+    pickAbandon();
+    const question = find('.constellation-head .confirm-inline');
+    expect(question.getAttribute('aria-label')).toMatch(/^Abandon the mission Checkout\? /);
+    expect(document.activeElement?.textContent).toBe('Yes');
+    // The question takes the place of the heading's count and "more" button.
+    expect(document.querySelector('.constellation-head .row-more')).toBeNull();
+    expect(abandon).not.toHaveBeenCalled();
+    answer('Yes');
+    expect(abandon).toHaveBeenCalledExactlyOnceWith(ID);
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(document.activeElement).toBe(find('.mission-open'));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('abandons nothing on No or Esc', () => {
+    head();
+    pickAbandon();
+    answer('No');
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    pickAbandon();
+    press(document.activeElement as HTMLElement, 'Escape');
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(abandon).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(find('.mission-open'));
+  });
+
+  it('says at the foot of the list when the mission could not be abandoned', async () => {
+    const props = head();
+    abandon.mockRejectedValueOnce(new Error('the daemon said no'));
+    pickAbandon();
+    answer('Yes');
+    await vi.waitFor(() =>
+      expect(props.onError).toHaveBeenCalledExactlyOnceWith(
+        'Could not abandon the mission: the daemon said no',
+      ),
+    );
   });
 
   it("makes a mission's name the heading's only tab stop, and names it with its phase", () => {

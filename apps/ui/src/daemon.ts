@@ -52,9 +52,11 @@ async function request(
   path: string,
   body?: unknown,
   answers: readonly number[] = [],
+  keepalive = false,
 ): Promise<unknown> {
   const res = await fetch(`http://127.0.0.1:${conn.port}${path}`, {
     method,
+    keepalive,
     headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -115,8 +117,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
+    // Sent after its time for Undo, which may be as the page goes: keepalive lets it finish then.
     close: async (id) => {
-      await request(conn, 'DELETE', path(id));
+      await request(conn, 'DELETE', path(id), undefined, [], true);
     },
     approvePlan: async (id, plan) => {
       await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/approve`, { plan });

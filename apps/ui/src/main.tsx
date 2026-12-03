@@ -38,6 +38,7 @@ import { withDaemonError } from './daemonError';
 import type { GitApi } from './GitPanel';
 import { saveQueue } from './inOrder';
 import { Popout } from './Popout';
+import { flightsPushed } from './pendingClose';
 import { useBoard } from './store';
 import { Tooltips } from './Tooltips';
 
@@ -136,7 +137,7 @@ function App() {
       };
       client = new DaemonClient(
         openSocket(conn),
-        (flights) => useBoard.setState({ flights }),
+        (flights) => useBoard.setState((s) => flightsPushed(s, flights)),
         (flightId) =>
           useBoard.setState((s) => ({
             gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },

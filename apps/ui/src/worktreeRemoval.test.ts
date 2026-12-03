@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { confirmRemoveWorktree } from './worktreeRemoval';
+import { confirmRemoveWorktree, removeWorktreeAsked } from './worktreeRemoval';
 
 const tree = { path: 'D:\\.flights\\My Repo\\api', branch: 'flight/api' };
 
@@ -52,6 +52,22 @@ describe('confirmRemoveWorktree', () => {
       vi.fn(async () => 0),
     );
     expect(confirm.mock.calls[0]?.[0]).not.toMatch(/branch/);
+  });
+
+  it('asks nothing for a clean worktree once the row has asked in place', async () => {
+    const confirm = answers();
+    const remove = vi.fn(async () => 0);
+    expect(await removeWorktreeAsked(tree, remove)).toBe(true);
+    expect(remove.mock.calls).toEqual([[false]]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('still asks in a dialog before uncommitted changes are lost', async () => {
+    const confirm = answers(false);
+    const remove = vi.fn(async () => 2);
+    expect(await removeWorktreeAsked(tree, remove)).toBe(false);
+    expect(remove.mock.calls).toEqual([[false]]);
+    expect(confirm.mock.calls[0]?.[0]).toMatch(/^2 files have uncommitted changes/);
   });
 
   it('never forces when the first removal fails', async () => {

@@ -3,14 +3,18 @@ import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
+import { InlineConfirm } from './InlineConfirm';
 import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
 import { popOut, revealFlight } from './reveal';
 import {
+  type AskedActionId,
+  asksFirst,
   directFlightActions,
   type FlightActionId,
   flightActionGroups,
+  flightConfirm,
   shortcutAction,
 } from './rowActions';
 import { PLACEMENT_TEXT, type Placement, rowDetail, rowName, rowStatus } from './rowText';
@@ -211,6 +215,15 @@ export function FlightRow({
             }}
           />
         </div>
+      ) : actions.asking ? (
+        <div className="row-quick asking">
+          <FlightConfirm
+            flight={flight}
+            asking={actions.asking}
+            onAnswer={actions.answer}
+            returnFocus={() => rowButton.current?.focus()}
+          />
+        </div>
       ) : (
         // At the row's right edge, over the end of its text only. No tab stops: the list is one,
         // and the row's menu (the Menu key or Shift+F10) has every action.
@@ -295,7 +308,13 @@ function useFlightActions(
       flight.constellation !== undefined &&
       s.missions.some((m) => m.id === flight.constellation?.id),
   );
+  const groups = flightActionGroups(flight, { popped, inMission });
+  // Stop and Remove worktree ask first, on the row (#207), whether they came from a button, the
+  // menu, or a key. The question goes when the flight no longer offers the action.
+  const [asked, setAsked] = useState<AskedActionId | null>(null);
+  const asking = asked !== null && groups.flat().some((a) => a.id === asked) ? asked : null;
   const run = (id: FlightActionId) => {
+    if (asksFirst(id)) return setAsked(id);
     switch (id) {
       case 'resume':
         return onResume(flight);
@@ -309,20 +328,44 @@ function useFlightActions(
         return setRenaming(true);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
-      case 'stop':
-        return onStop(flight);
       case 'close':
         return onClose(flight);
-      case 'removeWorktree':
-        return onRemoveWorktree(flight);
     }
   };
   return {
-    groups: flightActionGroups(flight, { popped, inMission }),
+    groups,
     run,
     renaming,
     endRename: () => setRenaming(false),
+    asking,
+    answer: (yes: boolean) => {
+      setAsked(null);
+      if (!yes || asking === null) return;
+      if (asking === 'stop') onStop(flight);
+      else onRemoveWorktree(flight);
+    },
   };
+}
+
+/** The question a flight's row asks before Stop or Remove worktree. */
+function FlightConfirm({
+  flight,
+  asking,
+  onAnswer,
+  returnFocus,
+}: {
+  flight: FlightInfo;
+  asking: AskedActionId;
+  onAnswer: (yes: boolean) => void;
+  returnFocus?: () => void;
+}) {
+  return (
+    <InlineConfirm
+      {...flightConfirm(flight, asking)}
+      onAnswer={onAnswer}
+      returnFocus={returnFocus}
+    />
+  );
 }
 
 function ActionButton({
@@ -365,6 +408,13 @@ export function FlightRowActions({
   const actions = useFlightActions(flight, api, client, handlers);
   if (actions.renaming) {
     return <RenameForm flight={flight} client={client} onDone={actions.endRename} />;
+  }
+  if (actions.asking) {
+    return (
+      <span className="row-actions-end">
+        <FlightConfirm flight={flight} asking={actions.asking} onAnswer={actions.answer} />
+      </span>
+    );
   }
   return (
     <>

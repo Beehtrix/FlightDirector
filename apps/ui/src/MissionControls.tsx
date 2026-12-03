@@ -1,15 +1,11 @@
 import type { FlightInfo, MissionInfo } from '@fd/shared';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { MissionContext } from './boardContext';
+import { InlineConfirm } from './InlineConfirm';
+import { abandonConfirm } from './rowActions';
 
 /** A mission that is over takes no more actions. */
 const over = (m: MissionInfo) => m.phase === 'landed' || m.phase === 'abandoned';
-
-/** Ask before abandoning a mission, saying what that does. Shared with its heading's menu. */
-export const confirmAbandon = (mission: Pick<MissionInfo, 'name' | 'base'>): boolean =>
-  window.confirm(
-    `Abandon the mission ${mission.name}?\n\nIts Director and members are stopped, and its worktrees are removed (any with uncommitted changes is kept). Nothing lands on ${mission.base}. Work that was never merged stays on its branch.`,
-  );
 
 /**
  * What a mission needs from the user beyond its cards (docs/SPEC.md, Flight Director, step 6): why
@@ -27,6 +23,8 @@ export function MissionControls({
   const actions = useContext(MissionContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const abandonButton = useRef<HTMLButtonElement>(null);
   if (!actions) return null;
 
   const run = async (work: () => Promise<void>) => {
@@ -40,8 +38,10 @@ export function MissionControls({
       setBusy(false);
     }
   };
-  const abandon = () => {
-    if (confirmAbandon(mission)) void run(() => actions.abandon(mission.id));
+  // Abandon asks first, in place of its button (#207).
+  const abandon = (yes: boolean) => {
+    setAsking(false);
+    if (yes) void run(() => actions.abandon(mission.id));
   };
   const stopped = mission.phase === 'stopped';
   const canResume = stopped && director?.exit && director.hasConversation && director.sessionId;
@@ -78,14 +78,23 @@ export function MissionControls({
               Resume the Director
             </button>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            title={`Stop this mission for good: its flights stop and its worktrees are removed. Nothing lands on ${mission.base}; unmerged work stays on its branch.`}
-            onClick={abandon}
-          >
-            Abandon mission...
-          </button>
+          {asking ? (
+            <InlineConfirm
+              {...abandonConfirm(mission)}
+              onAnswer={abandon}
+              returnFocus={() => abandonButton.current?.focus()}
+            />
+          ) : (
+            <button
+              ref={abandonButton}
+              type="button"
+              disabled={busy}
+              title={`Stop this mission for good: its flights stop and its worktrees are removed. Nothing lands on ${mission.base}; unmerged work stays on its branch.`}
+              onClick={() => setAsking(true)}
+            >
+              Abandon mission...
+            </button>
+          )}
         </div>
       )}
       {error && <p className="error">{error}</p>}

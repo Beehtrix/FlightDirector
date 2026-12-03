@@ -244,6 +244,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 <strong>Close</strong> removes an exited flight, and <strong>Clear exited</strong>{' '}
                 removes them all.
               </li>
+              <li>
+                Stop asks on the row itself: <strong>Yes</strong> or <strong>No</strong>, and{' '}
+                <code>Esc</code> or a few seconds with no answer is No. Close does not ask. A line
+                at the foot of the list offers <strong>Undo</strong> for a few seconds (
+                <code>Ctrl+Z</code> in the list does the same), and the flight is closed for good
+                only once that line goes.
+              </li>
             </ul>
           </Topic>
 

@@ -6,7 +6,7 @@ import {
   type Overlap,
   type PermissionAnswer,
 } from '@fd/shared';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { MissionContext } from './boardContext';
 import {
   collapsedMissionLine,
@@ -18,11 +18,12 @@ import {
   overlapCount,
 } from './constellation';
 import { missionRowKey } from './flightList';
+import { InlineConfirm } from './InlineConfirm';
 import { Menu, useMenu } from './Menu';
-import { confirmAbandon, MissionControls } from './MissionControls';
+import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
-import { type MissionActionId, missionActionGroups } from './rowActions';
+import { abandonConfirm, type MissionActionId, missionActionGroups } from './rowActions';
 import { useBoard } from './store';
 
 const NO_NOTES: never[] = [];
@@ -49,6 +50,7 @@ export function ConstellationHead({
   collapsed,
   onToggleCollapsed,
   onCloseMission,
+  onError,
   tabStop,
 }: {
   constellation: ConstellationRef;
@@ -72,6 +74,8 @@ export function ConstellationHead({
   onToggleCollapsed: (() => void) | null;
   /** Remove an ended mission's exited flights from the list. */
   onCloseMission: (missionId: string) => void;
+  /** Say what could not be done, at the foot of the flight list. */
+  onError: (text: string) => void;
   /** Whether Tab stops on a mission's heading: one row of the flight list does (#205). */
   tabStop: boolean;
 }) {
@@ -79,6 +83,8 @@ export function ConstellationHead({
   // A constellation led by a Flight Director is a mission.
   const mission = useBoard((s) => s.missions.find((m) => m.id === constellation.id));
   const [open, setOpen] = useState(false);
+  const [abandoning, setAbandoning] = useState(false);
+  const nameButton = useRef<HTMLButtonElement>(null);
   const missionActions = useContext(MissionContext);
   const menu = useMenu();
   const shared = overlapCount(members, overlaps);
@@ -93,16 +99,21 @@ export function ConstellationHead({
     if (id === 'open') onOpenMission(mission.id, mission.name);
     else if (id === 'collapse') onToggleCollapsed?.();
     else if (id === 'close') onCloseMission(mission.id);
-    else if (confirmAbandon(mission)) {
-      missionActions
-        ?.abandon(mission.id)
-        .catch((err: unknown) =>
-          window.alert(
-            `Could not abandon the mission: ${err instanceof Error ? err.message : String(err)}`,
-          ),
-        );
-    }
+    // Abandon asks first, on the heading itself (#207).
+    else setAbandoning(true);
   };
+  const abandon = (yes: boolean) => {
+    setAbandoning(false);
+    if (!yes || !mission) return;
+    missionActions
+      ?.abandon(mission.id)
+      .catch((err: unknown) =>
+        onError(
+          `Could not abandon the mission: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+  };
+  const asking = abandoning && mission && !missionOver(mission) ? mission : null;
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: opens the menu its "more" button also opens, for right-click and the Menu key */}
@@ -139,6 +150,7 @@ export function ConstellationHead({
           <button
             type="button"
             className="constellation-name mission-open"
+            ref={nameButton}
             data-row={missionRowKey(mission.id)}
             tabIndex={tabStop ? 0 : -1}
             aria-label={missionRowName(mission, members, collapsed)}
@@ -150,7 +162,13 @@ export function ConstellationHead({
         ) : (
           <span className="constellation-name">{constellation.name}</span>
         )}
-        {line ? (
+        {asking ? (
+          <InlineConfirm
+            {...abandonConfirm(asking)}
+            onAnswer={abandon}
+            returnFocus={() => nameButton.current?.focus()}
+          />
+        ) : line ? (
           <>
             <span className={`collapsed-phase phase-${mission?.phase}`}>{line.phase}</span>
             {line.needs && <span className="collapsed-needs">{line.needs}</span>}
@@ -160,8 +178,8 @@ export function ConstellationHead({
             <span className="constellation-base">on {mission?.base ?? base}</span>
           )
         )}
-        <span className="count">{members.length}</span>
-        {mission && closable > 0 && (
+        {!asking && <span className="count">{members.length}</span>}
+        {mission && !asking && closable > 0 && (
           <button
             type="button"
             className="sidebar-link mission-close"
@@ -176,7 +194,7 @@ export function ConstellationHead({
             Close mission
           </button>
         )}
-        {mission && (
+        {mission && !asking && (
           <button
             type="button"
             className="row-action row-more"

@@ -1,8 +1,11 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  abandonConfirm,
+  asksFirst,
   directFlightActions,
   flightActionGroups,
+  flightConfirm,
   missionActionGroups,
   shortcutAction,
 } from './rowActions';
@@ -113,6 +116,40 @@ describe('shortcutAction', () => {
 
   it('has no other keys', () => {
     expect(shortcutAction(flightActionGroups(flight({ exit }), loose), 'Backspace')).toBeNull();
+  });
+});
+
+describe('what asks first', () => {
+  it('is Stop and Remove worktree; Close offers Undo instead', () => {
+    const all = ['resume', 'restart', 'sendPrompt', 'popOut', 'rename', 'mute'] as const;
+    expect(asksFirst('stop')).toBe(true);
+    expect(asksFirst('removeWorktree')).toBe(true);
+    expect(asksFirst('close')).toBe(false);
+    expect(all.some(asksFirst)).toBe(false);
+  });
+
+  it('asks about Stop in a word, and says mid-turn only for a working flight', () => {
+    expect(flightConfirm(flight(), 'stop')).toEqual({
+      question: 'Stop?',
+      detail: 'Stop shop? You can resume it from the flight list.',
+    });
+    expect(flightConfirm(flight({ status: 'working', name: 'api' }), 'stop').detail).toBe(
+      'Stop api? It is working now and stops mid-turn. You can resume it from the flight list.',
+    );
+  });
+
+  it('names the folder and the branch that is kept for Remove worktree', () => {
+    const asked = flightConfirm(flight({ exit, worktree }), 'removeWorktree');
+    expect(asked.question).toBe('Remove worktree?');
+    expect(asked.detail).toBe(
+      'Delete the worktree folder C:/Users/Jane Doe/.flights/shop/api of shop? The branch fd/api is kept. If it has uncommitted changes, you are asked again before they are lost.',
+    );
+  });
+
+  it('says what Abandon does to a mission', () => {
+    const asked = abandonConfirm({ name: 'Checkout', base: 'main' });
+    expect(asked.question).toBe('Abandon?');
+    expect(asked.detail).toMatch(/^Abandon the mission Checkout\? .* Nothing lands on main\./);
   });
 });
 

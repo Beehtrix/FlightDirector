@@ -3138,6 +3138,71 @@ body,
   align-self: flex-start;
 }
 
+/* A question asked in place of the action it is about (InlineConfirm, #207): "Stop? Yes No" on a
+   flight's row, on a mission's heading, and in the list view. No red: red means needs you. */
+.confirm-inline {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.confirm-question {
+  margin-right: 2px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* On a row it shows without the pointer, for as long as it asks. */
+.row-quick.asking {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.constellation-head .confirm-inline {
+  margin-left: auto;
+}
+
+.constellation-head .confirm-inline .row-action {
+  min-height: 0;
+}
+
+/* The foot of the flight list (ListFoot, #207): the Undo line after a Close, and what could not
+   be done. Below the part that scrolls, which gives up the room, so the controls under it stay. */
+.list-foot {
+  flex: none;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.list-foot-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.list-foot-line > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* After .sidebar-link, which it also is. */
+.list-foot-line .sidebar-link {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+}
+
 .sidebar-controls {
   display: flex;
   flex-direction: column;

@@ -3,6 +3,7 @@
 // so they cannot drift.
 import type { FlightInfo, MissionInfo } from '@fd/shared';
 import { missionOver } from './constellation';
+import { flightLabel } from './layout';
 import type { MenuItem } from './menuMath';
 
 export type FlightActionId =
@@ -117,6 +118,43 @@ export function shortcutAction(
 ): FlightActionId | null {
   const id = key === 'F2' ? 'rename' : key === 'Delete' ? 'close' : null;
   return id !== null && groups.flat().some((a) => a.id === id) ? id : null;
+}
+
+/** The flight actions that ask first, on the row itself (#207). Close does not: it offers Undo. */
+export type AskedActionId = 'stop' | 'removeWorktree';
+
+export const asksFirst = (id: FlightActionId): id is AskedActionId =>
+  id === 'stop' || id === 'removeWorktree';
+
+/** What a row asks before an action: the few words that show, and the whole question. */
+export function flightConfirm(
+  flight: FlightInfo,
+  id: AskedActionId,
+): { question: string; detail: string } {
+  const name = flightLabel(flight);
+  if (id === 'stop') {
+    const busy = flight.status === 'working' ? ' It is working now and stops mid-turn.' : '';
+    return {
+      question: 'Stop?',
+      detail: `Stop ${name}?${busy} You can resume it from the flight list.`,
+    };
+  }
+  const branch = flight.worktree?.branch;
+  return {
+    question: 'Remove worktree?',
+    detail: `Delete the worktree folder ${flight.worktree?.path ?? ''} of ${name}?${branch ? ` The branch ${branch} is kept.` : ''} If it has uncommitted changes, you are asked again before they are lost.`,
+  };
+}
+
+/** What a mission's heading and its controls ask before Abandon. */
+export function abandonConfirm(mission: Pick<MissionInfo, 'name' | 'base'>): {
+  question: string;
+  detail: string;
+} {
+  return {
+    question: 'Abandon?',
+    detail: `Abandon the mission ${mission.name}? Its Director and members are stopped, and its worktrees are removed (any with uncommitted changes is kept). Nothing lands on ${mission.base}. Work that was never merged stays on its branch.`,
+  };
 }
 
 export type MissionActionId = 'open' | 'collapse' | 'abandon' | 'close';

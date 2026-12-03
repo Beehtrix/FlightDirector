@@ -12,6 +12,7 @@ import {
 import {
   type DockviewApi,
   type DockviewDidDropEvent,
+  type DockviewGroupPanel,
   DockviewReact,
   type DockviewReadyEvent,
   themeDark,
@@ -80,6 +81,7 @@ import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
+import { ListFoot } from './ListFoot';
 import { ListView } from './ListView';
 import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
 import { useListKeys } from './listKeys';
@@ -87,6 +89,7 @@ import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
 import { PermissionCards } from './PermissionCards';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
+import { closeFailed, closeHidden, closeSent, closeUndone } from './pendingClose';
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
@@ -103,7 +106,7 @@ import {
   confirmReconnectUnsaved,
   useBoard,
 } from './store';
-import { confirmRemoveWorktree } from './worktreeRemoval';
+import { removeWorktreeAsked } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
 
@@ -203,6 +206,9 @@ export function Board({
   const [listView, setListView] = useState(false);
   const boardHidden = useBoardHidden();
   const [addError, setAddError] = useState<string | null>(null);
+  // The Undo line after a Close, and what a row's action could not do (ListFoot, #207).
+  const undo = useBoard((s) => s.undo);
+  const [listError, setListError] = useState<string | null>(null);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
@@ -325,7 +331,10 @@ export function Board({
       filesPanel: () => showView('files'),
       sidebar: () => toggleSidebar(),
       flightList: focusFlightList,
-      quit: () => window.fd.quit(),
+      quit: () => {
+        flushClose();
+        window.fd.quit();
+      },
       preset1: () => preset(1),
       preset2: () => preset(2),
       preset4: () => preset(4),
@@ -421,29 +430,21 @@ export function Board({
     if (api) openMission(api, id, name);
   };
 
-  const onRemoveWorktree = async (flight: FlightInfo) => {
+  // What a row's action could not do is said at the foot of the flight list, until dismissed.
+  const failed = (what: string) => (err: unknown) =>
+    setListError(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
+
+  // The row has asked already (FlightRow, #207); only uncommitted changes ask again, in a dialog.
+  const onRemoveWorktree = (flight: FlightInfo) => {
     const wt = flight.worktree;
     if (!wt) return;
-    try {
-      await confirmRemoveWorktree(wt, (force) => launches.removeWorktree(flight.id, force));
-    } catch (err) {
-      window.alert(
-        `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
+    removeWorktreeAsked(wt, (force) => launches.removeWorktree(flight.id, force)).catch(
+      failed('remove the worktree'),
+    );
   };
 
-  const failed = (what: string) => (err: unknown) =>
-    window.alert(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
-
-  // Stop ends Claude mid-turn if it is working, so it always asks. The flight stays resumable.
+  // Stop ends Claude mid-turn if it is working, so the row asks first. The flight stays resumable.
   const onStop = (flight: FlightInfo) => {
-    const busy = flight.status === 'working' ? ' It is working now and stops mid-turn.' : '';
-    if (
-      !window.confirm(`Stop ${flightLabel(flight)}?${busy} You can resume it from the flight list.`)
-    ) {
-      return;
-    }
     actions.stop(flight.id).catch(failed('stop the flight'));
   };
 
@@ -470,32 +471,76 @@ export function Board({
   const onRestartExited = (flight: FlightInfo) =>
     replaceExited(flight, actions.restart, 'start the flight again');
 
-  const closeFlight = async (flight: FlightInfo) => {
+  // Close with Undo (pendingClose.ts, #207). Closing forgets a flight in the daemon for good, so
+  // the close is not sent at once: the flights leave the list and the tiles now, and the daemon
+  // is told when the time for Undo is over, when another close takes its place, or when the page
+  // goes (a reload, a reconnect, Quit). Undo shows them again; nothing is started again.
+  const flushClose = useCallback(() => {
+    const waiting = useBoard.getState().undo;
+    if (!waiting) return;
+    useBoard.setState(closeSent);
+    for (const id of waiting.ids) {
+      actions.close(id).catch((err: unknown) => {
+        useBoard.setState((s) => closeFailed(s, id));
+        setListError(
+          `Could not close a flight: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }
+  }, [actions]);
+  useEffect(() => {
+    window.addEventListener('pagehide', flushClose);
+    return () => {
+      window.removeEventListener('pagehide', flushClose);
+      flushClose();
+    };
+  }, [flushClose]);
+  // The tiles the flights that wait on Undo were in, to put them back.
+  const closedTiles = useRef(new Map<string, DockviewGroupPanel>());
+  const closeFlights = (closing: FlightInfo[]) => {
+    if (closing.length === 0) return;
+    flushClose();
     // Closed from the list (Delete on its row), focus stays in the list: taking the flight's tile
     // away moves focus to the tile that shows next.
     const fromList = listKeys.list.current?.contains(document.activeElement) ?? false;
-    await actions.close(flight.id);
-    if (api) removeFlightPanels(api, flight.id);
+    closedTiles.current = new Map();
+    for (const f of closing) {
+      const panel = api?.getPanel(f.id);
+      if (panel) closedTiles.current.set(f.id, panel.group);
+      if (api) removeFlightPanels(api, f.id);
+    }
+    useBoard.setState((s) => closeHidden(s, closing));
     if (fromList) listKeys.focus();
   };
+  const undoClose = () => {
+    // Undone from the list (Ctrl+Z), focus stays in the list: a tile put back would take it.
+    const fromList = listKeys.list.current?.contains(document.activeElement) ?? false;
+    useBoard.setState(closeUndone);
+    if (!api) return;
+    for (const [id, group] of closedTiles.current) {
+      const flight = useBoard.getState().flights.find((f) => f.id === id);
+      if (!flight) continue;
+      showFlight(
+        api,
+        flight,
+        api.groups.includes(group) ? { group, position: 'center' } : undefined,
+      );
+    }
+    closedTiles.current = new Map();
+    // After the tile has drawn: an active flight tile takes the keyboard as it appears.
+    if (fromList) requestAnimationFrame(() => listKeys.focus());
+  };
 
-  // Closing takes the flight's file tabs with it, so ask first if any has unsaved edits.
+  // Closing takes the flight's file tabs with it, so ask first if any has unsaved edits: those
+  // would be lost, so that question stays a dialog.
   const confirmCloseTabs = (closing: FlightInfo[]) =>
     !api || confirmCloseUnsaved(closing.flatMap((f) => flightPanels(api, f.id).map((p) => p.id)));
 
-  // Closing forgets the flight. A worktree stays on disk, so say so first.
-  const onCloseFlight = (flight: FlightInfo) => {
-    if (!confirmCloseTabs([flight])) return;
-    if (
-      flight.worktree &&
-      !window.confirm(
-        `Close ${flightLabel(flight)}? Its worktree stays at\n${flight.worktree.path}\nSettings lists it under Worktrees while a saved launch or another flight uses its repo.`,
-      )
-    ) {
-      return;
-    }
-    closeFlight(flight).catch(failed('close the flight'));
+  // Closing forgets the flight. A worktree stays on disk, which the Undo line says.
+  const closeAll = (closing: FlightInfo[]) => {
+    if (confirmCloseTabs(closing)) closeFlights(closing);
   };
+  const onCloseFlight = (flight: FlightInfo) => closeAll([flight]);
 
   const exited = flights.filter((f) => f.exit !== null);
   // Files two members of one constellation both edited (docs/SPEC.md, Constellation, step 2).
@@ -521,30 +566,11 @@ export function Board({
       conflict={conflictNote(f, nameOf)}
     />
   );
-  // Close several exited flights at once, asking first about unsaved file tabs and worktrees.
-  const closeExited = async (closing: FlightInfo[], what: string) => {
-    if (!confirmCloseTabs(closing)) return;
-    const trees = closing.filter((f) => f.worktree && !f.worktreeRemoved).length;
-    if (
-      trees > 0 &&
-      !window.confirm(
-        `${what}? ${trees === 1 ? '1 has a worktree, which stays' : `${trees} have worktrees, which stay`} on disk.`,
-      )
-    ) {
-      return;
-    }
-    for (const f of closing) await closeFlight(f).catch(failed(`close ${flightLabel(f)}`));
-  };
-  const clearExited = () => closeExited(exited, `Clear ${exited.length} exited flights`);
+  // Close several exited flights at once, with one Undo for all of them.
+  const clearExited = () => closeAll(exited);
   // Close mission: an ended mission's exited flights leave the list; its log stays.
-  const closeMission = (missionId: string) => {
-    const closing = missionFlightsToClose(missionId, useBoard.getState().flights);
-    const name = missions.find((m) => m.id === missionId)?.name ?? 'this mission';
-    void closeExited(
-      closing,
-      `Close the ${closing.length} exited flight${closing.length === 1 ? '' : 's'} of ${name}`,
-    );
-  };
+  const closeMission = (missionId: string) =>
+    closeAll(missionFlightsToClose(missionId, useBoard.getState().flights));
   const toggleMission = (missionId: string) => {
     const state = useBoard.getState();
     const mission = state.missions.find((m) => m.id === missionId);
@@ -737,7 +763,16 @@ export function Board({
                       ref={listKeys.list}
                       onPointerEnter={() => setPointerInList(true)}
                       onPointerLeave={() => setPointerInList(false)}
-                      onKeyDown={listKeys.onKeyDown}
+                      onKeyDown={(e) => {
+                        // Ctrl+Z in the list takes back a Close while its Undo line shows.
+                        const typing = e.target instanceof HTMLInputElement;
+                        if (undo && !typing && e.ctrlKey && !e.shiftKey && e.key === 'z') {
+                          e.preventDefault();
+                          undoClose();
+                          return;
+                        }
+                        listKeys.onKeyDown(e);
+                      }}
                       onFocus={listKeys.onFocus}
                       onBlur={listKeys.onBlur}
                     >
@@ -761,6 +796,7 @@ export function Board({
                                 listFiltered ? null : () => toggleMission(constellation.id)
                               }
                               onCloseMission={closeMission}
+                              onError={setListError}
                               tabStop={listKeys.tabStop === missionRowKey(constellation.id)}
                             />
                             {!collapsed && <ul>{entry.shown.map(flightRow)}</ul>}
@@ -822,6 +858,13 @@ export function Board({
                       </button>
                     )}
                   </SidebarScroll>
+                  <ListFoot
+                    undo={undo}
+                    onUndo={undoClose}
+                    onExpire={flushClose}
+                    error={listError}
+                    onDismissError={() => setListError(null)}
+                  />
                   <div className="sidebar-controls">
                     <div className="control-row">
                       <span className="control-label" aria-hidden="true">

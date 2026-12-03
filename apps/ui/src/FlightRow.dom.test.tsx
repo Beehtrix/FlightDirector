@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import type { FlightInfo } from '@fd/shared';
-import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DaemonClient } from './client';
 import { FlightRow } from './FlightRow';
 import { arrangeFlights, ENDED_ROW, flightRowKey, listRows } from './flightList';
+import { CONFIRM_MS } from './InlineConfirm';
 import { useListKeys } from './listKeys';
 import { click, find, press, render } from './testDom';
 
@@ -43,9 +44,13 @@ const nothing = () => {};
 function List({
   flights = FLIGHTS,
   onClose = nothing,
+  onStop = nothing,
+  onRemoveWorktree = nothing,
 }: {
   flights?: FlightInfo[];
   onClose?: (flight: FlightInfo) => void;
+  onStop?: (flight: FlightInfo) => void;
+  onRemoveWorktree?: (flight: FlightInfo) => void;
 }) {
   const [endedOpen, setEndedOpen] = useState(true);
   const listing = arrangeFlights(flights, { sort: 'start', query: '', status: null });
@@ -61,8 +66,8 @@ function List({
       client={client}
       rowKey={flightRowKey(f.id)}
       tabStop={keys.tabStop === flightRowKey(f.id)}
-      onRemoveWorktree={nothing}
-      onStop={nothing}
+      onRemoveWorktree={onRemoveWorktree}
+      onStop={onStop}
       onResume={nothing}
       onRestart={nothing}
       onClose={onClose}
@@ -192,6 +197,152 @@ describe('the flight list by keyboard', () => {
     expect(focused()).toBe('flight:web');
   });
 
+  it('asks before Stop from the menu, with focus on Yes, and stops on Enter there', () => {
+    const onStop = vi.fn();
+    render(<List onStop={onStop} />);
+    click(rowOf('web'));
+    key('ContextMenu');
+    click(menuItem('Stop'));
+    const question = find('.flight-item .confirm-inline');
+    expect(question.getAttribute('role')).toBe('group');
+    expect(question.getAttribute('aria-label')).toBe(
+      'Stop web? It is working now and stops mid-turn. You can resume it from the flight list.',
+    );
+    expect(find('.confirm-question').textContent).toBe('Stop?');
+    expect(document.activeElement?.textContent).toBe('Yes');
+    expect(onStop).not.toHaveBeenCalled();
+    // Enter on a focused button is its click.
+    click(document.activeElement as HTMLElement);
+    expect(onStop).toHaveBeenCalledExactlyOnceWith(FLIGHTS[1]);
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(focused()).toBe('flight:web');
+  });
+});
+
+const menuItem = (label: string) => {
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (i) => i.textContent === label,
+  );
+  if (!item) throw new Error(`no ${label} in the menu`);
+  return item;
+};
+const stopButton = (id: string) =>
+  find('.row-quick .row-action:not(.row-more)', rowOf(id).closest('li') as HTMLElement);
+
+describe('a question on a flight row', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('takes the place of the Stop button, and Esc is No', () => {
+    const onStop = vi.fn();
+    render(<List onStop={onStop} />);
+    click(stopButton('web'));
+    expect(find('.row-quick.asking .confirm-question').textContent).toBe('Stop?');
+    expect(key('Escape')).toBe(false);
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(onStop).not.toHaveBeenCalled();
+    expect(focused()).toBe('flight:web');
+  });
+
+  it('takes No for an answer from its No button', () => {
+    const onStop = vi.fn();
+    render(<List onStop={onStop} />);
+    click(stopButton('web'));
+    click(find('.confirm-inline button:last-child'));
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('is No when it is not answered within a few seconds', () => {
+    const onStop = vi.fn();
+    render(<List onStop={onStop} />);
+    click(stopButton('web'));
+    act(() => {
+      vi.advanceTimersByTime(CONFIRM_MS - 1);
+    });
+    expect(document.querySelector('.confirm-inline')).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(onStop).not.toHaveBeenCalled();
+    expect(focused()).toBe('flight:web');
+  });
+
+  it('waits while the pointer rests on it', () => {
+    render(<List />);
+    click(stopButton('web'));
+    const question = find('.confirm-inline');
+    // React listens for pointerover and pointerout to make its enter and leave events.
+    act(() => {
+      question.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(CONFIRM_MS * 3);
+    });
+    expect(document.querySelector('.confirm-inline')).not.toBeNull();
+    act(() => {
+      question.dispatchEvent(
+        new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+    act(() => {
+      vi.advanceTimersByTime(CONFIRM_MS);
+    });
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+  });
+
+  it('does not take the second click of a double click as Yes', () => {
+    const onStop = vi.fn();
+    render(<List onStop={onStop} />);
+    click(stopButton('web'));
+    act(() => {
+      find('.confirm-inline button:first-of-type').dispatchEvent(
+        new MouseEvent('click', { bubbles: true, detail: 2 }),
+      );
+    });
+    expect(onStop).not.toHaveBeenCalled();
+    expect(document.querySelector('.confirm-inline')).not.toBeNull();
+  });
+
+  it('asks before Remove worktree, and goes when the flight no longer offers the action', () => {
+    const onRemoveWorktree = vi.fn();
+    const tree = {
+      repo: 'C:\\work\\shop',
+      path: 'C:\\work\\.flights\\shop\\old',
+      branch: 'fd/old',
+    };
+    const withTree = [...FLIGHTS.slice(0, 2), { ...(FLIGHTS[2] as FlightInfo), worktree: tree }];
+    const { rerender } = render(<List flights={withTree} onRemoveWorktree={onRemoveWorktree} />);
+    click(rowOf('old'));
+    key('ContextMenu');
+    click(menuItem('Remove worktree'));
+    expect(find('.confirm-question').textContent).toBe('Remove worktree?');
+    expect(find('.confirm-inline').getAttribute('aria-label')).toMatch(
+      /^Delete the worktree folder C:\\work\\\.flights\\shop\\old of old\? The branch fd\/old is kept\./,
+    );
+    // The worktree went another way meanwhile: nothing is left to ask about.
+    rerender(<List flights={FLIGHTS} onRemoveWorktree={onRemoveWorktree} />);
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(onRemoveWorktree).not.toHaveBeenCalled();
+  });
+
+  it('closes an ended flight at once, with no question', () => {
+    const onClose = vi.fn();
+    render(<List onClose={onClose} />);
+    click(rowOf('old'));
+    key('ContextMenu');
+    click(menuItem('Close'));
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(FLIGHTS[2]);
+  });
+});
+
+describe('the rows of the flight list', () => {
   it('is a list whose rows say their status in their names', () => {
     render(<List />);
     const row = rowOf('api');

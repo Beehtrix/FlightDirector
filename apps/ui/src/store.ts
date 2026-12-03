@@ -13,9 +13,13 @@ import type {
 } from '@fd/shared';
 import { create } from 'zustand';
 import type { DaemonError } from './daemonError';
+import type { CloseState } from './pendingClose';
 
-interface BoardState {
-  /** Every flight the daemon has, in creation order, as last pushed by the daemon. */
+interface BoardState extends CloseState {
+  /**
+   * The flights the app shows, in creation order: every flight the daemon last pushed, but those
+   * closed in the app whose close has not reached the daemon yet (pendingClose.ts).
+   */
   flights: FlightInfo[];
   /** Saved layouts, loaded from the daemon on start and written back on every change. */
   layouts: LayoutsState;
@@ -57,6 +61,9 @@ interface BoardState {
 
 export const useBoard = create<BoardState>()(() => ({
   flights: [],
+  everyFlight: [],
+  hidden: [],
+  undo: null,
   layouts: { last: null, saved: [] },
   resumable: [],
   resumeUnsaved: false,
