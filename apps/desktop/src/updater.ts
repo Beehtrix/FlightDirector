@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, dialog, ipcMain } from 'electron';
+import { sharedFolderReason } from './acl.js';
 import { fromWindow } from './checks.js';
 import {
   copyVerifiedInstaller,
@@ -127,9 +128,14 @@ export function startUpdates(
     // Before check(), so a copy run from the repo never reads update.json to install.
     const refused = installRefusal(status.canInstall);
     if (refused) return refused;
-    const update = (await check()).available;
-    if (!update || !source) return 'No update is available.';
+    // Who can change the folder is checked before update.json is read to install, and again,
+    // with the installer, before it runs (verifyUpdate).
     const src = source;
+    if (!src) return 'No update is available.';
+    const shared = await sharedFolderReason(src, ['update.json']);
+    if (shared) return shared;
+    const update = (await check()).available;
+    if (!update || source !== src) return 'No update is available.';
     return installUpdate({
       verify: () => verifyUpdate(src, update),
       confirm: confirmUpdate,

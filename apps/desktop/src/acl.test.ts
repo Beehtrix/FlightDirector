@@ -75,6 +75,17 @@ describe('otherWriters for a folder above the update folder', () => {
     expect(otherWriters(SYSTEM_ROOT, ME, 'root')).toEqual([]);
   });
 
+  it('accepts Program Files, which TrustedInstaller owns (#233)', () => {
+    const PROGRAM_FILES =
+      'D:PAI(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)' +
+      '(A;CIIO;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)' +
+      '(A;;0x1301bf;;;SY)(A;OICIIO;GA;;;SY)(A;;0x1301bf;;;BA)(A;OICIIO;GA;;;BA)' +
+      '(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)(A;OICIIO;GA;;;CO)(A;;0x1200a9;;;AC)' +
+      '(A;OICIIO;GXGR;;;AC)(A;;0x1200a9;;;S-1-15-2-2)(A;OICIIO;GXGR;;;S-1-15-2-2)';
+    expect(otherWriters(PROGRAM_FILES, ME, 'parent')).toEqual([]);
+    expect(otherWriters(PROGRAM_FILES, ME, 'target')).toEqual([]);
+  });
+
   it('accepts a drive root where every user may add folders but not rename them', () => {
     // Modify on the root includes delete, which does nothing to a root, and no delete-child.
     expect(otherWriters(SECOND_DRIVE_ROOT, ME, 'root')).toEqual([]);

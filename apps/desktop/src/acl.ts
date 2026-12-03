@@ -10,8 +10,19 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 
-/** SYSTEM, Administrators, and CREATOR OWNER, which may always write. */
-const TRUSTED = new Set(['SY', 'S-1-5-18', 'BA', 'S-1-5-32-544', 'CO', 'S-1-3-0']);
+/**
+ * SYSTEM, Administrators, CREATOR OWNER, and TrustedInstaller (which owns Program Files), which
+ * may always write.
+ */
+const TRUSTED = new Set([
+  'SY',
+  'S-1-5-18',
+  'BA',
+  'S-1-5-32-544',
+  'CO',
+  'S-1-3-0',
+  'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464',
+]);
 
 /** Names for the groups that usually make a folder shared, for the message. */
 const NAMES: Record<string, string> = {
