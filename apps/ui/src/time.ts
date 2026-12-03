@@ -25,6 +25,15 @@ export function elapsed(ms: number): string {
   return min % 60 === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
+/** How long, in the fewest characters, for a flight list row: "<1m", "4m", "1h 5m", "3d". */
+export function shortElapsed(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return '<1m';
+  if (min < 60) return `${min}m`;
+  if (min < 1440) return min % 60 === 0 ? `${min / 60}h` : `${Math.floor(min / 60)}h ${min % 60}m`;
+  return `${Math.floor(min / 1440)}d`;
+}
+
 /**
  * A flight's activity for the list view (FlightInfo.turnSince, tool, turns): while a turn runs,
  * the tool Claude last started and which turn it is and for how long; otherwise how many turns it

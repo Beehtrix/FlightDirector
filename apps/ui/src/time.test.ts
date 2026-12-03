@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, flightActivity, relativeTime } from './time';
+import { elapsed, flightActivity, relativeTime, shortElapsed } from './time';
 
 describe('elapsed', () => {
   it('says how long to the minute', () => {
@@ -10,6 +10,21 @@ describe('elapsed', () => {
     expect(elapsed(65 * 60_000)).toBe('1 h 5 min');
     // A turn that started after the clock last ticked.
     expect(elapsed(-5000)).toBe('under 1 min');
+  });
+});
+
+describe('shortElapsed', () => {
+  it('says how long in a few characters', () => {
+    expect(shortElapsed(0)).toBe('<1m');
+    expect(shortElapsed(59_999)).toBe('<1m');
+    expect(shortElapsed(4 * 60_000 + 30_000)).toBe('4m');
+    expect(shortElapsed(59 * 60_000)).toBe('59m');
+    expect(shortElapsed(60 * 60_000)).toBe('1h');
+    expect(shortElapsed(65 * 60_000)).toBe('1h 5m');
+    expect(shortElapsed(23 * 3_600_000 + 59 * 60_000)).toBe('23h 59m');
+    expect(shortElapsed(3 * 86_400_000 + 5 * 3_600_000)).toBe('3d');
+    // A status that changed after the clock last ticked.
+    expect(shortElapsed(-5000)).toBe('<1m');
   });
 });
 

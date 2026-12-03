@@ -256,16 +256,58 @@ body,
   cursor: pointer;
 }
 
+/* A row is two lines whatever the sidebar's width (#204): the name, the worktree's branch, and
+   where the flight is; then its status, the time in it, and what it asks or last said. Each part
+   is cut with an ellipsis rather than wrapped, the branch before the name. */
+.flight-row .row-top,
+.flight-row .meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .flight-row .name {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.flight-row .branch {
+  flex: 0 1000 auto;
+  min-width: 3ch;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flight-row .placement {
+  flex: none;
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--text-3);
 }
 
 .flight-row .meta {
   color: var(--text-3);
   font-size: 11px;
+}
+
+.flight-row .status-text {
+  flex: none;
+}
+
+.flight-row .detail {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dock {
@@ -738,6 +780,11 @@ body,
 
 .flight-row.row-needs-you .meta {
   color: var(--red-text);
+}
+
+/* What it asks is the thing to read, so it is brighter than a finished run's last message. */
+.flight-row.row-needs-you .detail {
+  color: var(--text-2);
 }
 
 .flight-row.row-done .meta {

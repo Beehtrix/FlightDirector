@@ -214,6 +214,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 Click a flight to show it in the active tile, or drag it onto any tile or edge.
               </li>
               <li>
+                A row says how long the flight has been in its status ("needs you 12m"), then the
+                start of what it asks, or of Claude's last message once a run has finished. Beside
+                the name are its worktree's branch, if it has one, and a small icon for where the
+                flight is: shown in a tile, in a tab, in no tile, or in its own window.
+              </li>
+              <li>
                 Right-click a flight for its menu, or press the Menu key or Shift+F10 on it, or use
                 the button at the right edge of its row. The actions below are all in it;{' '}
                 <strong>Stop</strong> or <strong>Resume</strong> is also a button on the row when

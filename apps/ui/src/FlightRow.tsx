@@ -8,16 +8,17 @@ import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
 import { popOut, revealFlight } from './reveal';
 import { directFlightActions, type FlightActionId, flightActionGroups } from './rowActions';
+import { PLACEMENT_TEXT, type Placement, rowDetail, rowStatus } from './rowText';
 import {
   HOOKS_MISSING_HELP,
   HOOKS_MISSING_NOTE,
   SESSION_START_MISSING_HELP,
   SESSION_START_MISSING_NOTE,
-  STATUS_LABEL,
   StatusDot,
   showsSessionStartMissing,
 } from './StatusDot';
 import { useBoard } from './store';
+import { useNow } from './time';
 
 /** How long the pointer rests on a row before its buttons show (#147). */
 const HOVER_DELAY_MS = 100;
@@ -65,13 +66,16 @@ export function FlightRow({
   const [hovering, setHovering] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
-  const state = popped
-    ? 'popped out'
+  const state: Placement = popped
+    ? 'popped'
     : panel
       ? panel.api.isVisible
         ? 'shown'
-        : 'in a tab'
+        : 'tab'
       : 'hidden';
+  // The time in its status counts up while nothing else changes.
+  const now = useNow(30_000);
+  const detail = rowDetail(flight);
   return (
     <li
       className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''}`}
@@ -114,25 +118,33 @@ export function FlightRow({
         }}
         onClick={() => revealFlight(api, flight)}
       >
-        <span className="name">
-          <StatusDot status={flight.status} />
-          <span className="accent" style={{ background: flight.color }} aria-hidden="true" />
-          {flightLabel(flight)}
-          {flight.role === 'director' && (
-            <span
-              className="role-badge"
-              title="Leads this mission: plans the crew, starts members once you approve, merges their work, and lands it. Talk to it in its tile."
-            >
-              Director
+        <span className="row-top">
+          <span className="name">
+            <StatusDot status={flight.status} />
+            <span className="accent" style={{ background: flight.color }} aria-hidden="true" />
+            {flightLabel(flight)}
+            {flight.role === 'director' && (
+              <span
+                className="role-badge"
+                title="Leads this mission: plans the crew, starts members once you approve, merges their work, and lands it. Talk to it in its tile."
+              >
+                Director
+              </span>
+            )}
+          </span>
+          {flight.worktree && (
+            <span className="branch" title={`Worktree on ${flight.worktree.branch}`}>
+              {flight.worktree.branch}
             </span>
           )}
+          <PlacementIcon placement={state} />
         </span>
         <span className="meta">
-          {flight.exit
-            ? flight.stopped
-              ? 'stopped'
-              : `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`
-            : `${STATUS_LABEL[flight.status]} · ${state}${flight.muted ? ' · muted' : ''}`}
+          <span className="status-text">
+            {rowStatus(flight, now)}
+            {flight.muted && !flight.exit ? ' · muted' : ''}
+          </span>
+          {detail && <span className="detail">{detail}</span>}
         </span>
         {flight.hooksMissing && !flight.exit && (
           <span className="hooks-missing" title={HOOKS_MISSING_HELP}>
@@ -197,6 +209,38 @@ export function FlightRow({
         />
       )}
     </li>
+  );
+}
+
+/** Where a flight is on screen, as a small icon; its tooltip says it in words (#204). */
+function PlacementIcon({ placement }: { placement: Placement }) {
+  const { label, title } = PLACEMENT_TEXT[placement];
+  return (
+    <span className="placement" title={title}>
+      <svg
+        viewBox="0 0 12 12"
+        width="12"
+        height="12"
+        fill="none"
+        stroke="currentColor"
+        aria-hidden="true"
+      >
+        {placement === 'shown' && (
+          <rect x="1.5" y="2.5" width="9" height="7" rx="1" fill="currentColor" />
+        )}
+        {placement === 'tab' && (
+          <>
+            <rect x="1.5" y="2.5" width="9" height="7" rx="1" />
+            <path d="M1.5 5h9M5.5 2.5V5" />
+          </>
+        )}
+        {placement === 'hidden' && (
+          <rect x="1.5" y="2.5" width="9" height="7" rx="1" strokeDasharray="2 1.5" />
+        )}
+        {placement === 'popped' && <path d="M5 3.5H1.5v7h7V7M7 1.5h3.5V5M10.5 1.5 5.5 6.5" />}
+      </svg>
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 
