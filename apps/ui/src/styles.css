@@ -2754,6 +2754,64 @@ body,
   color: var(--text-3);
 }
 
+/* A mission's disclosure arrow (#202). Collapsed, its heading is the whole group: one line with
+   its name, phase, and how many flights need you, wrapping only in a narrow sidebar. */
+.mission-toggle {
+  flex: none;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.mission-toggle::before {
+  content: "BE";
+}
+
+.mission-toggle[aria-expanded="false"]::before {
+  content: "B8";
+}
+
+.mission-toggle:hover,
+.mission-toggle:focus-visible {
+  color: var(--text);
+}
+
+.constellation-head.collapsed {
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+
+.constellation-head .collapsed-phase {
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.constellation-head .collapsed-phase.phase-landed {
+  color: var(--green);
+}
+
+/* A collapsed mission with a flight that needs you: red, as that flight's row would be. */
+.constellation-head.needs-you {
+  background: rgba(255, 59, 48, 0.12);
+}
+
+.constellation-head .collapsed-needs {
+  color: var(--red-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* After .sidebar-link, which it also is. */
+.constellation-head .mission-close {
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+
 .flight-list li.constellation > ul {
   margin-left: 14px;
   border-left: 1px solid var(--line-strong);

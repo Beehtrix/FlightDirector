@@ -10,6 +10,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - FlightDirector now looks for `claude`, Git, `curl`, and `gh` once when it starts, and the empty board says which are missing and what needs each (`gh` is optional: only pull request info in the Git view uses it). When only `curl` is missing, a flight says so at once and a launch's first prompt offers **Send first prompt** right away, without the 20 second wait.
 - The flight list can be resized: drag its right edge, or focus the edge and use the arrow keys (Shift for bigger steps, Home and End). The width is remembered.
 - `Ctrl+Alt+S`, or the button beside **Launch**, collapses the flight list to a narrow rail of status dots, one per flight, with the flights that need you first. Click a dot to go to that flight. The hotkey can be changed in the Hotkeys dialog.
+- A mission in the flight list collapses to one line with the arrow on its heading: its name, its phase, and how many of its flights need you, in red while any does. A landed or abandoned mission collapses by itself, and what you chose for each mission is remembered.
+- **Close mission** on a landed or abandoned mission's heading removes its exited flights from the list in one click. The mission's log stays.
 
 ### Changed
 

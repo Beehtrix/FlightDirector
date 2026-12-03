@@ -1,5 +1,6 @@
 // Constellations on the board (docs/SPEC.md, Constellation): members grouped under their
 // constellation, kept pure so it can be tested.
+
 import type {
   BoardNote,
   ConstellationRef,
@@ -8,6 +9,7 @@ import type {
   MissionLogEntry,
   Overlap,
 } from '@fd/shared';
+import { MAX_MISSIONS_COLLAPSED } from '@fd/shared';
 
 export interface FlightGroup {
   /** The constellation, or null for the flights that belong to none. */
@@ -135,6 +137,64 @@ export function missionPhaseText(m: Pick<MissionInfo, 'phase' | 'base' | 'starte
     case 'abandoned':
       return 'Abandoned';
   }
+}
+
+/** A mission that is over: landed, or given up. Its group collapses by itself. */
+export const missionOver = (m: Pick<MissionInfo, 'phase'>): boolean =>
+  m.phase === 'landed' || m.phase === 'abandoned';
+
+/**
+ * Whether a mission's group shows only its heading: what the user last chose for it, or, with no
+ * choice, collapsed once it is over.
+ */
+export function missionCollapsed(
+  saved: Readonly<Record<string, boolean>> | undefined,
+  mission: Pick<MissionInfo, 'id' | 'phase'>,
+): boolean {
+  return saved?.[mission.id] ?? missionOver(mission);
+}
+
+/**
+ * The remembered collapsed states after the user toggles `mission`. Only a choice that differs
+ * from what the mission would do by itself is kept, so a mission left open still collapses when it
+ * lands. Missions the daemon no longer has are dropped (`known` is every mission's id, or null
+ * while the daemon has not sent them yet), and the oldest choices past the cap.
+ */
+export function toggleMissionCollapsed(
+  saved: Readonly<Record<string, boolean>> | undefined,
+  mission: Pick<MissionInfo, 'id' | 'phase'>,
+  known: readonly string[] | null,
+): Record<string, boolean> {
+  const next = !missionCollapsed(saved, mission);
+  const kept = Object.entries(saved ?? {}).filter(
+    ([id]) => id !== mission.id && (known === null || known.includes(id)),
+  );
+  if (next !== missionOver(mission)) kept.push([mission.id, next]);
+  return Object.fromEntries(kept.slice(-MAX_MISSIONS_COLLAPSED));
+}
+
+/**
+ * A collapsed mission's one line, beside its name: its phase, and how many of its flights need
+ * you (null when none do).
+ */
+export function collapsedMissionLine(
+  mission: Pick<MissionInfo, 'phase' | 'base' | 'started'>,
+  members: readonly FlightInfo[],
+): { phase: string; needsYou: number; needs: string | null } {
+  const needsYou = members.filter((f) => !f.exit && f.status === 'needs-you').length;
+  return {
+    phase: missionPhaseText(mission),
+    needsYou,
+    needs: needsYou === 0 ? null : needsYou === 1 ? '1 needs you' : `${needsYou} need you`,
+  };
+}
+
+/** The flights **Close mission** removes from the list: those of the mission that have exited. */
+export function missionFlightsToClose(
+  missionId: string,
+  flights: readonly FlightInfo[],
+): FlightInfo[] {
+  return flights.filter((f) => f.constellation?.id === missionId && f.exit !== null);
 }
 
 /** One crew member in the mission view: the plan's member, its flight if started, and its state. */

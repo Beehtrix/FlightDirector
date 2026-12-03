@@ -870,6 +870,9 @@ export const MAX_SAVED_LAYOUTS = 50;
 /** What must differ between saved layouts' names: the names themselves, case included. */
 export const layoutNameKey = (name: string): string => name;
 
+/** The most missions layouts.json remembers a collapsed state for. */
+export const MAX_MISSIONS_COLLAPSED = 200;
+
 export const LayoutsState = z.object({
   /** The board as last seen, restored on open. */
   last: DockLayout.nullable(),
@@ -881,6 +884,16 @@ export const LayoutsState = z.object({
   recentOpen: z.boolean().optional(),
   /** Whether the sidebar's Saved launches section is open; missing means open. */
   savedLaunchesOpen: z.boolean().optional(),
+  /**
+   * Missions whose group in the sidebar the user collapsed (true) or opened (false), by mission
+   * id; a mission not listed is collapsed once it is over, open before.
+   */
+  missionsCollapsed: z
+    .record(z.uuid(), z.boolean())
+    .refine((r) => Object.keys(r).length <= MAX_MISSIONS_COLLAPSED, {
+      message: 'too many missions',
+    })
+    .optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(MAX_SAVED_LAYOUTS)

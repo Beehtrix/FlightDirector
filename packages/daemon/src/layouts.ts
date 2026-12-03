@@ -5,6 +5,7 @@ import {
   LayoutsState,
   launchNameKey,
   layoutNameKey,
+  MAX_MISSIONS_COLLAPSED,
   MAX_SAVED_LAUNCHES,
   MAX_SAVED_LAYOUTS,
   SavedLaunch,
@@ -114,12 +115,19 @@ export function salvageLayouts(json: unknown): LayoutsState {
     names.add(key);
     saved.push(one.data);
   }
+  const collapsed = Object.entries(isRecord(o.missionsCollapsed) ? o.missionsCollapsed : {})
+    .filter(
+      (e): e is [string, boolean] =>
+        LayoutsState.shape.missionsCollapsed.safeParse({ [e[0]]: e[1] }).success,
+    )
+    .slice(-MAX_MISSIONS_COLLAPSED);
   return {
     last: last.success ? last.data : null,
     ...(gitPanel.success ? { gitPanel: gitPanel.data } : {}),
     ...(sidebar.success ? { sidebar: sidebar.data } : {}),
     ...(typeof o.recentOpen === 'boolean' ? { recentOpen: o.recentOpen } : {}),
     ...(typeof o.savedLaunchesOpen === 'boolean' ? { savedLaunchesOpen: o.savedLaunchesOpen } : {}),
+    ...(collapsed.length ? { missionsCollapsed: Object.fromEntries(collapsed) } : {}),
     saved,
   };
 }

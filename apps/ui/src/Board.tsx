@@ -41,8 +41,11 @@ import {
   conflictNote,
   groupByConstellation,
   mergeLog,
+  missionCollapsed,
+  missionFlightsToClose,
   overlapNote,
   overlapsBesideConflicts,
+  toggleMissionCollapsed,
 } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import { daemonErrorNotice } from './daemonError';
@@ -132,6 +135,8 @@ export function Board({
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
   const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
   const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
+  const missions = useBoard((s) => s.missions);
+  const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
   // The saved width may come from a wider window; what shows is the width that fits this one.
   const sidebarFitted = sidebarWidth(sidebar.width, useWindowWidth());
   // The width a drag of the sidebar's edge is at, until it ends and is saved.
@@ -431,18 +436,42 @@ export function Board({
     const f = flights.find((x) => x.id === id);
     return f ? flightLabel(f) : id;
   };
-  const clearExited = async () => {
-    if (!confirmCloseTabs(exited)) return;
-    const trees = exited.filter((f) => f.worktree).length;
+  // Close several exited flights at once, asking first about unsaved file tabs and worktrees.
+  const closeExited = async (closing: FlightInfo[], what: string) => {
+    if (!confirmCloseTabs(closing)) return;
+    const trees = closing.filter((f) => f.worktree && !f.worktreeRemoved).length;
     if (
       trees > 0 &&
       !window.confirm(
-        `Clear ${exited.length} exited flights? ${trees === 1 ? '1 has a worktree, which stays' : `${trees} have worktrees, which stay`} on disk.`,
+        `${what}? ${trees === 1 ? '1 has a worktree, which stays' : `${trees} have worktrees, which stay`} on disk.`,
       )
     ) {
       return;
     }
-    for (const f of exited) await closeFlight(f).catch(failed(`close ${flightLabel(f)}`));
+    for (const f of closing) await closeFlight(f).catch(failed(`close ${flightLabel(f)}`));
+  };
+  const clearExited = () => closeExited(exited, `Clear ${exited.length} exited flights`);
+  // Close mission: an ended mission's exited flights leave the list; its log stays.
+  const closeMission = (missionId: string) => {
+    const closing = missionFlightsToClose(missionId, useBoard.getState().flights);
+    const name = missions.find((m) => m.id === missionId)?.name ?? 'this mission';
+    void closeExited(
+      closing,
+      `Close the ${closing.length} exited flight${closing.length === 1 ? '' : 's'} of ${name}`,
+    );
+  };
+  const toggleMission = (missionId: string) => {
+    const state = useBoard.getState();
+    const mission = state.missions.find((m) => m.id === missionId);
+    if (!mission) return;
+    saveLayouts({
+      ...state.layouts,
+      missionsCollapsed: toggleMissionCollapsed(
+        state.layouts.missionsCollapsed,
+        mission,
+        state.missionsKnown ? state.missions.map((m) => m.id) : null,
+      ),
+    });
   };
 
   // Resume all previous flights, then lay the board out again with every one of them, so each
@@ -606,6 +635,10 @@ export function Board({
                           />
                         ));
                         if (!g.constellation) return rows;
+                        const groupId = g.constellation.id;
+                        const mission = missions.find((m) => m.id === groupId);
+                        const collapsed =
+                          mission !== undefined && missionCollapsed(missionsCollapsed, mission);
                         return (
                           <li key={g.constellation.id} className="constellation">
                             <ConstellationHead
@@ -617,8 +650,11 @@ export function Board({
                               base={g.base}
                               members={g.flights}
                               overlaps={overlaps}
+                              collapsed={collapsed}
+                              onToggleCollapsed={() => toggleMission(groupId)}
+                              onCloseMission={closeMission}
                             />
-                            <ul>{rows}</ul>
+                            {!collapsed && <ul>{rows}</ul>}
                           </li>
                         );
                       })}

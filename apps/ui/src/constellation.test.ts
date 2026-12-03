@@ -1,16 +1,20 @@
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, MAX_MISSIONS_COLLAPSED } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   appendLog,
+  collapsedMissionLine,
   conflictNote,
   crewRows,
   groupByConstellation,
   logLabel,
   MISSION_LOG_KEEP,
   mergeLog,
+  missionCollapsed,
+  missionFlightsToClose,
   overlapCount,
   overlapNote,
   overlapsBesideConflicts,
+  toggleMissionCollapsed,
 } from './constellation';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
@@ -200,5 +204,88 @@ describe('mergeLog', () => {
     // Lines from before the read are in the file already, or were cut from it on purpose.
     expect(mergeLog(read, [line(0, 'old')])).toEqual(read);
     expect(mergeLog([], [line(5, 'first')])).toEqual([line(5, 'first')]);
+  });
+});
+
+describe('a collapsed mission', () => {
+  const working = { id: checkout.id, phase: 'working' as const };
+  const landed = { id: search.id, phase: 'landed' as const };
+
+  it('is open while it runs and collapses by itself once landed or abandoned', () => {
+    expect(missionCollapsed(undefined, working)).toBe(false);
+    expect(missionCollapsed({}, { ...working, phase: 'stopped' })).toBe(false);
+    expect(missionCollapsed({}, landed)).toBe(true);
+    expect(missionCollapsed({}, { ...landed, phase: 'abandoned' })).toBe(true);
+  });
+
+  it('follows what the user chose for it', () => {
+    expect(missionCollapsed({ [working.id]: true }, working)).toBe(true);
+    expect(missionCollapsed({ [landed.id]: false }, landed)).toBe(false);
+  });
+
+  it('remembers a toggle only while it differs from what the mission does by itself', () => {
+    const collapsed = toggleMissionCollapsed(undefined, working, null);
+    expect(collapsed).toEqual({ [working.id]: true });
+    // Opened again: nothing to remember, so it still collapses when it lands.
+    expect(toggleMissionCollapsed(collapsed, working, null)).toEqual({});
+    const opened = toggleMissionCollapsed({}, landed, null);
+    expect(opened).toEqual({ [landed.id]: false });
+    expect(toggleMissionCollapsed(opened, landed, null)).toEqual({});
+  });
+
+  it('forgets missions the daemon no longer has, once it has sent them', () => {
+    const saved = { gone: true, [landed.id]: false };
+    expect(toggleMissionCollapsed(saved, working, null)).toEqual({ ...saved, [working.id]: true });
+    expect(toggleMissionCollapsed(saved, working, [working.id, landed.id])).toEqual({
+      [landed.id]: false,
+      [working.id]: true,
+    });
+  });
+
+  it('keeps no more choices than the schema allows, the newest ones', () => {
+    const saved = Object.fromEntries(
+      Array.from({ length: MAX_MISSIONS_COLLAPSED }, (_, i) => [`m${i}`, true]),
+    );
+    const out = toggleMissionCollapsed(saved, working, null);
+    expect(Object.keys(out)).toHaveLength(MAX_MISSIONS_COLLAPSED);
+    expect(out).not.toHaveProperty('m0');
+    expect(out[working.id]).toBe(true);
+  });
+
+  it('says its phase and how many of its running flights need you', () => {
+    const mission = {
+      phase: 'working' as const,
+      base: 'main',
+      started: [{ name: 'a', flightId: 'a' }],
+    };
+    const exit = { exitCode: 0 };
+    expect(collapsedMissionLine(mission, [flight('a'), flight('b')])).toEqual({
+      phase: 'The crew is working',
+      needsYou: 0,
+      needs: null,
+    });
+    expect(
+      collapsedMissionLine(mission, [
+        flight('a', { status: 'needs-you' }),
+        flight('b', { status: 'needs-you', exit }),
+      ]).needs,
+    ).toBe('1 needs you');
+    expect(
+      collapsedMissionLine({ ...mission, phase: 'landed' }, [
+        flight('a', { status: 'needs-you' }),
+        flight('b', { status: 'needs-you' }),
+      ]),
+    ).toEqual({ phase: 'Landed on main', needsYou: 2, needs: '2 need you' });
+  });
+
+  it('closes only its own exited flights', () => {
+    const exit = { exitCode: 0 };
+    const flights = [
+      flight('director', { constellation: checkout }),
+      flight('api', { constellation: checkout, exit }),
+      flight('other', { constellation: search, exit }),
+      flight('loose', { exit }),
+    ];
+    expect(missionFlightsToClose(checkout.id, flights).map((f) => f.id)).toEqual(['api']);
   });
 });

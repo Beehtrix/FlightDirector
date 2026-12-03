@@ -210,6 +210,23 @@ describe('salvage', () => {
     );
   });
 
+  it('keeps the missions collapsed in the sidebar, dropping entries that are not valid', () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const out = salvageLayouts({
+      saved: 'x',
+      missionsCollapsed: {
+        [id]: true,
+        'not-an-id': true,
+        '0b6c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4': 1,
+      },
+    });
+    expect(out.missionsCollapsed).toEqual({ [id]: true });
+    expect(LayoutsState.safeParse(out).success).toBe(true);
+    expect(salvageLayouts({ saved: 'x', missionsCollapsed: [true] })).not.toHaveProperty(
+      'missionsCollapsed',
+    );
+  });
+
   it('keeps at most the schema cap of launches, the first of each name ignoring case', () => {
     const launch = (name: string) => ({ name, flights: [{ name: 'api', repoPath: 'C:\\a' }] });
     const launches = [
