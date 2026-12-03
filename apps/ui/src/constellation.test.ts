@@ -173,6 +173,29 @@ describe('the mission view', () => {
     ]);
   });
 
+  it('shows a member as setting up until its first edit, never as a stall', () => {
+    const mission = {
+      plan: {
+        summary: '',
+        members: ['api', 'web', 'docs', 'qa'].map((name) => ({ name, task: '', owns: [] })),
+      },
+      started: [
+        { name: 'api', flightId: 'a' },
+        { name: 'web', flightId: 'w' },
+        { name: 'docs', flightId: 'd' },
+        { name: 'qa', flightId: 'q' },
+      ],
+      owners: [],
+    } as unknown as Parameters<typeof crewRows>[0];
+    const rows = crewRows(mission, [
+      flight('a', { status: 'working' }),
+      flight('w', { status: 'working', touched: ['src/form.tsx'] }),
+      flight('d', { status: 'working', merged: true }),
+      flight('q', { status: 'done' }),
+    ]);
+    expect(rows.map((r) => r.state)).toEqual(['setting up', 'working', 'working', 'done']);
+  });
+
   it('names each kind of log line', () => {
     expect(logLabel('refused')).toBe('Refused');
     expect(logLabel('git')).toBe('Branch');

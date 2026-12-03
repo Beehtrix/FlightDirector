@@ -315,6 +315,22 @@ describe('Director tools', () => {
     expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
   });
 
+  it('tells the Director a member with no edit and no commit is setting up', async () => {
+    const t = await setup('Setting Up', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'api' });
+    const api = t.flights.at(-1) as FlightInfo;
+    const status = async () =>
+      JSON.parse((await t.call('crew_status')).text).members[0].status as string;
+    expect(await status()).toBe('setting up');
+    api.touched = ['src/refunds.ts'];
+    expect(await status()).toBe('working');
+    api.touched = [];
+    api.status = 'done';
+    expect(await status()).toBe('done');
+  });
+
   it('lists the notes members posted since the last crew_status, once', async () => {
     const t = await setup('New Notes', 3);
     await t.call('propose_plan', plan);

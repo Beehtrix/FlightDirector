@@ -17,6 +17,7 @@ import {
   ownedKey,
   planOwners,
   planProblem,
+  settingUp,
 } from '@fd/shared';
 import type { NoteBoard } from './board.js';
 import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.js';
@@ -94,7 +95,7 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'crew_status',
     description:
-      "The whole crew: each plan member's task, files owned, status, branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and the start of its last message (member_report has all of it). Also the notes members posted since your last crew_status (read_notes reads them all).",
+      "The whole crew: each plan member's task, files owned, status (setting up: in a turn with no file edited and no commit yet, often installing in its fresh worktree, so give it time), branch, commits not yet in your branch, uncommitted files, files edited, overlaps, predicted conflicts, and the start of its last message (member_report has all of it). Also the notes members posted since your last crew_status (read_notes reads them all).",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -740,17 +741,19 @@ async function crewStatus(
     plan.map(async (m) => {
       const f = members.filter((x) => sameName(flightName(x), m.name)).at(-1);
       const branch = memberBranch(mission.name, m.name);
+      const commits = await count(
+        mission.repo,
+        ['rev-list', '--count', `${landing}..${branch}`],
+        false,
+      );
+      const running = f && settingUp(f, commits ?? 0) ? 'setting up' : f?.status;
       return {
         name: m.name,
         task: m.task,
         owns: mission.owners.filter((o) => sameName(o.member, m.name)).map((o) => o.path),
-        status: f ? (f.exit ? (f.stopped ? 'stopped' : 'exited') : f.status) : 'not started',
+        status: f ? (f.exit ? (f.stopped ? 'stopped' : 'exited') : running) : 'not started',
         branch,
-        commitsNotInYourBranch: await count(
-          mission.repo,
-          ['rev-list', '--count', `${landing}..${branch}`],
-          false,
-        ),
+        commitsNotInYourBranch: commits,
         uncommittedFiles:
           f?.worktree && !f.worktreeRemoved
             ? await count(f.worktree.path, ['status', '--porcelain'], true)

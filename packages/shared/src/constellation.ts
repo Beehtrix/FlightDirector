@@ -41,6 +41,33 @@ export function landingBranch(constellation: string): string {
   return `constellation/${branchSlug(constellation, 'group')}/landing`;
 }
 
+/** What tells whether a member has got to its work yet: a flight, or the part of one that matters. */
+interface SetUpSigns {
+  exit: unknown;
+  status: string;
+  touched?: readonly string[] | undefined;
+  merged?: boolean | undefined;
+  conflicts?: readonly unknown[] | undefined;
+}
+
+/**
+ * A mission member that is running a turn and has shown no work of its own yet: no file edited
+ * through the edit tools, and no commit anyone knows of. A fresh worktree has nothing installed, so
+ * a member's first minutes are often an install, and quiet. This is a label for the mission view
+ * and the Director, never a status. `commits` is the branch's own commits where the caller has
+ * counted them; the board alone only learns of a commit from a merge or a predicted conflict, so
+ * there a member that commits without editing through the edit tools still reads as setting up.
+ */
+export function settingUp(flight: SetUpSigns, commits = 0): boolean {
+  if (flight.exit || flight.status !== 'working') return false;
+  return (
+    commits === 0 &&
+    !flight.merged &&
+    (flight.touched?.length ?? 0) === 0 &&
+    (flight.conflicts?.length ?? 0) === 0
+  );
+}
+
 interface Member {
   id: string;
   constellation?: { id: string } | undefined;

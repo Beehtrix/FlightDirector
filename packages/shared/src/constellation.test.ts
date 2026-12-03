@@ -5,8 +5,32 @@ import {
   constellationOverlaps,
   landingBranch,
   memberBranch,
+  settingUp,
 } from './constellation.js';
 import { BranchName, FlightWorktree, MAX_TOUCHED } from './protocol.js';
+
+describe('settingUp', () => {
+  const working = { exit: null, status: 'working' };
+
+  it('is a running turn with no edit and no commit yet', () => {
+    expect(settingUp(working)).toBe(true);
+    expect(settingUp({ ...working, touched: [], conflicts: [], merged: false })).toBe(true);
+  });
+
+  it('ends at the first edit, or the first commit anyone knows of', () => {
+    expect(settingUp({ ...working, touched: ['src/a.ts'] })).toBe(false);
+    expect(settingUp({ ...working, merged: true })).toBe(false);
+    expect(settingUp({ ...working, conflicts: [{ with: null, files: ['a'] }] })).toBe(false);
+    expect(settingUp(working, 2)).toBe(false);
+  });
+
+  it('never stands in for another status, or for an ended flight', () => {
+    for (const status of ['starting', 'needs-you', 'done', 'idle', 'exited', 'error']) {
+      expect(settingUp({ exit: null, status }), status).toBe(false);
+    }
+    expect(settingUp({ exit: { exitCode: 0 }, status: 'working' })).toBe(false);
+  });
+});
 
 describe('branch names', () => {
   it('makes a branch git accepts from any member or mission name', () => {

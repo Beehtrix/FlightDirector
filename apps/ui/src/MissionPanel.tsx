@@ -7,6 +7,7 @@ import {
   logLabel,
   missionOnBoard,
   missionPhaseText,
+  SETTING_UP_TITLE,
 } from './constellation';
 import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
@@ -146,7 +147,14 @@ export function MissionPanel({
                   {m.flight && <StatusDot status={m.flight.status} />}
                   <strong>{m.name}</strong>
                   {/* With its flights closed, whether a member ever started is no longer known. */}
-                  {!closed && <span className="crew-state">{m.state}</span>}
+                  {!closed && (
+                    <span
+                      className="crew-state"
+                      title={m.state === 'setting up' ? SETTING_UP_TITLE : undefined}
+                    >
+                      {m.state}
+                    </span>
+                  )}
                 </button>
                 <p className="crew-task">{m.task}</p>
                 {m.owns.length > 0 && (

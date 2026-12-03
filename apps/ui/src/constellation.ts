@@ -9,7 +9,7 @@ import type {
   MissionLogEntry,
   Overlap,
 } from '@fd/shared';
-import { MAX_MISSIONS_COLLAPSED } from '@fd/shared';
+import { MAX_MISSIONS_COLLAPSED, settingUp } from '@fd/shared';
 
 export interface FlightGroup {
   /** The constellation, or null for the flights that belong to none. */
@@ -224,9 +224,16 @@ export interface CrewRow {
   task: string;
   owns: string[];
   flight: FlightInfo | null;
-  /** In words: not started, or the flight's status. */
+  /**
+   * In words: not started, setting up (in a turn, with no file edited and no commit seen yet), or
+   * the flight's status.
+   */
   state: string;
 }
+
+/** What "setting up" means, for the tooltip on a crew member's state. */
+export const SETTING_UP_TITLE =
+  'In a turn, with no file edited yet. A fresh worktree has nothing installed, so the first minutes are often an install.';
 
 /** The mission view's crew: every plan member, with the newest flight started for it. */
 export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): CrewRow[] {
@@ -242,7 +249,9 @@ export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): 
           : 'ended'
         : flight.status === 'needs-you'
           ? 'needs you'
-          : flight.status;
+          : settingUp(flight)
+            ? 'setting up'
+            : flight.status;
     return {
       name: m.name,
       task: m.task,

@@ -165,7 +165,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <li>
                 Nothing starts until you approve its plan: <strong>Approve</strong> on the plan card
                 under the mission, or <strong>Change...</strong> to tell it what to do differently.
-                Then it starts each member in its own worktree on its own branch.
+                Then it starts each member in its own worktree on its own branch. A new worktree has
+                nothing installed, so a member often spends its first minutes installing: the
+                mission view's crew shows it as <strong>setting up</strong> until its first edit.
               </li>
               <li>
                 Members cannot edit each other's files: such an edit is refused and the member is
