@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - FlightDirector refuses `--permission-mode bypassPermissions` (and `dontAsk`) from any source, not only in its dialogs, so no flight or mission crew starts with prompts switched off. A hand-edited saved launch that names one of them is left out when the app reads it.
+- A mission member can no longer edit files outside its own worktree in your checkout of the repo, another member's worktree, or the Flight Director's. The edit is refused with a reason the member reads, logged, and noted to the Director.
 
 ## 1.6.0 (2026-12-03)
 

@@ -55,7 +55,7 @@ import { MissionConflict, missionList, startMission } from './mission-start.js';
 import { MissionService, missionEnded, missionRules, repoMissionDefaults } from './missions.js';
 import { denyAnswer, RefusedEdits, refusedEdit } from './ownership.js';
 import { samePath } from './path-list.js';
-import { addRule, PermissionDesk, permissionSummary } from './permissions.js';
+import { addRule, flightRoot, PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import { ShellWriteWatch, wireShellWriteWatch } from './shell-writes.js';
@@ -131,22 +131,32 @@ function missionHookAnswer(
 ): object {
   if (payload.hook_event_name !== 'PreToolUse') return {};
   try {
-    const me = services.registry.list().find((f) => f.id === flightId);
+    const flights = services.registry.list();
+    const me = flights.find((f) => f.id === flightId);
     const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
-    const refused = me && mission ? refusedEdit(me, payload, mission) : null;
+    // A member edits only in its own worktree: never the mission's repo or another of its flights'.
+    const guarded = mission
+      ? [
+          mission.repo,
+          ...flights
+            .filter((f) => f.id !== flightId && f.constellation?.id === mission.id)
+            .map(flightRoot),
+        ]
+      : [];
+    const refused = me && mission ? refusedEdit(me, payload, mission, guarded) : null;
     if (!me || !mission || !refused) return {};
     const who = me.name ?? flightId;
+    const why = refused.owner
+      ? `which ${refused.owner} owns`
+      : 'outside its own worktree (in the repo or another flight of the mission)';
     // Remembered, so the member is told if set_owner later opens the file to it.
-    services.refusals.add(mission.id, who, refused.file);
+    if (refused.owner) services.refusals.add(mission.id, who, refused.file);
     void services.missions.log(mission.id, {
       kind: 'refused',
       member: who,
-      text: `Refused an edit to ${refused.file}, which ${refused.owner} owns.`,
+      text: `Refused an edit to ${refused.file}, ${why}.`,
     });
-    services.inbox.tell(
-      mission.id,
-      `${who} was refused an edit to ${refused.file}, which ${refused.owner} owns.`,
-    );
+    services.inbox.tell(mission.id, `${who} was refused an edit to ${refused.file}, ${why}.`);
     return denyAnswer(refused.reason);
   } catch (err) {
     console.error('daemon: ownership check failed (the edit goes ahead):', err);

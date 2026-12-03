@@ -1,31 +1,39 @@
 // File ownership in a mission (docs/SPEC.md, Flight Director, step 3): a member's edit to a file
 // another member owns is refused before it happens, through the member's PreToolUse hook, with a
 // reason the agent reads.
+import path from 'node:path';
 import { type FlightInfo, type HookPayload, ownerOf } from '@fd/shared';
 import type { MissionRecord } from './missions.js';
-import { editTarget } from './touched.js';
+import { EDIT_TOOLS, editTarget, insideRoot, readings, realPath } from './touched.js';
 
-/** A refused edit: the file (repo-relative), who owns it, and the reason the member reads. */
+/**
+ * A refused edit: the file (repo-relative in the member's worktree, or as the member wrote it
+ * when it is outside), who owns it (null for an edit outside the member's own worktree), and the
+ * reason the member reads.
+ */
 export interface RefusedEdit {
   file: string;
-  owner: string;
+  owner: string | null;
   reason: string;
 }
 
 /**
  * Whether a member's PreToolUse edit is refused: only for a member (never the Director) of a
- * known mission, editing a file in its worktree that another member owns. Null lets it through.
+ * known mission, editing a file in its worktree that another member owns, or a file outside its
+ * own worktree in one of `guarded` (the mission's repo and the worktrees of its other flights,
+ * #171). Null lets it through.
  */
 export function refusedEdit(
   me: FlightInfo,
   payload: HookPayload,
   mission: MissionRecord | undefined,
+  guarded: readonly string[] = [],
 ): RefusedEdit | null {
   if (payload.hook_event_name !== 'PreToolUse' || me.role === 'director' || !mission) return null;
   if (me.constellation?.id !== mission.id) return null;
   const root = me.worktree && !me.worktreeRemoved ? me.worktree.path : me.cwd;
   const file = editTarget(root, payload);
-  if (!file) return null;
+  if (!file) return outsideEdit(root, payload, guarded);
   const owner = ownerOf(file, mission.owners);
   const myName = (me.name ?? '').trim().toLowerCase();
   if (!owner || owner.trim().toLowerCase() === myName) return null;
@@ -34,6 +42,32 @@ export function refusedEdit(
     owner,
     reason: `${owner} owns ${file} in this mission, so you cannot edit it. Ask the Flight Director with post_note if it needs changing: the Director is told of this refusal and of your note, and you are told here if the file is opened to you, so carry on with your other work meanwhile. Or leave it to ${owner}.`,
   };
+}
+
+/**
+ * An edit outside the member's own worktree that lands in a guarded folder (the mission's repo,
+ * another mission flight's worktree), followed through links as the ownership check is.
+ */
+function outsideEdit(
+  root: string,
+  payload: HookPayload,
+  guarded: readonly string[],
+): RefusedEdit | null {
+  if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
+  const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
+  if (!reported) return null;
+  for (const reading of readings(reported)) {
+    // Where it really is: a junction in the member's worktree can lead into a guarded one.
+    const target = realPath(path.resolve(root, reading)) ?? path.resolve(root, reading);
+    const place = guarded.find((g) => insideRoot(g, target) !== null);
+    if (!place) continue;
+    return {
+      file: reported,
+      owner: null,
+      reason: `${reported} is outside your own worktree (${root}): it is in ${place}, which belongs to the mission's repo or another flight of this mission. Each member edits only in its own worktree, so you cannot edit it. Do the change in your worktree, or ask the Flight Director with post_note if it is needed elsewhere.`,
+    };
+  }
+  return null;
 }
 
 const sameMember = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

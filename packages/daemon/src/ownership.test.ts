@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
@@ -81,6 +83,56 @@ describe('refusedEdit', () => {
       tool_input: { file_path: path.join('D:', 'elsewhere', 'src', 'routes', 'x.ts') },
     };
     expect(refusedEdit(me(), outside, mission)).toBeNull();
+  });
+
+  it('refuses an edit outside its own worktree in the repo or another flight’s (#171)', () => {
+    const api = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-api');
+    const director = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-director');
+    const guarded = [mission.repo, api, director];
+    const at = (file: string): HookPayload => ({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Write',
+      tool_input: { file_path: file },
+    });
+    for (const file of [
+      path.join(mission.repo, 'README.md'),
+      path.join(api, 'web', 'Form.tsx'),
+      path.join(director, 'notes.md'),
+      path.join('..', 'refunds-api', 'src', 'x.ts'),
+    ]) {
+      const refused = refusedEdit(me(), at(file), mission, guarded);
+      expect(refused, file).toMatchObject({ file, owner: null });
+      expect(refused?.reason).toMatch(/outside your own worktree/);
+    }
+    // Its own worktree, and a folder no flight of the mission works in, are not refused here.
+    expect(refusedEdit(me(), at(path.join(root, 'web', 'a.ts')), mission, guarded)).toBeNull();
+    expect(refusedEdit(me(), at(path.join('D:', 'tmp', 'a.ts')), mission, guarded)).toBeNull();
+    // Nor is the Director, which merges in its own worktree.
+    const dir = me({ role: 'director' });
+    expect(refusedEdit(dir, at(path.join(api, 'a.ts')), mission, guarded)).toBeNull();
+  });
+
+  it('follows a junction from its worktree into another member’s (#171)', () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'fd-own-'));
+    try {
+      const mine = path.join(tmp, 'web');
+      const theirs = path.join(tmp, 'api');
+      mkdirSync(mine);
+      mkdirSync(theirs);
+      symlinkSync(theirs, path.join(mine, 'link'), 'junction');
+      const edit: HookPayload = {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Edit',
+        tool_input: { file_path: path.join(mine, 'link', 'a.ts') },
+      };
+      const member = me({
+        cwd: mine,
+        worktree: { repo: mission.repo, path: mine, branch: 'constellation/refunds/web' },
+      });
+      expect(refusedEdit(member, edit, mission, [theirs])).toMatchObject({ owner: null });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('never refuses the Director, a flight of another mission, or with no mission', () => {
