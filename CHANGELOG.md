@@ -43,7 +43,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - A permission request that arrives from a mission flight after it has exited no longer raises a card.
 - Settings scrolls when it is taller than the window, and its heading with **Close** stays in view. Its lower sections (Logs, Hotkeys) could not be reached in a window of ordinary height.
 - A mission view stays open when the layout changes: clicking a layout, a layout hotkey, approving a plan (which lays the board out for the crew), starting a saved launch, or **Show** on selected flights used to drop its tab.
-- Closing a pop-out window brings the flight back to the tile it left. Popping a flight out used to remove its tile, so on a full board the flight came back hidden in the list.
+- Closing a pop-out window brings the flight back to the tile it left, also when that tile holds a diff or file tab. Popping a flight out used to remove its tile, so on a full board the flight came back hidden in the list.
 - A mission's heading in the flight list shows its name and phase at the default width. **Close mission** now shows while you point at the heading or it has focus, instead of taking the room all the time; the heading's menu has it too.
 - In the mission view, a member whose flight you closed reads "closed" instead of "not started".
 - Closing the flights of a mission that landed or was abandoned no longer says their worktrees stay: the mission's cleanup removes them.

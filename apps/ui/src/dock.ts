@@ -116,14 +116,18 @@ export function removeFlightPanels(api: DockviewApi, flightId: string): void {
   }
 }
 
+/** The tile each popped-out flight left, for it to come back to (see fillEmptyTiles). */
+const leftTiles = new Map<FlightId, DockviewGroupPanel>();
+
 /**
  * A flight leaves its tile for a window of its own. A tile left with nothing in it gets an empty
  * panel, so the layout keeps its shape and the flight has a tile to come back to when that window
- * closes. Its diff and file tabs stay where they are.
+ * closes, whatever else that tile holds. Its diff and file tabs stay where they are.
  */
 export function vacateFlightTile(api: DockviewApi, flightId: string): void {
   const panel = api.getPanel(flightId);
   if (!panel) return;
+  leftTiles.set(flightId, panel.group);
   if (panel.group.panels.length === 1) {
     api.addPanel({
       ...emptyPanelOptions(),
@@ -305,9 +309,25 @@ export function showInEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[
  * pop-out) must not pull typing away from the flight the user is in.
  */
 export function fillEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[]): void {
+  let active = api.activePanel;
+  // A flight back from its pop-out goes to the tile it left, if that tile is still there.
+  for (const flight of flights) {
+    const group = leftTiles.get(flight.id);
+    if (!group) continue;
+    leftTiles.delete(flight.id);
+    if (flight.exit !== null || api.getPanel(flight.id) || !api.groups.includes(group)) continue;
+    const empty = group.panels.find((p) => p.api.component === EMPTY);
+    const panel = api.addPanel({
+      ...flightPanelOptions(flight),
+      position: { referenceGroup: group, direction: 'within' },
+    });
+    if (empty) {
+      if (active === empty) active = panel;
+      api.removePanel(empty);
+    }
+  }
   const hidden = flights.filter((f) => f.exit === null && !api.getPanel(f.id));
   const empties = api.panels.filter((p) => p.api.component === EMPTY);
-  let active = api.activePanel;
   for (const [i, empty] of empties.entries()) {
     const flight = hidden[i];
     if (!flight) break;

@@ -233,6 +233,34 @@ describe('vacateFlightTile', () => {
     vacateFlightTile(api, 'a');
     expect(components(fake)).toEqual([[`${DIFF}:${DIFF}`]]);
   });
+
+  it('brings the flight back to the tile it left, beside the tab still there (#237)', () => {
+    const { api, fake } = fakeDock();
+    const [a, b] = [flight('a'), flight('b')];
+    showFlight(api, a);
+    fake.addPanel({
+      id: `${DIFF}:1`,
+      component: DIFF,
+      params: { flightId: 'a' },
+      position: { referenceGroup: fake.groups[0], direction: 'within' },
+    });
+    showFlight(api, b, { group: undefined, position: 'right' });
+    vacateFlightTile(api, 'a');
+    // No empty tile on the board: it still goes back where it was.
+    fillEmptyTiles(api, [a]);
+    expect(components(fake)).toEqual([[`${DIFF}:${DIFF}`, `${FLIGHT}:a`], [`${FLIGHT}:b`]]);
+    expect(fake.activePanel?.id).toBe('b');
+  });
+
+  it('fills the tile a flight left when it comes back, even with other empty tiles first', () => {
+    const { api, fake } = fakeDock();
+    const [a, b] = [flight('a'), flight('b')];
+    fake.addPanel({ id: 'empty:1', component: EMPTY });
+    showFlight(api, a, { group: undefined, position: 'right' });
+    vacateFlightTile(api, 'a');
+    fillEmptyTiles(api, [a, b]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:b`], [`${FLIGHT}:a`]]);
+  });
 });
 
 describe('showFlight', () => {
