@@ -72,6 +72,9 @@ async function tour(cdp) {
       await sleep(550);
     }
     await cdp.clickAt(p);
+    // The real pointer leaves at once (the drawn cursor stays), so no tooltip opens on what is
+    // under it: a Recent folder's shows its full path, with the user's name in it.
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
     await sleep(200);
   }
   async function type(text) {

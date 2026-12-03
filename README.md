@@ -48,7 +48,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 <details>
 <summary><b>See the board in motion, and more screenshots</b></summary>
 
-![Demo: one flight from Recent, then two side by side, a saved launch of four where one turns red and is answered in its tile, and eight flights on one board.](docs/images/demo.gif)
+![Demo: one flight from Recent, then a saved launch of four where one turns red and is allowed on its card, and the Git view with the diff of a worktree flight's change.](docs/images/demo.gif)
 
 | | |
 | --- | --- |
