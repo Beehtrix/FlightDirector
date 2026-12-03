@@ -77,10 +77,7 @@ describe('flightActionGroups', () => {
     const exited = flight({ exit, worktree });
     expect(ids(flightActionGroups(exited, loose)).at(-1)).toEqual(['close', 'removeWorktree']);
     const removed = flight({ exit, worktree, worktreeRemoved: true });
-    expect(ids(flightActionGroups(removed, loose))).toEqual([
-      ['rename'],
-      ['close', 'removeWorktree'],
-    ]);
+    expect(ids(flightActionGroups(removed, loose))).toEqual([['rename'], ['close']]);
   });
 
   it("keeps a mission flight's name", () => {

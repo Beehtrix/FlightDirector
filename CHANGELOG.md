@@ -52,6 +52,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - An edit through a junction or link in a mission member's worktree is judged by where it really leads. One that leads out of the worktree is no longer covered by an **Allow like this** rule for edits, and file ownership and the touched list name the real file.
 - **Restart to update** accepts a builds folder under `Program Files`, which it refused because TrustedInstaller can change it. It also checks who can change the builds folder before it reads `update.json` to install, not only after.
 - The Git view of a flight whose worktree was removed says so, instead of showing a repo the worktree's folder sits in (such as a home folder that is a repo) when the folder was left behind.
+- **Remove worktree** is no longer offered on a flight whose worktree is already removed, and the title of **Clear exited** says how many worktrees stay, leaving out those a landed or abandoned mission removes.
 - A mission with more than 100 permission requests waiting at once no longer makes every mission disappear from the board. The oldest 100 show; the rest can still be answered in their tiles.
 
 ## 1.5.3 (2026-12-02)

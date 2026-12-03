@@ -36,15 +36,32 @@ const shown = (all: FlightInfo[], hidden: readonly string[]): FlightInfo[] =>
  * a moment after their flights stop, so the line does not say that those stay.
  */
 export function closedText(closing: readonly FlightInfo[], ended: readonly string[] = []): string {
-  const trees = closing.filter(
-    (f) => f.worktree && !f.worktreeRemoved && !ended.includes(f.constellation?.id ?? ''),
-  ).length;
+  const trees = worktreesKept(closing, ended);
   const [only] = closing;
   if (closing.length === 1 && only) {
     return `Closed ${flightLabel(only)}.${trees ? ' Its worktree stays.' : ''}`;
   }
   const kept = trees === 0 ? '' : trees === 1 ? ' 1 worktree stays.' : ` ${trees} worktrees stay.`;
   return `Closed ${closing.length} flights.${kept}`;
+}
+
+/** How many of these flights' worktrees stay on disk once they are closed (see closedText). */
+export function worktreesKept(closing: readonly FlightInfo[], ended: readonly string[]): number {
+  return closing.filter(
+    (f) => f.worktree && !f.worktreeRemoved && !ended.includes(f.constellation?.id ?? ''),
+  ).length;
+}
+
+/** The title of Clear exited: what it removes, and which worktrees stay. */
+export function clearExitedTitle(exited: readonly FlightInfo[], ended: readonly string[]): string {
+  const trees = worktreesKept(exited, ended);
+  const kept =
+    trees === 0
+      ? ''
+      : trees === 1
+        ? ' 1 worktree and its branch stay.'
+        : ` ${trees} worktrees and their branches stay.`;
+  return `Remove every exited flight from the list.${kept}`;
 }
 
 /** The daemon pushed its flights. One that is gone is no longer hidden or waiting on Undo. */

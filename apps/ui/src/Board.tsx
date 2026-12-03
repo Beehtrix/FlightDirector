@@ -94,7 +94,7 @@ import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
 import { PermissionCards } from './PermissionCards';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
-import { closeFailed, closeHidden, closeSent, closeUndone } from './pendingClose';
+import { clearExitedTitle, closeFailed, closeHidden, closeSent, closeUndone } from './pendingClose';
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
@@ -915,7 +915,10 @@ export function Board({
                       <button
                         type="button"
                         className="sidebar-link clear-exited"
-                        title="Remove every exited flight from the list. Their worktrees and branches stay."
+                        title={clearExitedTitle(
+                          exited,
+                          missions.filter(missionOver).map((m) => m.id),
+                        )}
                         onClick={clearExited}
                       >
                         Clear exited ({exited.length})

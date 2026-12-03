@@ -52,7 +52,7 @@ export function flightActionGroups(
       );
     }
     end.push({ id: 'close', label: 'Close', title: 'Remove this flight from the list' });
-    if (flight.worktree) {
+    if (flight.worktree && !flight.worktreeRemoved) {
       end.push({
         id: 'removeWorktree',
         label: 'Remove worktree',

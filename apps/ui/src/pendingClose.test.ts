@@ -2,6 +2,7 @@ import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   type CloseState,
+  clearExitedTitle,
   closedText,
   closeFailed,
   closeHidden,
@@ -67,6 +68,23 @@ describe('closedText', () => {
     expect(closedText(crew, ['m2'])).toBe('Closed 2 flights. 2 worktrees stay.');
     expect(closedText([...crew, flight('docs', { worktree: tree })], ['m1'])).toBe(
       'Closed 3 flights. 1 worktree stays.',
+    );
+  });
+});
+
+describe('clearExitedTitle (#238)', () => {
+  it('says which worktrees stay, leaving out removed ones and an ended mission’s', () => {
+    const member = flight('api', { worktree: tree, constellation: { id: 'm1', name: 'm1' } });
+    expect(clearExitedTitle([docs], [])).toBe('Remove every exited flight from the list.');
+    expect(clearExitedTitle([member], ['m1'])).toBe('Remove every exited flight from the list.');
+    expect(clearExitedTitle([flight('web', { worktree: tree, worktreeRemoved: true })], [])).toBe(
+      'Remove every exited flight from the list.',
+    );
+    expect(clearExitedTitle([member, flight('web', { worktree: tree })], [])).toBe(
+      'Remove every exited flight from the list. 2 worktrees and their branches stay.',
+    );
+    expect(clearExitedTitle([member, flight('web', { worktree: tree })], ['m1'])).toBe(
+      'Remove every exited flight from the list. 1 worktree and its branch stay.',
     );
   });
 });
