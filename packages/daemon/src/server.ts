@@ -45,7 +45,7 @@ import {
   type Subscriber,
   UnknownFlightError,
 } from './flights.js';
-import { type GitService, RequestError, runGit } from './git.js';
+import { type GitService, RequestError, type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
@@ -55,6 +55,7 @@ import { samePath } from './path-list.js';
 import { PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
+import { ShellWriteWatch, wireShellWriteWatch } from './shell-writes.js';
 import { ASK_TOOL } from './status.js';
 import {
   GIT_CONCURRENCY,
@@ -102,6 +103,8 @@ export interface DaemonServices {
   permissions?: PermissionDesk;
   /** Landing missions on their base branch (step 6); a real one when omitted. */
   landing?: LandingService;
+  /** Read-only git for the ownership check after a member's turn; the real one when omitted. */
+  ownershipGit?: RunGit;
 }
 
 /**
@@ -264,6 +267,16 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const outbox = new MemberOutbox(given.registry, services.missions, inbox);
   const reports: MemberReports = new Map();
   wireDirectorNotes(given.registry, services.missions, inbox, outbox, reports);
+  // A member's shell writes to files another member owns, noted to the Director after its turn.
+  wireShellWriteWatch(
+    given.registry,
+    new ShellWriteWatch({
+      flights: () => given.registry.list(),
+      missions: services.missions,
+      tell: (missionId, text) => inbox.tell(missionId, text),
+      run: given.ownershipGit ?? runGit,
+    }),
+  );
   const refusals = new RefusedEdits();
   const stores = { outbox, refusals, reports };
   const { cleanup } = wireMissionCleanup(directorServices({ ...services, ...stores }));

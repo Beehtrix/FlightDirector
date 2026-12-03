@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- A mission member that changes a file another member owns with a shell command (`sed -i`, a redirect) no longer goes unnoticed. After each member's turn FlightDirector reads what changed in its worktree, and each such file is noted to the Flight Director and written in the mission log, once.
+
 ## 1.5.3 (2026-12-02)
 
 ### Changed

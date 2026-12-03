@@ -113,9 +113,12 @@ function killablePty() {
 let ptys: ReturnType<typeof killablePty>[];
 
 let missions: MissionService;
+/** What git reports in a member's worktree after its turn (the ownership check); nothing unless set. */
+let memberGit: RunGit;
 
 beforeEach(async () => {
   missions = new MissionService(null, null);
+  memberGit = async () => '';
   spawnedArgs = [];
   hookTokens = new Map();
   ptys = [];
@@ -148,6 +151,7 @@ beforeEach(async () => {
     worktreeRepos: new WorktreeRepoStore(path.join(dataDir, 'worktree-repos.json')),
     recent: new RecentStore(path.join(dataDir, 'recent.json')),
     missions,
+    ownershipGit: (cwd, args) => memberGit(cwd, args),
   });
   base = `http://127.0.0.1:${await listenLocal(server)}`;
   close = () => new Promise((r) => server.close(() => r()));
@@ -340,6 +344,91 @@ describe('hooks API', () => {
         text: 'Refused an edit to src/Routes/login.ts, which api owns.',
       },
     ]);
+  });
+
+  it('notes the Director when a member turn leaves a shell write to a file another owns (#195)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const constellation = { id, name: 'Refunds' };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [{ path: 'src/routes/**', member: 'api' }],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const worktree = {
+      repo: previous.cwd,
+      path: path.join(previous.cwd, '..', 'refunds-web'),
+      branch: 'constellation/refunds/web',
+      base: 'constellation/refunds/landing',
+    };
+    const director = registry.create(previous.cwd, {
+      constellation,
+      role: 'director',
+      name: 'Flight Director',
+    });
+    const web = registry.create(previous.cwd, { constellation, name: 'web', worktree });
+    const asked: { cwd: string; args: string[] }[] = [];
+    memberGit = async (cwd, args) => {
+      asked.push({ cwd, args });
+      if (args[0] === 'status') return ' M src/routes/login.ts\0?? web/Form.tsx\0';
+      return 'src/routes/logout.ts\0';
+    };
+    const stop = (f: typeof web) =>
+      call('POST', `/hooks/${f.id}`, { hook_event_name: 'Stop' }, hookTokens.get(f.id));
+    // The Director's own turn is never checked.
+    expect(await (await stop(director)).json()).toEqual({});
+    expect(await (await stop(web)).json()).toEqual({});
+    const entries = async () =>
+      (await missions.readLog(id)).filter((e) => e.kind === 'ownership').map((e) => e.text);
+    await vi.waitFor(async () =>
+      expect(await entries()).toEqual([
+        'Changed src/routes/login.ts, which api owns, outside the edit tools.',
+        'Changed src/routes/logout.ts, which api owns, outside the edit tools.',
+      ]),
+    );
+    expect(asked).toEqual([
+      {
+        cwd: worktree.path,
+        args: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+      },
+      {
+        cwd: worktree.path,
+        args: [
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '-z',
+          'constellation/refunds/landing...HEAD',
+          '--',
+        ],
+      },
+    ]);
+    // The Director is typed it once it has taken what it was typed before (the end of the turn).
+    await call(
+      'POST',
+      `/hooks/${director.id}`,
+      { hook_event_name: 'UserPromptSubmit' },
+      hookTokens.get(director.id),
+    );
+    await stop(director);
+    await vi.waitFor(() =>
+      expect(ptys[0]?.writes.join('')).toContain(
+        'web changed src/routes/login.ts, which api owns, outside the edit tools.',
+      ),
+    );
+    // The next turn reports nothing again.
+    await stop(web);
+    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    await new Promise((r) => setImmediate(r));
+    expect(await entries()).toHaveLength(2);
   });
 
   it("types a member's note to the Director, and tells the member when its file is opened (#219)", async () => {
