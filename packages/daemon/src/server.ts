@@ -50,10 +50,10 @@ import { type GitService, RequestError, type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
-import { MissionService, missionEnded, repoMissionDefaults } from './missions.js';
+import { MissionService, missionEnded, missionRules, repoMissionDefaults } from './missions.js';
 import { denyAnswer, RefusedEdits, refusedEdit } from './ownership.js';
 import { samePath } from './path-list.js';
-import { PermissionDesk, permissionSummary } from './permissions.js';
+import { addRule, PermissionDesk, permissionSummary } from './permissions.js';
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import { ShellWriteWatch, wireShellWriteWatch } from './shell-writes.js';
@@ -173,7 +173,7 @@ async function answerPermission(
     sendJson(res, 200, {});
     return;
   }
-  const asked = services.permissions.ask(mission.id, me, payload);
+  const asked = services.permissions.ask(mission.id, me, payload, missionRules(mission));
   const { tool, summary } = permissionSummary(payload);
   const who = me.name ?? flightId;
   if (asked.auto) {
@@ -763,10 +763,20 @@ async function handlePermission(
     sendJson(res, 404, { error: 'that permission was already answered, or is no longer asked' });
     return;
   }
+  // "Allow like this" is kept in the mission's record, so a daemon restart does not ask again.
+  // This route (the app's token only) is the one place a rule is added.
+  const rule = done.rule;
+  if (rule) {
+    await services.missions
+      .update(done.missionId, (r) =>
+        missionEnded(r) ? r : { ...r, rules: addRule(r.rules ?? [], rule) },
+      )
+      .catch((err: unknown) => console.error('daemon: could not keep a permission rule:', err));
+  }
   const how =
     body.decision === 'deny'
       ? `You denied${body.reason ? ` (${body.reason})` : ''}`
-      : body.decision === 'allow-mission'
+      : rule
         ? 'You allowed this and calls like it for the mission'
         : 'You allowed';
   await services.missions.log(done.missionId, {

@@ -165,7 +165,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 (and the member's own tile) asks you; only you can allow or deny it.{' '}
                 <strong>Allow like this</strong> also allows plain commands of the same kind for the
                 rest of the mission (the card says which); one with a pipe, a chain, or a redirect
-                always asks.
+                always asks, and so does an edit outside the flight's own worktree.
               </li>
               <li>
                 The Director merges each member's work into its own branch, runs the tests, and

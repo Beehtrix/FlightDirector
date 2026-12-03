@@ -15,8 +15,10 @@ import {
   missionEnded,
   missionInfo,
   missionPhase,
+  missionRules,
   missionsToForget,
   repoMissionDefaults,
+  salvageRecord,
 } from './missions.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -240,6 +242,59 @@ describe('MissionService', () => {
       other,
     ]);
   }, 30_000);
+
+  it('keeps a mission’s "Allow like this" rules across a restart, until it ends', async () => {
+    const file = path.join(dir, 'rules.json');
+    const rules = [
+      { tool: 'Bash', words: ['npm', 'install'] },
+      { tool: 'Edit', scope: 'worktree' as const },
+    ];
+    const a = new MissionService(file, null);
+    await a.load();
+    await a.add(record());
+    await a.update(ID, (r) => ({ ...r, rules }));
+    await a.settled();
+    const b = new MissionService(file, null);
+    await b.load();
+    expect(b.get(ID)?.rules).toEqual(rules);
+    expect(missionRules(b.get(ID) as MissionRecord)).toEqual(rules);
+    // A rule wider than any the daemon makes is refused, not saved.
+    await expect(
+      b.update(ID, (r) => ({ ...r, rules: [...rules, { tool: 'Bash' }] })),
+    ).rejects.toThrow();
+    expect(b.get(ID)?.rules).toEqual(rules);
+    // Landing (or abandoning) ends them.
+    const landed = await b.update(ID, (r) => ({ ...r, landedAt: 9 }));
+    expect(landed.rules).toBeUndefined();
+    await b.settled();
+    expect(JSON.parse(readFileSync(file, 'utf8'))[0].rules).toBeUndefined();
+    expect(missionRules(record({ rules, abandonedAt: 5 }))).toEqual([]);
+    expect(missionRules(record())).toEqual([]);
+  });
+
+  it('reads back only the saved rules that pass, and keeps the mission', async () => {
+    const file = path.join(dir, 'damaged-rules.json');
+    const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          ...record(),
+          rules: [{ tool: 'Bash' }, { tool: 'Bash', words: ['ls'] }, { tool: 'Edit' }, 'x'],
+        },
+        { ...record({ id: other }), rules: 'all' },
+        { ...record({ id: '00000000-0000-4000-8000-000000000000' }), goal: '' },
+      ]),
+    );
+    const m = new MissionService(file, null);
+    await m.load();
+    expect(m.list().map((r) => [r.id, r.rules])).toEqual([
+      [ID, [{ tool: 'Bash', words: ['ls'] }]],
+      [other, undefined],
+    ]);
+    expect(salvageRecord(null)).toBeNull();
+    expect(salvageRecord({ ...record(), rules: [{ tool: 'Write' }] })?.rules).toBeUndefined();
+  });
 
   it('keeps logs in memory without a folder', async () => {
     const m = new MissionService(null, null, () => 7);

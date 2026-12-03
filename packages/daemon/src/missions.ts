@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 import type { ReadText } from './json-file.js';
 import { JsonStore } from './layouts.js';
+import { MAX_RULES, PermissionRule, salvageRules } from './permissions.js';
 
 /** The most owned paths a mission keeps: every member of the largest plan with a full list. */
 export const MAX_OWNERS = 2400;
@@ -50,10 +51,29 @@ export const MissionRecord = z.object({
   landRefused: z.string().max(2000).optional(),
   /** The member flights (ids) the Director stopped with stop_member: landing may leave them out. */
   directorStopped: z.array(z.string().max(80)).max(200).optional(),
+  /**
+   * The user's "Allow like this" answers (step 4), so a daemon restart does not ask again. Only
+   * the permission answer route adds one; they go when the mission ends.
+   */
+  rules: z.array(PermissionRule).max(MAX_RULES).optional(),
 });
 export type MissionRecord = z.infer<typeof MissionRecord>;
 
 const MissionRecords = z.array(MissionRecord).max(500);
+
+/**
+ * A saved mission that can be kept, or null. One whose rules do not pass keeps only the rules
+ * that pass by themselves (`salvageRules`), never the mission's other rules as written.
+ */
+export function salvageRecord(json: unknown): MissionRecord | null {
+  const whole = MissionRecord.safeParse(json);
+  if (whole.success) return whole.data;
+  if (typeof json !== 'object' || json === null) return null;
+  const { rules, ...rest } = json as Record<string, unknown>;
+  const kept = salvageRules(rules);
+  const parsed = MissionRecord.safeParse({ ...rest, ...(kept.length ? { rules: kept } : {}) });
+  return parsed.success ? parsed.data : null;
+}
 
 /** A flight that is still running. */
 const live = (f: FlightInfo) => f.exit === null;
@@ -74,6 +94,17 @@ export function missionFlights(
 /** Whether a mission is over: landed, or abandoned by the user. */
 export const missionEnded = (r: MissionRecord): boolean =>
   r.landedAt !== null || r.abandonedAt !== undefined;
+
+/** The "Allow like this" rules in force for a mission: none once it is over. */
+export const missionRules = (r: MissionRecord): PermissionRule[] =>
+  missionEnded(r) ? [] : (r.rules ?? []);
+
+/** A record as it is saved: a mission that is over keeps no rules. */
+function withoutEndedRules(r: MissionRecord): MissionRecord {
+  if (!missionEnded(r) || r.rules === undefined) return r;
+  const { rules: _dropped, ...rest } = r;
+  return rest;
+}
 
 /**
  * Where a mission is: landed once landed; abandoned once the user gave it up; stopped when its Director has ended without landing;
@@ -218,7 +249,13 @@ export class MissionService {
       file,
       MissionRecords,
       [],
-      (json) => (Array.isArray(json) ? json.filter((r) => MissionRecord.safeParse(r).success) : []),
+      (json) =>
+        Array.isArray(json)
+          ? json.flatMap((r) => {
+              const kept = salvageRecord(r);
+              return kept ? [kept] : [];
+            })
+          : [],
       read,
     );
     this.#logDir = logDir;
@@ -274,7 +311,7 @@ export class MissionService {
   async update(id: string, change: (r: MissionRecord) => MissionRecord): Promise<MissionRecord> {
     const old = this.get(id);
     if (!old) throw new Error(`unknown mission ${id}`);
-    const next = MissionRecord.parse(change(old));
+    const next = withoutEndedRules(MissionRecord.parse(change(old)));
     this.#records = this.#records.map((r) => (r.id === id ? next : r));
     await this.#save();
     return next;

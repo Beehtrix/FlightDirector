@@ -825,6 +825,9 @@ describe('hooks API', () => {
     // Allowed by the earlier "Allow like this": no card, and the call does not go on waiting.
     expect((await ask('npm install')).hookSpecificOutput.decision.behavior).toBe('allow');
     expect(status()).toBe('working');
+    // The rule is in the mission's record (#194), so it outlasts the daemon; the denied call
+    // and the plain Allow left none.
+    expect(missions.get(id)?.rules).toEqual([{ tool: 'Bash', words: ['npm', 'install'] }]);
 
     // No answer in the app (Claude Code stopped waiting, as when the tile's prompt was
     // answered): the call still waits, until its own hooks say otherwise.

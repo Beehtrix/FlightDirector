@@ -3,7 +3,10 @@
 // shows its own prompt in the flight's tile at the same time; whichever answer comes first wins.
 // Only the user answers: nothing here is reachable from an MCP tool.
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import type { FlightInfo, HookPayload, PermissionAnswer, PermissionCard } from '@fd/shared';
+import { z } from 'zod';
+import { EDIT_TOOLS, readings } from './touched.js';
 
 /** How long a request is held: just under Claude Code's 600 second hook timeout. */
 export const HOLD_MS = 590_000;
@@ -11,14 +14,67 @@ export const HOLD_MS = 590_000;
 /** What a hook answer is: Claude Code's JSON, or {} for no decision (its own prompt decides). */
 export type HookAnswer = Record<string, unknown>;
 
+/** The tools that run a shell command, for which a rule names the program, not the whole tool. */
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
+
 /**
- * "Allow like this": the same tool, and for Bash the same program (with its subcommand for
- * programs such as git), in a simple command only.
+ * "Allow like this": the same tool. For Bash and PowerShell, the same program (with its
+ * subcommand for programs such as git), in a simple command only. For the edit tools, only a file
+ * inside the worktree of the flight that asks.
+ *
+ * Kept in the mission's record (missions.json), so this schema is also what a saved rule must
+ * pass when it is read back: only a rule that `ruleFor` itself could have made (see
+ * `canonicalRule`), so a rule from disk never covers more than one made here.
  */
-export interface PermissionRule {
-  tool: string;
-  /** Bash and PowerShell: the words a command must start with. */
-  words?: string[];
+export const PermissionRule = z
+  .strictObject({
+    tool: z.string().min(1).max(200),
+    /** Bash and PowerShell: the words a command must start with. */
+    words: z.array(z.string().min(1).max(200)).min(1).max(2).optional(),
+    /** The edit tools: only files inside the asking flight's own worktree. */
+    scope: z.literal('worktree').optional(),
+  })
+  .refine((rule) => canonicalRule(rule));
+export type PermissionRule = z.infer<typeof PermissionRule>;
+
+/** "Allow like this" rules kept per mission; once full, a call is allowed one at a time. */
+export const MAX_RULES = 100;
+
+/**
+ * Whether a rule has the one shape its tool allows: a shell rule names its program exactly as
+ * `ruleWords` would (so never a bare Bash rule, and never one for `env`, `bash`, or a bare `git`),
+ * an edit rule is scoped to the worktree, and any other tool's rule has neither.
+ */
+export function canonicalRule(rule: { tool: string; words?: string[]; scope?: string }): boolean {
+  if (SHELL_TOOLS.has(rule.tool)) {
+    if (!rule.words || rule.scope !== undefined) return false;
+    return ruleWords(rule.words.join(' '))?.join(' ') === rule.words.join(' ');
+  }
+  if (rule.words !== undefined) return false;
+  return EDIT_TOOLS.has(rule.tool) ? rule.scope === 'worktree' : rule.scope === undefined;
+}
+
+const sameRule = (a: PermissionRule, b: PermissionRule) =>
+  a.tool === b.tool && a.scope === b.scope && a.words?.join(' ') === b.words?.join(' ');
+
+/** `rules` with `rule` added, or `rules` itself when it is already there or the list is full. */
+export function addRule(rules: readonly PermissionRule[], rule: PermissionRule): PermissionRule[] {
+  if (rules.length >= MAX_RULES || rules.some((r) => sameRule(r, rule))) return [...rules];
+  return [...rules, rule];
+}
+
+/**
+ * The saved rules that can be kept from a list that did not pass as a whole: each one that passes
+ * by itself, once, up to MAX_RULES. Anything else (not a list, a rule of another shape) is dropped.
+ */
+export function salvageRules(json: unknown): PermissionRule[] {
+  if (!Array.isArray(json)) return [];
+  let kept: PermissionRule[] = [];
+  for (const entry of json) {
+    const parsed = PermissionRule.safeParse(entry);
+    if (parsed.success) kept = addRule(kept, parsed.data);
+  }
+  return kept;
 }
 
 /** How many characters of a call a card carries (PermissionCard.summary). */
@@ -133,18 +189,88 @@ function runsAnother(word: string): boolean {
 }
 
 /**
+ * Runtimes that take the code to run as an argument, each with the letters of its short flags
+ * that do (alone or in a cluster: `-e`, `-pe`), or that load code named in the argument (`-r`,
+ * perl's `-M`). Names are compared without a version at the end (python3.12, php8.2, lua5.4).
+ */
+const INLINE_CODE_FLAGS: Record<string, string> = {
+  node: 'epr',
+  nodejs: 'epr',
+  bun: 'epr',
+  deno: 'epr',
+  tsx: 'epr',
+  'ts-node': 'epr',
+  python: 'c',
+  py: 'c',
+  pypy: 'c',
+  ruby: 'er',
+  perl: 'eEmM',
+  php: 'rBRE',
+  lua: 'e',
+  luajit: 'e',
+  r: 'e',
+  rscript: 'e',
+  julia: 'eE',
+  elixir: 'e',
+  groovy: 'e',
+  osascript: 'e',
+};
+
+/** The long flags that do the same for any of them, as `--eval code` or `--eval=code`. */
+const INLINE_CODE_LONG = new Set([
+  '--eval',
+  '--print',
+  '--exec',
+  '--run',
+  '--require',
+  '--import',
+  '--loader',
+  '--experimental-loader',
+]);
+
+/**
+ * Whether a command hands code to a runtime on the command line (`node -e`, `python -c`,
+ * `perl -e`, `deno eval`, also behind a runner as in `npx tsx -e`): any word after a runtime's
+ * name that is one of its inline-code flags. Such a command is different code every time, so no
+ * rule is made for it and no rule covers it. A flag that only looks like one (a script's own
+ * `-c`) counts too: asking once more is the safe side.
+ */
+export function runsInlineCode(words: readonly string[]): boolean {
+  let letters = '';
+  let after = '';
+  for (const word of words) {
+    const bare = word.replace(/["']/g, '');
+    if (letters) {
+      if (after === 'deno' && bare.toLowerCase() === 'eval') return true;
+      if (INLINE_CODE_LONG.has((bare.split('=')[0] ?? '').toLowerCase())) return true;
+      if (/^-[^-]/.test(bare) && [...bare.slice(1)].some((c) => letters.includes(c))) return true;
+    }
+    const name = programName(bare.split(/[\\/]/).pop() ?? bare).replace(/[\d.]+$/, '');
+    const known = Object.hasOwn(INLINE_CODE_FLAGS, name) ? INLINE_CODE_FLAGS[name] : undefined;
+    if (known) {
+      letters += known;
+      after = name;
+    } else {
+      after = '';
+    }
+  }
+  return false;
+}
+
+/**
  * The words a rule for this shell command would hold, or null when no rule can cover it: a
  * command that chains, pipes, redirects, substitutes, sets a variable, or spans lines could run
- * anything after a harmless start, and one whose program only runs another command (env, sudo,
- * bash -c, pnpm exec) is a different command every time, so each of those always gets its own
- * card.
+ * anything after a harmless start, one whose program only runs another command (env, sudo,
+ * bash -c, pnpm exec) is a different command every time, and so is one that hands code to a
+ * runtime (node -e, python -c), so each of those always gets its own card.
  */
 export function ruleWords(command: string): string[] | null {
   const trimmed = command.trim();
   if (!trimmed || /[;&|`$<>(){}\r\n]/.test(trimmed)) return null;
   // Spaces and tabs only, as the shell splits: any other white space is part of a word.
-  const [program = '', second] = trimmed.split(/[ \t]+/);
-  if (program.includes('=') || runsAnother(program)) return null;
+  const words = trimmed.split(/[ \t]+/);
+  const [program = '', second] = words;
+  if (program.includes('=') || runsAnother(program) || runsInlineCode(words)) return null;
   const first = programName(program);
   if (!WITH_SUBCOMMAND.has(first)) return [first];
   // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
@@ -153,18 +279,57 @@ export function ruleWords(command: string): string[] | null {
   return RUNS_ANOTHER_SUBCOMMAND.has(sub) ? null : [first, sub];
 }
 
-/** The tools that run a shell command, for which a rule names the program, not the whole tool. */
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
+/** Where a flight works: its worktree, or its folder when it has none. */
+export const flightRoot = (flight: FlightInfo): string =>
+  flight.worktree && !flight.worktreeRemoved ? flight.worktree.path : flight.cwd;
 
-/** The rule an "Allow like this" answer adds for this call, or null when none can cover it. */
-export function ruleFor(tool: string, input: Input): PermissionRule | null {
+/**
+ * Whether an edit call writes a file inside `root` (the worktree of the flight that asks): every
+ * path it names, in every way it can be read, is a file under `root` and not in `.git`. Only the
+ * path as written is looked at (no file is read). No root, no path, or any doubt: not inside.
+ */
+export function editsInside(root: string | undefined, input: Input): boolean {
+  const named = [input?.file_path, input?.notebook_path].filter((p) => p !== undefined);
+  if (!root || named.length === 0) return false;
+  return named.every(
+    (reported) =>
+      typeof reported === 'string' &&
+      reported.length > 0 &&
+      readings(reported).every((reading) => {
+        const rel = path.relative(root, path.resolve(root, reading));
+        if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+          return false;
+        }
+        // Windows opens `.git.`, `.git ` and the short name `GIT~1` as `.git` too.
+        const top = (rel.split(path.sep)[0] ?? '').replace(/[. ]+$/, '').toLowerCase();
+        return top !== '.git' && !/^git~\d/.test(top);
+      }),
+  );
+}
+
+/**
+ * The rule an "Allow like this" answer adds for this call, or null when none can cover it.
+ * `root` is where the asking flight works: an edit outside it is only ever allowed one at a time.
+ */
+export function ruleFor(tool: string, input: Input, root?: string): PermissionRule | null {
+  if (EDIT_TOOLS.has(tool)) return editsInside(root, input) ? { tool, scope: 'worktree' } : null;
   if (!SHELL_TOOLS.has(tool)) return { tool };
   const words = ruleWords(text(input?.command));
   return words ? { tool, words } : null;
 }
 
-export function matchesRule(rule: PermissionRule, tool: string, input: Input): boolean {
-  if (rule.tool !== tool) return false;
+/**
+ * Whether a rule covers this call from a flight that works in `root`. A rule of a shape its tool
+ * does not allow (see `canonicalRule`) covers nothing.
+ */
+export function matchesRule(
+  rule: PermissionRule,
+  tool: string,
+  input: Input,
+  root?: string,
+): boolean {
+  if (rule.tool !== tool || !canonicalRule(rule)) return false;
+  if (rule.scope === 'worktree') return editsInside(root, input);
   if (rule.words === undefined) return true;
   const words = ruleWords(text(input?.command));
   return words !== null && words.join(' ') === rule.words.join(' ');
@@ -172,6 +337,9 @@ export function matchesRule(rule: PermissionRule, tool: string, input: Input): b
 
 /** What a rule covers, in words for the card. */
 export function ruleText(rule: PermissionRule): string {
+  if (rule.scope === 'worktree') {
+    return `every ${rule.tool} call on a file inside the worktree of the flight that asks (a file anywhere else still asks)`;
+  }
   return rule.words
     ? `every plain ${rule.words.join(' ')} command (one with a pipe, a chain, or a redirect still asks)`
     : `every ${rule.tool} call`;
@@ -192,16 +360,20 @@ interface Pending {
   card: PermissionCard;
   missionId: string;
   input: Input;
+  /** The rule "Allow like this" would add, worked out when the card was made. */
+  rule: PermissionRule | null;
   resolve: (answer: HookAnswer) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
 const sameInput = (a: Input, b: Input) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
-/** The permission cards of every mission, and the answers waiting on them. */
+/**
+ * The permission cards of every mission, and the answers waiting on them. It keeps no rules: the
+ * caller hands in the mission's and stores the one an answer adds.
+ */
 export class PermissionDesk {
   readonly #pending = new Map<string, Pending>();
-  readonly #rules = new Map<string, PermissionRule[]>();
   readonly #listeners = new Set<() => void>();
   readonly #holdMs: number;
   readonly #now: () => number;
@@ -224,22 +396,26 @@ export class PermissionDesk {
   }
 
   /**
-   * A flight's permission request. Resolves to allow at once when an "Allow like this" rule of the
-   * mission covers it (`auto` is true then); otherwise shows a card and resolves when the user
-   * answers it, or with no decision once the request ends some other way or HOLD_MS passes.
+   * A flight's permission request. `rules` are the mission's "Allow like this" rules (kept in its
+   * record, not here). Resolves to allow at once when one covers the call (`auto` is true then);
+   * otherwise shows a card and resolves when the user answers it, or with no decision once the
+   * request ends some other way or HOLD_MS passes.
    */
   ask(
     missionId: string,
     flight: FlightInfo,
     payload: HookPayload,
+    rules: readonly PermissionRule[] = [],
   ): { id: string | null; auto: boolean; answer: Promise<HookAnswer> } {
     const input = payload.tool_input as Input;
     const { tool, summary, description } = permissionSummary(payload);
-    if ((this.#rules.get(missionId) ?? []).some((r) => matchesRule(r, tool, input))) {
+    const root = flightRoot(flight);
+    if (rules.some((r) => matchesRule(r, tool, input, root))) {
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
-    const rule = ruleFor(tool, input);
+    // With the mission's rules full, a call is allowed one at a time.
+    const rule = rules.length < MAX_RULES ? ruleFor(tool, input, root) : null;
     const card: PermissionCard = {
       id,
       flightId: flight.id,
@@ -252,26 +428,31 @@ export class PermissionDesk {
     };
     const answer = new Promise<HookAnswer>((resolve) => {
       const timer = setTimeout(() => this.#settle(id, {}), this.#holdMs);
-      this.#pending.set(id, { card, missionId, input, resolve, timer });
+      this.#pending.set(id, { card, missionId, input, rule, resolve, timer });
     });
     this.#changed();
     return { id, auto: false, answer };
   }
 
-  /** The user's answer on a card. Null when the card is gone (answered or ended already). */
-  answer(id: string, a: PermissionAnswer): { missionId: string; card: PermissionCard } | null {
+  /**
+   * The user's answer on a card. Null when the card is gone (answered or ended already).
+   * `rule` is what an "Allow like this" answer adds to the mission's rules, for the caller to
+   * keep: null for any other answer, and for a call no rule can cover (allowed this once).
+   */
+  answer(
+    id: string,
+    a: PermissionAnswer,
+  ): { missionId: string; card: PermissionCard; rule: PermissionRule | null } | null {
     const p = this.#pending.get(id);
     if (!p) return null;
-    // A call no rule can cover is allowed this once.
-    const rule = a.decision === 'allow-mission' ? ruleFor(p.card.tool, p.input) : null;
-    if (rule) this.#rules.set(p.missionId, [...(this.#rules.get(p.missionId) ?? []), rule]);
+    const rule = a.decision === 'allow-mission' ? p.rule : null;
     this.#settle(
       id,
       a.decision === 'deny'
         ? denyPermission(a.reason || 'The user denied this. Do not try to get around it.')
         : allowAnswer(),
     );
-    return { missionId: p.missionId, card: p.card };
+    return { missionId: p.missionId, card: p.card, rule };
   }
 
   /**

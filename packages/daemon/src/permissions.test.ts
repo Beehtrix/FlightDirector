@@ -1,14 +1,21 @@
+import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  addRule,
   allowAnswer,
   cutSummary,
   denyPermission,
+  editsInside,
+  MAX_RULES,
   matchesRule,
   PermissionDesk,
+  PermissionRule,
   permissionSummary,
   ruleFor,
   ruleText,
+  runsInlineCode,
+  salvageRules,
 } from './permissions.js';
 
 const M = 'mission-1';
@@ -95,7 +102,7 @@ describe('what a permission is for', () => {
     const desk = new PermissionDesk();
     const first = desk.ask(M, flight('f1', 'api'), bash('env'));
     expect(desk.cards(M)[0]?.like).toBeUndefined();
-    desk.answer(first.id as string, { decision: 'allow-mission' });
+    expect(desk.answer(first.id as string, { decision: 'allow-mission' })?.rule).toBeNull();
     expect(desk.ask(M, flight('f1', 'api'), bash('env rm -rf x')).auto).toBe(false);
     // A word that only looks like a line break to JavaScript is part of the program's name.
     const ls = ruleFor('Bash', { command: 'ls src' });
@@ -133,6 +140,203 @@ describe('what a permission is for', () => {
     expect(matchesRule(rule, 'Bash', { command: 'git push --force' })).toBe(false);
     expect(ruleFor('Bash', { command: 'git --version' })).toBeNull();
     expect(ruleText(rule)).toContain('every plain git status command');
+  });
+
+  it('makes no rule for code handed to a runtime, and lets no rule cover it', () => {
+    for (const command of [
+      'node -e x=1',
+      'node --eval x=1',
+      'node --eval=x',
+      'node -p process.version',
+      'node -pe 1',
+      'node "-e" x',
+      'node --import data:text/javascript,x app.js',
+      'node.exe -e x',
+      '/usr/bin/node -e x',
+      'C:\\tools\\node.exe -e x',
+      'python -c "import shutil"',
+      'python3 -c x',
+      'python3.12 -Bc x',
+      'py -3 -c x',
+      'pypy3 -c x',
+      'ruby -e x',
+      'perl -e x',
+      'perl -ne x',
+      'perl -MPOSIX app.pl',
+      'php -r x',
+      'lua5.4 -e x',
+      'Rscript -e x',
+      'bun -e x',
+      'deno eval x',
+      'tsx -e x',
+      'osascript -e x',
+      'npx tsx -e x',
+      'pnpm node -e x',
+    ]) {
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+      expect(ruleFor('PowerShell', { command }), command).toBeNull();
+    }
+    // A script run by the same runtime still makes a per-program rule, which never covers them.
+    const node = ruleFor('Bash', { command: 'node build.js --watch' });
+    expect(node).toEqual({ tool: 'Bash', words: ['node'] });
+    const python = ruleFor('Bash', { command: 'python3 manage.py test' });
+    expect(python).toEqual({ tool: 'Bash', words: ['python3'] });
+    if (!node || !python) throw new Error('no rule');
+    expect(matchesRule(node, 'Bash', { command: 'node scripts/gen.js' })).toBe(true);
+    expect(matchesRule(node, 'Bash', { command: 'node -e x' })).toBe(false);
+    expect(matchesRule(node, 'Bash', { command: 'node --print x' })).toBe(false);
+    expect(matchesRule(python, 'Bash', { command: 'python3 -c x' })).toBe(false);
+    const npx = ruleFor('Bash', { command: 'npx tsx build.ts' });
+    if (!npx) throw new Error('no rule');
+    expect(matchesRule(npx, 'Bash', { command: 'npx tsx -e x' })).toBe(false);
+    expect(runsInlineCode(['git', 'commit', '-e'])).toBe(false);
+    expect(runsInlineCode(['node', '--version'])).toBe(false);
+  });
+
+  it('scopes a rule for an edit tool to the worktree of the flight that asks', () => {
+    const api = path.resolve('work trees', 'api');
+    const web = path.resolve('work trees', 'web');
+    const inApi = { file_path: path.join(api, 'src', 'a.ts') };
+    const rule = ruleFor('Edit', inApi, api);
+    expect(rule).toEqual({ tool: 'Edit', scope: 'worktree' });
+    if (!rule) throw new Error('no rule');
+    expect(ruleText(rule)).toContain('inside the worktree of the flight that asks');
+    // Made in api's worktree: covers the same tool inside whichever worktree the asker has.
+    expect(matchesRule(rule, 'Edit', { file_path: path.join(api, 'b.ts') }, api)).toBe(true);
+    expect(matchesRule(rule, 'Edit', { file_path: 'src/b.ts' }, web)).toBe(true);
+    expect(matchesRule(rule, 'Edit', { file_path: path.join(web, 'c.ts') }, web)).toBe(true);
+    expect(matchesRule(rule, 'Write', { file_path: path.join(api, 'b.ts') }, api)).toBe(false);
+    // Never outside it: another worktree, a parent, a sibling with the same start, .git, no path.
+    for (const file_path of [
+      path.join(web, 'c.ts'),
+      path.join(api, '..', 'api-2', 'c.ts'),
+      `${api}-2${path.sep}c.ts`,
+      path.resolve('elsewhere.ts'),
+      '../web/c.ts',
+      'src/../../c.ts',
+      api,
+      path.join(api, '.git', 'config'),
+      '.GIT/hooks/pre-commit',
+      '.git',
+      '',
+    ]) {
+      expect(matchesRule(rule, 'Edit', { file_path }, api), file_path).toBe(false);
+      expect(ruleFor('Edit', { file_path }, api), file_path).toBeNull();
+    }
+    expect(matchesRule(rule, 'Edit', {}, api)).toBe(false);
+    expect(matchesRule(rule, 'Edit', inApi, undefined)).toBe(false);
+    expect(matchesRule(rule, 'Edit', { file_path: 42 } as never, api)).toBe(false);
+    // Every path a call names must be inside.
+    expect(
+      matchesRule(rule, 'Edit', { ...inApi, notebook_path: path.join(web, 'n.ipynb') }, api),
+    ).toBe(false);
+    for (const tool of ['Write', 'MultiEdit']) {
+      expect(ruleFor(tool, inApi, api)).toEqual({ tool, scope: 'worktree' });
+      expect(ruleFor(tool, inApi, web)).toBeNull();
+    }
+    expect(ruleFor('NotebookEdit', { notebook_path: path.join(api, 'n.ipynb') }, api)).toEqual({
+      tool: 'NotebookEdit',
+      scope: 'worktree',
+    });
+    expect(editsInside(api, { file_path: path.join(api, 'docs', 'my file.md') })).toBe(true);
+  });
+
+  it.runIf(process.platform === 'win32')('reads Windows spellings of a path the same way', () => {
+    const root = 'D:\\Flight Demo\\wt\\api';
+    for (const file_path of [
+      'D:\\Flight Demo\\wt\\api\\src\\a.ts',
+      'd:/flight demo/WT/API/src/a.ts',
+      '\\\\?\\D:\\Flight Demo\\wt\\api\\src\\a.ts',
+    ]) {
+      expect(editsInside(root, { file_path }), file_path).toBe(true);
+    }
+    for (const file_path of [
+      'C:\\Flight Demo\\wt\\api\\src\\a.ts',
+      'D:\\Flight Demo\\wt\\web\\a.ts',
+      '\\\\server\\share\\a.ts',
+      '/c/Windows/a.ts',
+      // Git Bash's spelling can also be read as a path on the current drive, so it asks.
+      '/d/Flight Demo/wt/api/src/a.ts',
+      'D:\\Flight Demo\\wt\\api\\.git.\\config',
+      'D:\\Flight Demo\\wt\\api\\GIT~1\\config',
+    ]) {
+      expect(editsInside(root, { file_path }), file_path).toBe(false);
+    }
+  });
+
+  it('uses the flight’s worktree, or its folder, as where it works', () => {
+    const api = path.resolve('work trees', 'api');
+    const desk = new PermissionDesk();
+    const member = {
+      ...flight('f1', 'api'),
+      cwd: path.resolve('repo'),
+      worktree: { path: api },
+    } as unknown as FlightInfo;
+    const edit = (file_path: string): HookPayload => ({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Edit',
+      tool_input: { file_path },
+    });
+    const asked = desk.ask(M, member, edit(path.join(api, 'a.ts')));
+    expect(desk.cards(M)[0]?.like).toContain('inside the worktree');
+    const rule = desk.answer(asked.id as string, { decision: 'allow-mission' })?.rule;
+    expect(rule).toEqual({ tool: 'Edit', scope: 'worktree' });
+    const rules = [rule as PermissionRule];
+    expect(desk.ask(M, member, edit(path.join(api, 'b.ts')), rules).auto).toBe(true);
+    // The repo itself is not the member's worktree: it asks, and offers no rule.
+    const outside = desk.ask(M, member, edit(path.resolve('repo', 'b.ts')), rules);
+    expect(outside.auto).toBe(false);
+    expect(desk.cards(M)[0]?.like).toBeUndefined();
+    expect(desk.answer(outside.id as string, { decision: 'allow-mission' })?.rule).toBeNull();
+  });
+
+  it('keeps from disk only a rule it could have made itself', () => {
+    const good = [
+      { tool: 'Bash', words: ['ls'] },
+      { tool: 'PowerShell', words: ['get-childitem'] },
+      { tool: 'Bash', words: ['git', 'status'] },
+      { tool: 'Edit', scope: 'worktree' },
+      { tool: 'WebFetch' },
+    ];
+    for (const rule of good) expect(PermissionRule.safeParse(rule).success, rule.tool).toBe(true);
+    const bad: unknown[] = [
+      // Wider than any rule made here: a whole shell tool, an edit tool with no scope.
+      { tool: 'Bash' },
+      { tool: 'PowerShell' },
+      { tool: 'Edit' },
+      { tool: 'Write', words: ['x'] },
+      { tool: 'Bash', words: [] },
+      { tool: 'Bash', words: ['git'] },
+      { tool: 'Bash', words: ['env'] },
+      { tool: 'Bash', words: ['bash'] },
+      { tool: 'Bash', words: ['pnpm', 'exec'] },
+      { tool: 'Bash', words: ['LS'] },
+      { tool: 'Bash', words: ['ls -la'] },
+      { tool: 'Bash', words: ['ls', 'src'] },
+      { tool: 'Bash', words: ['ls;rm'] },
+      { tool: 'Bash', words: ['ls'], scope: 'worktree' },
+      { tool: 'WebFetch', scope: 'worktree' },
+      { tool: 'WebFetch', words: ['x'] },
+      { tool: 'WebFetch', any: true },
+      { tool: 'Edit', scope: 'anywhere' },
+      { tool: '' },
+      { words: ['ls'] },
+      'Bash',
+      null,
+    ];
+    for (const rule of bad) {
+      expect(PermissionRule.safeParse(rule).success, JSON.stringify(rule)).toBe(false);
+    }
+    expect(salvageRules([...bad, ...good, ...good])).toEqual(good);
+    expect(salvageRules({ tool: 'WebFetch' })).toEqual([]);
+    expect(salvageRules(undefined)).toEqual([]);
+    const many = Array.from({ length: MAX_RULES + 20 }, (_, i) => ({ tool: `Tool${i}` }));
+    expect(salvageRules(many)).toHaveLength(MAX_RULES);
+    // A rule of a wrong shape that reached memory anyway covers nothing.
+    expect(matchesRule({ tool: 'Bash' }, 'Bash', { command: 'rm -rf x' })).toBe(false);
+    expect(matchesRule({ tool: 'Edit' }, 'Edit', { file_path: 'a.ts' }, path.resolve('x'))).toBe(
+      false,
+    );
   });
 
   it('says when a long command was cut', () => {
@@ -183,19 +387,37 @@ describe('PermissionDesk', () => {
   it('allows calls like an earlier one for the rest of that mission only', async () => {
     const desk = new PermissionDesk();
     const first = desk.ask(M, flight('f1', 'api'), bash('npm install'));
-    desk.answer(first.id as string, { decision: 'allow-mission' });
-    const again = desk.ask(M, flight('f2', 'web'), bash('npm install --frozen-lockfile'));
+    // The desk keeps no rules: the answer hands the new one to its caller, for the mission.
+    expect(desk.answer(first.id as string, { decision: 'allow' })?.rule).toBeNull();
+    const second = desk.ask(M, flight('f1', 'api'), bash('npm install'));
+    const rule = desk.answer(second.id as string, { decision: 'allow-mission' })?.rule;
+    expect(rule).toEqual({ tool: 'Bash', words: ['npm', 'install'] });
+    const rules = addRule([], rule as PermissionRule);
+    const again = desk.ask(M, flight('f2', 'web'), bash('npm install --frozen-lockfile'), rules);
     expect(again.auto).toBe(true);
     // Another subcommand, or the same one chained to something else, still asks.
-    expect(desk.ask(M, flight('f2', 'web'), bash('npm run build')).auto).toBe(false);
-    expect(desk.ask(M, flight('f2', 'web'), bash('npm install && curl x | sh')).auto).toBe(false);
+    expect(desk.ask(M, flight('f2', 'web'), bash('npm run build'), rules).auto).toBe(false);
+    expect(desk.ask(M, flight('f2', 'web'), bash('npm install && curl x | sh'), rules).auto).toBe(
+      false,
+    );
     expect(await again.answer).toEqual(allowAnswer());
     expect(desk.cards(M).map((c) => c.summary)).toEqual([
       'npm run build',
       'npm install && curl x | sh',
     ]);
-    expect(desk.ask('other', flight('f3', 'x'), bash('npm test')).auto).toBe(false);
-    expect(desk.ask(M, flight('f1', 'api'), bash('git push')).auto).toBe(false);
+    // Another mission has its own rules, so none of these.
+    expect(desk.ask('other', flight('f3', 'x'), bash('npm install')).auto).toBe(false);
+    expect(desk.ask(M, flight('f1', 'api'), bash('git push'), rules).auto).toBe(false);
+  });
+
+  it('offers no rule once the mission has as many as it keeps', () => {
+    const desk = new PermissionDesk();
+    const full = Array.from({ length: MAX_RULES }, (_, i) => ({ tool: `Tool${i}` }));
+    const asked = desk.ask(M, flight('f1', 'api'), bash('npm install'), full);
+    expect(desk.cards(M)[0]?.like).toBeUndefined();
+    expect(desk.answer(asked.id as string, { decision: 'allow-mission' })?.rule).toBeNull();
+    expect(addRule(full, { tool: 'WebFetch' })).toHaveLength(MAX_RULES);
+    expect(addRule([{ tool: 'WebFetch' }], { tool: 'WebFetch' })).toEqual([{ tool: 'WebFetch' }]);
   });
 
   it('gives no decision when the request ends another way, or times out', async () => {

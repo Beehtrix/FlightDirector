@@ -12,7 +12,7 @@ export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']
  * Git Bash's `/c/x` for `C:\x`. Each is offered beside the path as written, so a file in the
  * flight's root is known as that file however the tool spelled it.
  */
-function readings(reported: string): string[] {
+export function readings(reported: string): string[] {
   if (process.platform !== 'win32') return [reported];
   const plain = reported
     .replace(/^[\\/]{2}\?[\\/]UNC[\\/]/i, '\\\\')
