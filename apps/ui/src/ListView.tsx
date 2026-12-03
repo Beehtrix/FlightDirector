@@ -218,9 +218,9 @@ export function ListView({
             </th>
             <th>Flight</th>
             <th>Status</th>
-            <th>Since</th>
-            <th>Activity</th>
-            <th>Folder</th>
+            <th className="since">Since</th>
+            <th className="activity">Activity</th>
+            <th className="folder">Folder</th>
             <th>
               <span className="sr-only">Actions</span>
             </th>

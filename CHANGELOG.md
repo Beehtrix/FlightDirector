@@ -53,6 +53,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Restart to update** accepts a builds folder under `Program Files`, which it refused because TrustedInstaller can change it. It also checks who can change the builds folder before it reads `update.json` to install, not only after.
 - The Git view of a flight whose worktree was removed says so, instead of showing a repo the worktree's folder sits in (such as a home folder that is a repo) when the folder was left behind.
 - **Remove worktree** is no longer offered on a flight whose worktree is already removed, and the title of **Clear exited** says how many worktrees stay, leaving out those a landed or abandoned mission removes.
+- In a short window the flights keep room in the sidebar: Saved launches, Recent, and Mission history scroll by themselves and take at most a third of it, and the flights scroll below them. In a very short window the whole sidebar scrolls, so its foot can always be reached.
+- The list view no longer scrolls sideways when it is narrow (a small window, or the side panel open): Folder and Since are left out and a row's buttons wrap.
 - Sorted by status, a mission waiting for you to approve its plan comes first with the flights that need you, instead of ranking by its Director.
 - A flight that resumes or starts again keeps the place it was dragged to in the flight list, and the collapsed rail follows the dragged order.
 - A flight closed just before **Quit** (from the tray too) is closed, not offered for resume next time: the close waiting on Undo is sent once Quit is confirmed. Cancelling the Quit hotkey's question no longer sends it early.

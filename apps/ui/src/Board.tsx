@@ -775,7 +775,8 @@ export function Board({
                       />
                     </section>
                   )}
-                  <SidebarScroll>
+                  {/* Saved launches, Recent, and Mission history share what the flights leave. */}
+                  <SidebarScroll className="sidebar-sections">
                     <SavedLaunches
                       launches={launches}
                       reload={launchOpen}
@@ -812,6 +813,9 @@ export function Board({
                       }
                       onOpen={openMissionView}
                     />
+                  </SidebarScroll>
+                  {/* The flights scroll by themselves, so they always have room. */}
+                  <SidebarScroll className="sidebar-flights">
                     <FlightListHead
                       flights={flights}
                       choice={listChoice}

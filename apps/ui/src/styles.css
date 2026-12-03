@@ -83,6 +83,9 @@ body,
   background: var(--surface-1);
   border-right: 1px solid var(--line);
   min-height: 0;
+  /* Only when the head and foot do not fit the window together: the foot stays reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 /* Collapsed, the rail takes its place; display above would otherwise show it still. */
@@ -193,6 +196,18 @@ body,
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+/* Saved launches, Recent, and Mission history: as tall as they are, up to a third of the sidebar,
+   so the flights below them always keep room (#241). */
+.sidebar-middle.sidebar-sections {
+  flex: 0 1 auto;
+  max-height: 33%;
+}
+
+.sidebar-middle.sidebar-flights {
+  flex: 1 1 0;
+  min-height: min(140px, 22vh);
 }
 
 .sidebar-scroll {
@@ -1645,6 +1660,7 @@ body,
   flex: 1;
   min-height: 0;
   overflow: auto;
+  container-type: inline-size;
 }
 
 .list-view table {
@@ -2165,6 +2181,33 @@ body,
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+}
+
+/* Narrow (a small window, or the side panel open): the lowest-priority columns go first, and a
+   row's buttons wrap, so the table fits without scrolling sideways (#241). */
+@container (max-width: 1100px) {
+  .list-view .folder,
+  .list-view .since {
+    display: none;
+  }
+
+  .list-view .actions {
+    white-space: normal;
+  }
+
+  .list-view .summary {
+    max-width: 28ch;
+  }
+}
+
+@container (max-width: 480px) {
+  .list-view .activity {
+    display: none;
+  }
+
+  .list-view .summary {
+    max-width: 18ch;
+  }
 }
 
 .sr-only {

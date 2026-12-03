@@ -2,10 +2,16 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { scrollEdges } from './layout';
 
 /**
- * The part of the sidebar that scrolls, between its fixed head and foot, with a thin shadow at an
- * edge while there is more past it.
+ * A part of the sidebar that scrolls, between its fixed head and foot, with a thin shadow at an
+ * edge while there is more past it. `className` says which part (its sections, or its flights).
  */
-export function SidebarScroll({ children }: { children: ReactNode }) {
+export function SidebarScroll({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ above: false, below: false });
@@ -31,7 +37,7 @@ export function SidebarScroll({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className={`sidebar-middle${edges.above ? ' more-above' : ''}${edges.below ? ' more-below' : ''}`}
+      className={`sidebar-middle${className ? ` ${className}` : ''}${edges.above ? ' more-above' : ''}${edges.below ? ' more-below' : ''}`}
     >
       <div className="sidebar-scroll" ref={scroller}>
         <div className="sidebar-scroll-body" ref={body}>
