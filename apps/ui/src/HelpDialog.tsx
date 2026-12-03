@@ -21,6 +21,12 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ],
 ];
 
+/**
+ * Where to ask a question or report a bug: SUPPORT.md in the repo, on GitHub. Electron main opens
+ * only https://github.com links.
+ */
+export const SUPPORT_URL = 'https://github.com/TMHSDigital/FlightDirector/blob/main/SUPPORT.md';
+
 /** The guide's topics, in order, for the contents row at its top. */
 export const HELP_TOPICS = [
   { id: 'basics', label: 'Basics' },
@@ -34,6 +40,7 @@ export const HELP_TOPICS = [
   { id: 'quit', label: 'Quit and resume' },
   { id: 'settings', label: 'Settings' },
   { id: 'hotkeys', label: 'Hotkeys' },
+  { id: 'support', label: 'Support' },
 ] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number]['id'];
 
@@ -336,7 +343,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               build is available), toasts for finished runs, font size, where launch worktrees go
               and which are still on disk, what new missions start with, the logs folder, and
               hotkeys. <strong>Copy diagnostics</strong> puts a short report for a bug report on the
-              clipboard, with folder paths, names, and tokens removed.
+              clipboard, with folder paths, names, and tokens removed, and{' '}
+              <strong>Support page</strong> beside it opens where to send it.
             </p>
           </Topic>
 
@@ -352,6 +360,25 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               </tbody>
             </table>
             <p className="muted">Change them in Settings, under Hotkeys.</p>
+          </Topic>
+
+          <Topic id="support" title="Support">
+            <p>
+              Support is on GitHub, in FlightDirector's repository: Discussions for questions,
+              Issues for bugs and requests. It is best effort, with no guaranteed response time. For
+              a bug, say which version you run and what you did, and paste the report from{' '}
+              <strong>Copy diagnostics</strong> in Settings instead of the logs.
+            </p>
+            <p>
+              <button
+                type="button"
+                className="link-button"
+                title="Open SUPPORT.md on GitHub in your browser: where to ask, and what to put in a bug report"
+                onClick={() => window.fd.openExternal(SUPPORT_URL)}
+              >
+                Open the support page on GitHub
+              </button>
+            </p>
           </Topic>
         </div>
       </div>

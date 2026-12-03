@@ -1,0 +1,37 @@
+name: Feature request
+description: An idea, or something FlightDirector should do differently.
+title: "Request: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests are read, but support is best effort and not every request is built. See SUPPORT.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation and what gets in the way today. A real example is better than a general one.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: What you would like FlightDirector to do. Say where in the app you would expect it (the board, a flight's row, the mission view, Settings).
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What do you do now instead?
+      description: A workaround, another tool, or nothing.
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: FlightDirector version
+      description: Beside Settings at the bottom of the sidebar.
+    validations:
+      required: false

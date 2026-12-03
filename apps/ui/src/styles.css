@@ -2711,6 +2711,11 @@ body,
   line-height: 1.5;
 }
 
+/* The guide's one link out (the support page) reads as a link among its text. */
+.settings.help .link-button {
+  color: var(--blue);
+}
+
 .settings.help strong {
   color: var(--text);
   font-weight: 600;

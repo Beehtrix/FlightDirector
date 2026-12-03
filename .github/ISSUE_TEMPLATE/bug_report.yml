@@ -1,0 +1,68 @@
+name: Bug report
+description: FlightDirector did something wrong, crashed, or lost something.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Support is best effort, with no guaranteed response time. See SUPPORT.md for where questions go.
+        Search the open and closed issues first: someone may have reported it already.
+  - type: input
+    id: version
+    attributes:
+      label: FlightDirector version
+      description: Beside Settings at the bottom of the sidebar.
+      placeholder: "1.5.3"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows build
+      description: Run `winver`, or copy the line from the diagnostics report.
+      placeholder: "Windows 11 Pro 10.0.26100 x64"
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version` in PowerShell.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, one step per line, from starting the app.
+      placeholder: |
+        1. Start a mission in a repo with ...
+        2. Approve the plan
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: A screenshot helps when the problem is something you see. Check that it shows nothing you would not share.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics report
+      description: >-
+        In the app, open Settings, and under Logs click Copy diagnostics, then paste here.
+        Paste this report, not the raw logs: daemon.log holds folder paths and repo names, and
+        the report replaces paths, names, and tokens with placeholders. Read it before you post it.
+      render: text
+    validations:
+      required: true

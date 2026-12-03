@@ -200,7 +200,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working or a file you are editing has unsaved changes. |
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
-| **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), what new missions start with (members at most, permission mode, model), **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), and hotkeys. **Update ready** appears there when a new build is available. |
+| **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), what new missions start with (members at most, permission mode, model), **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), **Support page** (opens [`SUPPORT.md`](SUPPORT.md) on GitHub), and hotkeys. **Update ready** appears there when a new build is available. |
 
 </details>
 
@@ -360,6 +360,10 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 **Next:** phone access over Tailscale.
 
 </details>
+
+## Support
+
+Questions go to Discussions and bugs to Issues, both in this repository. Support is best effort, with no guaranteed response time. [`SUPPORT.md`](SUPPORT.md) says what to put in a bug report: the version, your Windows build, `claude --version`, the steps, and the report from **Copy diagnostics** in Settings instead of raw logs. The guide in the app and Settings both link to it.
 
 ## Contributing
 

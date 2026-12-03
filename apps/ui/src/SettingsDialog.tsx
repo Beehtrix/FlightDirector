@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
+import { SUPPORT_URL } from './HelpDialog';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { useBoard } from './store';
@@ -412,6 +413,13 @@ export function SettingsDialog({
               onClick={copyDiagnostics}
             >
               Copy diagnostics
+            </button>
+            <button
+              type="button"
+              title="Open SUPPORT.md on GitHub in your browser: where to ask a question or report a bug, and what to include. Support is best effort."
+              onClick={() => window.fd.openExternal(SUPPORT_URL)}
+            >
+              Support page
             </button>
             {copied && (
               <span className={copied.ok ? 'muted' : 'error'} role="status">
