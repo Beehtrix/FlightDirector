@@ -110,6 +110,7 @@ import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
+import { NewFlightIcon } from './NewFlightIcon';
 import { PermissionCards } from './PermissionCards';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { clearExitedTitle, closeFailed, closeHidden, closeSent, closeUndone } from './pendingClose';
@@ -895,38 +896,43 @@ export function Board({
                     <span className="wordmark">FLIGHT DIRECTOR</span>
                   </div>
                   <div className="add-flight">
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={onAddFlight}
-                      title="Start a flight in a folder"
-                    >
-                      + Flight
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openLaunch('flights')}
-                      title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
-                    >
-                      Launch
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openLaunch('mission')}
-                      title={`New mission: a Flight Director plans a crew on one repo, runs it, and lands the result (${hotkeys.mission})`}
-                    >
-                      Mission
-                    </button>
-                    <button
-                      type="button"
-                      className="sidebar-collapse"
-                      ref={sidebarToggleRef}
-                      aria-label="Collapse the flight list"
-                      title={`Collapse the flight list to a rail of status dots (${hotkeys.sidebar})`}
-                      onClick={() => toggleSidebar(true)}
-                    >
-                      &laquo;
-                    </button>
+                    {/* One line that never wraps; the buttons give way a little first. */}
+                    <div className="add-flight-row">
+                      <button
+                        type="button"
+                        className="primary new-flight"
+                        onClick={onAddFlight}
+                        aria-label="+ Flight"
+                        title="Start a flight in a folder"
+                      >
+                        <NewFlightIcon />
+                        Flight
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openLaunch('flights')}
+                        title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
+                      >
+                        Launch
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openLaunch('mission')}
+                        title={`New mission: a Flight Director plans a crew on one repo, runs it, and lands the result (${hotkeys.mission})`}
+                      >
+                        Mission
+                      </button>
+                      <button
+                        type="button"
+                        className="sidebar-collapse"
+                        ref={sidebarToggleRef}
+                        aria-label="Collapse the flight list"
+                        title={`Collapse the flight list to a rail of status dots (${hotkeys.sidebar})`}
+                        onClick={() => toggleSidebar(true)}
+                      >
+                        &laquo;
+                      </button>
+                    </div>
                     {addError && <p className="error">{addError}</p>}
                   </div>
                   {/* Above the part that scrolls, so every flight's prompt is answered in one place. */}

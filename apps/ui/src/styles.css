@@ -572,7 +572,7 @@ body,
 .add-flight {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   padding: 0 12px 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -735,8 +735,16 @@ body,
   opacity: 1;
 }
 
-.add-flight button {
-  flex: 1;
+.add-flight-row {
+  display: flex;
+  flex-basis: 100%;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Each as wide as its label (+ Flight carries an icon), sharing what is left. */
+.add-flight-row button {
+  flex: 1 1 auto;
   min-width: 0;
   padding: 0 4px;
 }
@@ -4193,4 +4201,23 @@ body,
 
 .review-diff {
   height: 420px;
+}
+
+/* + Flight (NewFlightIcon): a screen from the brand mark with a plus, then "Flight". The badge
+   behind the plus takes the button's fill, so the plus stands clear of the screen's corner. */
+.new-flight-icon {
+  flex: none;
+  margin-left: -2px;
+}
+
+.new-flight-badge {
+  fill: var(--fd-primary);
+}
+
+.new-flight:hover:not(:disabled) .new-flight-badge {
+  fill: var(--fd-primary-hover);
+}
+
+.new-flight:active:not(:disabled) .new-flight-badge {
+  fill: var(--fd-primary-active);
 }

@@ -36,6 +36,7 @@ import { DIRECTOR_TITLE } from './FlightRow';
 import { rankFlights } from './fuzzy';
 import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
+import { NewFlightIcon } from './NewFlightIcon';
 import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
 import type { ReviewParams } from './ReviewPanel';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -228,8 +229,14 @@ export function Watermark() {
       {start && (
         <ul className="board-start">
           <li>
-            <button type="button" onClick={start.addFlight}>
-              + Flight
+            <button
+              type="button"
+              className="primary new-flight"
+              aria-label="+ Flight"
+              onClick={start.addFlight}
+            >
+              <NewFlightIcon />
+              Flight
             </button>
             <span>Claude in one folder</span>
           </li>
