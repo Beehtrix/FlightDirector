@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.7.7 (2026-12-06)
+
 ### Added
 
 - **Settings, About**: what the licence allows, buttons that open the licence and the third-party notices from the install folder, and links to the changelog, support, security reporting, and donations (GitHub Sponsors, Buy Me a Coffee).
@@ -12,6 +14,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - FlightDirector has a licence: it is source-available under the PolyForm Strict License 1.0.0, with added permissions to use it as a tool for any work, commercial included, and to change it for contributions (`LICENSE.md`). Building on it, incorporating it into a product, or sharing builds is not allowed. The install folder now carries `LICENSE.md` and `THIRD-PARTY-NOTICES.txt`, the licences of the software it ships with.
 - Each GitHub release says how to get past the SmartScreen warning, since the installer is not code-signed.
+
+### Fixed
+
+- The installer no longer carries leftover compiled files of code that was removed.
 
 ## 1.7.6 (2026-12-06)
 
