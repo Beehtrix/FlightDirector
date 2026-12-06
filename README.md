@@ -370,9 +370,11 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 
 Questions go to Discussions and bugs to Issues, both in this repository. Support is best effort, with no guaranteed response time. [`SUPPORT.md`](SUPPORT.md) says what to put in a bug report: the version, your Windows build, `claude --version`, the steps, and the report from **Copy diagnostics** in Settings instead of raw logs. The guide in the app and Settings both link to it. Security problems are reported privately, never in an issue: see [`SECURITY.md`](SECURITY.md).
 
+FlightDirector is free and funded by donations. If it saves you time, you can support it through [GitHub Sponsors](https://github.com/sponsors/TMHSDigital) or [Buy Me a Coffee](https://buymeacoffee.com/tmhospitalj).
+
 ## Contributing
 
-The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change. [`CONTRIBUTING.md`](CONTRIBUTING.md) is the short version for outside contributors.
+The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change. [`CONTRIBUTING.md`](CONTRIBUTING.md) is the short version for outside contributors, and everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Stack
 

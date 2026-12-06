@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for wanting to help. FlightDirector is a small project with firm rules about what the app may do on your machine, so please read this page before you open a pull request.
+Thanks for wanting to help. FlightDirector is a small project with firm rules about what the app may do on your machine, so please read this page before you open a pull request. Everyone taking part in issues, discussions, and pull requests follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 
