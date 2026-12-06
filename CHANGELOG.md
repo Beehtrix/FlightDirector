@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- In the sidebar head, **+ Flight** is the icon alone (a screen with a plus), a square beside Launch and Mission; hover it for its name. The empty board keeps the icon with the word Flight.
+
 ## 1.7.3 (2026-12-06)
 
 ### Changed

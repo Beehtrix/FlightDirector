@@ -4210,6 +4210,18 @@ body,
   margin-left: -2px;
 }
 
+/* In the sidebar head + Flight is the icon alone (its name in the tooltip and for screen
+   readers): a square beside Launch and Mission, which take the rest of the row. */
+.add-flight-row .new-flight.icon-only {
+  flex: none;
+  width: var(--control-h);
+  padding: 0;
+}
+
+.new-flight.icon-only .new-flight-icon {
+  margin: 0;
+}
+
 .new-flight-badge {
   fill: var(--fd-primary);
 }

@@ -900,13 +900,12 @@ export function Board({
                     <div className="add-flight-row">
                       <button
                         type="button"
-                        className="primary new-flight"
+                        className="primary new-flight icon-only"
                         onClick={onAddFlight}
                         aria-label="+ Flight"
-                        title="Start a flight in a folder"
+                        title="+ Flight: start a flight in a folder"
                       >
                         <NewFlightIcon />
-                        Flight
                       </button>
                       <button
                         type="button"
