@@ -4,6 +4,12 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.7.6 (2026-12-06)
+
+### Changed
+
+- The sidebar's **+ Flight** button now sits between **Launch** and **Mission**.
+
 ## 1.7.5 (2026-12-06)
 
 ### Added
