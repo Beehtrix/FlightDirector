@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('fd', {
   setGlobalHotkeys: (bindings: Record<string, string>): Promise<unknown> =>
     ipcRenderer.invoke('fd:set-global-hotkeys', bindings),
   openExternal: (url: string): void => ipcRenderer.send('fd:open-external', url),
+  openLegal: (file: string): Promise<unknown> => ipcRenderer.invoke('fd:open-legal', file),
   onFocusFlight: (listener: (flightId: unknown) => void): (() => void) => {
     const handler = (_event: unknown, flightId: unknown) => listener(flightId);
     ipcRenderer.on('fd:focus-flight', handler);

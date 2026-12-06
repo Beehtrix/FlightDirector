@@ -3634,6 +3634,11 @@ body,
 
 /* ---- Dialogs ---- */
 
+/* Settings, About has several groups on one page: space them apart. */
+#settings-about h3:not(:first-child) {
+  margin-top: 20px;
+}
+
 .settings h3 {
   margin: 0 0 8px;
   color: var(--text-3);

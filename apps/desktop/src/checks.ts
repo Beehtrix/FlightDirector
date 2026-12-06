@@ -1,9 +1,11 @@
 // Checks on values the page sends to Electron main. They do not import electron, so they can be
 // unit tested.
+import { DONATE_URL, LEGAL_FILES } from '@fd/shared';
 
 /**
- * The URL to open in the user's browser, or null. Only https://github.com links, so a page can
- * never make the app open an arbitrary program or file.
+ * The URL to open in the user's browser, or null. Only https://github.com links, plus the one
+ * fixed donation link matched exactly, so a page can never make the app open an arbitrary
+ * program, file, or site.
  */
 export function allowedExternalUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -13,7 +15,16 @@ export function allowedExternalUrl(raw: unknown): string | null {
   } catch {
     return null;
   }
+  if (url.href === DONATE_URL) return url.href;
   return url.protocol === 'https:' && url.hostname === 'github.com' ? url.href : null;
+}
+
+/**
+ * The file name in the install folder for a legal file the page asks to open (Settings, About),
+ * or null. The page names one of two fixed files, never a path.
+ */
+export function legalFileName(raw: unknown): string | null {
+  return raw === 'licence' || raw === 'notices' ? LEGAL_FILES[raw] : null;
 }
 
 /**

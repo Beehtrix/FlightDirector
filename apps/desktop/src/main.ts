@@ -9,6 +9,7 @@ import {
   devProfileFolder,
   fromWindow,
   isPopoutId,
+  legalFileName,
   mayGetConnection,
   shouldReloadAfterCrash,
   stopQuestion,
@@ -234,6 +235,20 @@ app
     // The logs folder, from Settings. Main builds the path; the page never sends one.
     ipcMain.on('fd:open-logs', (event) => {
       if (fromWindow(event, win.webContents)) void shell.openPath(logsDir);
+    });
+    // The licence or the third-party notices, from Settings, About. The page names one of two
+    // fixed files; main opens it from its own app folder, where pnpm package puts them, and only
+    // if it is there (a dev build has neither). Resolves to whether it opened.
+    ipcMain.handle('fd:open-legal', async (event, raw: unknown) => {
+      const name = legalFileName(raw);
+      if (!fromWindow(event, win.webContents) || !name) return false;
+      const file = path.join(app.getAppPath(), name);
+      const isFile = await stat(file).then(
+        (s) => s.isFile(),
+        () => false,
+      );
+      if (!isFile) return false;
+      return (await shell.openPath(file)) === '';
     });
     // A flight's folder in Explorer. The page sends a flight id, never a path: main opens only
     // the folder the daemon reports for that flight.

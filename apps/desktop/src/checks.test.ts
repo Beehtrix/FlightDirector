@@ -1,3 +1,4 @@
+import { DONATE_URL } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   allowedExternalUrl,
@@ -7,6 +8,7 @@ import {
   devUiUrl,
   fromWindow,
   isPopoutId,
+  legalFileName,
   MAX_CRASH_RELOADS,
   MAX_POPOUTS,
   mayGetConnection,
@@ -71,6 +73,18 @@ describe('allowedExternalUrl', () => {
     expect(allowedExternalUrl('https://github.com/a/b')).toBe('https://github.com/a/b');
   });
 
+  it('allows the one donation link, exactly', () => {
+    expect(allowedExternalUrl(DONATE_URL)).toBe(DONATE_URL);
+    for (const raw of [
+      `${DONATE_URL}/other`,
+      `${DONATE_URL}?x=1`,
+      'https://buymeacoffee.com/someone-else',
+      DONATE_URL.replace('https:', 'http:'),
+    ]) {
+      expect(allowedExternalUrl(raw)).toBeNull();
+    }
+  });
+
   it('refuses everything else', () => {
     for (const raw of [
       'http://github.com/a',
@@ -87,6 +101,19 @@ describe('allowedExternalUrl', () => {
       { href: 'https://github.com/a' },
     ]) {
       expect(allowedExternalUrl(raw)).toBeNull();
+    }
+  });
+});
+
+describe('legalFileName', () => {
+  it('names the two fixed files', () => {
+    expect(legalFileName('licence')).toBe('LICENSE.md');
+    expect(legalFileName('notices')).toBe('THIRD-PARTY-NOTICES.txt');
+  });
+
+  it('refuses anything else, including paths and other keys', () => {
+    for (const raw of ['LICENSE.md', '../LICENSE.md', 'toString', 'constructor', '', null, 1, {}]) {
+      expect(legalFileName(raw)).toBeNull();
     }
   });
 });

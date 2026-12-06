@@ -27,8 +27,10 @@ export interface FdApi {
   setHouston(state: unknown): void;
   /** How many file tabs have unsaved edits, so Quit and Update can ask before dropping them. */
   setUnsaved(count: number): void;
-  /** Open a GitHub https link in the default browser; anything else is ignored. */
+  /** Open a GitHub https link (or the fixed donation link) in the default browser; anything else is ignored. */
   openExternal(url: string): void;
+  /** Open LICENSE.md ('licence') or THIRD-PARTY-NOTICES.txt ('notices') from the install folder; resolves to whether it opened. */
+  openLegal(file: string): Promise<unknown>;
   /**
    * Register the global hotkeys (action to binding). Resolves to the actions another app
    * already holds, which are not active.

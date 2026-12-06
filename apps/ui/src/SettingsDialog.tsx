@@ -1,8 +1,13 @@
 import {
+  CHANGELOG_URL,
   DEFAULT_MEMBER_CAP,
+  DONATE_URL,
   type LaunchWorktree,
+  type LegalFile,
   MAX_MEMBER_CAP,
+  SECURITY_URL,
   type Settings,
+  SPONSOR_URL,
   TERMINAL_FONT_SIZE,
   terminalFontSize,
   UpdateStatus,
@@ -23,7 +28,7 @@ type MissionDefaults = NonNullable<Settings['missionDefaults']>;
 
 /**
  * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
- * defaults, logs, and the hotkeys.
+ * defaults, logs, the hotkeys, and About (licence, notices, support, donations).
  */
 /** Settings' sections, in order, for the contents row at its top. */
 const SETTINGS_SECTIONS = [
@@ -34,6 +39,7 @@ const SETTINGS_SECTIONS = [
   { id: 'missions', label: 'Missions' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs' },
+  { id: 'about', label: 'About' },
 ] as const;
 
 type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
@@ -371,7 +377,7 @@ export function SettingsDialog({
               <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
-            <div className="settings-brand" hidden={page !== 'updates'}>
+            <div className="settings-brand" hidden={page !== 'updates' && page !== 'about'}>
               <img src={markUrl} alt="" />
               <div>
                 <div className="wordmark">FLIGHT DIRECTOR</div>
@@ -454,9 +460,98 @@ export function SettingsDialog({
                 )}
               </div>
             </section>
+
+            <section id="settings-about" role="tabpanel" hidden={page !== 'about'}>
+              <AboutPage />
+            </section>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Settings, About: what the licence allows, the licence and notices files from the install
+ * folder, and links to the changelog, support, security, and donations (#274).
+ */
+export function AboutPage() {
+  const [note, setNote] = useState<string | null>(null);
+  const open = async (file: LegalFile) => {
+    const opened = await window.fd.openLegal(file).catch(() => false);
+    setNote(opened === true ? null : 'These files are in the installed app only.');
+  };
+  return (
+    <>
+      <h3>About</h3>
+      <p className="muted">
+        FlightDirector is source-available under the PolyForm Strict License, with added
+        permissions: use it as a tool for any work, commercial included. You may not share builds,
+        change or build on it, or put it in another product.
+      </p>
+      <div className="row">
+        <button
+          type="button"
+          title="Open LICENSE.md from the install folder"
+          onClick={() => void open('licence')}
+        >
+          Licence
+        </button>
+        <button
+          type="button"
+          title="Open THIRD-PARTY-NOTICES.txt: the licences of the software FlightDirector ships with"
+          onClick={() => void open('notices')}
+        >
+          Third-party notices
+        </button>
+        <button
+          type="button"
+          title="Open CHANGELOG.md on GitHub: what changed in each version"
+          onClick={() => window.fd.openExternal(CHANGELOG_URL)}
+        >
+          Changelog
+        </button>
+      </div>
+      {note && (
+        <p className="muted" role="status">
+          {note}
+        </p>
+      )}
+      <h3>Help and security</h3>
+      <div className="row">
+        <button
+          type="button"
+          title="Open SUPPORT.md on GitHub: where to ask a question or report a bug"
+          onClick={() => window.fd.openExternal(SUPPORT_URL)}
+        >
+          Support page
+        </button>
+        <button
+          type="button"
+          title="Open SECURITY.md on GitHub: how to report a security problem privately"
+          onClick={() => window.fd.openExternal(SECURITY_URL)}
+        >
+          Report a security problem
+        </button>
+      </div>
+      <h3>Support the project</h3>
+      <p className="muted">FlightDirector is free and funded by donations.</p>
+      <div className="row">
+        <button
+          type="button"
+          title="Open GitHub Sponsors in your browser"
+          onClick={() => window.fd.openExternal(SPONSOR_URL)}
+        >
+          GitHub Sponsors
+        </button>
+        <button
+          type="button"
+          title="Open Buy Me a Coffee in your browser"
+          onClick={() => window.fd.openExternal(DONATE_URL)}
+        >
+          Buy Me a Coffee
+        </button>
+      </div>
+    </>
   );
 }
