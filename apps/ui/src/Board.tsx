@@ -65,6 +65,7 @@ import {
   openDiff,
   openFile,
   openMission,
+  openReview,
   placeFlight,
   removeFlightPanels,
   replaceFlightPanel,
@@ -1361,6 +1362,17 @@ export function Board({
                     onPin={setPinnedFlight}
                     git={git}
                     onOpenDiff={onOpenDiff}
+                    onReview={(flightId, which) => {
+                      const f = flights.find((x) => x.id === flightId);
+                      if (api && f) {
+                        openReview(
+                          api,
+                          flightId,
+                          which,
+                          `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
+                        );
+                      }
+                    }}
                     onOpenFile={onOpenFile}
                   />
                 )}

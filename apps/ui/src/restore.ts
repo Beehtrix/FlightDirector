@@ -2,11 +2,10 @@ import type { DockLayout, FlightId, FlightInfo } from '@fd/shared';
 import type { DockviewApi, GroupviewPanelState, SerializedDockview } from 'dockview-react';
 import {
   applyPreset,
-  DIFF,
   EMPTY,
   emptyPanelId,
-  FILE,
   FLIGHT,
+  FLIGHT_TABS,
   type FlightParams,
   fillEmptyTiles,
   MISSION,
@@ -168,8 +167,7 @@ export function saveLayout(api: DockviewApi): DockLayout {
 /** A diff or file tab, which belongs to the flight named in its params. */
 function isFlightTab(state: GroupviewPanelState): boolean {
   return (
-    (state.contentComponent === DIFF || state.contentComponent === FILE) &&
-    typeof state.params?.flightId === 'string'
+    FLIGHT_TABS.has(state.contentComponent ?? '') && typeof state.params?.flightId === 'string'
   );
 }
 

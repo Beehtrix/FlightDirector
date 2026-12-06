@@ -27,7 +27,7 @@ export interface GitApi {
   ): Promise<import('@fd/shared').SaveFileResponse>;
 }
 
-const KIND_LETTER: Record<ChangeKind, string> = {
+export const KIND_LETTER: Record<ChangeKind, string> = {
   added: 'A',
   modified: 'M',
   deleted: 'D',
@@ -50,10 +50,13 @@ export function GitPanel({
   flightId,
   git,
   onOpenDiff,
+  onReview,
 }: {
   flightId: string | null;
   git: GitApi;
   onOpenDiff: OpenDiff;
+  /** Every diff of the working tree changes or the branch changes in one tab (#262). */
+  onReview?: (flightId: string, which: 'changes' | 'branch') => void;
 }) {
   const tick = useLiveTick(flightId);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -114,6 +117,16 @@ export function GitPanel({
         {status.staged.length === 0 && status.unstaged.length === 0 && (
           <p className="git-note">No changes.</p>
         )}
+        {onReview && status.staged.length + status.unstaged.length > 0 && (
+          <button
+            type="button"
+            className="link-button review-all"
+            title="Every changed file's diff in one tab, to read top to bottom"
+            onClick={() => onReview(flightId, 'changes')}
+          >
+            Review all
+          </button>
+        )}
         {status.staged.length > 0 && (
           <FileList
             title="Staged"
@@ -141,6 +154,16 @@ export function GitPanel({
           <summary title="Every file this branch changed since it left its base, committed changes only">
             Branch changes <span className="count">{totals.branchFiles}</span>
           </summary>
+          {onReview && (
+            <button
+              type="button"
+              className="link-button review-all"
+              title="Every file the branch changed, each diff in one tab, to read top to bottom"
+              onClick={() => onReview(flightId, 'branch')}
+            >
+              Review all
+            </button>
+          )}
           <FileList
             title={`Since ${base}`}
             files={branchFiles}

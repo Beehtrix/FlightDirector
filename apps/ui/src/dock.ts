@@ -18,6 +18,10 @@ export const DIFF = 'diff';
 export const FILE = 'file';
 /** A mission view tile (docs/SPEC.md, Flight Director, step 5). */
 export const MISSION = 'mission';
+/** Every diff of a flight's working tree or branch in one tab (#262). */
+export const REVIEW = 'review';
+/** The tabs that belong to a flight by its id in their params: they follow it and close with it. */
+export const FLIGHT_TABS: ReadonlySet<string> = new Set([DIFF, FILE, REVIEW]);
 export const FLIGHT_MIME = 'application/x-fd-flight';
 
 export interface FlightParams {
@@ -64,7 +68,7 @@ export function replaceFlightPanel(api: DockviewApi, oldId: string, flight: Flig
   for (const panel of api.panels) {
     const params = panel.params as { flightId?: unknown } | undefined;
     const component = panel.api.component;
-    if ((component === DIFF || component === FILE) && params?.flightId === oldId) {
+    if (FLIGHT_TABS.has(component) && params?.flightId === oldId) {
       panel.api.updateParameters({ ...params, flightId: flight.id });
     }
   }
@@ -274,7 +278,7 @@ export function placeFlight(api: DockviewApi, flight: FlightInfo, group: Dockvie
 }
 
 /** File and diff tabs share a tile of their own, never a flight's (#258). */
-const EDITOR_TABS: ReadonlySet<string> = new Set([FILE, DIFF]);
+const EDITOR_TABS = FLIGHT_TABS;
 
 /**
  * Open a read-only diff as a tab in the editor tile (see openTile), or focus it if it is already
@@ -321,6 +325,19 @@ export function openMission(
   if (!column) panel.group.api.setSize({ width: missionColumnWidth(api) });
   // The new view is its column's tab in front; the tile the user was in keeps the keyboard.
   if (inactive && before && before.group !== panel.group) before.api.setActive();
+}
+
+/**
+ * Open the Review tab of a flight's working tree changes or branch changes (#262) in the editor
+ * tile, or focus it if it is open.
+ */
+export function openReview(
+  api: DockviewApi,
+  flightId: string,
+  which: 'changes' | 'branch',
+  title: string,
+): void {
+  openTile(api, REVIEW, `${flightId}:${which}`, title, { flightId, which }, EDITOR_TABS);
 }
 
 /** Open a file editor as a tab in the editor tile (see openTile), or focus it if it is open. */
@@ -428,4 +445,4 @@ export function fillEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[])
  */
 export const sideTile = (views: readonly string[]): boolean =>
   views.length > 0 &&
-  views.every((v) => [MISSION, FILE, DIFF].some((kind) => v.startsWith(`${kind}:`)));
+  views.every((v) => [MISSION, ...FLIGHT_TABS].some((kind) => v.startsWith(`${kind}:`)));

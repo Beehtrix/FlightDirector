@@ -46,6 +46,7 @@ export function SidePanel({
   onOpenFile,
   pinned,
   onPin,
+  onReview,
 }: {
   state: GitPanelState;
   onChange: (next: GitPanelState) => void;
@@ -54,6 +55,7 @@ export function SidePanel({
   pinned: boolean;
   /** Pin the panel to a flight, or with null follow the focused flight again. */
   onPin: (flightId: string | null) => void;
+  onReview: (flightId: string, which: 'changes' | 'branch') => void;
   git: GitApi;
   onOpenDiff: OpenDiff;
   onOpenFile: OpenFile;
@@ -188,7 +190,13 @@ export function SidePanel({
           <FilesPanel flightId={flightId} git={git} onOpenFile={onOpenFile} />
         ) : (
           // Keyed by flight, so another flight's repo never shows while this one's loads.
-          <GitPanel key={flightId} flightId={flightId} git={git} onOpenDiff={onOpenDiff} />
+          <GitPanel
+            key={flightId}
+            flightId={flightId}
+            git={git}
+            onOpenDiff={onOpenDiff}
+            onReview={onReview}
+          />
         )}
       </div>
     </aside>

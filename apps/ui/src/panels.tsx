@@ -28,6 +28,7 @@ import {
   FLIGHT_MIME,
   type FlightParams,
   MISSION,
+  REVIEW,
   showFlight,
 } from './dock';
 import type { FileParams } from './FilePanel';
@@ -36,6 +37,7 @@ import { rankFlights } from './fuzzy';
 import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
 import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
+import type { ReviewParams } from './ReviewPanel';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
@@ -43,6 +45,7 @@ import { Tile } from './Tile';
 // Monaco is large, so the diff view loads the first time a diff opens.
 const LazyDiffPanel = lazy(() => import('./DiffPanel'));
 const LazyFilePanel = lazy(() => import('./FilePanel'));
+const LazyReviewPanel = lazy(() => import('./ReviewPanel'));
 
 /** Whether a panel's tab is shown, kept current as tabs and groups change. */
 function useVisible(api: IDockviewPanelProps['api']): boolean {
@@ -80,6 +83,17 @@ function DiffTile({ api, params }: IDockviewPanelProps<DiffParams>) {
   return (
     <Suspense fallback={<p className="git-note">Loading the diff view...</p>}>
       <LazyDiffPanel git={git} params={params} visible={visible} onEdit={onEdit} />
+    </Suspense>
+  );
+}
+
+function ReviewTile({ api, params }: IDockviewPanelProps<ReviewParams>) {
+  const git = useContext(GitContext);
+  const visible = useVisible(api);
+  if (!git) return null;
+  return (
+    <Suspense fallback={<p className="git-note">Loading the review...</p>}>
+      <LazyReviewPanel git={git} params={params} visible={visible} />
     </Suspense>
   );
 }
@@ -292,6 +306,7 @@ export const components = {
   [DIFF]: DiffTile,
   [FILE]: FileTile,
   [MISSION]: MissionTile,
+  [REVIEW]: ReviewTile,
 };
 
 /** Let a flight dragged from the list be dropped on the board. */
