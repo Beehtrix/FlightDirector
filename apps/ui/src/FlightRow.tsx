@@ -43,6 +43,8 @@ export interface RowHandlers {
   onStop: (flight: FlightInfo) => void;
   /** Stop a finished flight and close it, with Undo, once it has exited (#247). */
   onStopClose: (flight: FlightInfo) => void;
+  /** Let the user pick the tile to show the flight in (#260). */
+  onPlace: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
@@ -348,7 +350,7 @@ function useFlightActions(
   flight: FlightInfo,
   api: DockviewApi | null,
   client: DaemonClient,
-  { onRemoveWorktree, onStop, onStopClose, onResume, onRestart, onClose }: RowHandlers,
+  { onRemoveWorktree, onStop, onStopClose, onPlace, onResume, onRestart, onClose }: RowHandlers,
 ) {
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
@@ -374,6 +376,8 @@ function useFlightActions(
         return client.sendPrompt(flight.id);
       case 'popOut':
         return popOut(api, flight);
+      case 'place':
+        return onPlace(flight);
       case 'rename':
         return setRenaming(true);
       case 'mute':

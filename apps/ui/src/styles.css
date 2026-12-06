@@ -4016,3 +4016,55 @@ body,
 .plan-ready button:hover {
   background: var(--fd-primary-hover);
 }
+
+/* Show in tile... (#260): each tile numbered over a dimmed board, to click or press its number. */
+.tile-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.tile-picker-tip {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  padding: 6px 12px;
+  transform: translateX(-50%);
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.tile-picker-tile {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.tile-picker-tile:hover,
+.tile-picker-tile:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--text-2);
+  outline: none;
+}
+
+.tile-picker-number {
+  min-width: 56px;
+  padding: 6px 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 28px;
+  font-weight: 600;
+}

@@ -13,6 +13,7 @@ import {
   openDiff,
   openFile,
   openMission,
+  placeFlight,
   removeFlightPanels,
   replaceFlightPanel,
   showFlight,
@@ -488,5 +489,35 @@ describe('openFile and openDiff', () => {
     openFile(api, 'a:z.ts', 'z.ts', { flightId: 'a', path: 'z.ts' });
     expect(fake.groups).toHaveLength(2);
     expect(fake.groups[1]?.panels.map((p) => p.api.component)).toEqual([FILE, DIFF, FILE]);
+  });
+});
+
+describe('placeFlight (#260)', () => {
+  it("puts a hidden flight in the picked tile in place of that tile's flight", () => {
+    const { api, fake } = fakeDock();
+    const [a, b, c] = [flight('a'), flight('b'), flight('c')];
+    showFlight(api, a);
+    showFlight(api, b, { group: undefined, position: 'right' });
+    const target = fake.groups[1];
+    placeFlight(api, c, target as never);
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`], [`${FLIGHT}:c`]]);
+    expect(fake.activePanel?.id).toBe('c');
+  });
+
+  it('leaves an empty tile where a shown flight came from', () => {
+    const { api, fake } = fakeDock();
+    const [a, b] = [flight('a'), flight('b')];
+    showFlight(api, a);
+    showFlight(api, b, { group: undefined, position: 'right' });
+    placeFlight(api, a, fake.groups[1] as never);
+    expect(components(fake)).toEqual([[`${EMPTY}:${EMPTY}`], [`${FLIGHT}:a`]]);
+  });
+
+  it('only shows a flight already in the picked tile', () => {
+    const { api, fake } = fakeDock();
+    const a = flight('a');
+    showFlight(api, a);
+    placeFlight(api, a, fake.groups[0] as never);
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`]]);
   });
 });

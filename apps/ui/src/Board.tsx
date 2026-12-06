@@ -62,6 +62,7 @@ import {
   openDiff,
   openFile,
   openMission,
+  placeFlight,
   removeFlightPanels,
   replaceFlightPanel,
   showFlight,
@@ -126,6 +127,7 @@ import {
   confirmReconnectUnsaved,
   useBoard,
 } from './store';
+import { TilePicker } from './TilePicker';
 import { useSelection } from './useSelection';
 import { removeWorktreeAsked } from './worktreeRemoval';
 
@@ -251,6 +253,12 @@ export function Board({
   const [launchFolder, setLaunchFolder] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [listView, setListView] = useState(false);
+  // Show in tile...: the flight waiting for the user to pick its tile (#260).
+  const [placing, setPlacing] = useState<FlightInfo | null>(null);
+  const startPlacing = (flight: FlightInfo) => {
+    setListView(false);
+    setPlacing(flight);
+  };
   const boardHidden = useBoardHidden();
   const [addError, setAddError] = useState<string | null>(null);
   // The Undo line after a Close, and what a row's action could not do (ListFoot, #207).
@@ -676,6 +684,7 @@ export function Board({
       onRemoveWorktree={onRemoveWorktree}
       onStop={onStop}
       onStopClose={onStopClose}
+      onPlace={startPlacing}
       onResume={onResumeExited}
       onRestart={onRestartExited}
       onClose={onCloseFlight}
@@ -1225,6 +1234,7 @@ export function Board({
                       onRemoveWorktree={onRemoveWorktree}
                       onStop={onStop}
                       onStopClose={onStopClose}
+                      onPlace={startPlacing}
                       onResume={onResumeExited}
                       onRestart={onRestartExited}
                       onClose={onCloseFlight}
@@ -1257,6 +1267,17 @@ export function Board({
                       </div>
                     </TilesCoveredContext.Provider>
                   </StartContext.Provider>
+                  {placing && api && !listView && (
+                    <TilePicker
+                      api={api}
+                      flight={placing}
+                      onPick={(group) => {
+                        placeFlight(api, placing, group);
+                        setPlacing(null);
+                      }}
+                      onCancel={() => setPlacing(null)}
+                    />
+                  )}
                 </div>
                 {gitPanel.open && (
                   <SidePanel

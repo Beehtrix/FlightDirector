@@ -86,6 +86,7 @@ function List({
       onRemoveWorktree={onRemoveWorktree}
       onStop={onStop}
       onStopClose={() => undefined}
+      onPlace={() => undefined}
       onResume={nothing}
       onRestart={nothing}
       onClose={onClose}

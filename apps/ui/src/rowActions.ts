@@ -11,6 +11,7 @@ export type FlightActionId =
   | 'restart'
   | 'sendPrompt'
   | 'popOut'
+  | 'place'
   | 'rename'
   | 'mute'
   | 'stop'
@@ -86,6 +87,14 @@ export function flightActionGroups(
       label: 'Stop',
       title:
         'End this flight. If it has a conversation, you can resume it from here or after a restart.',
+    });
+  }
+  // Without dragging: the board numbers its tiles and the user picks one (#260).
+  if (!at.popped) {
+    run.push({
+      id: 'place',
+      label: 'Show in tile...',
+      title: 'Pick the tile to show this flight in, by click or number, instead of dragging it',
     });
   }
   if (!at.inMission) {

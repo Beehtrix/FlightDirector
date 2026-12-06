@@ -250,6 +250,29 @@ export function showFlight(
   }
 }
 
+/**
+ * Put a flight in the tile the user picked, without dragging (Show in tile..., #260): in place of
+ * the flights that tile showed, which go back to the flight list. A tile the flight leaves keeps
+ * its shape with an empty panel, and the picked tile keeps its other tabs.
+ */
+export function placeFlight(api: DockviewApi, flight: FlightInfo, group: DockviewGroupPanel): void {
+  const existing = api.getPanel(flight.id);
+  if (existing?.group === group) {
+    existing.api.setActive();
+    return;
+  }
+  const displaced = group.panels.filter((p) => p.api.component === FLIGHT);
+  if (existing && existing.group.panels.length === 1) {
+    api.addPanel({
+      ...emptyPanelOptions(),
+      position: { referenceGroup: existing.group, direction: 'within' },
+    });
+  }
+  showFlight(api, flight, { group, position: 'center' });
+  for (const panel of displaced) api.removePanel(panel);
+  api.getPanel(flight.id)?.api.setActive();
+}
+
 /** File and diff tabs share a tile of their own, never a flight's (#258). */
 const EDITOR_TABS: ReadonlySet<string> = new Set([FILE, DIFF]);
 

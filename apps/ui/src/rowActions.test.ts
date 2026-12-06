@@ -43,7 +43,7 @@ const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((a) => a.id)
 describe('flightActionGroups', () => {
   it('gives a running flight Pop out, then Rename and Mute, with Stop last', () => {
     expect(ids(flightActionGroups(flight({ status: 'working' }), loose))).toEqual([
-      ['popOut'],
+      ['popOut', 'place'],
       ['rename', 'mute'],
       ['stop'],
     ]);
@@ -79,17 +79,24 @@ describe('flightActionGroups', () => {
 
   it('offers Send first prompt only while hooks are missing and the prompt waits', () => {
     const waiting = flight({ hooksMissing: true, promptPending: true });
-    expect(ids(flightActionGroups(waiting, loose))[0]).toEqual(['sendPrompt', 'popOut']);
+    expect(ids(flightActionGroups(waiting, loose))[0]).toEqual(['sendPrompt', 'popOut', 'place']);
     const curl = flight({ sessionStartMissing: true, promptPending: true });
-    expect(ids(flightActionGroups(curl, loose))[0]).toEqual(['sendPrompt', 'popOut']);
-    expect(ids(flightActionGroups(flight({ promptPending: true }), loose))[0]).toEqual(['popOut']);
+    expect(ids(flightActionGroups(curl, loose))[0]).toEqual(['sendPrompt', 'popOut', 'place']);
+    expect(ids(flightActionGroups(flight({ promptPending: true }), loose))[0]).toEqual([
+      'popOut',
+      'place',
+    ]);
   });
 
   it('gives an exited flight Resume with a conversation, Start again without, and Close last', () => {
     const resumable = flight({ exit, hasConversation: true, sessionId: 's1' });
-    expect(ids(flightActionGroups(resumable, loose))).toEqual([['resume'], ['rename'], ['close']]);
+    expect(ids(flightActionGroups(resumable, loose))).toEqual([
+      ['resume', 'place'],
+      ['rename'],
+      ['close'],
+    ]);
     expect(ids(flightActionGroups(flight({ exit }), loose))).toEqual([
-      ['restart'],
+      ['restart', 'place'],
       ['rename'],
       ['close'],
     ]);
@@ -99,13 +106,20 @@ describe('flightActionGroups', () => {
     const exited = flight({ exit, worktree });
     expect(ids(flightActionGroups(exited, loose)).at(-1)).toEqual(['close', 'removeWorktree']);
     const removed = flight({ exit, worktree, worktreeRemoved: true });
-    expect(ids(flightActionGroups(removed, loose))).toEqual([['rename'], ['close']]);
+    expect(ids(flightActionGroups(removed, loose))).toEqual([['place'], ['rename'], ['close']]);
   });
 
   it("keeps a mission flight's name", () => {
     const at = { popped: false, inMission: true };
-    expect(ids(flightActionGroups(flight(), at))).toEqual([['popOut'], ['mute'], ['stop']]);
-    expect(ids(flightActionGroups(flight({ exit }), at))).toEqual([['restart'], ['close']]);
+    expect(ids(flightActionGroups(flight(), at))).toEqual([
+      ['popOut', 'place'],
+      ['mute'],
+      ['stop'],
+    ]);
+    expect(ids(flightActionGroups(flight({ exit }), at))).toEqual([
+      ['restart', 'place'],
+      ['close'],
+    ]);
   });
 });
 
