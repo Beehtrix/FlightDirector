@@ -14,6 +14,7 @@ import type {
 import { create } from 'zustand';
 import type { DaemonError } from './daemonError';
 import type { CloseState } from './pendingClose';
+import type { FlightActionId } from './rowActions';
 
 interface BoardState extends CloseState {
   /**
@@ -51,6 +52,8 @@ interface BoardState extends CloseState {
   permissions: PermissionCard[];
   /** Cards that timed out while their flight still waits, so the board says to answer in the tile (#249). */
   expiredPermissions: PermissionCard[];
+  /** A flight action the command palette asked for, run by that flight's sidebar row (#251). */
+  rowRequest: { flightId: string; action: FlightActionId } | null;
   /** Mission logs read so far, by mission id; live lines are added as they are written. */
   missionLogs: Record<string, MissionLogEntry[]>;
   /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
@@ -81,6 +84,7 @@ export const useBoard = create<BoardState>()(() => ({
   missionsKnown: false,
   permissions: [],
   expiredPermissions: [],
+  rowRequest: null,
   missionLogs: {},
   disconnected: false,
   daemonError: null,

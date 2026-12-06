@@ -3,6 +3,8 @@ import {
   type DiffSpec,
   type FlightInfo,
   type GitPanelState,
+  HOTKEY_LABELS,
+  type HotkeyAction,
   type LayoutsState,
   type MissionPlan,
   resolveHotkeys,
@@ -40,6 +42,7 @@ import {
 } from './boardHooks';
 import { ConstellationHead } from './ConstellationHead';
 import type { DaemonClient } from './client';
+import type { Command } from './commands';
 import {
   conflictNote,
   mergeLog,
@@ -113,7 +116,7 @@ import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
-import { finished } from './rowActions';
+import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
@@ -388,24 +391,26 @@ export function Board({
     listKeys.focus();
   });
 
+  // Every in-app hotkey's action, for its key and for the command palette (#251).
+  const appActions: Partial<Record<HotkeyAction, () => void>> = {
+    switcher: () => setSwitcherOpen(true),
+    listView: () => setListView((v) => !v),
+    launch: () => openLaunch('flights'),
+    mission: () => openLaunch('mission'),
+    help: () => setHelp({}),
+    gitPanel: togglePanel,
+    filesPanel: () => showView('files'),
+    sidebar: () => toggleSidebar(),
+    flightList: focusFlightList,
+    // The closes waiting on Undo are sent only once the quit is confirmed (onFlushCloses).
+    quit: () => window.fd.quit(),
+    preset1: () => preset(1),
+    preset2: () => preset(2),
+    preset4: () => preset(4),
+    preset8: () => preset(8),
+  };
   useInAppHotkeys(
-    {
-      switcher: () => setSwitcherOpen(true),
-      listView: () => setListView((v) => !v),
-      launch: () => openLaunch('flights'),
-      mission: () => openLaunch('mission'),
-      help: () => setHelp({}),
-      gitPanel: togglePanel,
-      filesPanel: () => showView('files'),
-      sidebar: () => toggleSidebar(),
-      flightList: focusFlightList,
-      // The closes waiting on Undo are sent only once the quit is confirmed (onFlushCloses).
-      quit: () => window.fd.quit(),
-      preset1: () => preset(1),
-      preset2: () => preset(2),
-      preset4: () => preset(4),
-      preset8: () => preset(8),
-    },
+    appActions,
     launchOpen || settingsOpen || hotkeysOpen || switcherOpen || help !== null,
   );
 
@@ -700,6 +705,61 @@ export function Board({
   );
   // Close several exited flights at once, with one Undo for all of them.
   const clearExited = () => closeAll(exited);
+
+  // The command palette (">" in the switcher, #251): the app's hotkey actions with their keys, a
+  // few more, and each listed flight's own actions, which run on its row so they ask the same.
+  const runOnRow = (flight: FlightInfo, action: FlightActionId) => {
+    if (sidebar.collapsed) toggleSidebar();
+    useBoard.setState({ rowRequest: { flightId: flight.id, action } });
+  };
+  const PALETTE: readonly HotkeyAction[] = [
+    'launch',
+    'mission',
+    'preset1',
+    'preset2',
+    'preset4',
+    'preset8',
+    'listView',
+    'gitPanel',
+    'filesPanel',
+    'sidebar',
+    'flightList',
+    'help',
+    'quit',
+  ];
+  const commands: Command[] = [
+    ...PALETTE.flatMap((id) => {
+      const run = appActions[id];
+      return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
+    }),
+    { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen(true) },
+    { id: 'app:hotkeys', label: 'Change hotkeys', run: () => setHotkeysOpen(true) },
+    ...(finishedFlights.length > 0
+      ? [
+          {
+            id: 'app:clearFinished',
+            label: `Clear finished (${finishedFlights.length})`,
+            run: () => setAskingFinished(true),
+          },
+        ]
+      : []),
+    ...(exited.length > 0
+      ? [{ id: 'app:clearExited', label: `Clear exited (${exited.length})`, run: clearExited }]
+      : []),
+    ...rowFlights(rows).flatMap((id) => {
+      const flight = flights.find((f) => f.id === id);
+      if (!flight) return [];
+      const inMission = missions.some((m) => m.id === flight.constellation?.id);
+      const popped = poppedOut.includes(flight.id);
+      return flightActionGroups(flight, { popped, inMission })
+        .flat()
+        .map((a) => ({
+          id: `flight:${flight.id}:${a.id}`,
+          label: `${a.label.replace(/\.\.\.$/, '')}: ${flightLabel(flight)}`,
+          run: () => runOnRow(flight, a.id),
+        }));
+    }),
+  ];
   // The selection bar's actions, each for the selected flights it is valid for.
   const runBulk = (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => {
     if (id === 'stop') {
@@ -1335,6 +1395,7 @@ export function Board({
               )}
               {switcherOpen && (
                 <Switcher
+                  commands={commands}
                   onClose={() => setSwitcherOpen(false)}
                   onPick={(flight) => revealFlight(api, flight)}
                 />

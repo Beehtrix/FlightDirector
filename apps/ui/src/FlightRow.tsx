@@ -99,6 +99,16 @@ export function FlightRow({
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const rowButton = useRef<HTMLButtonElement>(null);
   const actions = useFlightActions(flight, api, client, handlers);
+  // An action picked in the command palette (#251) runs here, on the row, so it asks the same
+  // question in place as from the row's menu.
+  const request = useBoard((s) => s.rowRequest);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per request
+  useEffect(() => {
+    if (request?.flightId !== flight.id) return;
+    useBoard.setState({ rowRequest: null });
+    rowButton.current?.focus();
+    actions.run(request.action);
+  }, [request]);
   const menu = useMenu();
   // The buttons show, and take clicks, only once the pointer has rested on the row: a quick click
   // to show the flight never lands on a button it could not see yet.

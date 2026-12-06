@@ -331,7 +331,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 message when one is blocked. Tick flights and write one prompt above the table to
                 send it to each one that is idle or done.
               </li>
-              <li>The switcher finds a flight by typing part of its name or folder.</li>
+              <li>
+                The switcher finds a flight by typing part of its name or folder. Type{' '}
+                <code>&gt;</code> first for a command: any of the app's actions, with its hotkey, or
+                a flight's own, such as <strong>Stop: api</strong>.
+              </li>
             </ul>
           </Topic>
 

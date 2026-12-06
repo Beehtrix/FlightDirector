@@ -1,24 +1,36 @@
 import type { FlightInfo } from '@fd/shared';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type Command, commandQuery, rankCommands } from './commands';
 import { useDialogFocus } from './dialogFocus';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
-/** Find a flight by typing part of its folder name or path; Enter jumps to it. */
+/**
+ * Find a flight by typing part of its folder name or path; Enter jumps to it. Typed after ">",
+ * it runs a command instead (#251): an app action, with its hotkey, or a flight's own action.
+ */
 export function Switcher({
   onPick,
   onClose,
+  commands,
 }: {
   onPick: (flight: FlightInfo) => void;
   onClose: () => void;
+  commands: readonly Command[];
 }) {
   const flights = useBoard((s) => s.flights);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const inCommands = commandQuery(query);
   const results = useMemo(() => rankFlights(flights, query), [flights, query]);
+  const found = useMemo(
+    () => (inCommands === null ? [] : rankCommands(commands, inCommands)),
+    [commands, inCommands],
+  );
+  const count = inCommands === null ? results.length : found.length;
 
   // Focus comes back to where it was (usually a flight's terminal) when the switcher closes
   // without moving to another flight. Then the input takes it, ready to type.
@@ -38,16 +50,25 @@ export function Switcher({
     onPick(flight);
   };
 
+  // After the switcher has closed and handed focus back, so a command that moves focus (a row's
+  // question, a dialog) keeps it.
+  const runCommand = (command: Command | undefined) => {
+    if (!command) return;
+    onClose();
+    requestAnimationFrame(() => command.run());
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setIndex((i) => Math.min(i + 1, Math.max(results.length - 1, 0)));
+      setIndex((i) => Math.min(i + 1, Math.max(count - 1, 0)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      pick(results[index]);
+      if (inCommands === null) pick(results[index]);
+      else runCommand(found[index]);
     }
   };
 
@@ -75,33 +96,54 @@ export function Switcher({
         <input
           ref={input}
           value={query}
-          placeholder="Go to flight..."
-          aria-label="Flight name or folder"
+          placeholder="Go to flight, or type > for a command"
+          aria-label={inCommands === null ? 'Flight name or folder' : 'Command'}
           onChange={(e) => {
             setQuery(e.target.value);
             setIndex(0);
           }}
           onKeyDown={onKeyDown}
         />
-        <ul>
-          {results.map((f, i) => (
-            <li key={f.id}>
-              <button
-                ref={i === index ? selected : undefined}
-                type="button"
-                className={i === index ? 'selected' : ''}
-                onMouseEnter={() => setIndex(i)}
-                onClick={() => pick(f)}
-              >
-                <StatusDot status={f.status} />
-                <span className="name">{flightLabel(f)}</span>
-                <span className="path">{f.cwd}</span>
-                <span className="status">{STATUS_LABEL[f.status]}</span>
-              </button>
-            </li>
-          ))}
-          {results.length === 0 && <li className="none">No flight matches.</li>}
-        </ul>
+        {inCommands !== null && (
+          <ul>
+            {found.map((c, i) => (
+              <li key={c.id}>
+                <button
+                  ref={i === index ? selected : undefined}
+                  type="button"
+                  className={`command ${i === index ? 'selected' : ''}`}
+                  onMouseEnter={() => setIndex(i)}
+                  onClick={() => runCommand(c)}
+                >
+                  <span className="name">{c.label}</span>
+                  {c.hotkey && <kbd className="status">{c.hotkey}</kbd>}
+                </button>
+              </li>
+            ))}
+            {found.length === 0 && <li className="none">No command matches.</li>}
+          </ul>
+        )}
+        {inCommands === null && (
+          <ul>
+            {results.map((f, i) => (
+              <li key={f.id}>
+                <button
+                  ref={i === index ? selected : undefined}
+                  type="button"
+                  className={i === index ? 'selected' : ''}
+                  onMouseEnter={() => setIndex(i)}
+                  onClick={() => pick(f)}
+                >
+                  <StatusDot status={f.status} />
+                  <span className="name">{flightLabel(f)}</span>
+                  <span className="path">{f.cwd}</span>
+                  <span className="status">{STATUS_LABEL[f.status]}</span>
+                </button>
+              </li>
+            ))}
+            {results.length === 0 && <li className="none">No flight matches.</li>}
+          </ul>
+        )}
       </div>
     </div>
   );

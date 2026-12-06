@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Added
 
+- The switcher (`Ctrl+Alt+K`) is also a command palette: type `>` to list the app's actions with their hotkeys, and every flight's own actions ("Stop: api", "Show in tile: docs"), and Enter runs one.
 - **Show in tile...** in a flight's menu puts it in a tile without dragging: the board numbers its tiles, and a click or the tile's number key puts the flight there, in place of what that tile showed.
 - A **Mission** button beside **Launch**, and `Ctrl+Shift+M`, open the Launch dialog on Mission. The empty board now offers + Flight, Launch, and Mission as buttons, each with a line on what it does.
 - When a permission card times out (after about 10 minutes) while its flight still needs you, Waiting on you now says so, with **Go to tile**, instead of the card just disappearing.

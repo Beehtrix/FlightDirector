@@ -236,7 +236,7 @@ interface FlightTemplate {
 | --- | --- |
 | `Ctrl+Alt+F12` (global) | Focus the next flight that needs you |
 | `Ctrl+Alt+Space` (global) | Show or hide FlightDirector |
-| `Ctrl+Alt+K` | Flight switcher (fuzzy search). Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
+| `Ctrl+Alt+K` | Flight switcher (fuzzy search); typed after `>`, a command palette. Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
 | `Ctrl+Alt+B` | Toggle the side panel (Files and Git) |
 | `Ctrl+Alt+E` | Show the Files view |
@@ -248,6 +248,8 @@ interface FlightTemplate {
 | `Ctrl+Shift+M` | New mission (Launch, on Mission) |
 | `F1` | Open the guide (How FlightDirector works) |
 | `Ctrl+Shift+Q` | Quit (stop everything) |
+
+In the switcher, text that starts with `>` lists commands instead of flights (#251): the in-app hotkey actions, each with its key, Settings, Change hotkeys, Clear finished and Clear exited when they apply, and every action of each flight the flight list shows ("Stop: api"). Each word typed is matched on its own. A flight's command runs on its row (showing the list first if it is a rail), so it asks the same question in place as from the row's menu.
 
 Every hotkey can be changed in the Hotkeys dialog (Settings, at the bottom of the sidebar). Bindings use physical key positions, so they work on any keyboard layout, and are saved by the daemon in `settings.json` in `userData`. A binding needs two of Ctrl, Alt, and Shift, or a function key; the dialog refuses one-modifier keys and bindings already in use, and the shared `Binding` schema applies the same rule, so the daemon does not accept or load one that breaks it. While a dialog is open, in-app hotkeys stand down (a preset never rebuilds the board behind Launch), except the guide and Quit. Global hotkeys are registered by Electron main, and the dialog flags any that another app already holds.
 
