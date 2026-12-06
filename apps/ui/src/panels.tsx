@@ -15,6 +15,7 @@ import {
   GitContext,
   MissionContext,
   OpenFileContext,
+  StartContext,
   TilesCoveredContext,
 } from './boardContext';
 import type { DiffParams } from './DiffPanel';
@@ -181,11 +182,34 @@ export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
 export function Watermark() {
   // Programs the daemon did not find when it started; nothing is shown when none is missing.
   const notes = preflightNotes(useBoard((s) => s.missingTools));
+  const start = useContext(StartContext);
   return (
     <div className="board-empty">
       <img src={markUrl} alt="" />
       <span className="wordmark">FLIGHT DIRECTOR</span>
-      <p>No flights yet. Click + Flight to start one in a folder, or Launch for several.</p>
+      <p>No flights yet. Start one:</p>
+      {start && (
+        <ul className="board-start">
+          <li>
+            <button type="button" onClick={start.addFlight}>
+              + Flight
+            </button>
+            <span>Claude in one folder</span>
+          </li>
+          <li>
+            <button type="button" onClick={start.launch}>
+              Launch
+            </button>
+            <span>Several folders at once, or a saved launch</span>
+          </li>
+          <li>
+            <button type="button" onClick={start.mission}>
+              Mission
+            </button>
+            <span>A Flight Director plans a crew on one repo and lands the result</span>
+          </li>
+        </ul>
+      )}
       {notes.length > 0 && (
         <div className="preflight">
           <ul>

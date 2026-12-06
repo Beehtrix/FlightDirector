@@ -466,6 +466,40 @@ body,
   font-size: 22px;
 }
 
+/* The ways to start, each a button with a line on what it does (#244). */
+.board-start {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 13px;
+}
+
+.board-start li {
+  display: contents;
+}
+
+.board-start button {
+  min-width: 96px;
+  padding: 6px 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.board-start button:hover,
+.board-start button:focus-visible {
+  background: var(--surface-3);
+}
+
 /* Programs the daemon did not find at start: a warning, so amber; the optional one stays quiet. */
 .board-empty .preflight {
   max-width: 560px;

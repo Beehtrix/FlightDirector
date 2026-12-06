@@ -185,7 +185,8 @@ export function ListView({
   if (rows.length === 0) {
     return (
       <p className="empty">
-        No flights yet. Click + Flight to start one in a folder, or Launch for several.
+        No flights yet. Click + Flight to start one in a folder, Launch for several, or Mission to
+        have a Flight Director plan and run a crew.
       </p>
     );
   }

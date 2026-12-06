@@ -26,6 +26,7 @@ import {
   GitContext,
   MissionContext,
   OpenFileContext,
+  StartContext,
   TilesCoveredContext,
 } from './boardContext';
 import {
@@ -234,6 +235,12 @@ export function Board({
   const [help, setHelp] = useState<{ topic?: HelpTopic } | null>(null);
   const helpKey = useBoard((s) => resolveHotkeys(s.settings).help);
   const [launchOpen, setLaunchOpen] = useState(false);
+  // Which tab Launch opens on: Mission from the Mission button or hotkey (#244).
+  const [launchKind, setLaunchKind] = useState<'flights' | 'mission'>('flights');
+  const openLaunch = (kind: 'flights' | 'mission') => {
+    setLaunchKind(kind);
+    setLaunchOpen(true);
+  };
   // A folder to fill in when Launch opens from a Recent row.
   const [launchFolder, setLaunchFolder] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -366,7 +373,8 @@ export function Board({
     {
       switcher: () => setSwitcherOpen(true),
       listView: () => setListView((v) => !v),
-      launch: () => setLaunchOpen(true),
+      launch: () => openLaunch('flights'),
+      mission: () => openLaunch('mission'),
       help: () => setHelp({}),
       gitPanel: togglePanel,
       filesPanel: () => showView('files'),
@@ -760,10 +768,17 @@ export function Board({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setLaunchOpen(true)}
+                      onClick={() => openLaunch('flights')}
                       title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
                     >
                       Launch
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openLaunch('mission')}
+                      title={`New mission: a Flight Director plans a crew on one repo, runs it, and lands the result (${hotkeys.mission})`}
+                    >
+                      Mission
                     </button>
                     <button
                       type="button"
@@ -815,7 +830,7 @@ export function Board({
                       onStarted={onFlightStarted}
                       onLaunchIn={(folder) => {
                         setLaunchFolder(folder);
-                        setLaunchOpen(true);
+                        openLaunch('flights');
                       }}
                     />
                     <MissionHistory
@@ -1119,20 +1134,28 @@ export function Board({
                       }}
                     />
                   )}
-                  <TilesCoveredContext.Provider value={listView}>
-                    {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
-                    <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
-                      <DockviewReact
-                        theme={TILE_THEME}
-                        components={components}
-                        defaultTabComponent={FlightTab}
-                        rightHeaderActionsComponent={TileStatus}
-                        watermarkComponent={Watermark}
-                        onReady={onReady}
-                        onDidDrop={onDidDrop}
-                      />
-                    </div>
-                  </TilesCoveredContext.Provider>
+                  <StartContext.Provider
+                    value={{
+                      addFlight: () => void onAddFlight(),
+                      launch: () => openLaunch('flights'),
+                      mission: () => openLaunch('mission'),
+                    }}
+                  >
+                    <TilesCoveredContext.Provider value={listView}>
+                      {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
+                      <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
+                        <DockviewReact
+                          theme={TILE_THEME}
+                          components={components}
+                          defaultTabComponent={FlightTab}
+                          rightHeaderActionsComponent={TileStatus}
+                          watermarkComponent={Watermark}
+                          onReady={onReady}
+                          onDidDrop={onDidDrop}
+                        />
+                      </div>
+                    </TilesCoveredContext.Provider>
+                  </StartContext.Provider>
                 </div>
                 {gitPanel.open && (
                   <SidePanel
@@ -1153,6 +1176,7 @@ export function Board({
                   onHelp={(topic) => setHelp({ topic })}
                   launches={launches}
                   initialFolder={launchFolder}
+                  initialKind={launchKind}
                   onLaunched={onLaunched}
                   onClose={() => {
                     setLaunchOpen(false);

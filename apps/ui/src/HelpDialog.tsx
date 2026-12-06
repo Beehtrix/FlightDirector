@@ -164,7 +164,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
           <Topic id="missions" title="Missions: a Flight Director and its crew">
             <ul>
               <li>
-                In <strong>Launch</strong>, switch to <strong>Mission</strong>, choose a repo, and
+                Click <strong>Mission</strong> beside <strong>Launch</strong> (or press{' '}
+                <code>{hotkeys.mission}</code>; it is also a switch in Launch), choose a repo, and
                 say what you want done. That starts the <strong>Flight Director</strong>: one flight
                 you talk to, which reads the repo and plans a crew of members, one or several, each
                 with a task and the files it owns.

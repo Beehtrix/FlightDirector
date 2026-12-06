@@ -45,6 +45,7 @@ let nextKey = 1;
 export function LaunchDialog({
   launches,
   initialFolder,
+  initialKind,
   onLaunched,
   onHelp,
   onSaveSettings,
@@ -55,6 +56,8 @@ export function LaunchDialog({
   onSaveSettings: (settings: Settings) => Promise<void> | void;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
+  /** Open on Mission, from the Mission button or hotkey (#244). */
+  initialKind?: 'flights' | 'mission';
   onLaunched: (flights: FlightInfo[]) => void;
   /** Open the guide at a topic, over this dialog. */
   onHelp: (topic: HelpTopic) => void;
@@ -141,6 +144,12 @@ export function LaunchDialog({
   useEffect(() => {
     if (initialFolder) addPaths([initialFolder]);
   }, [initialFolder]);
+
+  // Opened from the Mission button: start on a new mission. Only on open.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: openMission and newMission only set state
+  useEffect(() => {
+    if (initialKind === 'mission') openMission(newMission(null));
+  }, [initialKind]);
 
   const addFolders = async () => {
     setError(null);

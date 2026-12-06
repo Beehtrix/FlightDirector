@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- A **Mission** button beside **Launch**, and `Ctrl+Shift+M`, open the Launch dialog on Mission. The empty board now offers + Flight, Launch, and Mission as buttons, each with a line on what it does.
+
 ### Fixed
 
 - Choosing a layout (1, 2, 4, or 8, by button or hotkey) while the list view shows now leaves the list view and shows the tiles. The Layout control also marks the layout the board is in.
