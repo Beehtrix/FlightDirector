@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - Buttons look the same everywhere: one height (a smaller one in rows and toolbars), one corner radius, full-strength labels, and a clear hover, pressed, and focus state. **+ Flight** is the primary action in the sidebar head.
+- Flights to resume after a restart show as a card with each flight's Resume and Dismiss beside its name, and the empty board below no longer says there are no flights.
 
 ## 1.7.1 (2026-12-06)
 

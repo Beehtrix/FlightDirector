@@ -214,11 +214,17 @@ export function Watermark() {
   // Programs the daemon did not find when it started; nothing is shown when none is missing.
   const notes = preflightNotes(useBoard((s) => s.missingTools));
   const start = useContext(StartContext);
+  const resumable = useBoard((s) => s.resumable.length);
   return (
     <div className="board-empty">
       <img src={markUrl} alt="" />
       <span className="wordmark">FLIGHT DIRECTOR</span>
-      <p>No flights yet. Start one:</p>
+      {/* With flights waiting to resume, the board above says so: this does not contradict it. */}
+      <p>
+        {resumable > 0
+          ? 'No flights running. Resume the ones above, or start one:'
+          : 'No flights yet. Start one:'}
+      </p>
       {start && (
         <ul className="board-start">
           <li>
