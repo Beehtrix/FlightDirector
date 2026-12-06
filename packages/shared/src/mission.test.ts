@@ -282,6 +282,13 @@ describe('missions', () => {
       'You own no files outright',
     );
   });
+
+  it('tells a member its worktree has nothing installed, even if its task does not (#227)', () => {
+    const ctx = { name: 'Refund Work', base: 'main', goal: 'g', cap: 6 };
+    const brief = memberBrief(ctx, { name: 'web', task: 'Build the form.', owns: [] });
+    expect(brief).toContain('fresh checkout with nothing installed');
+    expect(brief).toContain('install them first');
+  });
 });
 
 describe('saved missions and mission defaults', () => {

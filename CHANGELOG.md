@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- A mission member is told that its worktree is a fresh checkout with nothing installed, and to install the repo's dependencies first when the repo needs them, even if the Director's task forgot to say so.
+
 ## 1.7.4 (2026-12-06)
 
 ### Changed
