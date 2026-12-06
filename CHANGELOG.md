@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - List view rows are one line again: the flight's name opens it, Stop (or Resume) stays as a button, and every other action, Folder and Copy path included, is in the "more" menu beside it.
+- The mission view opens in its own column at the right of the tiles, and a layout change keeps it there, instead of as a tab over the Flight Director's terminal.
 
 ### Added
 

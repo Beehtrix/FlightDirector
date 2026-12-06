@@ -12,6 +12,7 @@ import {
   MISSION,
   openDiff,
   openFile,
+  openMission,
   removeFlightPanels,
   replaceFlightPanel,
   showFlight,
@@ -163,19 +164,19 @@ describe('applyPreset', () => {
       position: { referenceGroup: group as never, direction: 'within' },
     });
 
-  it('keeps a mission view that was the tab in use, in front of the first tile', () => {
+  it('keeps a mission view that was the tab in use in its own column, still in use (#256)', () => {
     const { api, fake } = fakeDock();
     const a = flight('a');
     showFlight(api, a);
     mission(fake, fake.groups[0]);
     applyPreset(api, 1, [a]);
-    expect(components(fake)).toEqual([[`${FLIGHT}:a`, `${MISSION}:${MISSION}`]]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`], [`${MISSION}:${MISSION}`]]);
     const kept = fake.getPanel(`${MISSION}:m1`);
     expect(kept).toMatchObject({ title: 'Mission: Refunds', params: { missionId: 'm1' } });
     expect(fake.activePanel).toBe(kept);
   });
 
-  it('keeps a mission view behind the flight when a flight was in use', () => {
+  it('keeps a mission view beside the tiles when a flight was in use, which stays in use', () => {
     const { api, fake } = fakeDock();
     const [a, b] = [flight('a'), flight('b')];
     showFlight(api, a);
@@ -183,10 +184,11 @@ describe('applyPreset', () => {
     showFlight(api, b, { group: undefined, position: 'right' });
     applyPreset(api, 4, [a, b]);
     expect(components(fake)).toEqual([
-      [`${FLIGHT}:b`, `${MISSION}:${MISSION}`],
+      [`${FLIGHT}:b`],
       [`${FLIGHT}:a`],
       [`${EMPTY}:${EMPTY}`],
       [`${EMPTY}:${EMPTY}`],
+      [`${MISSION}:${MISSION}`],
     ]);
     expect(fake.activePanel?.id).toBe('b');
   });
@@ -197,15 +199,45 @@ describe('applyPreset', () => {
     showFlight(api, a);
     mission(fake, fake.groups[0]);
     applyPreset(api, 1, [b]);
-    expect(components(fake)).toEqual([[`${FLIGHT}:b`, `${MISSION}:${MISSION}`]]);
+    expect(components(fake)).toEqual([[`${FLIGHT}:b`], [`${MISSION}:${MISSION}`]]);
   });
 
-  it('gives a mission view the first tile when no flight takes it', () => {
+  it('keeps empty tiles beside a mission view when no flight takes them', () => {
     const { api, fake } = fakeDock();
     mission(fake, undefined);
     applyPreset(api, 2, []);
-    expect(components(fake)).toEqual([[`${MISSION}:${MISSION}`], [`${EMPTY}:${EMPTY}`]]);
-    expect(fake.activePanel?.id).toBe(`${MISSION}:m1`);
+    expect(components(fake)).toEqual([
+      [`${EMPTY}:${EMPTY}`],
+      [`${EMPTY}:${EMPTY}`],
+      [`${MISSION}:${MISSION}`],
+    ]);
+  });
+});
+
+describe('openMission', () => {
+  it('opens a mission view in its own column, never on a flight tile (#256)', () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('a'));
+    openMission(api, 'm1', 'Refunds');
+    expect(components(fake)).toEqual([[`${FLIGHT}:a`], [`${MISSION}:${MISSION}`]]);
+    openMission(api, 'm2', 'Docs');
+    expect(components(fake)).toEqual([
+      [`${FLIGHT}:a`],
+      [`${MISSION}:${MISSION}`, `${MISSION}:${MISSION}`],
+    ]);
+  });
+
+  it('only focuses one already open, and not even that when inactive', () => {
+    const { api, fake, activated } = fakeDock();
+    showFlight(api, flight('a'));
+    openMission(api, 'm1', 'Refunds');
+    fake.groups[0]?.panels[0]?.api.setActive();
+    activated.length = 0;
+    openMission(api, 'm1', 'Refunds', { inactive: true });
+    expect(activated).toEqual([]);
+    openMission(api, 'm1', 'Refunds');
+    expect(activated).toEqual([`${MISSION}:m1`]);
+    expect(fake.panels).toHaveLength(2);
   });
 });
 

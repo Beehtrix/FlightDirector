@@ -233,3 +233,25 @@ describe('presetOfGrid', () => {
     ).toBeNull();
   });
 });
+
+describe('presetOfGrid with side tiles (#256)', () => {
+  const tile = (...views: string[]): GridNode => ({ type: 'leaf', data: { views } });
+  const branch = (...data: GridNode[]): GridNode => ({ type: 'branch', data });
+  const side = (views: string[]) => views.every((v) => v.startsWith('mission:'));
+
+  it('leaves out a mission column at the right', () => {
+    expect(presetOfGrid(branch(tile('a'), tile('mission:m')), 'HORIZONTAL', side)).toBe(1);
+    const columns = [branch(tile('a'), tile('c')), branch(tile('b'), tile('d'))];
+    expect(presetOfGrid(branch(...columns, tile('mission:m')), 'HORIZONTAL', side)).toBe(4);
+  });
+
+  it('keeps track of which way a split goes once a side tile is gone', () => {
+    // One column of two tiles beside a mission column: two rows, not two columns.
+    const stacked = branch(branch(tile('a'), tile('b')), tile('mission:m'));
+    expect(presetOfGrid(stacked, 'HORIZONTAL', side)).toBeNull();
+  });
+
+  it('is null when only side tiles are left', () => {
+    expect(presetOfGrid(branch(tile('mission:m')), 'HORIZONTAL', side)).toBeNull();
+  });
+});

@@ -66,6 +66,7 @@ import {
   replaceFlightPanel,
   showFlight,
   showInEmptyTiles,
+  sideTile,
 } from './dock';
 import { waitingInTile } from './expiredCards';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
@@ -323,9 +324,10 @@ export function Board({
     setListView(false);
   };
   // The preset the board is laid out as now, marked in the Layout control; none for a custom one.
+  // A mission view's column and the editor tile are not part of it (#256, #258).
   const grid = api?.toJSON().grid;
   const currentPreset = grid
-    ? presetOfGrid(grid.root as unknown as GridNode, String(grid.orientation))
+    ? presetOfGrid(grid.root as unknown as GridNode, String(grid.orientation), sideTile)
     : null;
 
   const setGitPanel = (next: GitPanelState) =>

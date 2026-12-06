@@ -139,8 +139,8 @@ export function vacateFlightTile(api: DockviewApi, flightId: string): void {
 
 /**
  * Rebuild the board as a preset grid, keeping visible flights and filling with hidden ones. Mission
- * views belong to no flight, so they are kept too, as tabs of the first tile: in front there if one
- * was the tab in use, behind the tile's flight otherwise.
+ * views belong to no flight, so they are kept too, in their own column at the right (#256), never
+ * over a flight's terminal; the one that was the tab in use stays in use.
  */
 export function applyPreset(
   api: DockviewApi,
@@ -173,22 +173,30 @@ export function applyPreset(
   }
   const first = panels[0];
   if (!first) return;
-  // With no flight for the first tile, a mission view takes the placeholder's place.
-  const placeholder = first.api.component === EMPTY;
-  let front = placeholder ? undefined : first;
+  let front: IDockviewPanel = first;
+  let column: DockviewGroupPanel | undefined;
   for (const mission of missions) {
     const panel = api.addPanel({
       id: mission.id,
       component: MISSION,
       ...(mission.title === undefined ? {} : { title: mission.title }),
       ...(mission.params === undefined ? {} : { params: mission.params }),
-      position: { referencePanel: first, direction: 'within' },
+      position: column ? { referenceGroup: column, direction: 'within' } : { direction: 'right' },
     });
-    if (mission.front || !front) front = panel;
+    if (!column) panel.group.api.setSize({ width: missionColumnWidth(api) });
+    column = panel.group;
+    if (mission.front) front = panel;
   }
-  if (placeholder && missions.length > 0) api.removePanel(first);
   // dockview activates every panel it adds, so the tab to end on is set last.
-  (front ?? first).api.setActive();
+  front.api.setActive();
+}
+
+/**
+ * The width a mission view's own column takes when it opens: 40% of the board, at least 280 px,
+ * and never more than half, so the tiles beside it keep room in a small window.
+ */
+function missionColumnWidth(api: DockviewApi): number {
+  return Math.round(Math.min(api.width / 2, Math.max(280, api.width * 0.4)));
 }
 
 const DIRECTION: Record<Position, Direction> = {
@@ -253,9 +261,40 @@ export function openDiff(api: DockviewApi, key: string, title: string, params: o
   openTile(api, DIFF, key, title, params, EDITOR_TABS);
 }
 
-/** Open a mission's view next to the active tile, or focus it if it is already open. */
-export function openMission(api: DockviewApi, missionId: string, name: string): void {
-  openTile(api, MISSION, missionId, `Mission: ${name}`, { missionId });
+/**
+ * Open a mission's view in its own column at the right of the board (#256), or focus it if it is
+ * already open. `inactive` opens it without taking focus, and leaves an open one where it is.
+ */
+export function openMission(
+  api: DockviewApi,
+  missionId: string,
+  name: string,
+  { inactive = false }: { inactive?: boolean } = {},
+): void {
+  const id = `${MISSION}:${missionId}`;
+  const existing =
+    api.getPanel(id) ??
+    api.panels.find(
+      (p) =>
+        p.api.component === MISSION &&
+        (p.params as { missionId?: string } | undefined)?.missionId === missionId,
+    );
+  if (existing) {
+    if (!inactive) existing.api.setActive();
+    return;
+  }
+  const column = api.groups.find(
+    (g) => g.panels.length > 0 && g.panels.every((p) => p.api.component === MISSION),
+  );
+  const panel = api.addPanel({
+    id,
+    component: MISSION,
+    title: `Mission: ${name}`,
+    params: { missionId },
+    position: column ? { referenceGroup: column, direction: 'within' } : { direction: 'right' },
+    ...(inactive ? { inactive: true } : {}),
+  });
+  if (!column) panel.group.api.setSize({ width: missionColumnWidth(api) });
 }
 
 /** Open a file editor as a tab in the editor tile (see openTile), or focus it if it is open. */
@@ -356,3 +395,11 @@ export function fillEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[])
   }
   if (active && api.activePanel !== active) active.api.setActive();
 }
+
+/**
+ * Whether a tile, by the ids of its panels, holds only a mission view or file and diff tabs: a
+ * side tile, not part of the board's preset (#256, #258).
+ */
+export const sideTile = (views: readonly string[]): boolean =>
+  views.length > 0 &&
+  views.every((v) => [MISSION, FILE, DIFF].some((kind) => v.startsWith(`${kind}:`)));

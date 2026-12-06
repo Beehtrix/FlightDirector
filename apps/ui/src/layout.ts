@@ -15,32 +15,54 @@ export function presetShape(preset: Preset): { cols: number; rows: number } {
 }
 
 /** A node of dockview's serialized grid (`api.toJSON().grid.root`): a tile, or a split of nodes. */
-export type GridNode = { type: 'leaf' } | { type: 'branch'; data: GridNode[] };
+export type GridNode =
+  | { type: 'leaf'; data?: { views?: string[] } }
+  | { type: 'branch'; data: GridNode[] };
 
-/** A branch with one child is that child: dockview keeps a one-tile board as such a branch. */
-function unwrap(node: GridNode): GridNode {
+/** The grid without the tiles `side` says are not part of the layout (a mission or editor tile). */
+function prune(node: GridNode, side: (views: string[]) => boolean): GridNode | null {
+  if (node.type === 'leaf') return side(node.data?.views ?? []) ? null : node;
+  const data = node.data.flatMap((n) => prune(n, side) ?? []);
+  return data.length > 0 ? { type: 'branch', data } : null;
+}
+
+/**
+ * A branch with one child is that child (dockview keeps a one-tile board as such a branch, and
+ * pruning leaves some). Each level down turns the split the other way, so `horizontal` follows.
+ */
+function unwrap(node: GridNode, horizontal: boolean): { node: GridNode; horizontal: boolean } {
   return node.type === 'branch' && node.data.length === 1 && node.data[0]
-    ? unwrap(node.data[0])
-    : node;
+    ? unwrap(node.data[0], !horizontal)
+    : { node, horizontal };
 }
 
 /**
  * The preset the board's grid is laid out as, or null for any other shape: one tile, or a row of
  * `cols` columns that each hold `rows` tiles, as `presetPlacements` builds them. `orientation` is
- * the root's (`HORIZONTAL` puts its children side by side).
+ * the root's (`HORIZONTAL` puts its children side by side). Tiles `side` picks out by their panel
+ * ids (a mission view's column, the editor tile) are left out, so they do not hide the preset.
  */
-export function presetOfGrid(root: GridNode, orientation: string): Preset | null {
-  const top = unwrap(root);
-  if (top.type === 'leaf') return 1;
-  if (orientation !== 'HORIZONTAL') return null;
-  const columns = top.data.map(unwrap);
-  const rows = columns.map((c) => (c.type === 'leaf' ? 1 : c.data.map(unwrap)));
-  const counts = rows.map((r) =>
-    typeof r === 'number' ? r : r.every((n) => n.type === 'leaf') ? r.length : -1,
-  );
+export function presetOfGrid(
+  root: GridNode,
+  orientation: string,
+  side: (views: string[]) => boolean = () => false,
+): Preset | null {
+  const pruned = prune(root, side);
+  if (!pruned) return null;
+  const top = unwrap(pruned, orientation === 'HORIZONTAL');
+  if (top.node.type === 'leaf') return 1;
+  if (!top.horizontal) return null;
+  const counts = top.node.data.map((child) => {
+    const column = unwrap(child, false);
+    if (column.node.type === 'leaf') return 1;
+    if (column.horizontal) return -1;
+    const rows = column.node.data.map((n) => unwrap(n, true).node);
+    return rows.every((n) => n.type === 'leaf') ? rows.length : -1;
+  });
   const first = counts[0];
   if (first === undefined || counts.some((c) => c !== first)) return null;
-  return PRESETS.find((p) => SHAPES[p].cols === columns.length && SHAPES[p].rows === first) ?? null;
+  const cols = counts.length;
+  return PRESETS.find((p) => SHAPES[p].cols === cols && SHAPES[p].rows === first) ?? null;
 }
 
 /** The smallest preset that shows `liveCount` flights, or 8 if none is big enough. */
