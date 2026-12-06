@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.7.0 (2026-12-06)
+
 ### Added
 
 - **Review all** in the Git view opens every diff of a flight's changes, or of its whole branch, in one tab to read top to bottom, with an index of the files to jump between.
