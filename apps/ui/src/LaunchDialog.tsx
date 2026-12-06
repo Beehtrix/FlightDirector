@@ -7,6 +7,7 @@ import {
   type Settings,
 } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CloneForm } from './CloneForm';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import type { HelpTopic } from './HelpDialog';
@@ -77,6 +78,8 @@ export function LaunchDialog({
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  // Clone a repo... open in the dialog (#102).
+  const [cloneOpen, setCloneOpen] = useState(false);
   // Each worktree row's repo branches, for its Branch and From suggestions (#246).
   const [branches, setBranches] = useState<Record<string, string[]>>({});
   const asked = useRef(new Set<string>());
@@ -459,7 +462,28 @@ export function LaunchDialog({
                 Add folders...
               </button>
             )}
+            {!onMission && !cloneOpen && (
+              <button
+                type="button"
+                title="Clone a repository from GitHub or another host into a new folder"
+                onClick={() => setCloneOpen(true)}
+              >
+                Clone a repo...
+              </button>
+            )}
           </div>
+
+          {!onMission && cloneOpen && (
+            <CloneForm
+              launches={launches}
+              recent={recent}
+              onCloned={(folder) => {
+                setCloneOpen(false);
+                addPaths([folder]);
+              }}
+              onClose={() => setCloneOpen(false)}
+            />
+          )}
 
           {!onMission && recentToAdd.length > 0 && (
             <div className="launch-recent">

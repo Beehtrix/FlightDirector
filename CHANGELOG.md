@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Clone a repo...** in the Launch dialog clones a repository into a new folder and adds it, ready to launch. Paste an https or ssh URL, or pick one of your GitHub repositories when `gh` is signed in. Progress shows as it runs, Stop removes the partial folder, and the clone is added to Recent.
+
 ### Changed
 
 - A mission member is told that its worktree is a fresh checkout with nothing installed, and to install the repo's dependencies first when the repo needs them, even if the Director's task forgot to say so.

@@ -2,6 +2,8 @@ import http from 'node:http';
 import {
   type BranchList,
   ClientMessage,
+  CloneRequest,
+  type CloneStatus,
   CreateFlightRequest,
   CreateMissionRequest,
   type Diagnostics,
@@ -9,6 +11,7 @@ import {
   type FlightInfo,
   type FlightRecord,
   type FlightWorktree,
+  type GitHubRepoList,
   HookPayload,
   LaunchesState,
   type LaunchWorktree,
@@ -31,6 +34,7 @@ import { WebSocketServer } from 'ws';
 import { requestToken, tokensMatch } from './auth.js';
 import { outputGate } from './backpressure.js';
 import { handleMcp, NoteBoard } from './board.js';
+import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import {
   abandonMission,
@@ -111,6 +115,10 @@ export interface DaemonServices {
   ownershipGit?: RunGit;
   /** The programs not found when the daemon started; none when omitted. */
   preflight?: Preflight;
+  /** Clones into new folders (#102); a real one that adds to Recent when omitted. */
+  clones?: CloneService;
+  /** The user's GitHub repositories for Clone; gh when omitted. */
+  githubRepos?: () => Promise<GitHubRepoList>;
   /** What the diagnostics report needs from main.ts; no version, errors, or queries when omitted. */
   diagnostics?: DiagnosticsSource;
 }
@@ -284,6 +292,8 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     missions: given.missions ?? new MissionService(null, null),
     permissions: given.permissions ?? new PermissionDesk(),
     landing: given.landing ?? new LandingService(),
+    clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
+    githubRepos: given.githubRepos ?? readGitHubRepos,
   };
   const inbox = new DirectorInbox(given.registry, services.missions);
   const outbox = new MemberOutbox(given.registry, services.missions, inbox);
@@ -472,6 +482,8 @@ function handleClientMessage(
 
 /** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
 type Services = DaemonServices & {
+  clones: CloneService;
+  githubRepos: () => Promise<GitHubRepoList>;
   notes: NoteBoard;
   missions: MissionService;
   permissions: PermissionDesk;
@@ -518,6 +530,11 @@ const ROUTES: Route[] = [
   { pattern: /^\/missions\/([^/]+)\/permissions\/([^/]+)$/, takes: post, handle: handlePermission },
   { pattern: /^\/permissions\/([^/]+)$/, takes: post, handle: handleFlightPermission },
   { pattern: /^\/missions\/([^/]+)\/abandon$/, takes: post, handle: handleAbandon },
+  {
+    pattern: /^\/clone\/([^/]+)$/,
+    takes: (method) => method === 'GET' || method === 'DELETE',
+    handle: handleCloneJob,
+  },
   {
     pattern: /^\/missions\/([^/]+)\/log$/,
     takes: (method) => method === 'GET',
@@ -893,6 +910,15 @@ async function handleAbandon({ res, services }: Call, match: RegExpExecArray): P
 }
 
 /** A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5). */
+/** A clone's progress, or cancelling it (#102). */
+async function handleCloneJob({ req, res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  const status =
+    req.method === 'DELETE' ? await services.clones.cancel(id) : services.clones.status(id);
+  if (status) sendJson(res, 200, status satisfies CloneStatus);
+  else sendJson(res, 404, { error: `no clone with id ${id}` });
+}
+
 async function handleMissionLog({ res, services }: Call, match: RegExpExecArray): Promise<void> {
   const id = decodeURIComponent(match[1] as string);
   if (!services.missions.get(id)) {
@@ -1146,6 +1172,21 @@ async function handleFixedRoute(
       return;
     case 'GET /diagnostics':
       sendJson(res, 200, { report: await services.report() } satisfies Diagnostics);
+      return;
+    case 'POST /clone': {
+      // A clone into a new folder (#102): checked again here, whatever the page checked.
+      const body = await readJson(req, res, CloneRequest);
+      if (body === null) return;
+      try {
+        sendJson(res, 202, (await services.clones.start(body)) satisfies CloneStatus);
+      } catch (err) {
+        if (!(err instanceof RequestError)) throw err;
+        sendJson(res, 400, { error: err.message });
+      }
+      return;
+    }
+    case 'GET /github/repos':
+      sendJson(res, 200, (await services.githubRepos()) satisfies GitHubRepoList);
       return;
     case 'GET /recent':
       sendJson(res, 200, await recent.list());

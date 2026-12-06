@@ -4233,3 +4233,103 @@ body,
 .new-flight:active:not(:disabled) .new-flight-badge {
   fill: var(--fd-primary-active);
 }
+
+/* Clone a repo... in the Launch dialog (CloneForm, #102). */
+.clone-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 12px;
+  background: var(--surface-0);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.clone-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text);
+}
+
+.clone-form .launch-field {
+  margin-top: 0;
+}
+
+.clone-repos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clone-repos ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clone-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h-sm);
+  padding: 0 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.clone-repo:hover:not(:disabled),
+.clone-repo.on {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--control-border-hover);
+}
+
+.clone-repo .tag {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.clone-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.clone-where > .launch-field {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.clone-name {
+  flex: 0 1 200px;
+}
+
+.clone-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.clone-progress progress {
+  flex: 1;
+  height: 6px;
+  accent-color: var(--fd-primary);
+}
+
+.clone-actions {
+  display: flex;
+  gap: 6px;
+}

@@ -1,0 +1,250 @@
+// Cloning a repository into a new folder (docs/SPEC.md, Launches; #102). The daemon's one git
+// write that reaches the network, kept to the same limits as its others: a fixed argument array
+// with the URL after `--`, only the https and ssh transports (GIT_ALLOW_PROTOCOL, which covers
+// submodules and redirects too), no submodules, no terminal prompts, and the hooks of no repo run.
+// Credentials stay with git's own credential helper or ssh agent: the daemon never sees one.
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  CloneRequest,
+  type CloneStatus,
+  type GitHubRepo,
+  type GitHubRepoList,
+  MAX_GITHUB_REPOS,
+} from '@fd/shared';
+import { NO_REPO_HOOKS, RequestError } from './git.js';
+
+/** The last progress step git printed ("Receiving objects:  45% (12/27)"), or nulls. */
+export function cloneProgress(stderr: string): { phase: string | null; percent: number | null } {
+  // git redraws a step with \r, and moves on with \n: the last match is the latest.
+  const lines = stderr.split(/[\r\n]+/).reverse();
+  for (const line of lines) {
+    const m = /^(?:remote: )?([A-Za-z][A-Za-z ]+?):\s+(\d{1,3})%/.exec(line.trim());
+    if (m?.[1] && m[2]) return { phase: m[1], percent: Math.min(100, Number(m[2])) };
+  }
+  return {
+    phase: lines.some((l) => l.startsWith('Cloning into')) ? 'Connecting' : null,
+    percent: null,
+  };
+}
+
+/** Why a clone failed, in plain words, from what git printed. */
+export function cloneError(stderr: string): string {
+  if (/repository .* not found|not found|does not exist/i.test(stderr)) {
+    return 'The repository was not found, or you do not have access to it. Check the URL, and that you are signed in to the host.';
+  }
+  if (/authentication failed|could not read username|permission denied \(publickey/i.test(stderr)) {
+    return 'Git could not sign in to the host. Sign in through Git Credential Manager or gh auth login, or check your SSH key, then try again.';
+  }
+  if (
+    /could not resolve host|unable to access|connection timed out|network is unreachable/i.test(
+      stderr,
+    )
+  ) {
+    return 'Could not reach the host. Check the URL and your connection.';
+  }
+  if (/already exists and is not an empty directory/i.test(stderr)) {
+    return 'That folder already exists. Choose another name.';
+  }
+  const lines = stderr
+    .split(/[\r\n]+/)
+    .map((l) => l.trim())
+    .filter(
+      (l) =>
+        l && !/^(Cloning into|remote:|Receiving|Resolving|Updating|Counting|Compressing)/.test(l),
+    );
+  const last = lines.at(-1) ?? 'git exited with an error.';
+  return last.replace(/^(fatal|error): /i, '').slice(0, 500);
+}
+
+/** Starts git as a clone does; replaced in tests. */
+export type SpawnClone = (args: readonly string[], cwd: string) => ChildProcess;
+
+const spawnGit: SpawnClone = (args, cwd) =>
+  spawn('git', [...args], {
+    cwd,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ...NO_REPO_HOOKS,
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ALLOW_PROTOCOL: 'https:ssh',
+      LC_ALL: 'C',
+    },
+  });
+
+interface Job {
+  status: CloneStatus;
+  child: ChildProcess | null;
+  stderr: string;
+}
+
+/** How many finished clones are remembered, for a page that asks after it finished. */
+const KEEP = 20;
+
+/**
+ * Clones in progress and just finished. A clone goes only into a folder that does not exist yet,
+ * so a clone that fails or is cancelled removes that folder: it is the clone's own, never the
+ * user's. A finished clone is added to Recent.
+ */
+export class CloneService {
+  readonly #jobs = new Map<string, Job>();
+  readonly #spawn: SpawnClone;
+  readonly #onDone: (folder: string) => Promise<void>;
+
+  constructor(onDone: (folder: string) => Promise<void>, spawnClone: SpawnClone = spawnGit) {
+    this.#onDone = onDone;
+    this.#spawn = spawnClone;
+  }
+
+  /** Start a clone; throws RequestError for a bad request, a missing parent, or a taken name. */
+  async start(input: unknown): Promise<CloneStatus> {
+    const parsed = CloneRequest.safeParse(input);
+    if (!parsed.success) throw new RequestError(parsed.error.issues[0]?.message ?? 'bad clone');
+    const { url, parent, folder } = parsed.data;
+    const parentStat = await stat(parent).catch(() => null);
+    if (!parentStat?.isDirectory()) throw new RequestError(`The folder ${parent} does not exist.`);
+    const target = path.join(parent, folder);
+    if (
+      await stat(target).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      throw new RequestError(`${target} already exists. Choose another name.`);
+    }
+    const id = randomUUID();
+    const job: Job = {
+      status: { id, state: 'cloning', phase: null, percent: null, path: target, error: null },
+      child: null,
+      stderr: '',
+    };
+    this.#jobs.set(id, job);
+    this.#trim();
+    const child = this.#spawn(
+      ['clone', '--progress', '--no-recurse-submodules', '--', url, target],
+      parent,
+    );
+    job.child = child;
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', (chunk: string) => {
+      job.stderr = (job.stderr + chunk).slice(-16_000);
+      job.status = { ...job.status, ...cloneProgress(job.stderr) };
+    });
+    const finish = async (code: number | null, err?: Error) => {
+      job.child = null;
+      if (job.status.state !== 'cloning') return;
+      if (code === 0 && !err) {
+        job.status = { ...job.status, state: 'done', phase: 'Done', percent: 100 };
+        await this.#onDone(target).catch(() => {});
+        return;
+      }
+      // The folder goes before the failure is told, so the page never sees it left behind.
+      const error = err ? `Could not start git: ${err.message}` : cloneError(job.stderr);
+      await removeOwnFolder(target);
+      if (job.status.state === 'cloning') job.status = { ...job.status, state: 'failed', error };
+    };
+    child.once('error', (err) => void finish(null, err));
+    child.once('close', (code) => void finish(code));
+    return job.status;
+  }
+
+  status(id: string): CloneStatus | null {
+    return this.#jobs.get(id)?.status ?? null;
+  }
+
+  /** Stop a clone that is running and remove its folder; a finished one is left as it is. */
+  async cancel(id: string): Promise<CloneStatus | null> {
+    const job = this.#jobs.get(id);
+    if (!job) return null;
+    if (job.status.state !== 'cloning') return job.status;
+    job.status = { ...job.status, state: 'cancelled', phase: null, percent: null };
+    const child = job.child;
+    if (child) {
+      const closed = new Promise((resolve) => child.once('close', resolve));
+      child.kill();
+      await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 5000))]);
+    }
+    await removeOwnFolder(job.status.path);
+    return job.status;
+  }
+
+  #trim(): void {
+    const done = [...this.#jobs.entries()].filter(([, j]) => j.status.state !== 'cloning');
+    for (const [id] of done.slice(0, Math.max(0, done.length - KEEP))) this.#jobs.delete(id);
+  }
+}
+
+/** Remove a clone's folder, which did not exist before it started; a failure is only logged. */
+async function removeOwnFolder(folder: string): Promise<void> {
+  await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch((err: unknown) =>
+    console.error('daemon: could not remove a cancelled clone:', err),
+  );
+}
+
+/** The user's repositories from gh's own API answer, newest push first, at most a page. */
+export function parseGitHubRepos(json: string): GitHubRepo[] {
+  const rows = JSON.parse(json) as unknown;
+  if (!Array.isArray(rows)) return [];
+  return rows.slice(0, MAX_GITHUB_REPOS).flatMap((r) => {
+    const row = r as Record<string, unknown>;
+    return typeof row.full_name === 'string' &&
+      typeof row.clone_url === 'string' &&
+      typeof row.ssh_url === 'string'
+      ? [
+          {
+            name: row.full_name,
+            url: row.clone_url,
+            sshUrl: row.ssh_url,
+            private: row.private === true,
+            description:
+              typeof row.description === 'string' ? row.description.slice(0, 1000) : null,
+          },
+        ]
+      : [];
+  });
+}
+
+/**
+ * The repositories the user can reach on GitHub (their own, their organizations', and those they
+ * collaborate on), most recently pushed first, through one fixed read-only `gh api` call.
+ */
+export function readGitHubRepos(): Promise<GitHubRepoList> {
+  return new Promise((resolve) => {
+    execFile(
+      'gh',
+      [
+        'api',
+        `user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed&affiliation=owner,collaborator,organization_member`,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: 20_000,
+        maxBuffer: 8 * 1024 * 1024,
+        windowsHide: true,
+        env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
+          resolve({
+            repos: [],
+            error: missing
+              ? 'The GitHub CLI (gh) was not found. Paste a URL instead.'
+              : /auth login|not logged in/i.test(String(stderr))
+                ? 'The GitHub CLI is not signed in (gh auth login). Paste a URL instead.'
+                : 'Could not list your GitHub repositories. Paste a URL instead.',
+          });
+          return;
+        }
+        try {
+          resolve({ repos: parseGitHubRepos(stdout), error: null });
+        } catch {
+          resolve({ repos: [], error: 'Could not read the list of your GitHub repositories.' });
+        }
+      },
+    );
+  });
+}

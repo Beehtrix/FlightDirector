@@ -1,3 +1,4 @@
+export * from './clone.js';
 export * from './constellation.js';
 export * from './hotkeys.js';
 export * from './mission.js';

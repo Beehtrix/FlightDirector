@@ -1,5 +1,7 @@
 import {
   BranchList,
+  type CloneRequest,
+  CloneStatus,
   type CreateFlightRequest,
   type CreateMissionRequest,
   DaemonConnection,
@@ -16,6 +18,7 @@ import {
   type FlightRecord,
   FlightRecordList,
   type FlightTemplate,
+  GitHubRepoList,
   GitSummaryResponse,
   LaunchesState,
   LaunchWorktree,
@@ -191,6 +194,14 @@ export interface LaunchApi {
   missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
   /** A repo's branch names, for a worktree's Branch and From suggestions (#246). */
   branches(repo: string): Promise<string[]>;
+  /** Start cloning a repository into a new folder (#102). */
+  clone(request: CloneRequest): Promise<CloneStatus>;
+  /** A clone's progress. */
+  cloneStatus(id: string): Promise<CloneStatus>;
+  /** Stop a clone and remove its folder. */
+  cancelClone(id: string): Promise<CloneStatus>;
+  /** The user's GitHub repositories, through gh, for Clone's list. */
+  githubRepos(): Promise<GitHubRepoList>;
   /** The daemon's report for a bug report, with private details already removed. */
   diagnostics(): Promise<string>;
 }
@@ -263,6 +274,12 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     branches: async (repo) =>
       BranchList.parse(await request(conn, 'GET', `/git/branches?repo=${encodeURIComponent(repo)}`))
         .branches,
+    clone: async (body) => CloneStatus.parse(await request(conn, 'POST', '/clone', body)),
+    cloneStatus: async (id) =>
+      CloneStatus.parse(await request(conn, 'GET', `/clone/${encodeURIComponent(id)}`)),
+    cancelClone: async (id) =>
+      CloneStatus.parse(await request(conn, 'DELETE', `/clone/${encodeURIComponent(id)}`)),
+    githubRepos: async () => GitHubRepoList.parse(await request(conn, 'GET', '/github/repos')),
     missionLog: async (id) =>
       MissionLogEntry.array().parse(
         await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),
