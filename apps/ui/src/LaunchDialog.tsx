@@ -411,18 +411,25 @@ export function LaunchDialog({
             </button>
           </p>
           <div className="row">
+            {/* Each tab lists its own kind of saved launch (#245). */}
             <label
               className="launch-pick"
-              title="Load a saved launch to start or change it, or start a new one"
+              title={
+                onMission
+                  ? 'Load a saved mission to start or change it'
+                  : 'Load a saved launch to start or change it'
+              }
             >
-              <span className="sr-only">Saved launch</span>
+              <span>{onMission ? 'Saved missions' : 'Saved launches'}</span>
               <select value={current} onChange={(e) => load(e.target.value)}>
-                <option value="">New launch</option>
-                {saved.launches.map((l) => (
-                  <option key={l.name} value={l.name}>
-                    {l.name} ({l.mission || l.constellation ? 'mission' : l.flights.length})
-                  </option>
-                ))}
+                <option value="">{onMission ? 'New mission' : 'New launch'}</option>
+                {saved.launches
+                  .filter((l) => Boolean(l.mission || l.constellation) === onMission)
+                  .map((l) => (
+                    <option key={l.name} value={l.name}>
+                      {onMission ? l.name : `${l.name} (${l.flights.length})`}
+                    </option>
+                  ))}
               </select>
             </label>
             {current && (
@@ -515,7 +522,7 @@ export function LaunchDialog({
                     title="Take this row out of the launch"
                     onClick={() => setRows((old) => old.filter((x) => x.key !== r.key))}
                   >
-                    x
+                    Remove
                   </button>
                   {r.worktree && (
                     <div className="launch-wt-fields">

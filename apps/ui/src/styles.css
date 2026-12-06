@@ -2760,7 +2760,17 @@ body,
 
 .launch .remove {
   flex: none;
-  padding: 0 6px;
+  min-height: 24px;
+  padding: 2px 8px;
+}
+
+/* "Saved launches" or "Saved missions", then the picker (#245). */
+.launch-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 .launch-field {

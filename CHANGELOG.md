@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- In the Launch dialog the saved-launch picker is labelled **Saved launches** (on Mission, **Saved missions**, listing only missions), and each folder row has a **Remove** button in place of a small x.
 - The side panel stays out of the way while there is no flight, instead of showing an empty Files or Git view beside the empty board. It comes back as you left it once a flight starts.
 - A flight tile's X now says what it does: it hides the flight from the board, and the flight keeps running in the list.
 - The switcher shows the end of each flight's folder (and its worktree branch) instead of the whole path cut off at the end, so the repo name is always visible. The full path is in the tooltip.
