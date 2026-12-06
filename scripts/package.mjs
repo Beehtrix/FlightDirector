@@ -1,6 +1,6 @@
 // pnpm package: build FlightDirector Setup.exe (NSIS) and update.json in release/dist.
 //
-// 1. Build every workspace.
+// 1. Build every workspace, from empty dist folders.
 // 2. Stage a self-contained app in release/app: the desktop package with its production
 //    dependencies (pnpm deploy copies the workspace packages in as real files) and the built UI.
 // 3. Run electron-builder on that folder (config: scripts/electron-builder.json).
@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -51,6 +52,15 @@ if (devElectron !== shippedElectron) {
   process.exit(1);
 }
 
+// Build from empty dist folders: tsc never deletes the output of a source file that is gone, and
+// whatever is left in dist ships in the installer (#268).
+for (const group of ['apps', 'packages']) {
+  for (const entry of readdirSync(path.join(root, group), { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      rmSync(path.join(root, group, entry.name, 'dist'), { recursive: true, force: true });
+    }
+  }
+}
 run('pnpm build');
 
 // Keep release/dist: older installers stay beside the new one. Only the staging folder and the
