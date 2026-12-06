@@ -242,12 +242,15 @@ export function showFlight(
   }
 }
 
+/** File and diff tabs share a tile of their own, never a flight's (#258). */
+const EDITOR_TABS: ReadonlySet<string> = new Set([FILE, DIFF]);
+
 /**
- * Open a read-only diff as a tab next to the active tile, or focus it if it is already open.
- * `key` identifies the file and versions, so the same diff never opens twice.
+ * Open a read-only diff as a tab in the editor tile (see openTile), or focus it if it is already
+ * open. `key` identifies the file and versions, so the same diff never opens twice.
  */
 export function openDiff(api: DockviewApi, key: string, title: string, params: object): void {
-  openTile(api, DIFF, key, title, params);
+  openTile(api, DIFF, key, title, params, EDITOR_TABS);
 }
 
 /** Open a mission's view next to the active tile, or focus it if it is already open. */
@@ -255,17 +258,23 @@ export function openMission(api: DockviewApi, missionId: string, name: string): 
   openTile(api, MISSION, missionId, `Mission: ${name}`, { missionId });
 }
 
-/** Open a file editor tile next to the active tile, or focus it if it is already open. */
+/** Open a file editor as a tab in the editor tile (see openTile), or focus it if it is open. */
 export function openFile(api: DockviewApi, key: string, title: string, params: object): void {
-  openTile(api, FILE, key, title, params);
+  openTile(api, FILE, key, title, params, EDITOR_TABS);
 }
 
+/**
+ * Open a tab, or focus it if it is already open. With `kinds`, the tab goes into the tile that
+ * holds only tabs of those kinds, or with none a new tile to the right of the active one, so it
+ * never stacks on a flight's terminal; without, into the active tile.
+ */
 function openTile(
   api: DockviewApi,
   component: string,
   key: string,
   title: string,
   params: object,
+  kinds?: ReadonlySet<string>,
 ): void {
   const id = `${component}:${key}`;
   // A tab that followed a resumed flight keeps its first id, so also match it by its params.
@@ -277,13 +286,19 @@ function openTile(
     existing.api.setActive();
     return;
   }
-  const group = api.activeGroup;
+  const own = kinds
+    ? api.groups.find(
+        (g) => g.panels.length > 0 && g.panels.every((p) => kinds.has(p.api.component)),
+      )
+    : undefined;
+  const group = own ?? api.activeGroup;
+  const direction = own || !kinds ? 'within' : 'right';
   api.addPanel({
     id,
     component,
     title,
     params,
-    position: group ? { referenceGroup: group, direction: 'within' } : undefined,
+    position: group ? { referenceGroup: group, direction } : undefined,
   });
 }
 

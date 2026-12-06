@@ -10,6 +10,7 @@ import {
   fillEmptyTiles,
   flightPanels,
   MISSION,
+  openDiff,
   openFile,
   removeFlightPanels,
   replaceFlightPanel,
@@ -422,5 +423,27 @@ describe('fillEmptyTiles', () => {
     fake.getPanel(`${EMPTY}:1`)?.api.setActive();
     fillEmptyTiles(api, [flight('a'), flight('b')]);
     expect(fake.activePanel?.id).toBe('a');
+  });
+});
+
+describe('openFile and openDiff', () => {
+  it("open in a tile of their own beside the flight, never on a flight's tile (#258)", () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('a'));
+    openFile(api, 'a:x.ts', 'x.ts', { flightId: 'a', path: 'x.ts' });
+    expect(fake.groups).toHaveLength(2);
+    expect(fake.groups[0]?.panels.map((p) => p.api.component)).toEqual([FLIGHT]);
+    expect(fake.groups[1]?.panels.map((p) => p.api.component)).toEqual([FILE]);
+  });
+
+  it('reuse that tile for every later file and diff, whichever tile is active', () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('a'));
+    openFile(api, 'a:x.ts', 'x.ts', { flightId: 'a', path: 'x.ts' });
+    fake.groups[0]?.panels[0]?.api.setActive();
+    openDiff(api, 'a:y', 'y.ts', { flightId: 'a', spec: { kind: 'unstaged', path: 'y.ts' } });
+    openFile(api, 'a:z.ts', 'z.ts', { flightId: 'a', path: 'z.ts' });
+    expect(fake.groups).toHaveLength(2);
+    expect(fake.groups[1]?.panels.map((p) => p.api.component)).toEqual([FILE, DIFF, FILE]);
   });
 });

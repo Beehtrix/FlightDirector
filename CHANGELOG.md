@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - Choosing a layout (1, 2, 4, or 8, by button or hotkey) while the list view shows now leaves the list view and shows the tiles. The Layout control also marks the layout the board is in.
+- A file or diff you open no longer becomes another tab on a flight's tile, where it hid the terminal and its own tab could be out of sight. File and diff tabs now share a tile of their own, opened beside the active tile the first time.
 
 ## 1.6.1 (2026-12-03)
 
