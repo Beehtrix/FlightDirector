@@ -371,10 +371,10 @@ TypeScript (strict, ESM), pnpm workspaces, Electron, electron-builder, React, Vi
 
 ## Licence
 
-FlightDirector is source-available, not open source: it is under the [PolyForm Strict License 1.0.0](LICENSE.md), with an added permission for contributions.
+FlightDirector is source-available, not open source: it is under the [PolyForm Strict License 1.0.0](LICENSE.md), with added permissions for use at work and for contributions.
 
-- You may read the code, and build and run FlightDirector unchanged for personal, noncommercial use (study, hobby projects, testing) or in a charity, school, or public institution.
-- You may not share builds or copies, publish a changed version, or use it for commercial work without written permission from the licensor.
+- You may read the code, and build and run FlightDirector unchanged as a tool for any purpose, commercial work included. What you make with it is yours.
+- You may not share builds or copies, make a changed version or build on it, incorporate it or any part of it into another product, or offer it to others as a product or service.
 - You may change it to send those changes back as a pull request or issue here. [`CONTRIBUTING.md`](CONTRIBUTING.md) says how a contribution is licensed.
 
 The installer carries the licences of the software FlightDirector ships with in `THIRD-PARTY-NOTICES.txt`, in the install folder.

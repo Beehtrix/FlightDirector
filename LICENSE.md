@@ -1,6 +1,17 @@
 Required Notice: Copyright 2026 TMHSDigital (https://github.com/TMHSDigital/FlightDirector)
 
-FlightDirector is source-available, not open source. It is offered under the PolyForm Strict License 1.0.0, below, with one additional permission for contributions.
+FlightDirector is source-available, not open source. It is offered under the PolyForm Strict License 1.0.0, below, with two additional permissions: one to use it as a tool at work, and one for contributions.
+
+## Additional Permission for Use as a Tool
+
+In addition to the licence below, the licensor gives you permission to use the software, unchanged, as a tool for any purpose, including commercial work: for example, a developer or a company running it to do their own work. Work you make with the software is yours; these terms do not cover it.
+
+This permission does not allow you to:
+
+- distribute the software, or copies or builds of it;
+- make changes to the software or new works based on it, except as the permission for contributions below allows;
+- incorporate the software, or any part of it, into another product or service;
+- offer the software, or its functionality, to others as a product or a hosted or managed service.
 
 ## Additional Permission for Contributions
 
