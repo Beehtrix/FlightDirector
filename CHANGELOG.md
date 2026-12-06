@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- Buttons look the same everywhere: one height (a smaller one in rows and toolbars), one corner radius, full-strength labels, and a clear hover, pressed, and focus state. **+ Flight** is the primary action in the sidebar head.
+
 ## 1.7.1 (2026-12-06)
 
 ### Changed

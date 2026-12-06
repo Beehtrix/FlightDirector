@@ -34,6 +34,13 @@
   --fd-select-quiet: #8b939e;
   --focus: rgba(233, 236, 239, 0.55);
   --radius: 5px;
+  /* Command buttons (the :where(button) base): two heights, one radius, one padding each. */
+  --control-h: 28px;
+  --control-h-sm: 24px;
+  --control-pad: 12px;
+  --control-pad-sm: 8px;
+  --control-border-hover: #3e454e;
+  --fd-primary-active: #d3d8dc;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
   --fd-wordmark: Bahnschrift, "Segoe UI", sans-serif;
@@ -56,16 +63,6 @@ body,
 
 .app-status p {
   margin: 0 0 12px;
-}
-
-.app-status button {
-  padding: 3px 10px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
 }
 
 .board {
@@ -390,12 +387,14 @@ body,
 }
 
 .find-bar button {
-  padding: 1px 6px;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
   background: var(--surface-3);
-  color: var(--text-2);
+  color: var(--text);
   border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
+  font-family: inherit;
   cursor: pointer;
 }
 
@@ -480,19 +479,6 @@ body,
 
 .board-start button {
   min-width: 96px;
-  padding: 6px 12px;
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.board-start button:hover,
-.board-start button:focus-visible {
-  background: var(--surface-3);
 }
 
 /* Programs the daemon did not find at start: a warning, so amber; the optional one stays quiet. */
@@ -621,6 +607,8 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
 }
 
 .saved-launch-list button:hover:not(:disabled) {
@@ -654,6 +642,8 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
 }
 
 .launch-recent button:hover {
@@ -747,18 +737,8 @@ body,
 
 .add-flight button {
   flex: 1;
-  padding: 6px 0;
-  background: var(--fd-primary);
-  color: var(--fd-on-primary);
-  border: 1px solid var(--fd-primary);
-  border-radius: var(--radius);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.add-flight button:hover {
-  background: var(--fd-primary-hover);
+  min-width: 0;
+  padding: 0 4px;
 }
 
 /* Amber, like a crashed flight's dot: red is only for needs-you (docs/BRAND.md). */
@@ -905,26 +885,6 @@ body,
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.board-daemon-error button {
-  padding: 3px 10px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
-}
-
-.board-disconnected button {
-  padding: 3px 10px;
-  background: var(--fd-primary);
-  color: var(--fd-on-primary);
-  border: 1px solid var(--fd-primary);
-  border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
 }
 
 .resume {
@@ -1104,13 +1064,14 @@ body,
 
 .panel-pin {
   flex: none;
-  padding: 2px 8px;
-  background: none;
-  color: var(--text-3);
-  border: 1px solid var(--line-strong);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
   border-radius: var(--radius);
-  font: inherit;
-  font-size: 11px;
+  font-size: 12px;
+  background: none;
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  font-family: inherit;
   cursor: pointer;
 }
 
@@ -1206,12 +1167,14 @@ body,
 }
 
 .editor-bar button {
-  padding: 1px 8px;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--text);
   border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  background: none;
-  color: inherit;
-  font: inherit;
+  font-family: inherit;
   cursor: pointer;
 }
 
@@ -1332,6 +1295,9 @@ body,
   font: inherit;
   text-align: left;
   cursor: pointer;
+  min-height: 0;
+  justify-content: flex-start;
+  font-weight: inherit;
 }
 
 .git-files button:hover,
@@ -1534,14 +1500,17 @@ body,
 }
 
 .row-action {
-  min-height: 22px;
-  padding: 2px 9px;
-  background: var(--surface-1);
-  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--text);
   border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  font: inherit;
-  font-size: 11px;
+  font-family: inherit;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1549,7 +1518,7 @@ body,
 .row-action:hover,
 .row-action:focus-visible {
   background: var(--surface-3);
-  color: var(--text);
+  border-color: var(--control-border-hover);
 }
 
 /* The list view's Stop, Close, and Remove worktree: set apart at the right end, without red (red
@@ -1602,6 +1571,8 @@ body,
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
+  min-height: 0;
+  font-weight: inherit;
 }
 
 .menu [role="menuitem"]:focus {
@@ -1784,21 +1755,6 @@ body,
   min-width: 200px;
   resize: vertical;
   font: inherit;
-}
-
-.prompt-box button {
-  padding: 4px 12px;
-  background: var(--fd-primary);
-  color: var(--fd-on-primary);
-  border: 1px solid var(--fd-primary);
-  border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
-}
-
-.prompt-box button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .prompt-report {
@@ -2267,15 +2223,6 @@ body,
 
 .list-view .actions button {
   margin-left: 4px;
-  opacity: 1;
-  padding: 2px 8px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
 }
 
 /* Narrow (a small window, or the side panel open): the lowest-priority columns go first, and a
@@ -2390,14 +2337,6 @@ body,
 .hotkeys button,
 .hotkeys-head button {
   margin-left: 4px;
-  padding: 2px 8px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
 }
 
 .hotkeys-problem,
@@ -2743,8 +2682,10 @@ body,
 
 .launch .remove {
   flex: none;
-  min-height: 24px;
-  padding: 2px 8px;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
 }
 
 /* "Saved launches" or "Saved missions", then the picker (#245). */
@@ -2850,6 +2791,8 @@ body,
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
 }
 
 .help-body {
@@ -2930,27 +2873,6 @@ body,
   white-space: nowrap;
 }
 
-.settings button {
-  padding: 3px 10px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
-}
-
-.settings button.primary {
-  background: var(--fd-primary);
-  color: var(--fd-on-primary);
-  border-color: var(--fd-primary);
-}
-
-.settings button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .worktree-list {
   list-style: none;
   margin: 8px 0 0;
@@ -3022,6 +2944,84 @@ body,
   cursor: default;
 }
 
+/* Command buttons: a button with no class of its own, or one marked primary, quiet, or small.
+   Buttons that are rows or tabs (a flight's row, a file in the Git view, a menu item) keep their
+   own class and layout. One height, radius, and weight everywhere; the label is full strength,
+   and hover, pressed, and focus each show. */
+:where(button:not([class]), button.primary, button.quiet, button.small) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad);
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background-color 80ms ease-out,
+    border-color 80ms ease-out,
+    color 80ms ease-out;
+}
+
+:where(button:not([class]), button.primary, button.quiet, button.small):hover:not(:disabled) {
+  border-color: var(--control-border-hover);
+}
+
+:where(button:not([class]), button.small):active:not(:disabled) {
+  background: var(--surface-1);
+}
+
+/* The one action a place is for: Live on dark (docs/BRAND.md). */
+:where(button.primary) {
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border-color: var(--fd-primary);
+  font-weight: 600;
+}
+
+:where(button.primary):hover:not(:disabled) {
+  background: var(--fd-primary-hover);
+  color: var(--fd-on-primary);
+  border-color: var(--fd-primary-hover);
+}
+
+:where(button.primary):active:not(:disabled) {
+  background: var(--fd-primary-active);
+  border-color: var(--fd-primary-active);
+}
+
+/* Beside a primary or secondary action, the one that backs out: no fill or border at rest. */
+:where(button.quiet) {
+  background: transparent;
+  color: var(--text-2);
+  border-color: transparent;
+}
+
+:where(button.quiet):hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: transparent;
+}
+
+:where(button.quiet):active:not(:disabled) {
+  background: var(--surface-1);
+}
+
+/* Inside rows, cards, and toolbars. */
+:where(button.small) {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button) {
+    transition: none;
+  }
+}
+
 :where(button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -3050,17 +3050,6 @@ body,
 .brand-bar .wordmark {
   font-size: 13px;
   letter-spacing: 0.18em;
-}
-
-.add-flight button + button {
-  background: var(--surface-2);
-  color: var(--text);
-  border-color: var(--line-strong);
-  font-weight: 600;
-}
-
-.add-flight button + button:hover {
-  background: var(--surface-3);
 }
 
 .section-label {
@@ -3787,6 +3776,9 @@ body,
   color: var(--text);
   font: inherit;
   cursor: pointer;
+  min-height: 0;
+  justify-content: flex-start;
+  font-weight: inherit;
 }
 
 .mission-crew button:disabled {
@@ -3919,6 +3911,8 @@ body,
 .mission-templates button {
   padding: 2px 9px;
   border-radius: 999px;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
 }
 
 .mission-filled {
@@ -4001,21 +3995,6 @@ body,
   border-radius: var(--radius);
   color: var(--text-2);
   font-size: 12px;
-}
-
-.plan-ready button {
-  padding: 4px 10px;
-  background: var(--fd-primary);
-  color: var(--fd-on-primary);
-  border: 1px solid var(--fd-primary);
-  border-radius: var(--radius);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.plan-ready button:hover {
-  background: var(--fd-primary-hover);
 }
 
 /* Show in tile... (#260): each tile numbered over a dimmed board, to click or press its number. */

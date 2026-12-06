@@ -244,7 +244,11 @@ export function ConstellationHead({
           {mission?.phase === 'approval' && (
             <div className="plan-ready">
               <span>Plan ready: {planCrew(mission)}. Nothing starts until you approve it.</span>
-              <button type="button" onClick={() => onOpenMission(mission.id, mission.name)}>
+              <button
+                type="button"
+                className="primary small"
+                onClick={() => onOpenMission(mission.id, mission.name)}
+              >
                 Review plan
               </button>
             </div>

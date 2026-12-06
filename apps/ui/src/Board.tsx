@@ -895,7 +895,12 @@ export function Board({
                     <span className="wordmark">FLIGHT DIRECTOR</span>
                   </div>
                   <div className="add-flight">
-                    <button type="button" onClick={onAddFlight} title="Start a flight in a folder">
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={onAddFlight}
+                      title="Start a flight in a folder"
+                    >
                       + Flight
                     </button>
                     <button
@@ -1257,6 +1262,7 @@ export function Board({
                       </span>
                       <button
                         type="button"
+                        className="primary"
                         title="Connect again and show the flights as they are now"
                         onClick={() => {
                           if (confirmReconnectUnsaved()) onReconnect();
