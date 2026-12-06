@@ -6,7 +6,7 @@ import {
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from 'dockview-react';
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { unseen } from './attention';
 import {
@@ -128,6 +128,9 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
 }
 
 /** dockview's own tab, with the flight's status dot in front. */
+/** What a flight tile's X does, as its label and tooltip. */
+const HIDE_TILE = 'Hide from the board (the flight keeps running)';
+
 export function FlightTab(props: IDockviewPanelHeaderProps) {
   const flightId =
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
@@ -146,8 +149,18 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   const close = () => {
     if (window.confirm(`Close ${props.api.title} without saving your changes?`)) props.api.close();
   };
+  // A flight tile's X only takes it off the board; it keeps running in the list (#259). dockview's
+  // own tab calls it "Close tab", the word for ending a flight's row, so it is named for what it does.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const action = flightId ? root.current?.querySelector('.dv-default-tab-action') : null;
+    if (!action) return;
+    action.setAttribute('aria-label', HIDE_TILE);
+    action.setAttribute('title', HIDE_TILE);
+  });
   return (
     <div
+      ref={root}
       className={`fd-tab ${color ? 'accented' : ''}`}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
