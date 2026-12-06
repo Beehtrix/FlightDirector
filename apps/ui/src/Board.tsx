@@ -900,19 +900,19 @@ export function Board({
                     <div className="add-flight-row">
                       <button
                         type="button"
+                        onClick={() => openLaunch('flights')}
+                        title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
+                      >
+                        Launch
+                      </button>
+                      <button
+                        type="button"
                         className="primary new-flight icon-only"
                         onClick={onAddFlight}
                         aria-label="+ Flight"
                         title="+ Flight: start a flight in a folder"
                       >
                         <NewFlightIcon />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openLaunch('flights')}
-                        title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
-                      >
-                        Launch
                       </button>
                       <button
                         type="button"
