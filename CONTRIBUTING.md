@@ -50,4 +50,8 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 
 ## Licence
 
-FlightDirector's licence is not chosen yet. Until it is, please do not send a pull request larger than a small fix: how contributions are licensed will be stated here when it is.
+FlightDirector is source-available under the [PolyForm Strict License 1.0.0](LICENSE.md). That licence alone does not allow changes, so `LICENSE.md` adds one permission: you may change the code, and fork the repository on GitHub, only to send those changes here as a pull request or issue.
+
+By sending a contribution, you confirm that you wrote it or otherwise have the right to give it, and you grant the licensor a perpetual, worldwide, irrevocable, royalty-free licence to use, change, sublicense, and distribute it, under these or any other terms. You keep your own copyright in it. Contributions are credited in the git history.
+
+Do not send code copied from elsewhere unless its licence allows this; say where it came from in the pull request.

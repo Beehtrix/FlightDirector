@@ -21,7 +21,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - Windows is the primary target. Use `node:path` for paths, never hardcode `/`. Test path handling with drive letters and spaces.
 - Shell examples and scripts in docs use PowerShell.
 - Biome for lint and format. Vitest for tests.
-- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message.
+- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message. A shipped dependency must be under a licence `scripts/notices.mjs` allows (MIT, ISC, BSD, Apache-2.0); FlightDirector itself is source-available under PolyForm Strict 1.0.0 (`LICENSE.md`).
 - Prefer small, pure functions in the daemon (status transitions, layout math, git output parsing) and unit test them.
 - Status transitions live in one reducer in `packages/daemon`. Do not set flight status anywhere else.
 - Git panel is read-only. Do not add stage/commit/push actions. A mission's landing is the one daemon git write beyond worktrees, with the limits above; the Director's own merges are Claude running git in its own worktree.
@@ -39,7 +39,7 @@ pnpm format          # biome check --write
 pnpm typecheck       # tsc --noEmit in every workspace
 pnpm verify          # lint + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
-pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS); slow, not part of verify
+pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS), with LICENSE.md and THIRD-PARTY-NOTICES.txt (scripts/notices.mjs; stops on a dependency licence it does not allow); slow, not part of verify
 pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z, package
 pnpm publish-release # after git push --follow-tags: create the vX.Y.Z GitHub release from its CHANGELOG.md section, with the installer and update.json attached; installed apps update from it
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results

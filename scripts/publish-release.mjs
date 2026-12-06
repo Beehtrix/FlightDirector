@@ -51,7 +51,13 @@ if (start < 0) fail(`CHANGELOG.md has no "## ${version}" section.`);
 const body = changelog.slice(changelog.indexOf('\n', start + 1) + 1);
 const next = body.indexOf('\n## ');
 const notes = path.join(root, 'release', `notes-${version}.md`);
-writeFileSync(notes, `${(next < 0 ? body : body.slice(0, next)).trim()}\n`);
+// The installer is unsigned (#12), so every release says what Windows will show.
+const smartScreen =
+  "The installer is not code-signed, so Windows SmartScreen may say it protected your PC the first time you run it. Choose **More info**, then **Run anyway**. Updates from inside the app check each installer against this release's `update.json` (size and SHA-512) before running it.";
+writeFileSync(
+  notes,
+  `${(next < 0 ? body : body.slice(0, next)).trim()}\n\n---\n\n${smartScreen}\n`,
+);
 
 const exists =
   run('gh', ['release', 'view', tag, '--json', 'tagName'], { quiet: true }).status === 0;

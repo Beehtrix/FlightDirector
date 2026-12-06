@@ -23,6 +23,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeNotices } from './notices.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = path.join(root, 'release', 'app');
@@ -67,7 +68,13 @@ const stagedPkg = path.join(stage, 'package.json');
 const pkg = { ...JSON.parse(readFileSync(stagedPkg, 'utf8')), name: 'flightdirector' };
 writeFileSync(stagedPkg, `${JSON.stringify(pkg, null, 2)}\n`);
 
+// The app's licence and the licences of what it ships with go in the install folder.
+cpSync(path.join(root, 'LICENSE.md'), path.join(stage, 'LICENSE.md'));
+writeNotices(path.join(stage, 'THIRD-PARTY-NOTICES.txt'));
+
 for (const required of [
+  'LICENSE.md',
+  'THIRD-PARTY-NOTICES.txt',
   'dist/main.js',
   'dist/preload.cjs',
   'ui/index.html',
