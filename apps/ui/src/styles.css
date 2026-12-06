@@ -2855,6 +2855,14 @@ body,
   border-bottom: 1px solid var(--line);
 }
 
+/* In Settings the whole dialog scrolls, so its contents row stays at the top (#252). */
+.settings:not(.help) > .help-contents {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-1);
+}
+
 .settings .help-contents button {
   padding: 2px 8px;
   border-radius: 999px;

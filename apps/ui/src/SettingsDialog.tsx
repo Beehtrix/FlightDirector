@@ -24,6 +24,24 @@ type MissionDefaults = NonNullable<Settings['missionDefaults']>;
  * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
  * defaults, logs, and the hotkeys.
  */
+/** Settings' sections, in order, for the contents row at its top. */
+const SETTINGS_SECTIONS = [
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'font', label: 'Font size' },
+  { id: 'hotkeys', label: 'Hotkeys' },
+  { id: 'worktrees', label: 'Worktrees' },
+  { id: 'missions', label: 'Missions' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'logs', label: 'Logs' },
+] as const;
+
+/** Scroll Settings to one of its sections. */
+function goTo(id: string) {
+  const section = document.getElementById(`settings-${id}`);
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  section?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+}
+
 export function SettingsDialog({
   launches,
   onClose,
@@ -173,62 +191,16 @@ export function SettingsDialog({
           </span>
         </div>
 
-        <div className="settings-brand">
-          <img src={markUrl} alt="" />
-          <div>
-            <div className="wordmark">FLIGHT DIRECTOR</div>
-            <div className="version">Version {update?.current ?? '...'}</div>
-          </div>
-        </div>
-
-        <section>
-          <h3>Updates</h3>
-          {update && !update.canInstall && (
-            <p className="muted">Running from the repo; updates apply to the installed app.</p>
-          )}
-          {update?.available ? (
-            <div className="update-ready">
-              <span>
-                Version <strong>{update.available.version}</strong> is ready, built{' '}
-                {relativeTime(Date.parse(update.available.builtAt))}.
-              </span>
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || !update.canInstall}
-                onClick={install}
-              >
-                Restart to update
-              </button>
-            </div>
-          ) : (
-            <p className="muted">{update?.error ?? 'Up to date.'}</p>
-          )}
-          <p className="muted source" title={update?.source ?? undefined}>
-            Builds from: {update?.source ?? 'no folder chosen'}
-          </p>
-          <div className="row">
-            <button
-              type="button"
-              disabled={busy}
-              title="Look in the builds folder for a newer version"
-              onClick={() => refresh(window.fd.getUpdateStatus)}
-            >
-              Check now
+        {/* Every section one click from the top, everyday ones first (#252). */}
+        <nav className="help-contents" aria-label="Settings sections">
+          {SETTINGS_SECTIONS.map((t) => (
+            <button key={t.id} type="button" onClick={() => goTo(t.id)}>
+              {t.label}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              title="Pick the folder new builds come from (release\dist in your FlightDirector repo)"
-              onClick={() => refresh(window.fd.chooseUpdateSource)}
-            >
-              Change folder
-            </button>
-          </div>
-          {message && <p className="error">{message}</p>}
-        </section>
+          ))}
+        </nav>
 
-        <section>
+        <section id="settings-notifications">
           <h3>Notifications</h3>
           <label className="row">
             <input
@@ -247,7 +219,7 @@ export function SettingsDialog({
           </p>
         </section>
 
-        <section>
+        <section id="settings-font">
           <h3>Font size</h3>
           <p className="muted">
             Font size in every tile, pop-out, diff, and file editor: {fontSize} px
@@ -275,7 +247,16 @@ export function SettingsDialog({
           </div>
         </section>
 
-        <section>
+        <section id="settings-hotkeys">
+          <h3>Hotkeys</h3>
+          <div className="row">
+            <button type="button" onClick={onHotkeys}>
+              Change hotkeys
+            </button>
+          </div>
+        </section>
+
+        <section id="settings-worktrees">
           <h3>Worktrees</h3>
           <p className="muted source" title={settings.worktreeRoot}>
             {settings.worktreeRoot
@@ -336,7 +317,7 @@ export function SettingsDialog({
           {treeError && <p className="error">{treeError}</p>}
         </section>
 
-        <section>
+        <section id="settings-missions">
           <h3>Missions</h3>
           <p className="muted">
             What a new mission's Advanced settings start with. You can still change them per
@@ -392,7 +373,62 @@ export function SettingsDialog({
           <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
         </section>
 
-        <section>
+        <div className="settings-brand">
+          <img src={markUrl} alt="" />
+          <div>
+            <div className="wordmark">FLIGHT DIRECTOR</div>
+            <div className="version">Version {update?.current ?? '...'}</div>
+          </div>
+        </div>
+
+        <section id="settings-updates">
+          <h3>Updates</h3>
+          {update && !update.canInstall && (
+            <p className="muted">Running from the repo; updates apply to the installed app.</p>
+          )}
+          {update?.available ? (
+            <div className="update-ready">
+              <span>
+                Version <strong>{update.available.version}</strong> is ready, built{' '}
+                {relativeTime(Date.parse(update.available.builtAt))}.
+              </span>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !update.canInstall}
+                onClick={install}
+              >
+                Restart to update
+              </button>
+            </div>
+          ) : (
+            <p className="muted">{update?.error ?? 'Up to date.'}</p>
+          )}
+          <p className="muted source" title={update?.source ?? undefined}>
+            Builds from: {update?.source ?? 'no folder chosen'}
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              disabled={busy}
+              title="Look in the builds folder for a newer version"
+              onClick={() => refresh(window.fd.getUpdateStatus)}
+            >
+              Check now
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              title="Pick the folder new builds come from (release\dist in your FlightDirector repo)"
+              onClick={() => refresh(window.fd.chooseUpdateSource)}
+            >
+              Change folder
+            </button>
+          </div>
+          {message && <p className="error">{message}</p>}
+        </section>
+
+        <section id="settings-logs">
           <h3>Logs</h3>
           <p className="muted">
             The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
@@ -426,15 +462,6 @@ export function SettingsDialog({
                 {copied.text}
               </span>
             )}
-          </div>
-        </section>
-
-        <section>
-          <h3>Hotkeys</h3>
-          <div className="row">
-            <button type="button" onClick={onHotkeys}>
-              Change hotkeys
-            </button>
           </div>
         </section>
       </div>
