@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,11 +24,36 @@ const {
   FD_TOKEN: token,
   FD_DEMO_ROOT: demoRoot,
 } = process.env;
+/**
+ * POSTs JSON to the daemon as this flight, resolving to an answer with json(). node:http, not
+ * fetch: fetch stops waiting for an answer after 300 seconds (undici's headersTimeout), while
+ * Claude Code waits up to 600 on a held PermissionRequest and the daemon holds it 590 (#263).
+ */
 const post = (route, body) =>
-  fetch(`${url}/${route}/${id}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+  new Promise((resolve, reject) => {
+    const data = JSON.stringify(body);
+    const req = http.request(
+      `${url}/${route}/${id}`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data),
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('error', reject);
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          resolve({ json: async () => JSON.parse(text) });
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end(data);
   });
 
 /** Posts a hook event as this flight and resolves to the daemon's answer ({} when it has none). */
