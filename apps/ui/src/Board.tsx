@@ -87,7 +87,16 @@ import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListFoot } from './ListFoot';
 import { ListView } from './ListView';
-import { flightLabel, initialPreset, PRESETS, type Preset, sidebarWidth, unplaced } from './layout';
+import {
+  flightLabel,
+  type GridNode,
+  initialPreset,
+  PRESETS,
+  type Preset,
+  presetOfGrid,
+  sidebarWidth,
+  unplaced,
+} from './layout';
 import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import { MissionHistory } from './MissionHistory';
@@ -295,10 +304,17 @@ export function Board({
     placed.current = new Set(onBoard.map((f) => f.id));
   }, [api, flights, poppedOut]);
 
+  // A preset shows tiles, so it leaves the list view (#253).
   const preset = (p: Preset) => {
-    if (api && confirmDiscardUnsaved())
-      applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
+    if (!api || !confirmDiscardUnsaved()) return;
+    applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
+    setListView(false);
   };
+  // The preset the board is laid out as now, marked in the Layout control; none for a custom one.
+  const grid = api?.toJSON().grid;
+  const currentPreset = grid
+    ? presetOfGrid(grid.root as unknown as GridNode, String(grid.orientation))
+    : null;
 
   const setGitPanel = (next: GitPanelState) =>
     saveLayouts({ ...useBoard.getState().layouts, gitPanel: next });
@@ -965,6 +981,8 @@ export function Board({
                             key={p}
                             type="button"
                             title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
+                            className={!listView && currentPreset === p ? 'on' : ''}
+                            aria-pressed={!listView && currentPreset === p}
                             onClick={() => preset(p)}
                           >
                             {p}

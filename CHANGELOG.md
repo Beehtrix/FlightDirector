@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- Choosing a layout (1, 2, 4, or 8, by button or hotkey) while the list view shows now leaves the list view and shows the tiles. The Layout control also marks the layout the board is in.
+
 ## 1.6.1 (2026-12-03)
 
 ### Changed

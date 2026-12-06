@@ -14,6 +14,35 @@ export function presetShape(preset: Preset): { cols: number; rows: number } {
   return SHAPES[preset];
 }
 
+/** A node of dockview's serialized grid (`api.toJSON().grid.root`): a tile, or a split of nodes. */
+export type GridNode = { type: 'leaf' } | { type: 'branch'; data: GridNode[] };
+
+/** A branch with one child is that child: dockview keeps a one-tile board as such a branch. */
+function unwrap(node: GridNode): GridNode {
+  return node.type === 'branch' && node.data.length === 1 && node.data[0]
+    ? unwrap(node.data[0])
+    : node;
+}
+
+/**
+ * The preset the board's grid is laid out as, or null for any other shape: one tile, or a row of
+ * `cols` columns that each hold `rows` tiles, as `presetPlacements` builds them. `orientation` is
+ * the root's (`HORIZONTAL` puts its children side by side).
+ */
+export function presetOfGrid(root: GridNode, orientation: string): Preset | null {
+  const top = unwrap(root);
+  if (top.type === 'leaf') return 1;
+  if (orientation !== 'HORIZONTAL') return null;
+  const columns = top.data.map(unwrap);
+  const rows = columns.map((c) => (c.type === 'leaf' ? 1 : c.data.map(unwrap)));
+  const counts = rows.map((r) =>
+    typeof r === 'number' ? r : r.every((n) => n.type === 'leaf') ? r.length : -1,
+  );
+  const first = counts[0];
+  if (first === undefined || counts.some((c) => c !== first)) return null;
+  return PRESETS.find((p) => SHAPES[p].cols === columns.length && SHAPES[p].rows === first) ?? null;
+}
+
 /** The smallest preset that shows `liveCount` flights, or 8 if none is big enough. */
 export function initialPreset(liveCount: number): Preset {
   return PRESETS.find((p) => p >= liveCount) ?? 8;

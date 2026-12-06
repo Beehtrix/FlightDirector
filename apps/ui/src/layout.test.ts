@@ -1,10 +1,12 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
+import type { GridNode } from './layout';
 import {
   assignSlots,
   flightTitle,
   hiddenFlights,
   initialPreset,
+  presetOfGrid,
   presetPlacements,
   presetShape,
   railOrder,
@@ -204,5 +206,30 @@ describe('unplaced', () => {
 
   it('is nothing when no flight is new', () => {
     expect(unplaced(flights, new Set(flights.map((f) => f.id)))).toEqual([]);
+  });
+});
+
+describe('presetOfGrid', () => {
+  const leaf = { type: 'leaf' } as const;
+  const branch = (...data: GridNode[]): GridNode => ({ type: 'branch', data });
+  const column = (rows: number): GridNode =>
+    rows === 1 ? leaf : branch(...Array(rows).fill(leaf));
+  const grid = (cols: number, rows: number) =>
+    branch(...Array.from({ length: cols }, () => column(rows)));
+
+  it('knows each preset as presetPlacements builds it', () => {
+    expect(presetOfGrid(branch(leaf), 'HORIZONTAL')).toBe(1);
+    expect(presetOfGrid(grid(2, 1), 'HORIZONTAL')).toBe(2);
+    expect(presetOfGrid(grid(2, 2), 'HORIZONTAL')).toBe(4);
+    expect(presetOfGrid(grid(4, 2), 'HORIZONTAL')).toBe(8);
+  });
+
+  it('is null for a shape no preset makes', () => {
+    expect(presetOfGrid(grid(3, 1), 'HORIZONTAL')).toBeNull();
+    expect(presetOfGrid(branch(leaf, branch(leaf, leaf)), 'HORIZONTAL')).toBeNull();
+    expect(presetOfGrid(grid(2, 1), 'VERTICAL')).toBeNull();
+    expect(
+      presetOfGrid(branch(branch(leaf, branch(leaf, leaf)), column(2)), 'HORIZONTAL'),
+    ).toBeNull();
   });
 });
