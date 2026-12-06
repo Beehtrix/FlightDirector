@@ -1,11 +1,10 @@
-// Updates from a folder of builds (docs/SPEC.md, Updates). `pnpm package` writes the installer and
-// update.json (version, file, sha512, size) to release/dist; the installed app reads that folder.
+// In-app updates from GitHub Releases (docs/SPEC.md, Updates). `pnpm package` writes the installer and
+// update.json (version, file, sha512, size); both are attached to each release.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { UpdateManifest } from '@fd/shared';
-import { sharedFolderReason } from './acl.js';
 
 /** Negative, zero, or positive as `a` is older than, the same as, or newer than `b`. */
 export function compareVersions(a: string, b: string): number {
@@ -77,8 +76,27 @@ export async function verifyInstaller(
   return { exe };
 }
 
-/** What the folder for a verified installer copy is named, before mkdtemp's six characters. */
-const COPY_PREFIX = 'FlightDirector update ';
+/** What the folder a release's installer is downloaded into is named, before mkdtemp's six. */
+export const COPY_PREFIX = 'FlightDirector update ';
+
+/**
+ * The installer a release download left in `dir`, once checked against its update.json: the one
+ * .exe there (GitHub turns spaces in an asset's name into dots, so it is found, not named), with
+ * the size and SHA-512 the manifest says. Otherwise the reason it must not run.
+ */
+export async function verifyDownloaded(
+  dir: string,
+  update: UpdateManifest,
+): Promise<{ exe: string } | { error: string }> {
+  const names = (await readdir(dir).catch(() => [] as string[])).filter((n) =>
+    n.toLowerCase().endsWith('.exe'),
+  );
+  const [only] = names;
+  if (names.length !== 1 || !only) {
+    return { error: 'The release does not have exactly one installer.' };
+  }
+  return verifyInstaller(dir, { ...update, file: only });
+}
 
 /**
  * Remove the installer copies earlier updates left under `tempRoot` (about 100 MB each: the copy
@@ -100,31 +118,6 @@ export async function removeOldInstallerCopies(tempRoot: string): Promise<number
 }
 
 /**
- * Copy the installer into a new folder under `tempRoot` and verify the copy, so the file that
- * runs is the file that was checked: the builds folder (possibly shared) can change afterwards
- * without effect.
- */
-export async function copyVerifiedInstaller(
-  dir: string,
-  update: UpdateManifest,
-  tempRoot: string,
-): Promise<{ exe: string } | { error: string }> {
-  const source = installerPath(dir, update.file);
-  if (!source) return { error: 'The update names an installer outside its folder.' };
-  const copyDir = await mkdtemp(path.join(tempRoot, COPY_PREFIX));
-  let copied: { exe: string } | { error: string };
-  try {
-    await copyFile(source, path.join(copyDir, update.file));
-    copied = await verifyInstaller(copyDir, update);
-  } catch (err) {
-    copied = { error: `Could not read the installer: ${String(err)}` };
-  }
-  // A copy that will not run is not left behind: an installer is about 100 MB.
-  if ('error' in copied) await rm(copyDir, { recursive: true, force: true }).catch(() => {});
-  return copied;
-}
-
-/**
  * Why Restart to update must refuse before reading anything, or null: only the installed app
  * installs updates, never a copy run from the repo.
  */
@@ -135,47 +128,30 @@ export function installRefusal(canInstall: boolean): string | null {
 }
 
 /**
- * The check before an install: the installer's size and SHA-512 match update.json, and then no
- * other user can change the builds folder (or those files). Either failing refuses the install.
- */
-export async function verifyUpdate(
-  dir: string,
-  update: UpdateManifest,
-  checks: {
-    verify?: typeof verifyInstaller;
-    shared?: (dir: string, files: string[]) => Promise<string | null>;
-  } = {},
-): Promise<{ exe: string } | { error: string }> {
-  const { verify = verifyInstaller, shared = sharedFolderReason } = checks;
-  const checked = await verify(dir, update);
-  if ('error' in checked) return checked;
-  const reason = await shared(dir, ['update.json', update.file]);
-  return reason ? { error: reason } : checked;
-}
-
-/**
- * The order of an install: check the installer, ask, copy and check the copy, run it, then quit
- * once it has started. A cancel, a failed (or throwing) copy, or an installer that cannot start
- * leaves the app running as before. Returns the error to show, 'cancelled', or null once it quits.
+ * The order of an install: check there is an update, ask, download the installer into a private
+ * folder and check it, run it, then quit once it has started. A cancel, a failed (or throwing)
+ * download, or an installer that cannot start leaves the app running as before. Returns the error
+ * to show, 'cancelled', or null once it quits.
  */
 export async function installUpdate(steps: {
-  verify: () => Promise<{ exe: string } | { error: string }>;
+  /** Null when there is an update to install, else why not. */
+  check: () => Promise<string | null>;
   confirm: () => Promise<boolean>;
-  copy: () => Promise<{ exe: string } | { error: string }>;
+  download: () => Promise<{ exe: string } | { error: string }>;
   /** Start the installer; resolves once its process has started, rejects if it cannot start. */
   run: (exe: string) => Promise<void>;
   quit: () => void;
 }): Promise<string | null> {
-  // Check before asking, so a bad installer is reported without stopping anything.
-  const checked = await steps.verify();
-  if ('error' in checked) return checked.error;
+  // Check before asking, so a missing update is reported without stopping anything.
+  const problem = await steps.check();
+  if (problem) return problem;
   if (!(await steps.confirm())) return 'cancelled';
-  // Then run a verified private copy, with no wait between its check and its start.
+  // Then run the verified download, with no wait between its check and its start.
   let verified: { exe: string } | { error: string };
   try {
-    verified = await steps.copy();
+    verified = await steps.download();
   } catch (err) {
-    return `Could not copy the installer: ${String(err)}`;
+    return `Could not download the installer: ${String(err)}`;
   }
   if ('error' in verified) return verified.error;
   // Quit only once the installer is running: if it cannot start (blocked or quarantined), the

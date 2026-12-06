@@ -6,7 +6,8 @@
 // 2. pnpm verify.
 // 3. Set apps/desktop's version, commit it ("chore(release): x.y.z"), and tag the commit vx.y.z.
 //    Neither is pushed; push with git push --follow-tags.
-// 4. pnpm package. The installed app watches release/dist and offers the update in Settings.
+// 4. pnpm package. Then push (git push --follow-tags) and run pnpm publish-release: the GitHub
+//    release, with the installer and update.json, is where the installed app updates from.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -78,5 +79,5 @@ console.log(`Committed chore(release): ${pkg.version} and tagged ${tag} (not pus
 
 pnpm('package');
 console.log(
-  `\nFlightDirector ${pkg.version} is ready. Open Settings in the app and choose Restart to update.`,
+  `\nFlightDirector ${pkg.version} is built. Push it (git push --follow-tags), then run pnpm publish-release: installed apps update from the GitHub release.`,
 );

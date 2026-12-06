@@ -404,25 +404,17 @@ export function SettingsDialog({
           ) : (
             <p className="muted">{update?.error ?? 'Up to date.'}</p>
           )}
-          <p className="muted source" title={update?.source ?? undefined}>
-            Builds from: {update?.source ?? 'no folder chosen'}
+          <p className="muted source">
+            From {update?.source ?? 'GitHub Releases'}, through the GitHub CLI (gh).
           </p>
           <div className="row">
             <button
               type="button"
               disabled={busy}
-              title="Look in the builds folder for a newer version"
+              title="Look for a newer release on GitHub"
               onClick={() => refresh(window.fd.getUpdateStatus)}
             >
               Check now
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              title="Pick the folder new builds come from (release\dist in your FlightDirector repo)"
-              onClick={() => refresh(window.fd.chooseUpdateSource)}
-            >
-              Change folder
             </button>
           </div>
           {message && <p className="error">{message}</p>}

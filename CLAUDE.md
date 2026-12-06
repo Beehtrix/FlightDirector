@@ -11,7 +11,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - **Never modify the user's global Claude config** (`~/.claude/settings.json`). Hooks are injected per flight via `claude --settings <generated file>`, and a constellation member's board via `claude --mcp-config <generated file>`.
 - Daemon binds `127.0.0.1` only and requires the per-run token on every request.
 - The renderer has no Node access. OS-level actions (folder picker, toasts, opening links, opening the logs folder or a flight's folder (by flight id), pop-outs, hotkey registration, quitting, updates) go through the preload's small IPC surface, and Electron main validates every message and its sender (only `https://github.com` links are opened).
-- Electron main runs an installer only from the user's builds folder (set through a folder picker in main, never by the page), and only after its size and SHA-512 match `update.json`.
+- Electron main runs an installer only from this repo's newest GitHub release, downloaded by fixed `gh` commands (argument arrays, the fixed repo, the user's own `gh auth login`, no token held by the app) into a new private folder under temp, and only after it is the one installer there and its size and SHA-512 match that release's `update.json`, whose version matches the release tag. The page can never name a repo, a release, or a file.
 - Hooks reach the daemon as Claude Code `http` hooks (plus one `curl` command hook for `SessionStart`, which has no `http` support). Hook delivery must never block or break a Claude session, and the generated settings file must never contain the token. Every flight sends `PermissionRequest` (it drives `needs-you`). It is the one hook that waits, for every flight: held (up to 600 seconds) while the user answers its card in the app, with Claude Code's own prompt shown in the tile meanwhile, where answering still works; any other outcome (the tile answers first, the turn ends, the flight exits, the time runs out) answers it with no decision. A mission flight's card is under its mission; any other flight's is at the top of the flight list, with Allow or Deny for that one call only: "Allow like this" and its rules exist only for a mission's flights, in that mission's record. A question to the user (`AskUserQuestion`) is never a card, nor is a request from a flight that has exited: both are answered at once with no decision. Only the user answers a permission, through the app's own routes; no MCP tool or flight token can.
 - The constellation board is an MCP server in the daemon (`/mcp/<flightId>`), reachable only with that flight's own hook token, read from `${FD_TOKEN}` in the generated MCP config, which must never contain a token. For members it reads flight state and keeps notes in memory. A mission's Director also gets its own tools there (plan, start and steer members, ownership, log, land), listed and answered only for the Director; none can approve a plan or a permission.
 
@@ -41,6 +41,7 @@ pnpm verify          # lint + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
 pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS); slow, not part of verify
 pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z, package
+pnpm publish-release # after git push --follow-tags: create the vX.Y.Z GitHub release from its CHANGELOG.md section, with the installer and update.json attached; installed apps update from it
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
 pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector
@@ -54,7 +55,7 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
 - Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `missions.json`, `missions\` (one `.jsonl` log per mission), `window-state.json`, `update-source.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `missions.json`, `missions\` (one `.jsonl` log per mission), `window-state.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
 
 ## Git
 
@@ -62,7 +63,7 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
 - Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
-- Every version gets a GitHub release, not only a tag. After the push: `gh release create vX.Y.Z --verify-tag --title "FlightDirector X.Y.Z" --notes-file <file>`, where the file holds that version's `CHANGELOG.md` section. No installer is attached.
+- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. After the push, run `pnpm publish-release`, which creates it with that version's `CHANGELOG.md` section as notes.
 
 ## CI
 

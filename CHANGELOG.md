@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- The installed app now updates from GitHub Releases instead of a builds folder. It reads them with the GitHub CLI and your own sign-in (`gh auth login`), looks at start, every hour, and on **Check now**, and downloads the installer into a private folder in temp, where its size and SHA-512 are checked against the release's `update.json` before it runs. The builds folder setting, and the checks of who can change that folder, are gone. Releases are published with `pnpm publish-release`, which attaches the installer and `update.json`.
+
 ## 1.7.0 (2026-12-06)
 
 ### Added

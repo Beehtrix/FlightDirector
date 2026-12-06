@@ -5,10 +5,8 @@
  */
 export interface FdApi {
   getConnection(): Promise<unknown>;
-  /** The update status (an UpdateStatus): version, update folder, any newer build. */
+  /** The update status (an UpdateStatus): version, where updates come from, any newer release. */
   getUpdateStatus(): Promise<unknown>;
-  /** Pick the update folder with a folder picker; resolves to the new UpdateStatus. */
-  chooseUpdateSource(): Promise<unknown>;
   /** Install the available update: quits on success, else resolves to why not. */
   installUpdate(): Promise<unknown>;
   /** Called with a new UpdateStatus whenever Electron main checks. */

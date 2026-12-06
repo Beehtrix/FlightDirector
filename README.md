@@ -74,7 +74,7 @@ The screenshots and demos use demo projects. Claude Code's account line (plan an
 | **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
 | **Side panel** | **Files**: a tree with git colors, **Go to file**, and a simple editor. **Git**: read-only branch, changes, diffs, commits, and pull request checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
-| **Updates** | Build a new version with one command; the installed app shows **Update ready** and updates itself after checking the installer. |
+| **Updates** | Publish a release on GitHub; the installed app shows **Update ready** and updates itself after checking the installer. |
 
 FlightDirector is not an IDE, and it does not stage, commit, or open pull requests. Claude does that inside each flight. The app is for directing, approving, and reviewing, with a simple editor for quick fixes of your own.
 
@@ -124,13 +124,9 @@ Build the installer with `pnpm package`, then run `release\dist\FlightDirector S
 <details>
 <summary><b>Update the installed app</b></summary>
 
-First move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2` and tags it `v0.1.2` (neither is pushed; use `git push --follow-tags`), and builds the installer. The installed app watches `release\dist`, so **Update ready** appears at the bottom of its sidebar within seconds. Open **Settings** and choose **Restart to update**: it checks the installer, quits (running flights are offered for resume), installs silently, and reopens. Settings also shows the version, checks on demand, and can point at a different builds folder. That folder must be one no other user of the PC can change, or the update is refused; a folder on a second drive usually is shared through the drive's default permissions. Make it private once in PowerShell (see [`docs/SPEC.md`](docs/SPEC.md), Updates):
+The installed app updates itself from this repo's GitHub Releases. It reads them with the GitHub CLI and your own sign-in, so `gh` must be installed and signed in (`gh auth login`) on the PC; the app holds no token. It looks at start, every hour, and when you choose **Check now** in Settings, and a newer release shows as **Update ready** at the bottom of the sidebar. **Restart to update** downloads that release's installer into a new private folder in temp, checks its size and SHA-512 against the release's `update.json`, quits (running flights are offered for resume), installs silently, and reopens.
 
-```powershell
-icacls 'D:\builds' /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
-```
-
-The folders above the builds folder count too, up to the drive: if other users can rename or replace one of them, the update is refused and the message names it. `pnpm package` makes `release\dist` private but leaves the folders above it alone, and says when one of them would be refused. For a repo on a second drive, run the same command once on the repo's folder, or keep builds in a folder directly under the drive or inside your user folder.
+To cut a release: move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2`, tags it `v0.1.2`, and builds the installer. Push with `git push --follow-tags`, then run `pnpm publish-release`: it creates the GitHub release with that version's changelog section and attaches the installer and `update.json`, which is what installed apps update from.
 
 </details>
 
@@ -154,7 +150,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 - Its only file writes are the Files view editor's saves: an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read.
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
-- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from the chosen builds folder after checking the installer's size and SHA-512, and only if no other user of the PC can change that folder or replace a folder above it. It runs a private copy of the installer, checked again just before it starts. The app's windows get only the browser permissions they use (the clipboard, for copy and paste); camera, microphone, location, notifications, and the rest are refused. `pnpm package` makes `release\dist` private each time.
+- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links, and installs an update only from this repo's newest GitHub release, downloaded with fixed `gh` commands and your own sign-in into a new private folder in temp, after checking the installer's size and SHA-512 against that release's `update.json`. The app's windows get only the browser permissions they use (the clipboard, for copy and paste); camera, microphone, location, notifications, and the rest are refused.
 - No telemetry.
 
 </details>
@@ -277,7 +273,8 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. |
 | `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
-| `pnpm update-app [x.y.z]` | Verify, bump the patch version (or set the higher version given), commit and tag it, and package; the installed app then offers the update. Push with `git push --follow-tags`. |
+| `pnpm update-app [x.y.z]` | Verify, bump the patch version (or set the higher version given), commit and tag it, and package. Push with `git push --follow-tags`. |
+| `pnpm publish-release` | Create the version's GitHub release from its changelog section, with the installer and `update.json` attached; installed apps update from it. |
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
@@ -304,7 +301,6 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `missions.json` | Each mission: its goal, base branch, options, plan, approval, and who owns which file. The newest 100 ended missions are kept. |
 | `missions\` | One log per mission (`<mission id>.jsonl`): every step from start to landing and cleanup. Kept after the mission ends. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
-| `update-source.json` | The builds folder, if you picked one in Settings (otherwise the one the installer was built from). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights one MCP config naming the board. Neither holds a token. Removed when the flight exits. |
 | `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
 
@@ -349,7 +345,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
-| | In-app updates | Done | `pnpm update-app` builds the next version; the installed app offers it in Settings. |
+| | In-app updates | Done | Installed apps update from GitHub Releases (`pnpm update-app`, then `pnpm publish-release`). |
 | | Files view | Done | The focused flight's folder as a tree with git colors; files open in a simple editor. |
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |

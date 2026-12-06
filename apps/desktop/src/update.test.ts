@@ -1,47 +1,25 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  COPY_PREFIX,
   compareVersions,
-  copyVerifiedInstaller,
   installerPath,
   installRefusal,
   installUpdate,
   parseManifest,
   removeOldInstallerCopies,
   updateFrom,
+  verifyDownloaded,
   verifyInstaller,
-  verifyUpdate,
 } from './update.js';
 
 describe('the install trust gate', () => {
   it('refuses a copy run from the repo before anything is read', () => {
     expect(installRefusal(false)).toMatch(/installed app/);
     expect(installRefusal(true)).toBeNull();
-  });
-
-  it('refuses a builds folder other users can change, even with a good checksum', async () => {
-    const verify = vi.fn(async () => ({ exe: 'C:\\builds\\setup.exe' }));
-    const shared = vi.fn(async () => 'Other users can change C:\\builds.');
-    expect(await verifyUpdate('C:\\builds', manifest, { verify, shared })).toEqual({
-      error: 'Other users can change C:\\builds.',
-    });
-    expect(shared).toHaveBeenCalledWith('C:\\builds', ['update.json', manifest.file]);
-  });
-
-  it('never looks at the folder when the checksum fails, and passes a good private one', async () => {
-    const shared = vi.fn(async () => null);
-    const bad = vi.fn(async () => ({ error: 'size does not match' }));
-    expect(await verifyUpdate('C:\\builds', manifest, { verify: bad, shared })).toEqual({
-      error: 'size does not match',
-    });
-    expect(shared).not.toHaveBeenCalled();
-    const good = vi.fn(async () => ({ exe: 'C:\\builds\\setup.exe' }));
-    expect(await verifyUpdate('C:\\builds', manifest, { verify: good, shared })).toEqual({
-      exe: 'C:\\builds\\setup.exe',
-    });
   });
 });
 
@@ -136,28 +114,10 @@ describe('verifyInstaller', () => {
     });
   });
 
-  it('runs a verified copy, so later changes to the builds folder have no effect', async () => {
-    const temp = path.join(dir, 'temp');
-    await mkdir(temp);
-    const copied = await copyVerifiedInstaller(dir, good(), temp);
-    if (!('exe' in copied)) throw new Error(copied.error);
-    expect(path.dirname(path.dirname(copied.exe))).toBe(temp);
-    await writeFile(path.join(dir, 'FlightDirector Setup 0.1.2.exe'), 'swapped');
-    expect(await readFile(copied.exe)).toEqual(bytes);
-    expect(await copyVerifiedInstaller(dir, good(), temp)).toEqual({
-      error: 'The installer is not the size its update.json says.',
-    });
-    // The refused copy is removed; only the first, good one is left.
-    expect(await readdir(temp)).toHaveLength(1);
-  });
-
   it('removes the copies earlier updates left in temp, and nothing else there', async () => {
     const temp = path.join(dir, 'temp');
     await mkdir(temp);
-    for (let i = 0; i < 2; i++) {
-      const copied = await copyVerifiedInstaller(dir, good(), temp);
-      if (!('exe' in copied)) throw new Error(copied.error);
-    }
+    for (let i = 0; i < 2; i++) await mkdtemp(path.join(temp, COPY_PREFIX));
     await mkdir(path.join(temp, 'FlightDirector acl x'));
     await mkdir(path.join(temp, 'Other update'));
     // A file with the copy's name is not a copy folder.
@@ -170,6 +130,23 @@ describe('verifyInstaller', () => {
     ]);
     // A temp folder that is missing is not an error.
     expect(await removeOldInstallerCopies(path.join(temp, 'missing'))).toBe(0);
+  });
+
+  it('finds the one installer a release download left, whatever GitHub named it', async () => {
+    // GitHub turns the spaces in an asset's name into dots.
+    const dl = path.join(dir, 'download');
+    await mkdir(dl);
+    await writeFile(path.join(dl, 'FlightDirector.Setup.0.1.2.exe'), bytes);
+    expect(await verifyDownloaded(dl, good())).toEqual({
+      exe: path.join(dl, 'FlightDirector.Setup.0.1.2.exe'),
+    });
+    await writeFile(path.join(dl, 'Other.exe'), bytes);
+    expect(await verifyDownloaded(dl, good())).toEqual({
+      error: 'The release does not have exactly one installer.',
+    });
+    expect(await verifyDownloaded(path.join(dir, 'missing'), good())).toEqual({
+      error: 'The release does not have exactly one installer.',
+    });
   });
 
   it('refuses a missing installer, and one outside the folder before reading it', async () => {
@@ -189,17 +166,17 @@ describe('installUpdate', () => {
   const steps = (over: Partial<Parameters<typeof installUpdate>[0]> = {}) => {
     const order: string[] = [];
     const all = {
-      verify: async () => {
-        order.push('verify');
-        return { exe: 'a.exe' };
+      check: async () => {
+        order.push('check');
+        return null;
       },
       confirm: async () => {
         order.push('confirm');
         return true;
       },
-      copy: async () => {
-        order.push('copy');
-        return { exe: 'copy.exe' };
+      download: async () => {
+        order.push('download');
+        return { exe: 'setup.exe' };
       },
       run: vi.fn(async (exe: string) => void order.push(`run ${exe}`)),
       quit: vi.fn(() => void order.push('quit')),
@@ -208,10 +185,10 @@ describe('installUpdate', () => {
     return { all, order };
   };
 
-  it('checks, asks, copies, then runs the copy and quits once it has started', async () => {
+  it('checks, asks, downloads, then runs the download and quits once it has started', async () => {
     const { all, order } = steps();
     expect(await installUpdate(all)).toBeNull();
-    expect(order).toEqual(['verify', 'confirm', 'copy', 'run copy.exe', 'quit']);
+    expect(order).toEqual(['check', 'confirm', 'download', 'run setup.exe', 'quit']);
   });
 
   it('stays open and says why when the installer cannot be started', async () => {
@@ -224,19 +201,21 @@ describe('installUpdate', () => {
     expect(blocked.all.quit).not.toHaveBeenCalled();
   });
 
-  it('never quits when the check fails, the user cancels, or the copy fails or throws', async () => {
-    const bad = steps({ verify: async () => ({ error: 'bad' }) });
+  it('never quits when the check fails, the user cancels, or the download fails or throws', async () => {
+    const bad = steps({ check: async () => 'bad' });
     expect(await installUpdate(bad.all)).toBe('bad');
     const cancel = steps({ confirm: async () => false });
     expect(await installUpdate(cancel.all)).toBe('cancelled');
-    const failed = steps({ copy: async () => ({ error: 'copy failed' }) });
-    expect(await installUpdate(failed.all)).toBe('copy failed');
+    const failed = steps({ download: async () => ({ error: 'download failed' }) });
+    expect(await installUpdate(failed.all)).toBe('download failed');
     const threw = steps({
-      copy: async () => {
+      download: async () => {
         throw new Error('disk full');
       },
     });
-    expect(await installUpdate(threw.all)).toMatch(/^Could not copy the installer: .*disk full/);
+    expect(await installUpdate(threw.all)).toMatch(
+      /^Could not download the installer: .*disk full/,
+    );
     for (const s of [bad, cancel, failed, threw]) {
       expect(s.all.run).not.toHaveBeenCalled();
       expect(s.all.quit).not.toHaveBeenCalled();

@@ -2,13 +2,11 @@
 //
 // 1. Build every workspace.
 // 2. Stage a self-contained app in release/app: the desktop package with its production
-//    dependencies (pnpm deploy copies the workspace packages in as real files), the built UI, and
-//    build-info.json naming release/dist as the folder the installed app takes updates from.
+//    dependencies (pnpm deploy copies the workspace packages in as real files) and the built UI.
 // 3. Run electron-builder on that folder (config: scripts/electron-builder.json).
-// 4. Make release/dist private (only this user, SYSTEM, and Administrators can change it or the
-//    files in it), as the installed app requires before it installs from it, and check it is.
-// 5. Write release/dist/update.json (version, installer, SHA-512, size), last and atomically, so
-//    an installed app watching the folder only ever sees a finished build.
+// 4. Write release/dist/update.json (version, installer, SHA-512, size), last and atomically.
+//    The installer and update.json are attached to the version's GitHub release, which is where
+//    the installed app takes updates from (docs/SPEC.md, Updates).
 //
 // The app is not packed into an asar archive: the daemon runs as its own Node process and
 // node-pty loads native binaries, both simpler and sturdier with plain files.
@@ -24,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = path.join(root, 'release', 'app');
@@ -54,18 +52,14 @@ if (devElectron !== shippedElectron) {
 
 run('pnpm build');
 
-// Keep release/dist: an installed app may be watching it for updates. Only the staging folder and
-// the unpacked build are replaced.
+// Keep release/dist: older installers stay beside the new one. Only the staging folder and the
+// unpacked build are replaced.
 rmSync(stage, { recursive: true, force: true });
 rmSync(path.join(out, 'win-unpacked'), { recursive: true, force: true });
 // --legacy: copy workspace dependencies without inject-workspace-packages. Hoisted: a flat
 // node_modules with no symlinks, which an installer can carry as-is.
 run('pnpm --filter @fd/desktop deploy --prod --legacy --config.node-linker=hoisted release/app');
 cpSync(path.join(root, 'apps', 'ui', 'dist'), path.join(stage, 'ui'), { recursive: true });
-writeFileSync(
-  path.join(stage, 'build-info.json'),
-  `${JSON.stringify({ updateSource: out }, null, 2)}\n`,
-);
 
 // The installer names the install folder after the package (Programs\<name>), so the staged app
 // gets a plain name instead of the workspace's "@fd/desktop".
@@ -77,7 +71,6 @@ for (const required of [
   'dist/main.js',
   'dist/preload.cjs',
   'ui/index.html',
-  'build-info.json',
   'assets/icon.ico',
   'node_modules/node-pty',
   'node_modules/@fd/daemon/dist/main.js',
@@ -112,23 +105,6 @@ for (const required of [
 const file = `FlightDirector Setup ${pkg.version}.exe`;
 const installer = path.join(out, file);
 
-// The same ACL code the app checks with (built by pnpm build above). Done after the installer is
-// written, so it and everything else already inside are reset to the private ACL, and before
-// update.json, which then inherits it.
-const { makePrivate, sharedFolderReason } = await import(
-  pathToFileURL(path.join(root, 'apps', 'desktop', 'dist', 'acl.js')).href
-);
-console.log(`> make ${out} private`);
-await makePrivate(out);
-const shared = await sharedFolderReason(out, [file], { parents: false });
-if (shared) {
-  console.error(`${out} is still not private, so the installed app would refuse it:\n${shared}`);
-  process.exit(1);
-}
-// The folders above it are the user's own (the repo, its drive): only said, never changed here.
-const above = await sharedFolderReason(out, [file]);
-if (above) console.warn(`> the installed app will not install from ${out} yet:\n${above}`);
-
 const manifest = {
   version: pkg.version,
   file,
@@ -141,4 +117,7 @@ writeFileSync(tmp, `${JSON.stringify(manifest, null, 2)}\n`);
 renameSync(tmp, path.join(out, 'update.json'));
 
 console.log(`\nInstaller: ${installer}`);
-console.log(`Update:    ${pkg.version}, offered to the installed app from ${out}`);
+console.log(`Update:    ${path.join(out, 'update.json')}`);
+console.log(
+  `Attach both to the v${pkg.version} GitHub release; the installed app updates from there.`,
+);
