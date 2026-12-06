@@ -258,6 +258,10 @@ export function Board({
   const [listError, setListError] = useState<string | null>(null);
   // The flight the git panel follows: the focused flight tile, or the flight of a focused diff.
   const [gitFlight, setGitFlight] = useState<string | null>(null);
+  // The flight the side panel is pinned to, if any: it stops following focus (#261).
+  const [pinnedFlight, setPinnedFlight] = useState<string | null>(null);
+  // A pinned flight that has since been closed lets the panel follow focus again.
+  const pinned = pinnedFlight !== null && flights.some((f) => f.id === pinnedFlight);
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
   const [, setLayoutTick] = useState(0);
   // The board is saved as "last" only after it was first built, so an empty board at startup
@@ -1260,7 +1264,15 @@ export function Board({
                     onChange={setGitPanel}
                     // A closed flight is gone from the daemon: the panel waits for the next focus
                     // instead of asking about a flight that no longer exists.
-                    flightId={flights.some((f) => f.id === gitFlight) ? gitFlight : null}
+                    flightId={
+                      pinned
+                        ? pinnedFlight
+                        : flights.some((f) => f.id === gitFlight)
+                          ? gitFlight
+                          : null
+                    }
+                    pinned={pinned}
+                    onPin={setPinnedFlight}
                     git={git}
                     onOpenDiff={onOpenDiff}
                     onOpenFile={onOpenFile}

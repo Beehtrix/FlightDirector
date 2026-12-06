@@ -9,6 +9,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - List view rows are one line again: the flight's name opens it, Stop (or Resume) stays as a button, and every other action, Folder and Copy path included, is in the "more" menu beside it.
 - The mission view opens in its own column at the right of the tiles, and a layout change keeps it there, instead of as a tab over the Flight Director's terminal.
 - A mission's plan is reviewed in the mission view, which opens by itself when the plan is ready, without taking the keyboard from the tile you are in. The sidebar shows a short "Plan ready" line with **Review plan** in place of the whole plan.
+- The side panel says clearly whose files and git it shows: the flight's color, status, and name, with its branch. Pick any flight there, or **Pin** the one it shows, to keep the panel on it while you work in another.
 
 ### Added
 

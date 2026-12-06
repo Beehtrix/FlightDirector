@@ -1,8 +1,14 @@
 import type { GitPanelState } from '@fd/shared';
-import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useState,
+} from 'react';
 import { FilesPanel, type OpenFile } from './FilesPanel';
 import { type GitApi, GitPanel, type OpenDiff } from './GitPanel';
 import { flightLabel, SIDE_PANEL_MIN, sidePanelMax, sidePanelWidth } from './layout';
+import { StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
 export const SIDE_PANEL_DEFAULT: GitPanelState = { open: true, width: 360, view: 'git' };
@@ -27,8 +33,9 @@ export function useWindowWidth(): number {
 }
 
 /**
- * The right panel: a Files | Git switch over the focused flight's folder tree or git panel, with
- * a resize handle on its left edge.
+ * The right panel: a Files | Git switch over a flight's folder tree or git panel, with a resize
+ * handle on its left edge. It follows the focused flight unless pinned to one (#261); its header
+ * names the flight with its color, status, and branch, and picking another there pins to it.
  */
 export function SidePanel({
   state,
@@ -37,15 +44,22 @@ export function SidePanel({
   git,
   onOpenDiff,
   onOpenFile,
+  pinned,
+  onPin,
 }: {
   state: GitPanelState;
   onChange: (next: GitPanelState) => void;
   flightId: string | null;
+  /** Whether the panel stays on `flightId` while another flight is focused. */
+  pinned: boolean;
+  /** Pin the panel to a flight, or with null follow the focused flight again. */
+  onPin: (flightId: string | null) => void;
   git: GitApi;
   onOpenDiff: OpenDiff;
   onOpenFile: OpenFile;
 }) {
-  const flight = useBoard((s) => s.flights.find((f) => f.id === flightId) ?? null);
+  const flights = useBoard((s) => s.flights);
+  const flight = flights.find((f) => f.id === flightId) ?? null;
   const view = state.view ?? 'git';
   // The saved width may come from a wider window; what is shown, dragged from, and stepped from is
   // the width that fits this one. The saved width itself changes only when the user resizes.
@@ -131,8 +145,44 @@ export function SidePanel({
             </button>
           ))}
         </div>
-        <span className="flight">{flight ? flightLabel(flight) : ''}</span>
       </div>
+      {flights.length > 0 && (
+        <div
+          className={`panel-flight ${pinned ? 'pinned' : ''}`}
+          style={flight ? ({ '--accent': flight.color } as CSSProperties) : undefined}
+        >
+          {flight && <StatusDot status={flight.status} />}
+          <select
+            aria-label="Flight the panel shows"
+            title="Whose files and git the panel shows. Picking a flight pins the panel to it."
+            value={flight?.id ?? ''}
+            onChange={(e) => onPin(e.target.value || null)}
+          >
+            {!flight && <option value="">Focus a flight, or pick one</option>}
+            {flights.map((f) => (
+              <option key={f.id} value={f.id}>
+                {flightLabel(f)}
+                {f.worktree ? ` (${f.worktree.branch})` : ''}
+              </option>
+            ))}
+          </select>
+          {flight && (
+            <button
+              type="button"
+              className="panel-pin"
+              aria-pressed={pinned}
+              title={
+                pinned
+                  ? 'Pinned: the panel stays on this flight. Click to follow the focused flight again.'
+                  : 'Pin the panel to this flight, so it stays while you work in another'
+              }
+              onClick={() => onPin(pinned ? null : flight.id)}
+            >
+              {pinned ? 'Pinned' : 'Pin'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="git-body">
         {view === 'files' ? (
           <FilesPanel flightId={flightId} git={git} onOpenFile={onOpenFile} />

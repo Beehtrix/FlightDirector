@@ -1071,12 +1071,61 @@ body,
   color: var(--text);
 }
 
-.git-head .flight {
-  color: var(--text-3);
-  font-size: 11px;
-  overflow: hidden;
+/* Whose files and git the panel shows: the flight's color down its left edge, its status, a
+   picker, and Pin (#261). */
+.panel-flight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 8px;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--accent, transparent);
+}
+
+.panel-flight select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panel-flight select:hover,
+.panel-flight select:focus-visible {
+  border-color: var(--line-strong);
+}
+
+.panel-flight option {
+  background: var(--surface-2);
+  font-weight: 400;
+}
+
+.panel-pin {
+  flex: none;
+  padding: 2px 8px;
+  background: none;
+  color: var(--text-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.panel-pin:hover {
+  color: var(--text);
+}
+
+.panel-flight.pinned .panel-pin {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .git-body {

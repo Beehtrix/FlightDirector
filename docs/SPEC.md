@@ -163,6 +163,7 @@ States: `starting`, `working`, `needs-you`, `done`, `idle`, `exited`, `error`.
 ## Side panel
 
 - One shared panel on the right, following the focused flight, with a **Files | Git** switch at the top (like VS Code's Explorer and Source Control).
+- Under the switch, a row says whose files and git it shows: the flight's color down its left edge, its status dot, and a picker of every flight (with its worktree branch). **Pin** keeps the panel on that flight while another is focused, and picking a flight in the picker pins it there; **Pinned** again, or closing the pinned flight, lets it follow the focused flight once more (#261). The pin is the page's own state, not saved.
 - Collapsible and expandable like VS Code's sidebar: toggle with `Ctrl+Alt+B`, drag to resize (or focus the edge with Tab and use Left/Right, Shift for bigger steps, Home/End); width and view remembered. `Ctrl+Alt+E` shows the Files view.
 
 ## Files view
