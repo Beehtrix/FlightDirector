@@ -8,7 +8,7 @@
 
 *One goal in, tested work on your branch out. You approve the plan and answer the permissions; the Flight Director does the rest. (Demo projects, with a stand-in for Claude so the wait is short.)*
 
-> **Version 1.5.** Windows 10 and 11. The project is private for now. What changed in each release is in the [changelog](CHANGELOG.md).
+> Windows 10 and 11. The project is private for now. The newest version is on the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest), and what changed in each one is in the [changelog](CHANGELOG.md).
 
 ## Why
 
