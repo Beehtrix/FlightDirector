@@ -6,6 +6,7 @@ import {
   GLOBAL_ACTIONS,
   HotkeyAction,
   type LayoutsState,
+  MAX_FLIGHT_CARDS,
   resolveHotkeys,
   type Settings,
 } from '@fd/shared';
@@ -35,6 +36,7 @@ import {
   resumeFlight,
 } from './daemon';
 import { withDaemonError } from './daemonError';
+import { timedOutCards } from './expiredCards';
 import type { GitApi } from './GitPanel';
 import { saveQueue } from './inOrder';
 import { Popout } from './Popout';
@@ -152,7 +154,14 @@ function App() {
           onBoardNotes: (id, notes) =>
             useBoard.setState((s) => ({ boardNotes: { ...s.boardNotes, [id]: notes } })),
           onMissions: (missions) => useBoard.setState({ missions, missionsKnown: true }),
-          onPermissions: (permissions) => useBoard.setState({ permissions }),
+          onPermissions: (permissions) =>
+            useBoard.setState((s) => ({
+              permissions,
+              expiredPermissions: [
+                ...s.expiredPermissions,
+                ...timedOutCards(s.permissions, permissions, Date.now()),
+              ].slice(-MAX_FLIGHT_CARDS),
+            })),
           // Only a log already read is kept up to date; a mission view reads the whole log first.
           onMissionLog: (id, entry) =>
             useBoard.setState((s) =>

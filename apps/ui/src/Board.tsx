@@ -67,6 +67,7 @@ import {
   showFlight,
   showInEmptyTiles,
 } from './dock';
+import { waitingInTile } from './expiredCards';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { FlightRow } from './FlightRow';
 import {
@@ -173,6 +174,8 @@ export function Board({
   const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
   const missions = useBoard((s) => s.missions);
   const permissions = useBoard((s) => s.permissions);
+  const expiredPermissions = useBoard((s) => s.expiredPermissions);
+  const inTile = waitingInTile(expiredPermissions, flights);
   const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
   // The flight list's sort is remembered; its filters last until they are cleared (#203).
   const flightSort = useBoard((s) => s.layouts.flightSort ?? 'start');
@@ -793,10 +796,11 @@ export function Board({
                     {addError && <p className="error">{addError}</p>}
                   </div>
                   {/* Above the part that scrolls, so every flight's prompt is answered in one place. */}
-                  {permissions.length > 0 && (
+                  {(permissions.length > 0 || inTile.length > 0) && (
                     <section className="flight-permissions">
                       <div className="section-label">
-                        Waiting on you <span className="count">{permissions.length}</span>
+                        Waiting on you{' '}
+                        <span className="count">{permissions.length + inTile.length}</span>
                       </div>
                       <PermissionCards
                         name="Flights"
@@ -804,6 +808,29 @@ export function Board({
                         onAnswer={actions.answerFlightPermission}
                         onShow={missionActions.showFlight}
                       />
+                      {/* A card that timed out: the flight still asks, in its tile only (#249). */}
+                      {inTile.length > 0 && (
+                        <ul className="permission-expired">
+                          {inTile.map((card) => {
+                            const flight = flights.find((f) => f.id === card.flightId);
+                            return (
+                              <li key={card.id}>
+                                <span>
+                                  <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still
+                                  asks to use {card.tool}. Its card timed out, so answer in its
+                                  tile.
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => missionActions.showFlight(card.flightId)}
+                                >
+                                  Go to tile
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </section>
                   )}
                   {/* Saved launches, Recent, and Mission history share what the flights leave. */}

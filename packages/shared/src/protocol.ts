@@ -291,6 +291,12 @@ export const PermissionCard = z.object({
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;
 
+/**
+ * How long the daemon holds a permission request: just under Claude Code's 600 second hook
+ * timeout. A card gone this long after it was asked timed out, and only the tile's prompt is left.
+ */
+export const PERMISSION_HOLD_MS = 590_000;
+
 /** How many cards of flights in no mission one `permissions` message carries. */
 export const MAX_FLIGHT_CARDS = 100;
 

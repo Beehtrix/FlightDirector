@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - A **Mission** button beside **Launch**, and `Ctrl+Shift+M`, open the Launch dialog on Mission. The empty board now offers + Flight, Launch, and Mission as buttons, each with a line on what it does.
+- When a permission card times out (after about 10 minutes) while its flight still needs you, Waiting on you now says so, with **Go to tile**, instead of the card just disappearing.
 
 ### Fixed
 

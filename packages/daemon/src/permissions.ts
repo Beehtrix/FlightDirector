@@ -9,6 +9,7 @@ import {
   type FlightInfo,
   type HookPayload,
   MAX_FLIGHT_CARDS,
+  PERMISSION_HOLD_MS,
   type PermissionAnswer,
   type PermissionCard,
 } from '@fd/shared';
@@ -16,7 +17,7 @@ import { z } from 'zod';
 import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
 
 /** How long a request is held: just under Claude Code's 600 second hook timeout. */
-export const HOLD_MS = 590_000;
+export const HOLD_MS = PERMISSION_HOLD_MS;
 
 /** What a hook answer is: Claude Code's JSON, or {} for no decision (its own prompt decides). */
 export type HookAnswer = Record<string, unknown>;

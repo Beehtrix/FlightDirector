@@ -49,6 +49,8 @@ interface BoardState extends CloseState {
   missionsKnown: boolean;
   /** Permissions that flights in no mission are waiting on, as last pushed by the daemon. */
   permissions: PermissionCard[];
+  /** Cards that timed out while their flight still waits, so the board says to answer in the tile (#249). */
+  expiredPermissions: PermissionCard[];
   /** Mission logs read so far, by mission id; live lines are added as they are written. */
   missionLogs: Record<string, MissionLogEntry[]>;
   /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
@@ -78,6 +80,7 @@ export const useBoard = create<BoardState>()(() => ({
   missions: [],
   missionsKnown: false,
   permissions: [],
+  expiredPermissions: [],
   missionLogs: {},
   disconnected: false,
   daemonError: null,
