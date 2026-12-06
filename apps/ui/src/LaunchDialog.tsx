@@ -77,6 +77,19 @@ export function LaunchDialog({
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  // Each worktree row's repo branches, for its Branch and From suggestions (#246).
+  const [branches, setBranches] = useState<Record<string, string[]>>({});
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of rows) {
+      if (!r.worktree || asked.current.has(r.repoPath)) continue;
+      asked.current.add(r.repoPath);
+      launches
+        .branches(r.repoPath)
+        .then((names) => setBranches((old) => ({ ...old, [r.repoPath]: names })))
+        .catch(() => {});
+    }
+  }, [rows, launches]);
   // Flights, or a Flight Director mission; the mission form keeps its own state, started from
   // `mission` (a new one, or a saved constellation) and replaced by bumping `missionKey`.
   const [kind, setKind] = useState<'flights' | 'mission'>('flights');
@@ -530,6 +543,7 @@ export function LaunchDialog({
                         Branch
                         <input
                           value={r.branch}
+                          list={`branches-${r.key}`}
                           onChange={(e) => update(r.key, { branch: e.target.value })}
                         />
                       </label>
@@ -538,9 +552,16 @@ export function LaunchDialog({
                         <input
                           value={r.base}
                           placeholder="HEAD"
+                          list={`branches-${r.key}`}
                           onChange={(e) => update(r.key, { base: e.target.value })}
                         />
                       </label>
+                      {/* The repo's branches to pick from; typing a tag or a commit still works. */}
+                      <datalist id={`branches-${r.key}`}>
+                        {(branches[r.repoPath] ?? []).map((b) => (
+                          <option key={b} value={b} />
+                        ))}
+                      </datalist>
                       <span className="muted">
                         A new branch starts from here; an existing branch is checked out.
                       </span>

@@ -13,6 +13,7 @@ import {
   type FileChange,
   type FileText,
   type GitSummary,
+  MAX_BRANCH_NAMES,
   type PrInfo,
 } from '@fd/shared';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
@@ -151,6 +152,24 @@ export class GitService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The branches of the repo containing `cwd` (#246): local ones, then remote ones as
+   * `origin/main` (a remote's HEAD left out), each group most recently committed first, at most
+   * MAX_BRANCH_NAMES. One fixed read-only for-each-ref; none outside a repo or if it fails.
+   */
+  async branches(cwd: string): Promise<string[]> {
+    const root = await this.root(cwd);
+    if (!root) return [];
+    const out = await this.#run(root, [
+      'for-each-ref',
+      '--sort=-committerdate',
+      '--format=%(refname)',
+      'refs/heads',
+      'refs/remotes',
+    ]).catch(() => '');
+    return branchNames(out).slice(0, MAX_BRANCH_NAMES);
   }
 
   /**
@@ -437,3 +456,17 @@ export const execGit: GitExec = (cwd, args) =>
       },
     );
   });
+
+/** Full ref names from for-each-ref, as branch names: local ones first, then remote ones. */
+export function branchNames(refs: string): string[] {
+  const local: string[] = [];
+  const remote: string[] = [];
+  for (const line of refs.split('\n')) {
+    const ref = line.trim();
+    if (ref.startsWith('refs/heads/')) local.push(ref.slice('refs/heads/'.length));
+    else if (ref.startsWith('refs/remotes/') && !ref.endsWith('/HEAD')) {
+      remote.push(ref.slice('refs/remotes/'.length));
+    }
+  }
+  return [...local, ...remote];
+}

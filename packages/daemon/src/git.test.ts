@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  branchNames,
   Coalescer,
   checkRelative,
   execGit,
@@ -379,5 +380,24 @@ describe('GitService branch changes', () => {
     expect(
       await svc.diff(root, { kind: 'branch', base, path: 'moved.txt', origPath: 'keep me.txt' }),
     ).toEqual({ original: { text: 'kept\n' }, modified: { text: 'kept\n' } });
+  });
+});
+
+describe('branches (#246)', () => {
+  it("lists a repo's local branches, from a folder inside it", async () => {
+    const branches = await new GitService().branches(repo);
+    expect([...branches].sort()).toEqual(['feat/panel', 'main']);
+  });
+
+  it('reads full ref names as branch names, local first, without a remote HEAD', () => {
+    const refs = [
+      'refs/remotes/origin/HEAD',
+      'refs/remotes/origin/main',
+      'refs/heads/feat/panel',
+      'refs/heads/main',
+      'refs/tags/v1',
+      '',
+    ].join('\n');
+    expect(branchNames(refs)).toEqual(['feat/panel', 'main', 'origin/main']);
   });
 });

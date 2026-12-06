@@ -1,4 +1,5 @@
 import {
+  BranchList,
   type CreateFlightRequest,
   type CreateMissionRequest,
   DaemonConnection,
@@ -188,6 +189,8 @@ export interface LaunchApi {
   missionLog(missionId: string): Promise<MissionLogEntry[]>;
   /** What the last mission in this repo used, to start the next one from. */
   missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
+  /** A repo's branch names, for a worktree's Branch and From suggestions (#246). */
+  branches(repo: string): Promise<string[]>;
   /** The daemon's report for a bug report, with private details already removed. */
   diagnostics(): Promise<string>;
 }
@@ -257,6 +260,9 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       RepoMissionDefaults.parse(
         await request(conn, 'GET', `/missions/repo-defaults?repo=${encodeURIComponent(repo)}`),
       ),
+    branches: async (repo) =>
+      BranchList.parse(await request(conn, 'GET', `/git/branches?repo=${encodeURIComponent(repo)}`))
+        .branches,
     missionLog: async (id) =>
       MissionLogEntry.array().parse(
         await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),

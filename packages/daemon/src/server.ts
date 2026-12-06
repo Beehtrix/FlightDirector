@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {
+  type BranchList,
   ClientMessage,
   CreateFlightRequest,
   CreateMissionRequest,
@@ -1080,6 +1081,14 @@ async function handleFixedRoute(
       const asked = searchParams.get('repo') ?? '';
       const root = asked ? await git.root(asked).catch(() => null) : null;
       sendJson(res, 200, root ? repoMissionDefaults(services.missions.list(), root, samePath) : {});
+      return;
+    }
+    case 'GET /git/branches': {
+      // A launch worktree's Branch and From suggestions (#246): one read-only for-each-ref.
+      const asked = searchParams.get('repo') ?? '';
+      sendJson(res, 200, {
+        branches: asked ? await git.branches(asked) : [],
+      } satisfies BranchList);
       return;
     }
     case 'POST /missions':

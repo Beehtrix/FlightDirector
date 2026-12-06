@@ -373,6 +373,18 @@ export const RepoMissionDefaults = z.object({
 });
 export type RepoMissionDefaults = z.infer<typeof RepoMissionDefaults>;
 
+/** How many branch names one answer of `GET /git/branches` carries. */
+export const MAX_BRANCH_NAMES = 200;
+
+/**
+ * A repo's branches, local ones then remote ones as `origin/main`, most recently committed
+ * first: suggestions for a launch worktree's Branch and From (#246). Empty outside a repo.
+ */
+export const BranchList = z.object({
+  branches: z.array(z.string().max(255)).max(MAX_BRANCH_NAMES),
+});
+export type BranchList = z.infer<typeof BranchList>;
+
 /**
  * Approving a plan (the plan card's Approve): the plan the user read, so a plan the Director
  * replaced in the meantime is never approved unseen.
