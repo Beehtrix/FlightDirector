@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- Settings and the guide are paged: pick a page from the list down the left, and only that page shows, so there is little to scroll. Up and Down move through the list.
+
 ## 1.7.2 (2026-12-06)
 
 ### Changed

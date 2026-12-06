@@ -2798,46 +2798,73 @@ body,
   font-weight: 600;
 }
 
-/* The guide (HelpDialog): reference text, so a wider, scrolling dialog. */
-.settings.help {
+/* Paged dialogs (the guide and Settings): a list of pages down the left and one page beside it.
+   The dialog keeps one size, so moving between pages does not jump; a page scrolls only when it
+   is longer than the dialog. */
+.settings.paged {
   display: flex;
   flex-direction: column;
-  width: min(680px, 94vw);
-  max-height: 86vh;
+  width: min(880px, 94vw);
+  height: min(700px, 86vh);
+  max-height: none;
+  overflow: hidden;
 }
 
-/* The heading and the topics stay put; only the text scrolls. */
-.help-contents {
+.paged-body {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
+  flex: 1;
+  min-height: 0;
 }
 
-/* In Settings the whole dialog scrolls, so its contents row stays at the top (#252). */
-.settings:not(.help) > .help-contents {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface-1);
+.page-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 184px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
 }
 
-.settings .help-contents button {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  min-height: var(--control-h-sm);
-  font-weight: 400;
+.page-tab {
+  padding: 7px 10px;
+  background: none;
+  color: var(--text-2);
+  border: none;
+  border-radius: var(--radius);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.help-body {
+.page-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* The page that shows: a neutral selection, the Live mark down its left (docs/BRAND.md). */
+.page-tab[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+.page {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.help-body section {
-  scroll-margin-top: 4px;
+/* One page at a time: its section has no rule above it. */
+.page > section {
+  border-bottom: none;
+}
+
+/* A page that is not shown: some of its parts set their own display, which would beat hidden. */
+.page [hidden] {
+  display: none;
 }
 
 .settings.help ul {

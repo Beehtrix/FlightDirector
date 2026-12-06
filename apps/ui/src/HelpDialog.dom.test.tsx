@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HELP_TOPICS, HelpDialog, SUPPORT_URL } from './HelpDialog';
-import { click, find, render } from './testDom';
+import { click, find, press, render } from './testDom';
 
 describe('HelpDialog', () => {
   const openExternal = vi.fn();
@@ -20,6 +20,19 @@ describe('HelpDialog', () => {
   it('has a section for every topic in its contents row', () => {
     render(<HelpDialog onClose={() => undefined} />);
     for (const t of HELP_TOPICS) expect(find(`#help-${t.id}`).querySelector('h3')).not.toBeNull();
+  });
+
+  it('shows one topic at a time, picked from the list or with the arrow keys', () => {
+    render(<HelpDialog onClose={() => undefined} topic="missions" />);
+    const shown = () => HELP_TOPICS.filter((t) => !find(`#help-${t.id}`).hidden).map((t) => t.id);
+    expect(shown()).toEqual(['missions']);
+    const tab = (id: string) => find(`.page-tab[data-page="${id}"]`);
+    expect(tab('missions').getAttribute('aria-selected')).toBe('true');
+    click(tab('tiles'));
+    expect(shown()).toEqual(['tiles']);
+    press(tab('tiles'), 'ArrowDown');
+    expect(shown()).toEqual(['files-git']);
+    expect(document.activeElement).toBe(tab('files-git'));
   });
 
   it('opens the support page on GitHub, the only site Electron main opens', () => {

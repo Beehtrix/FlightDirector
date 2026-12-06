@@ -1,6 +1,7 @@
 import { type FlightStatus, HOTKEY_LABELS, HotkeyAction, resolveHotkeys } from '@fd/shared';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { useDialogFocus } from './dialogFocus';
+import { PageNav } from './PageNav';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
@@ -44,10 +45,19 @@ export const HELP_TOPICS = [
 ] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number]['id'];
 
-/** One topic in the guide: a heading and its paragraphs or list. */
+/** The topic the guide shows. */
+const PageContext = createContext<HelpTopic>('basics');
+
+/** One topic in the guide, a page of its own: a heading and its paragraphs or list. */
 function Topic({ id, title, children }: { id: HelpTopic; title: string; children: ReactNode }) {
+  const page = useContext(PageContext);
   return (
-    <section id={`help-${id}`} aria-labelledby={`help-${id}-title`}>
+    <section
+      id={`help-${id}`}
+      role="tabpanel"
+      aria-labelledby={`help-${id}-title`}
+      hidden={page !== id}
+    >
       <h3 id={`help-${id}-title`}>{title}</h3>
       {children}
     </section>
@@ -56,23 +66,15 @@ function Topic({ id, title, children }: { id: HelpTopic; title: string; children
 
 /**
  * How FlightDirector works, in one place: opened from the ? beside Settings, the ? in Settings,
- * or F1, optionally at one topic. Plain reference text; the status legend and hotkeys come from
+ * or F1, optionally at one topic. Each topic is a page of its own, picked from the list on the
+ * left, so a page rarely needs scrolling. Plain reference text; the status legend and hotkeys come from
  * the app itself, so they always match.
  */
 export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: HelpTopic }) {
   const settings = useBoard((s) => s.settings);
   const hotkeys = resolveHotkeys(settings);
   const dialog = useDialogFocus<HTMLDivElement>();
-  const body = useRef<HTMLDivElement>(null);
-  const goTo = (id: HelpTopic, smooth = true) => {
-    const section = body.current?.querySelector<HTMLElement>(`#help-${id}`);
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    section?.scrollIntoView({ block: 'start', behavior: smooth && !reduce ? 'smooth' : 'auto' });
-  };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the topic it opened at
-  useEffect(() => {
-    if (topic) goTo(topic, false);
-  }, [topic]);
+  const [page, setPage] = useState<HelpTopic>(topic ?? 'basics');
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the dimmed backdrop closes the dialog; the Close button does the same
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button is the keyboard path
@@ -80,7 +82,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
       <div
         ref={dialog}
         tabIndex={-1}
-        className="settings help"
+        className="settings help paged"
         role="dialog"
         aria-modal="true"
         aria-label="How FlightDirector works"
@@ -95,301 +97,309 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             Close
           </button>
         </div>
-        <nav className="help-contents" aria-label="Topics">
-          {HELP_TOPICS.map((t) => (
-            <button key={t.id} type="button" onClick={() => goTo(t.id)}>
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        <div className="help-body" ref={body}>
-          <Topic id="basics" title="The basics">
-            <p>
-              A <strong>flight</strong> is one Claude Code session in a folder. FlightDirector runs
-              many at once and shows them on the <strong>board</strong>: each flight in a tile, with
-              the full list in the sidebar. <strong>Houston</strong> is how it gets your attention:
-              a red tile, a toast, and a dot on the tray icon when a flight needs you.
-            </p>
-            <p>
-              Rest the pointer on a control (or reach it with Tab) for a tooltip saying what it
-              does. Press <code>{hotkeys.help}</code> any time to open this guide. Closing the
-              window keeps every flight running; only Quit stops them.
-            </p>
-          </Topic>
+        <div className="paged-body">
+          <PageNav
+            label="Topics"
+            idPrefix="help-"
+            pages={HELP_TOPICS}
+            current={page}
+            onPick={setPage}
+          />
+          <PageContext.Provider value={page}>
+            <div className="page help-body">
+              <Topic id="basics" title="The basics">
+                <p>
+                  A <strong>flight</strong> is one Claude Code session in a folder. FlightDirector
+                  runs many at once and shows them on the <strong>board</strong>: each flight in a
+                  tile, with the full list in the sidebar. <strong>Houston</strong> is how it gets
+                  your attention: a red tile, a toast, and a dot on the tray icon when a flight
+                  needs you.
+                </p>
+                <p>
+                  Rest the pointer on a control (or reach it with Tab) for a tooltip saying what it
+                  does. Press <code>{hotkeys.help}</code> any time to open this guide. Closing the
+                  window keeps every flight running; only Quit stops them.
+                </p>
+              </Topic>
 
-          <Topic id="statuses" title="What the dots mean">
-            <ul className="help-statuses">
-              {STATUS_HELP.map(([status, text]) => (
-                <li key={status}>
-                  <StatusDot status={status} />
-                  <strong>{STATUS_LABEL[status]}</strong>
-                  <span>{text}</span>
-                </li>
-              ))}
-            </ul>
-            <p>
-              When a flight asks for a permission, a card under <strong>Waiting on you</strong> at
-              the top of the flight list shows the whole command, with <strong>Allow</strong> and{' '}
-              <strong>Deny</strong>, so you can answer every flight in one place. Each answer is for
-              that one call. Claude's own prompt stays in the flight's tile, and answering there
-              works too. With the flight list collapsed, a red count on the rail says how many wait.
-              Only you can answer; a mission's flights ask under their mission.
-            </p>
-          </Topic>
+              <Topic id="statuses" title="What the dots mean">
+                <ul className="help-statuses">
+                  {STATUS_HELP.map(([status, text]) => (
+                    <li key={status}>
+                      <StatusDot status={status} />
+                      <strong>{STATUS_LABEL[status]}</strong>
+                      <span>{text}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  When a flight asks for a permission, a card under <strong>Waiting on you</strong>{' '}
+                  at the top of the flight list shows the whole command, with <strong>Allow</strong>{' '}
+                  and <strong>Deny</strong>, so you can answer every flight in one place. Each
+                  answer is for that one call. Claude's own prompt stays in the flight's tile, and
+                  answering there works too. With the flight list collapsed, a red count on the rail
+                  says how many wait. Only you can answer; a mission's flights ask under their
+                  mission.
+                </p>
+              </Topic>
 
-          <Topic id="starting" title="Starting flights">
-            <ul>
-              <li>
-                <strong>+ Flight</strong> starts one flight in a folder you pick.
-              </li>
-              <li>
-                <strong>Launch</strong> starts several at once: add folders, tick the ones to start,
-                and give them a first prompt, a permission mode, and a model.{' '}
-                <strong>Save launch</strong> keeps the set, and it then appears under{' '}
-                <strong>Saved launches</strong> in the sidebar, one click to start.
-              </li>
-              <li>
-                Tick <strong>Worktree</strong> on a launch row to give that flight its own git
-                worktree on its own branch, so it never edits the same files on disk as another
-                flight. <strong>Remove worktree</strong> on an exited flight deletes the folder and
-                keeps the branch.
-              </li>
-              <li>
-                <strong>Recent</strong> in the sidebar lists the folders you used last; click one to
-                start a flight there.
-              </li>
-            </ul>
-          </Topic>
+              <Topic id="starting" title="Starting flights">
+                <ul>
+                  <li>
+                    <strong>+ Flight</strong> starts one flight in a folder you pick.
+                  </li>
+                  <li>
+                    <strong>Launch</strong> starts several at once: add folders, tick the ones to
+                    start, and give them a first prompt, a permission mode, and a model.{' '}
+                    <strong>Save launch</strong> keeps the set, and it then appears under{' '}
+                    <strong>Saved launches</strong> in the sidebar, one click to start.
+                  </li>
+                  <li>
+                    Tick <strong>Worktree</strong> on a launch row to give that flight its own git
+                    worktree on its own branch, so it never edits the same files on disk as another
+                    flight. <strong>Remove worktree</strong> on an exited flight deletes the folder
+                    and keeps the branch.
+                  </li>
+                  <li>
+                    <strong>Recent</strong> in the sidebar lists the folders you used last; click
+                    one to start a flight there.
+                  </li>
+                </ul>
+              </Topic>
 
-          <Topic id="missions" title="Missions: a Flight Director and its crew">
-            <ul>
-              <li>
-                Click <strong>Mission</strong> beside <strong>Launch</strong> (or press{' '}
-                <code>{hotkeys.mission}</code>; it is also a switch in Launch), choose a repo, and
-                say what you want done. That starts the <strong>Flight Director</strong>: one flight
-                you talk to, which reads the repo and plans a crew of members, one or several, each
-                with a task and the files it owns.
-              </li>
-              <li>
-                Nothing starts until you approve its plan. The mission view opens with it when it is
-                ready (<strong>Review plan</strong> under the mission opens it too):{' '}
-                <strong>Approve</strong>, or <strong>Change...</strong> to tell it what to do
-                differently. Then it starts each member in its own worktree on its own branch. A new
-                worktree has nothing installed, so a member often spends its first minutes
-                installing: the mission view's crew shows it as <strong>setting up</strong> until
-                its first edit.
-              </li>
-              <li>
-                Members cannot edit each other's files: such an edit is refused and the member is
-                told to ask the Director. When a member needs a permission, a card under the mission
-                (and the member's own tile) asks you; only you can allow or deny it.{' '}
-                <strong>Allow like this</strong> also allows plain commands of the same kind for the
-                rest of the mission (the card says which); one with a pipe, a chain, or a redirect
-                always asks, and so does an edit outside the flight's own worktree.
-              </li>
-              <li>
-                The Director merges each member's work into its own branch, runs the tests, and
-                lands the result on your base branch (fast-forward only; nothing is pushed). If your
-                checkout of that branch has uncommitted changes, it waits and tells you. Then it
-                removes the crew's worktrees and branches. The Director stays so you can ask it
-                about the work; stop or close it when you are done. If a Director ends before
-                landing, the mission offers <strong>Resume the Director</strong> and{' '}
-                <strong>Abandon mission...</strong> (nothing lands; unmerged work stays on its
-                branch). The mission view and its log, opened from the mission's name in the
-                sidebar, show every step; the list in the log's heading shows one kind of line.{' '}
-                <strong>Mission history</strong> in the sidebar lists past missions, and opens one
-                read-only once its flights are closed.
-              </li>
-              <li>
-                Under <strong>Advanced</strong>: the base branch, permission mode and model, how
-                many members at most, the test command, instructions for the Director, and{' '}
-                <strong>Write the crew yourself</strong> to skip planning. Settings, Missions sets
-                what new missions start with.
-              </li>
-              <li>
-                The chips above the goal are <strong>templates</strong>: one click fills the goal,
-                and you edit it from there. <strong>Save as template</strong> keeps a goal you
-                wrote; Settings, Missions holds your templates and the instructions every Director
-                gets. A new mission also starts from what your last mission in that repo used (mode,
-                model, crew size, test command, instructions).
-              </li>
-              <li>
-                <strong>Save mission</strong> keeps one you run often: it shows under{' '}
-                <strong>Saved launches</strong> in the sidebar, one click to start again.
-              </li>
-            </ul>
-          </Topic>
+              <Topic id="missions" title="Missions: a Flight Director and its crew">
+                <ul>
+                  <li>
+                    Click <strong>Mission</strong> beside <strong>Launch</strong> (or press{' '}
+                    <code>{hotkeys.mission}</code>; it is also a switch in Launch), choose a repo,
+                    and say what you want done. That starts the <strong>Flight Director</strong>:
+                    one flight you talk to, which reads the repo and plans a crew of members, one or
+                    several, each with a task and the files it owns.
+                  </li>
+                  <li>
+                    Nothing starts until you approve its plan. The mission view opens with it when
+                    it is ready (<strong>Review plan</strong> under the mission opens it too):{' '}
+                    <strong>Approve</strong>, or <strong>Change...</strong> to tell it what to do
+                    differently. Then it starts each member in its own worktree on its own branch. A
+                    new worktree has nothing installed, so a member often spends its first minutes
+                    installing: the mission view's crew shows it as <strong>setting up</strong>{' '}
+                    until its first edit.
+                  </li>
+                  <li>
+                    Members cannot edit each other's files: such an edit is refused and the member
+                    is told to ask the Director. When a member needs a permission, a card under the
+                    mission (and the member's own tile) asks you; only you can allow or deny it.{' '}
+                    <strong>Allow like this</strong> also allows plain commands of the same kind for
+                    the rest of the mission (the card says which); one with a pipe, a chain, or a
+                    redirect always asks, and so does an edit outside the flight's own worktree.
+                  </li>
+                  <li>
+                    The Director merges each member's work into its own branch, runs the tests, and
+                    lands the result on your base branch (fast-forward only; nothing is pushed). If
+                    your checkout of that branch has uncommitted changes, it waits and tells you.
+                    Then it removes the crew's worktrees and branches. The Director stays so you can
+                    ask it about the work; stop or close it when you are done. If a Director ends
+                    before landing, the mission offers <strong>Resume the Director</strong> and{' '}
+                    <strong>Abandon mission...</strong> (nothing lands; unmerged work stays on its
+                    branch). The mission view and its log, opened from the mission's name in the
+                    sidebar, show every step; the list in the log's heading shows one kind of line.{' '}
+                    <strong>Mission history</strong> in the sidebar lists past missions, and opens
+                    one read-only once its flights are closed.
+                  </li>
+                  <li>
+                    Under <strong>Advanced</strong>: the base branch, permission mode and model, how
+                    many members at most, the test command, instructions for the Director, and{' '}
+                    <strong>Write the crew yourself</strong> to skip planning. Settings, Missions
+                    sets what new missions start with.
+                  </li>
+                  <li>
+                    The chips above the goal are <strong>templates</strong>: one click fills the
+                    goal, and you edit it from there. <strong>Save as template</strong> keeps a goal
+                    you wrote; Settings, Missions holds your templates and the instructions every
+                    Director gets. A new mission also starts from what your last mission in that
+                    repo used (mode, model, crew size, test command, instructions).
+                  </li>
+                  <li>
+                    <strong>Save mission</strong> keeps one you run often: it shows under{' '}
+                    <strong>Saved launches</strong> in the sidebar, one click to start again.
+                  </li>
+                </ul>
+              </Topic>
 
-          <Topic id="rows" title="Each flight's row">
-            <ul>
-              <li>
-                Click a flight to show it in the active tile, or drag it onto any tile or edge.
-                While you drag, every tile is outlined, and the one under the pointer shows where
-                the flight would go.
-              </li>
-              <li>
-                With the list sorted by start, drag a flight onto another row to move it there: a
-                line shows where it would land. <code>Alt+Up</code> and <code>Alt+Down</code> move
-                the focused row. The order is remembered. A mission's flights stay together under
-                its heading, and ended flights stay in the Ended group.
-              </li>
-              <li>
-                A row says how long the flight has been in its status ("needs you 12m"), then the
-                start of what it asks, or of Claude's last message once a run has finished. Beside
-                the name are its worktree's branch, if it has one, and a small icon for where the
-                flight is: shown in a tile, in a tab, in no tile, or in its own window.
-              </li>
-              <li>
-                Right-click a flight for its menu, or press the Menu key or Shift+F10 on it, or use
-                the button at the right edge of its row. The actions below are all in it;{' '}
-                <strong>Stop</strong> or <strong>Resume</strong> is also a button on the row when
-                you point at it.
-              </li>
-              <li>
-                By keyboard: <code>{hotkeys.flightList}</code> moves focus to the flight list. Up
-                and Down move between rows, Home and End go to the ends, and Enter shows the flight.
-                Left and Right collapse and expand a mission or the Ended group. On a flight,{' '}
-                <code>F2</code> renames it and <code>Delete</code> closes it once it has ended. Tab
-                passes the whole list in one step.
-              </li>
-              <li>
-                To act on several flights together, select them: <code>Ctrl+click</code> a row (or
-                press Space on it), and <code>Shift+click</code> for every row from the last one to
-                this one. A bar at the foot of the list then offers <strong>Stop</strong>,{' '}
-                <strong>Close</strong>, <strong>Mute</strong>, <strong>Show</strong>, and{' '}
-                <strong>Prompt</strong>, each with the number of selected flights it applies to. A
-                flight that a filter or a collapsed group hides is deselected. <code>Esc</code>{' '}
-                clears the selection.
-              </li>
-              <li>
-                <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong> silences
-                Houston for it (its tile still turns red). <strong>Pop out</strong> opens it in its
-                own window, for example on another monitor.
-              </li>
-              <li>
-                <strong>Stop</strong> ends a running flight; one with a conversation stays
-                resumable. <strong>Resume</strong> restarts an exited flight with its conversation.{' '}
-                <strong>Start again</strong> restarts one that had no conversation.{' '}
-                <strong>Close</strong> removes an exited flight, and <strong>Clear exited</strong>{' '}
-                removes them all. A flight whose run is done or idle has{' '}
-                <strong>Stop and close</strong> (or <code>Delete</code> on its row), and{' '}
-                <strong>Clear finished</strong> does that for every such flight in no mission, with
-                one question and one Undo.
-              </li>
-              <li>
-                Stop asks on the row itself: <strong>Yes</strong> or <strong>No</strong>, and{' '}
-                <code>Esc</code> or a few seconds with no answer is No. Close does not ask. A line
-                at the foot of the list offers <strong>Undo</strong> for a few seconds (
-                <code>Ctrl+Z</code> in the list does the same), and the flight is closed for good
-                only once that line goes.
-              </li>
-            </ul>
-          </Topic>
+              <Topic id="rows" title="Each flight's row">
+                <ul>
+                  <li>
+                    Click a flight to show it in the active tile, or drag it onto any tile or edge.
+                    While you drag, every tile is outlined, and the one under the pointer shows
+                    where the flight would go.
+                  </li>
+                  <li>
+                    With the list sorted by start, drag a flight onto another row to move it there:
+                    a line shows where it would land. <code>Alt+Up</code> and <code>Alt+Down</code>{' '}
+                    move the focused row. The order is remembered. A mission's flights stay together
+                    under its heading, and ended flights stay in the Ended group.
+                  </li>
+                  <li>
+                    A row says how long the flight has been in its status ("needs you 12m"), then
+                    the start of what it asks, or of Claude's last message once a run has finished.
+                    Beside the name are its worktree's branch, if it has one, and a small icon for
+                    where the flight is: shown in a tile, in a tab, in no tile, or in its own
+                    window.
+                  </li>
+                  <li>
+                    Right-click a flight for its menu, or press the Menu key or Shift+F10 on it, or
+                    use the button at the right edge of its row. The actions below are all in it;{' '}
+                    <strong>Stop</strong> or <strong>Resume</strong> is also a button on the row
+                    when you point at it.
+                  </li>
+                  <li>
+                    By keyboard: <code>{hotkeys.flightList}</code> moves focus to the flight list.
+                    Up and Down move between rows, Home and End go to the ends, and Enter shows the
+                    flight. Left and Right collapse and expand a mission or the Ended group. On a
+                    flight, <code>F2</code> renames it and <code>Delete</code> closes it once it has
+                    ended. Tab passes the whole list in one step.
+                  </li>
+                  <li>
+                    To act on several flights together, select them: <code>Ctrl+click</code> a row
+                    (or press Space on it), and <code>Shift+click</code> for every row from the last
+                    one to this one. A bar at the foot of the list then offers <strong>Stop</strong>
+                    , <strong>Close</strong>, <strong>Mute</strong>, <strong>Show</strong>, and{' '}
+                    <strong>Prompt</strong>, each with the number of selected flights it applies to.
+                    A flight that a filter or a collapsed group hides is deselected.{' '}
+                    <code>Esc</code> clears the selection.
+                  </li>
+                  <li>
+                    <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong>{' '}
+                    silences Houston for it (its tile still turns red). <strong>Pop out</strong>{' '}
+                    opens it in its own window, for example on another monitor.
+                  </li>
+                  <li>
+                    <strong>Stop</strong> ends a running flight; one with a conversation stays
+                    resumable. <strong>Resume</strong> restarts an exited flight with its
+                    conversation. <strong>Start again</strong> restarts one that had no
+                    conversation. <strong>Close</strong> removes an exited flight, and{' '}
+                    <strong>Clear exited</strong> removes them all. A flight whose run is done or
+                    idle has <strong>Stop and close</strong> (or <code>Delete</code> on its row),
+                    and <strong>Clear finished</strong> does that for every such flight in no
+                    mission, with one question and one Undo.
+                  </li>
+                  <li>
+                    Stop asks on the row itself: <strong>Yes</strong> or <strong>No</strong>, and{' '}
+                    <code>Esc</code> or a few seconds with no answer is No. Close does not ask. A
+                    line at the foot of the list offers <strong>Undo</strong> for a few seconds (
+                    <code>Ctrl+Z</code> in the list does the same), and the flight is closed for
+                    good only once that line goes.
+                  </li>
+                </ul>
+              </Topic>
 
-          <Topic id="tiles" title="Tiles and layouts">
-            <ul>
-              <li>
-                <strong>Layout</strong> at the foot of the sidebar switches between 1, 2, 4, and 8
-                tiles, or the list view. Drag tile edges and tabs to arrange them your way, and{' '}
-                <strong>Save current</strong> to keep an arrangement under a name.
-              </li>
-              <li>
-                In a tile, select text and press <code>Ctrl+C</code> to copy it. With nothing
-                selected, <code>Ctrl+C</code> goes to Claude (it interrupts). Paste text with{' '}
-                <code>Ctrl+Shift+V</code>; <code>Ctrl+V</code> goes to Claude, which uses it to
-                paste images.
-              </li>
-              <li>
-                <code>{hotkeys.findInTile}</code> finds text in the focused tile's scrollback: Enter
-                for the next match, Shift+Enter for the previous one, Esc to close.
-              </li>
-            </ul>
-          </Topic>
+              <Topic id="tiles" title="Tiles and layouts">
+                <ul>
+                  <li>
+                    <strong>Layout</strong> at the foot of the sidebar switches between 1, 2, 4, and
+                    8 tiles, or the list view. Drag tile edges and tabs to arrange them your way,
+                    and <strong>Save current</strong> to keep an arrangement under a name.
+                  </li>
+                  <li>
+                    In a tile, select text and press <code>Ctrl+C</code> to copy it. With nothing
+                    selected, <code>Ctrl+C</code> goes to Claude (it interrupts). Paste text with{' '}
+                    <code>Ctrl+Shift+V</code>; <code>Ctrl+V</code> goes to Claude, which uses it to
+                    paste images.
+                  </li>
+                  <li>
+                    <code>{hotkeys.findInTile}</code> finds text in the focused tile's scrollback:
+                    Enter for the next match, Shift+Enter for the previous one, Esc to close.
+                  </li>
+                </ul>
+              </Topic>
 
-          <Topic id="files-git" title="Files and Git">
-            <ul>
-              <li>
-                The side panel shows the focused flight's folder. <strong>Files</strong> is a tree
-                with git colors: click a file to open it in a simple editor, and <code>Ctrl+S</code>{' '}
-                saves. <strong>Go to file</strong> finds one by part of its path.
-              </li>
-              <li>
-                <strong>Git</strong> shows the branch, uncommitted changes, what the branch changed
-                since its base, recent commits, and the pull request if there is one. Click a file
-                for a read-only diff; a diff of a file in the working tree has{' '}
-                <strong>Edit file</strong>, which opens it in the editor. The Git panel never
-                stages, commits, or pushes. FlightDirector itself never commits: its only change to
-                your branches is landing a mission you approved, fast-forward only.
-              </li>
-            </ul>
-          </Topic>
+              <Topic id="files-git" title="Files and Git">
+                <ul>
+                  <li>
+                    The side panel shows the focused flight's folder. <strong>Files</strong> is a
+                    tree with git colors: click a file to open it in a simple editor, and{' '}
+                    <code>Ctrl+S</code> saves. <strong>Go to file</strong> finds one by part of its
+                    path.
+                  </li>
+                  <li>
+                    <strong>Git</strong> shows the branch, uncommitted changes, what the branch
+                    changed since its base, recent commits, and the pull request if there is one.
+                    Click a file for a read-only diff; a diff of a file in the working tree has{' '}
+                    <strong>Edit file</strong>, which opens it in the editor. The Git panel never
+                    stages, commits, or pushes. FlightDirector itself never commits: its only change
+                    to your branches is landing a mission you approved, fast-forward only.
+                  </li>
+                </ul>
+              </Topic>
 
-          <Topic id="list" title="The list view and the switcher">
-            <ul>
-              <li>
-                The list view shows every flight as a row, most urgent first, with the permission
-                message when one is blocked. Tick flights and write one prompt above the table to
-                send it to each one that is idle or done.
-              </li>
-              <li>
-                The switcher finds a flight by typing part of its name or folder. Type{' '}
-                <code>&gt;</code> first for a command: any of the app's actions, with its hotkey, or
-                a flight's own, such as <strong>Stop: api</strong>.
-              </li>
-            </ul>
-          </Topic>
+              <Topic id="list" title="The list view and the switcher">
+                <ul>
+                  <li>
+                    The list view shows every flight as a row, most urgent first, with the
+                    permission message when one is blocked. Tick flights and write one prompt above
+                    the table to send it to each one that is idle or done.
+                  </li>
+                  <li>
+                    The switcher finds a flight by typing part of its name or folder. Type{' '}
+                    <code>&gt;</code> first for a command: any of the app's actions, with its
+                    hotkey, or a flight's own, such as <strong>Stop: api</strong>.
+                  </li>
+                </ul>
+              </Topic>
 
-          <Topic id="quit" title="Quit and resume">
-            <p>
-              Quit stops every flight cleanly. Next time, a banner offers to resume each previous
-              flight with its conversation, one by one or all at once. Nothing restarts without
-              asking.
-            </p>
-          </Topic>
+              <Topic id="quit" title="Quit and resume">
+                <p>
+                  Quit stops every flight cleanly. Next time, a banner offers to resume each
+                  previous flight with its conversation, one by one or all at once. Nothing restarts
+                  without asking.
+                </p>
+              </Topic>
 
-          <Topic id="settings" title="Settings">
-            <p>
-              Version and updates (<strong>Update ready</strong> appears in the sidebar when a new
-              build is available), toasts for finished runs, font size, where launch worktrees go
-              and which are still on disk, what new missions start with, the logs folder, and
-              hotkeys. <strong>Copy diagnostics</strong> puts a short report for a bug report on the
-              clipboard, with folder paths, names, and tokens removed, and{' '}
-              <strong>Support page</strong> beside it opens where to send it.
-            </p>
-          </Topic>
+              <Topic id="settings" title="Settings">
+                <p>
+                  Version and updates (<strong>Update ready</strong> appears in the sidebar when a
+                  new build is available), toasts for finished runs, font size, where launch
+                  worktrees go and which are still on disk, what new missions start with, the logs
+                  folder, and hotkeys. <strong>Copy diagnostics</strong> puts a short report for a
+                  bug report on the clipboard, with folder paths, names, and tokens removed, and{' '}
+                  <strong>Support page</strong> beside it opens where to send it.
+                </p>
+              </Topic>
 
-          <Topic id="hotkeys" title="Hotkeys">
-            <table className="help-hotkeys">
-              <tbody>
-                {HotkeyAction.options.map((action) => (
-                  <tr key={action}>
-                    <td>{HOTKEY_LABELS[action]}</td>
-                    <td className="binding">{hotkeys[action]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="muted">Change them in Settings, under Hotkeys.</p>
-          </Topic>
+              <Topic id="hotkeys" title="Hotkeys">
+                <table className="help-hotkeys">
+                  <tbody>
+                    {HotkeyAction.options.map((action) => (
+                      <tr key={action}>
+                        <td>{HOTKEY_LABELS[action]}</td>
+                        <td className="binding">{hotkeys[action]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="muted">Change them in Settings, under Hotkeys.</p>
+              </Topic>
 
-          <Topic id="support" title="Support">
-            <p>
-              Support is on GitHub, in FlightDirector's repository: Discussions for questions,
-              Issues for bugs and requests. It is best effort, with no guaranteed response time. For
-              a bug, say which version you run and what you did, and paste the report from{' '}
-              <strong>Copy diagnostics</strong> in Settings instead of the logs.
-            </p>
-            <p>
-              <button
-                type="button"
-                className="link-button"
-                title="Open SUPPORT.md on GitHub in your browser: where to ask, and what to put in a bug report"
-                onClick={() => window.fd.openExternal(SUPPORT_URL)}
-              >
-                Open the support page on GitHub
-              </button>
-            </p>
-          </Topic>
+              <Topic id="support" title="Support">
+                <p>
+                  Support is on GitHub, in FlightDirector's repository: Discussions for questions,
+                  Issues for bugs and requests. It is best effort, with no guaranteed response time.
+                  For a bug, say which version you run and what you did, and paste the report from{' '}
+                  <strong>Copy diagnostics</strong> in Settings instead of the logs.
+                </p>
+                <p>
+                  <button
+                    type="button"
+                    className="link-button"
+                    title="Open SUPPORT.md on GitHub in your browser: where to ask, and what to put in a bug report"
+                    onClick={() => window.fd.openExternal(SUPPORT_URL)}
+                  >
+                    Open the support page on GitHub
+                  </button>
+                </p>
+              </Topic>
+            </div>
+          </PageContext.Provider>
         </div>
       </div>
     </div>
