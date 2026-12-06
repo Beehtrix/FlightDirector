@@ -37,4 +37,4 @@ A screenshot helps when the problem is something you see. Check that it shows no
 
 ## Security problems
 
-Do not post the details of a security problem in a public issue or discussion. A private way to report one is not set up yet. Until it is, open an issue that says only that you have a security report, with no details, and wait to be contacted.
+Do not post the details of a security problem in a public issue or discussion. [SECURITY.md](SECURITY.md) says how to report one privately and what to include.

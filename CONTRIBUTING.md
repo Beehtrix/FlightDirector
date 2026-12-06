@@ -1,0 +1,53 @@
+# Contributing
+
+Thanks for wanting to help. FlightDirector is a small project with firm rules about what the app may do on your machine, so please read this page before you open a pull request.
+
+## Before you start
+
+- **Bugs:** open an issue with the bug report form first, unless the fix is small and obvious. See [SUPPORT.md](SUPPORT.md).
+- **Features:** open an issue with the feature request form, or start a thread in Discussions, before writing code. A change that does not fit the spec is unlikely to be merged, however good the code is.
+- **Security problems:** never in an issue or pull request. Follow [SECURITY.md](SECURITY.md).
+
+Read [`docs/SPEC.md`](docs/SPEC.md) before any change that is more than a typo. It says what the app does and, as importantly, what it must never do.
+
+## Set up
+
+You need Windows 10 or 11, Node 22.12 or later (an even release), pnpm (the version in `package.json`, through Corepack), and Git for Windows. The repo must live on NTFS or ReFS: pnpm workspaces need symlinks and junctions.
+
+```powershell
+pnpm install
+pnpm hooks:install   # once per clone: a pre-push hook runs pnpm verify
+pnpm dev             # daemon, UI, and Electron; $env:FD_PROFILE='dev' keeps its data apart from the installed app
+```
+
+`pnpm demo` (after `pnpm build`) runs an isolated copy with demo repos and a stand-in `claude`, so you can try a change without your own flights.
+
+## The rules a change must keep
+
+The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors trip over most:
+
+- **The daemon is the source of truth.** The UI shows daemon state and sends intents; flight state never lives only in the page.
+- **Closing the window never stops flights.** Only Quit does.
+- **No arbitrary command execution.** The daemon spawns `claude`, writes to existing terminals, and runs fixed read-only `git` and `gh` queries as argument arrays, never shell strings. Its few writes (worktrees, a mission's landing) are listed in the spec. A change that adds a command, a git write, or a file write needs the spec and `CLAUDE.md` changed in the same pull request, with the reason.
+- **Messages between the daemon and the UI** are zod schemas in `packages/shared`, validated on both sides.
+- **The user's Claude settings are never modified.** Hooks reach a flight through a generated settings file, which never holds a token.
+- **Red means "needs you"** and nothing else. The brand is in [`docs/BRAND.md`](docs/BRAND.md).
+
+## Code
+
+- TypeScript strict, ESM, pnpm workspaces. Use `node:path` for paths and test with drive letters and spaces.
+- Biome formats and lints (`pnpm format`, `pnpm lint`). Vitest tests (`pnpm test`, from the repo root).
+- Keep it small: no speculative abstractions, no refactors the change does not need, and no new dependency without a reason in the pull request.
+- Prefer small pure functions in the daemon, with unit tests. Tests must never need a real `claude` or `gh`: inject a fake terminal, as `packages/daemon/src/flights.test.ts` does.
+- UI text and docs are plain and direct, with no emojis and no em dashes, and use the spec's words: flight, launch, board, Houston, mission, member.
+
+## Pull requests
+
+- Run `pnpm verify` (lint, typecheck, tests, and build) and make sure it passes.
+- One logical change per pull request, with a conventional commit subject (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
+- Add user-facing changes to `CHANGELOG.md` under **Unreleased**.
+- Say what you changed, why, and how you checked it. For a change you can see, add a before and after screenshot that shows nothing private.
+
+## Licence
+
+FlightDirector's licence is not chosen yet. Until it is, please do not send a pull request larger than a small fix: how contributions are licensed will be stated here when it is.
