@@ -2,6 +2,7 @@ import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
+import { DirectorMark } from './DirectorMark';
 import { FLIGHT_MIME } from './dock';
 import { setFlightDragImage } from './dragImage';
 import { InlineConfirm } from './InlineConfirm';
@@ -36,6 +37,10 @@ const HOVER_DELAY_MS = 100;
 
 /** What a member's row says once its work is in the Director's (landing) branch. */
 export const MERGED_NOTE = "Merged into the Director's branch";
+
+/** What the Director's mark says. */
+export const DIRECTOR_TITLE =
+  'Director: leads this mission, plans the crew, starts members once you approve, merges their work, and lands it. Talk to it in its tile.';
 
 /** What the board does for a flight's row actions. */
 export interface RowHandlers {
@@ -222,14 +227,7 @@ export function FlightRow({
             <span className="accent" style={{ background: flight.color }} aria-hidden="true" />
             {flightLabel(flight)}
           </span>
-          {flight.role === 'director' && (
-            <span
-              className="role-badge"
-              title="Leads this mission: plans the crew, starts members once you approve, merges their work, and lands it. Talk to it in its tile."
-            >
-              Director
-            </span>
-          )}
+          {flight.role === 'director' && <DirectorMark title={DIRECTOR_TITLE} />}
           {flight.worktree && (
             <span className="branch" title={`Worktree on ${flight.worktree.branch}`}>
               {flight.worktree.branch}

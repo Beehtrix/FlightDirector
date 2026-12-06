@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- The Flight Director is easy to spot: its row and its tab carry a small wall-of-screens mark in place of the word Director, so its name fits, and its tile has a white line across the top of its header.
 - Settings opens on the everyday options (notifications, font size, hotkeys), with a row of section links that stays at the top; Updates and Logs come last.
 - In the Launch dialog the saved-launch picker is labelled **Saved launches** (on Mission, **Saved missions**, listing only missions), and each folder row has a **Remove** button in place of a small x.
 - The side panel stays out of the way while there is no flight, instead of showing an empty Files or Git view beside the empty board. It comes back as you left it once a flight starts.

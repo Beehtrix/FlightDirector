@@ -293,11 +293,6 @@ body,
 }
 
 /* Beside the name, never cut: the name and the branch give way first. */
-.flight-row .role-badge {
-  flex: none;
-  margin-left: 0;
-}
-
 .flight-row .branch {
   flex: 0 1000 auto;
   min-width: 3ch;
@@ -1897,18 +1892,6 @@ body,
 }
 
 /* The Flight Director's row: a quiet label, not a status color. */
-.role-badge {
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  color: var(--text-2);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  vertical-align: 1px;
-}
-
 /* A member whose work is in the landing branch: done, so quiet. */
 .flight-row .merged,
 .list-view .merged {
@@ -4085,4 +4068,23 @@ body,
   border-radius: var(--radius);
   font-size: 28px;
   font-weight: 600;
+}
+
+/* The Flight Director's mark on its row and its tab (#257): neutral, never a status color. */
+.director-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: 6px;
+  color: var(--text-2);
+}
+
+.fd-tab .director-mark {
+  margin: 0 4px 0 0;
+}
+
+/* The Director's tile, while it is the tab in front: a Live line across the top of its header,
+   flat, so it is found at a glance on a full board (#257). */
+.dock .dv-groupview:has(.dv-tab.dv-active-tab .fd-tab.director) .dv-tabs-and-actions-container {
+  box-shadow: inset 0 2px 0 #e9ecef;
 }

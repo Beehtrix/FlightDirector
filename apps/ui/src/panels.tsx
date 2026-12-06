@@ -19,6 +19,7 @@ import {
   TilesCoveredContext,
 } from './boardContext';
 import type { DiffParams } from './DiffPanel';
+import { DirectorMark } from './DirectorMark';
 import {
   DIFF,
   EMPTY,
@@ -30,6 +31,7 @@ import {
   showFlight,
 } from './dock';
 import type { FileParams } from './FilePanel';
+import { DIRECTOR_TITLE } from './FlightRow';
 import { rankFlights } from './fuzzy';
 import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
@@ -136,6 +138,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
+  const director = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role === 'director');
   const label = useBoard((s) => {
     const flight = s.flights.find((f) => f.id === flightId);
     return flight ? flightLabel(flight) : undefined;
@@ -161,10 +164,11 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   return (
     <div
       ref={root}
-      className={`fd-tab ${color ? 'accented' : ''}`}
+      className={`fd-tab ${color ? 'accented' : ''} ${director ? 'director' : ''}`}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
       {status && <StatusDot status={status} />}
+      {director && <DirectorMark title={DIRECTOR_TITLE} />}
       {unsaved && <span className="unsaved-dot" title="Unsaved changes" />}
       <DockviewDefaultTab {...props} {...(unsaved ? { closeActionOverride: close } : {})} />
     </div>
