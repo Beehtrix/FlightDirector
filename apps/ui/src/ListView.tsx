@@ -275,28 +275,24 @@ export function ListView({
               <td className="folder" title={f.cwd}>
                 {f.cwd}
               </td>
+              {/* The name opens the flight; Stop or Resume shows, and the rest is in its menu (#248). */}
               <td className="actions">
-                <button type="button" title="Show this flight in a tile" onClick={() => onOpen(f)}>
-                  Open
-                </button>
-                <button
-                  type="button"
-                  className="row-action"
-                  title={`Open ${f.cwd} in Explorer`}
-                  onClick={() => window.fd.openFlightFolder(f.id)}
-                >
-                  Folder
-                </button>
-                <button
-                  type="button"
-                  className="row-action"
-                  title={`Copy ${f.cwd}`}
-                  onClick={() => void navigator.clipboard.writeText(f.cwd).catch(() => {})}
-                >
-                  Copy path
-                </button>
-                {/* Last, so Stop and Close end the row here as in the sidebar. */}
-                <FlightRowActions flight={f} api={api} client={client} {...handlers} />
+                <FlightRowActions
+                  flight={f}
+                  api={api}
+                  client={client}
+                  extra={{
+                    items: [
+                      { id: 'folder', label: 'Folder', title: `Open ${f.cwd} in Explorer` },
+                      { id: 'copyPath', label: 'Copy path', title: `Copy ${f.cwd}` },
+                    ],
+                    run: (id) => {
+                      if (id === 'folder') window.fd.openFlightFolder(f.id);
+                      else void navigator.clipboard.writeText(f.cwd).catch(() => {});
+                    },
+                  }}
+                  {...handlers}
+                />
               </td>
             </tr>
           ))}

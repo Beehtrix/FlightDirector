@@ -443,20 +443,25 @@ function ActionButton({
 }
 
 /**
- * Every action a flight offers for its state as buttons, for the list view. The ones that end or
- * remove something come last, set apart at the row's right end.
+ * A flight's actions for the list view, compact as on a sidebar row (#248): the one used most
+ * (Stop, or Resume or Start again) as a button, and every action in the menu of the "more" button
+ * beside it, with the list view's own `extra` items (Folder, Copy path) before the ones that end
+ * or remove something.
  */
-export function FlightRowActions({
+export function FlightRowActions<Extra extends string>({
   flight,
   api,
   client,
+  extra,
   ...handlers
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
   client: DaemonClient;
+  extra?: { items: MenuItem<Extra>[]; run: (id: Extra) => void };
 } & RowHandlers) {
   const actions = useFlightActions(flight, api, client, handlers);
+  const menu = useMenu();
   if (actions.renaming) {
     return <RenameForm flight={flight} client={client} onDone={actions.endRename} />;
   }
@@ -467,20 +472,38 @@ export function FlightRowActions({
       </span>
     );
   }
+  const own = new Set<string>(actions.groups.flat().map((a) => a.id));
+  const groups: MenuItem<FlightActionId | Extra>[][] = extra
+    ? [...actions.groups.slice(0, -1), extra.items, ...actions.groups.slice(-1)]
+    : actions.groups;
   return (
-    <>
-      {actions.groups
-        .slice(0, -1)
-        .flat()
-        .map((a) => (
-          <ActionButton key={a.id} action={a} onRun={actions.run} />
-        ))}
-      <span className="row-actions-end">
-        {actions.groups.at(-1)?.map((a) => (
-          <ActionButton key={a.id} action={a} onRun={actions.run} />
-        ))}
-      </span>
-    </>
+    <span className="row-actions-end">
+      {directFlightActions(actions.groups).map((a) => (
+        <ActionButton key={a.id} action={a} onRun={actions.run} />
+      ))}
+      <button
+        type="button"
+        className="row-action row-more"
+        aria-haspopup="menu"
+        aria-expanded={menu.anchor !== null}
+        aria-label={`Actions for ${flightLabel(flight)}`}
+        title="More actions"
+        onClick={(e) => menu.toggle(e.currentTarget)}
+      >
+        {'⋯'}
+      </button>
+      {menu.anchor && (
+        <Menu
+          anchor={menu.anchor}
+          label={`Actions for ${flightLabel(flight)}`}
+          groups={groups}
+          onPick={(id) =>
+            own.has(id) ? actions.run(id as FlightActionId) : extra?.run(id as Extra)
+          }
+          onClose={menu.close}
+        />
+      )}
+    </span>
   );
 }
 

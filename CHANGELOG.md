@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- List view rows are one line again: the flight's name opens it, Stop (or Resume) stays as a button, and every other action, Folder and Copy path included, is in the "more" menu beside it.
+
 ### Added
 
 - A **Mission** button beside **Launch**, and `Ctrl+Shift+M`, open the Launch dialog on Mission. The empty board now offers + Flight, Launch, and Mission as buttons, each with a line on what it does.
