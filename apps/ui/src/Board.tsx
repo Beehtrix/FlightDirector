@@ -348,17 +348,22 @@ export function Board({
   const setGitPanel = (next: GitPanelState) =>
     saveLayouts({ ...useBoard.getState().layouts, gitPanel: next });
   /** Show or hide the right panel, on whichever view it was on. */
+  // With no flight there is nothing to show, so the panel stays out of the way (#254) while its
+  // saved state is kept for when there is one.
+  const panelShown = (current: GitPanelState) =>
+    current.open && useBoard.getState().flights.length > 0;
   const togglePanel = () => {
     const current = useBoard.getState().layouts.gitPanel ?? SIDE_PANEL_DEFAULT;
-    setGitPanel({ ...current, open: !current.open });
+    setGitPanel({ ...current, open: !panelShown(current) });
   };
   /** Show the panel on `view`, or hide it if it is already showing that view. */
   const showView = (view: 'files' | 'git') => {
     const current = useBoard.getState().layouts.gitPanel ?? SIDE_PANEL_DEFAULT;
-    const showing = current.open && (current.view ?? 'git') === view;
+    const showing = panelShown(current) && (current.view ?? 'git') === view;
     setGitPanel({ ...current, open: !showing, view });
   };
   const panelView = gitPanel.view ?? 'git';
+  const sidePanelShown = gitPanel.open && flights.length > 0;
 
   const setSidebar = (next: SidebarState) =>
     saveLayouts({ ...useBoard.getState().layouts, sidebar: next });
@@ -1191,18 +1196,18 @@ export function Board({
                         <legend className="sr-only">Side panel</legend>
                         <button
                           type="button"
-                          className={gitPanel.open && panelView === 'files' ? 'on' : ''}
+                          className={sidePanelShown && panelView === 'files' ? 'on' : ''}
                           title={`Files (${hotkeys.filesPanel})`}
-                          aria-pressed={gitPanel.open && panelView === 'files'}
+                          aria-pressed={sidePanelShown && panelView === 'files'}
                           onClick={() => showView('files')}
                         >
                           Files
                         </button>
                         <button
                           type="button"
-                          className={gitPanel.open && panelView === 'git' ? 'on' : ''}
+                          className={sidePanelShown && panelView === 'git' ? 'on' : ''}
                           title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
-                          aria-pressed={gitPanel.open && panelView === 'git'}
+                          aria-pressed={sidePanelShown && panelView === 'git'}
                           onClick={() => showView('git')}
                         >
                           Git
@@ -1339,7 +1344,7 @@ export function Board({
                     />
                   )}
                 </div>
-                {gitPanel.open && (
+                {sidePanelShown && (
                   <SidePanel
                     state={gitPanel}
                     onChange={setGitPanel}
