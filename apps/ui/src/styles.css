@@ -199,15 +199,16 @@ body,
 }
 
 /* Saved launches, Recent, and Mission history: as tall as they are, up to a third of the sidebar,
-   so the flights below them always keep room (#241). */
+   and less when the flights need it: they shrink and scroll first (#241, #243). */
 .sidebar-middle.sidebar-sections {
   flex: 0 1 auto;
   max-height: 33%;
 }
 
+/* Room for the list's heading and about four rows, so the sections above give way first (#243). */
 .sidebar-middle.sidebar-flights {
   flex: 1 1 0;
-  min-height: min(140px, 22vh);
+  min-height: min(260px, 40vh);
 }
 
 .sidebar-scroll {
@@ -1955,7 +1956,7 @@ body,
    flight's prompt is answered in one place. It scrolls by itself when there are many. */
 .flight-permissions {
   flex: none;
-  max-height: 45%;
+  max-height: 30%;
   overflow-y: auto;
   border-bottom: 1px solid var(--line);
 }
