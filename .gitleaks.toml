@@ -1,0 +1,19 @@
+# gitleaks: the default rules, minus findings in test fixtures that are not credentials.
+# Run: gitleaks git --log-opts=--all   and   gitleaks dir .
+# Keep each allowlist to the files and rules it is for, so a real secret elsewhere still shows.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Redaction tests: synthetic tokens and a sample JWT the diagnostics report must mask"
+targetRules = ["github-pat", "generic-api-key", "jwt"]
+paths = ['''packages/daemon/src/diagnostics\.test\.ts''']
+
+[[allowlists]]
+description = "Branch names such as constellation/x/api, and a WebSocket handshake key, in tests"
+targetRules = ["generic-api-key"]
+paths = [
+  '''packages/daemon/src/(landing|landing-watch|conflicts|server)\.test\.ts''',
+  '''apps/ui/src/constellation\.test\.ts''',
+]
