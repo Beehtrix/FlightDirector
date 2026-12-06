@@ -85,6 +85,7 @@ import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { HotkeysDialog } from './HotkeysDialog';
+import { InlineConfirm } from './InlineConfirm';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
 import { ListFoot } from './ListFoot';
@@ -110,13 +111,14 @@ import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
+import { finished } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
 import { SIDE_PANEL_DEFAULT, SidePanel, useWindowWidth } from './SidePanel';
 import { Switcher } from './Switcher';
-import { type BulkId, rowFlights } from './selection';
+import { type BulkId, clearFinishedConfirm, rowFlights } from './selection';
 import {
   confirmCloseUnsaved,
   confirmDiscardUnsaved,
@@ -609,6 +611,36 @@ export function Board({
   };
   const onCloseFlight = (flight: FlightInfo) => closeAll([flight]);
 
+  // Stop and close (#247): the flights are stopped now and closed together, with one Undo, once
+  // every one of them has exited. A flight whose stop failed, or that is gone, leaves its batch.
+  const closeOnExit = useRef<Set<string>[]>([]);
+  const stopAndClose = (targets: readonly FlightInfo[]) => {
+    const batch = new Set(targets.map((f) => f.id));
+    closeOnExit.current.push(batch);
+    for (const f of targets) {
+      actions.stop(f.id).catch((err: unknown) => {
+        batch.delete(f.id);
+        failed(`stop ${flightLabel(f)}`)(err);
+      });
+    }
+  };
+  const onStopClose = (flight: FlightInfo) => stopAndClose([flight]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closeAll reads the latest board itself
+  useEffect(() => {
+    const byId = new Map(flights.map((f) => [f.id, f]));
+    for (const batch of closeOnExit.current) {
+      for (const id of batch) if (!byId.has(id)) batch.delete(id);
+      const ended = [...batch].flatMap((id) => byId.get(id) ?? []);
+      if (ended.some((f) => f.exit === null)) continue;
+      batch.clear();
+      closeAll(ended);
+    }
+    closeOnExit.current = closeOnExit.current.filter((b) => b.size > 0);
+  }, [flights]);
+  // Clear finished: every done or idle flight in no mission, stopped and closed after one question.
+  const finishedFlights = flights.filter((f) => finished(f) && !f.constellation);
+  const [askingFinished, setAskingFinished] = useState(false);
+
   const exited = flights.filter((f) => f.exit !== null);
   // Files two members of one constellation both edited (docs/SPEC.md, Constellation, step 2).
   const overlaps = constellationOverlaps(flights);
@@ -624,6 +656,7 @@ export function Board({
       client={client}
       onRemoveWorktree={onRemoveWorktree}
       onStop={onStop}
+      onStopClose={onStopClose}
       onResume={onResumeExited}
       onRestart={onRestartExited}
       onClose={onCloseFlight}
@@ -643,6 +676,8 @@ export function Board({
   const runBulk = (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => {
     if (id === 'stop') {
       for (const f of targets) actions.stop(f.id).catch(failed(`stop ${flightLabel(f)}`));
+    } else if (id === 'stopClose') {
+      stopAndClose(targets);
     } else if (id === 'close') {
       closeAll(targets);
       // Its button goes with the flights, and the bar may too: focus moves to the list.
@@ -996,6 +1031,27 @@ export function Board({
                         Clear exited ({exited.length})
                       </button>
                     )}
+                    {finishedFlights.length > 0 &&
+                      (askingFinished ? (
+                        <span className="clear-exited">
+                          <InlineConfirm
+                            {...clearFinishedConfirm(finishedFlights)}
+                            onAnswer={(yes) => {
+                              setAskingFinished(false);
+                              if (yes) stopAndClose(finishedFlights);
+                            }}
+                          />
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="sidebar-link clear-exited"
+                          title="Stop every flight whose run is done or idle (in no mission) and remove it from the list, with one Undo. Asks once first."
+                          onClick={() => setAskingFinished(true)}
+                        >
+                          Clear finished ({finishedFlights.length})
+                        </button>
+                      ))}
                   </SidebarScroll>
                   <BulkBar
                     selected={chosen}
@@ -1151,6 +1207,7 @@ export function Board({
                       client={client}
                       onRemoveWorktree={onRemoveWorktree}
                       onStop={onStop}
+                      onStopClose={onStopClose}
                       onResume={onResumeExited}
                       onRestart={onRestartExited}
                       onClose={onCloseFlight}

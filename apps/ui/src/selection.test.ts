@@ -118,6 +118,7 @@ describe('bulkActions', () => {
     ];
     expect(offered(selected)).toEqual([
       'Stop 3: work,idle,done',
+      'Stop and close 2: idle,done',
       'Close 1: old',
       'Mute 2: work,idle',
       'Show 4: work,idle,done,old',

@@ -4,7 +4,7 @@
 import type { FlightInfo } from '@fd/shared';
 import { flightOfRow, type ListRow } from './flightList';
 import { flightLabel } from './layout';
-import { flightActionGroups } from './rowActions';
+import { finished, flightActionGroups } from './rowActions';
 
 /** The flights of the list's rows, top to bottom as they show. */
 export function rowFlights(rows: readonly ListRow[]): string[] {
@@ -48,7 +48,7 @@ export function keepShown(
 export const promptable = (f: FlightInfo): boolean =>
   !f.exit && (f.status === 'idle' || f.status === 'done');
 
-export type BulkId = 'stop' | 'close' | 'mute' | 'unmute' | 'show' | 'prompt';
+export type BulkId = 'stop' | 'stopClose' | 'close' | 'mute' | 'unmute' | 'show' | 'prompt';
 
 export interface BulkAction {
   id: BulkId;
@@ -75,6 +75,8 @@ export function bulkActions(
       .flat()
       .some((a) => a.id === id);
   const stop = selected.filter((f) => offers(f, 'stop'));
+  // In no mission, as on a row: a mission ends its own flights (#202, #247).
+  const stopClose = selected.filter((f) => finished(f) && !f.constellation);
   const close = selected.filter((f) => offers(f, 'close'));
   const mutable = selected.filter((f) => offers(f, 'mute'));
   const loud = mutable.filter((f) => !f.muted);
@@ -86,6 +88,12 @@ export function bulkActions(
       label: `Stop ${stop.length}`,
       title: `End ${some(stop.length)} that ${stop.length === 1 ? 'is' : 'are'} running. Asks once first.`,
       flights: stop,
+    },
+    {
+      id: 'stopClose',
+      label: `Stop and close ${stopClose.length}`,
+      title: `End ${some(stopClose.length)} whose run is done or idle, and remove ${stopClose.length === 1 ? 'it' : 'them'} from the list with one Undo. Asks once first.`,
+      flights: stopClose,
     },
     {
       id: 'close',
@@ -120,6 +128,19 @@ export function bulkActions(
     },
   ];
   return all.filter((a) => a.flights.length > 0);
+}
+
+/** What Clear finished and the bar's Stop and close ask, once, before they end finished flights. */
+export function clearFinishedConfirm(closing: readonly FlightInfo[]): {
+  question: string;
+  detail: string;
+} {
+  const n = closing.length;
+  const names = closing.map(flightLabel).join(', ');
+  return {
+    question: `Stop and close ${n}?`,
+    detail: `Stop ${n === 1 ? '1 flight' : `${n} flights`} whose run is over (${names}) and remove ${n === 1 ? 'it' : 'them'} from the list? One Undo brings ${n === 1 ? 'it' : 'them'} back, stopped. Worktrees stay.`,
+  };
 }
 
 /** What the bar asks, once, before it stops several flights. */

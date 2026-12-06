@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - A **Mission** button beside **Launch**, and `Ctrl+Shift+M`, open the Launch dialog on Mission. The empty board now offers + Flight, Launch, and Mission as buttons, each with a line on what it does.
 - When a permission card times out (after about 10 minutes) while its flight still needs you, Waiting on you now says so, with **Go to tile**, instead of the card just disappearing.
+- Clearing finished flights is one step. A flight whose run is done or idle has **Stop and close** in its menu (and `Delete` on its row), the selection bar has **Stop and close**, and **Clear finished** at the foot of the list stops and closes every such flight in no mission. Each asks once and offers one Undo.
 
 ### Fixed
 

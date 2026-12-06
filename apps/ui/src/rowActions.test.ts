@@ -42,15 +42,37 @@ const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((a) => a.id)
 
 describe('flightActionGroups', () => {
   it('gives a running flight Pop out, then Rename and Mute, with Stop last', () => {
-    expect(ids(flightActionGroups(flight(), loose))).toEqual([
+    expect(ids(flightActionGroups(flight({ status: 'working' }), loose))).toEqual([
       ['popOut'],
       ['rename', 'mute'],
       ['stop'],
     ]);
   });
 
+  it('offers Stop and close to a done or idle flight in no mission (#247)', () => {
+    for (const status of ['done', 'idle'] as const) {
+      expect(ids(flightActionGroups(flight({ status }), loose))[2]).toEqual(['stopClose', 'stop']);
+    }
+    const inMission = { popped: false, inMission: true };
+    expect(ids(flightActionGroups(flight({ status: 'done' }), inMission)).flat()).not.toContain(
+      'stopClose',
+    );
+    for (const status of ['working', 'needs-you', 'starting'] as const) {
+      expect(ids(flightActionGroups(flight({ status }), loose)).flat()).not.toContain('stopClose');
+    }
+    expect(asksFirst('stopClose')).toBe(true);
+    expect(flightConfirm(flight({ worktree }), 'stopClose')).toEqual({
+      question: 'Stop and close?',
+      detail:
+        'Stop shop and remove it from the list? Undo brings it back, stopped, for a few seconds after. Its worktree stays.',
+    });
+  });
+
   it('offers Unmute for a muted flight and no Pop out for one already popped out', () => {
-    const groups = flightActionGroups(flight({ muted: true }), { ...loose, popped: true });
+    const groups = flightActionGroups(flight({ muted: true, status: 'working' }), {
+      ...loose,
+      popped: true,
+    });
     expect(ids(groups)).toEqual([['rename', 'mute'], ['stop']]);
     expect(groups[0]?.[1]).toMatchObject({ label: 'Unmute', pressed: true });
   });
@@ -106,9 +128,11 @@ describe('shortcutAction', () => {
     ).toBeNull();
   });
 
-  it('closes with Delete only a flight that has ended', () => {
+  it('closes with Delete a flight that has ended, and stops and closes a finished one', () => {
     expect(shortcutAction(flightActionGroups(flight({ exit }), loose), 'Delete')).toBe('close');
-    expect(shortcutAction(flightActionGroups(flight(), loose), 'Delete')).toBeNull();
+    expect(shortcutAction(flightActionGroups(flight(), loose), 'Delete')).toBe('stopClose');
+    const working = flight({ status: 'working' });
+    expect(shortcutAction(flightActionGroups(working, loose), 'Delete')).toBeNull();
   });
 
   it('has no other keys', () => {

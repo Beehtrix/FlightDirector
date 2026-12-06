@@ -2,13 +2,13 @@ import type { FlightInfo, PromptFlightsResponse } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import { InlineConfirm } from './InlineConfirm';
 import { PromptBox } from './ListView';
-import { type BulkId, bulkActions, bulkStopConfirm } from './selection';
+import { type BulkId, bulkActions, bulkStopConfirm, clearFinishedConfirm } from './selection';
 
 /**
  * The bar at the foot of the flight list while flights are selected (docs/SPEC.md, Layouts;
  * #206): how many, and what can be done to them together. Each button says how many of the
  * selected flights its action is valid for and reaches only those. Stop asks once, in place
- * (#207); Close offers one Undo. Prompt opens the list view's box for one follow-up prompt.
+ * (#207), and so does Stop and close (#247); Close offers one Undo. Prompt opens the list view's box for one follow-up prompt.
  * Esc clears the selection.
  */
 export function BulkBar({
@@ -26,7 +26,8 @@ export function BulkBar({
   onClear: () => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
-  const [asking, setAsking] = useState(false);
+  // Stop, and Stop and close, ask once first, in place of the buttons.
+  const [asking, setAsking] = useState<'stop' | 'stopClose' | null>(null);
   const [prompting, setPrompting] = useState(false);
   // The prompt box opens ready to type in.
   useEffect(() => {
@@ -34,7 +35,7 @@ export function BulkBar({
   }, [prompting]);
   const n = selected.length;
   const actions = bulkActions(selected, isPopped);
-  const stop = actions.find((a) => a.id === 'stop');
+  const asked = asking ? actions.find((a) => a.id === asking) : undefined;
   const prompt = actions.find((a) => a.id === 'prompt');
   return (
     <>
@@ -71,12 +72,14 @@ export function BulkBar({
             </button>
           </div>
           <div className="bulk-actions">
-            {asking && stop ? (
+            {asking && asked ? (
               <InlineConfirm
-                {...bulkStopConfirm(stop.flights)}
+                {...(asking === 'stop'
+                  ? bulkStopConfirm(asked.flights)
+                  : clearFinishedConfirm(asked.flights))}
                 onAnswer={(yes) => {
-                  setAsking(false);
-                  if (yes) onRun('stop', stop.flights);
+                  setAsking(null);
+                  if (yes) onRun(asking, asked.flights);
                 }}
                 // To Clear, which stays: the Stop button goes once the flights have stopped.
                 returnFocus={() =>
@@ -92,7 +95,7 @@ export function BulkBar({
                   title={a.title}
                   aria-expanded={a.id === 'prompt' ? prompting : undefined}
                   onClick={() => {
-                    if (a.id === 'stop') setAsking(true);
+                    if (a.id === 'stop' || a.id === 'stopClose') setAsking(a.id);
                     else if (a.id === 'prompt') setPrompting((open) => !open);
                     else onRun(a.id, a.flights);
                   }}

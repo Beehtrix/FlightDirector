@@ -76,7 +76,14 @@ describe('BulkBar', () => {
     bar();
     expect(find('[role="status"]').textContent).toBe('4 flights selected');
     expect(find('.bulk-head span').textContent).toBe('4 selected');
-    expect(labels()).toEqual(['Stop 3', 'Close 1', 'Mute 3', 'Show 4', 'Prompt 2']);
+    expect(labels()).toEqual([
+      'Stop 3',
+      'Stop and close 2',
+      'Close 1',
+      'Mute 3',
+      'Show 4',
+      'Prompt 2',
+    ]);
   });
 
   it('asks once, in place, before it stops the running ones', () => {
@@ -171,5 +178,18 @@ describe('BulkBar', () => {
     press(find('.bulk-bar textarea'), 'Escape');
     expect(document.querySelector('.bulk-bar textarea')).toBeNull();
     expect(props.onClear).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('BulkBar Stop and close (#247)', () => {
+  it('asks once, in place, then stops and closes the finished ones', () => {
+    const { props } = bar();
+    click(button('Stop and close 2'));
+    expect(find('.confirm-question').textContent).toBe('Stop and close 2?');
+    expect(props.onRun).not.toHaveBeenCalled();
+    click(button('Yes'));
+    expect(props.onRun).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(props.onRun).mock.calls[0]?.[0]).toBe('stopClose');
+    expect(vi.mocked(props.onRun).mock.calls[0]?.[1]).toHaveLength(2);
   });
 });

@@ -269,7 +269,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 resumable. <strong>Resume</strong> restarts an exited flight with its conversation.{' '}
                 <strong>Start again</strong> restarts one that had no conversation.{' '}
                 <strong>Close</strong> removes an exited flight, and <strong>Clear exited</strong>{' '}
-                removes them all.
+                removes them all. A flight whose run is done or idle has{' '}
+                <strong>Stop and close</strong> (or <code>Delete</code> on its row), and{' '}
+                <strong>Clear finished</strong> does that for every such flight in no mission, with
+                one question and one Undo.
               </li>
               <li>
                 Stop asks on the row itself: <strong>Yes</strong> or <strong>No</strong>, and{' '}

@@ -41,6 +41,8 @@ export const MERGED_NOTE = "Merged into the Director's branch";
 export interface RowHandlers {
   onRemoveWorktree: (flight: FlightInfo) => void;
   onStop: (flight: FlightInfo) => void;
+  /** Stop a finished flight and close it, with Undo, once it has exited (#247). */
+  onStopClose: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
@@ -346,7 +348,7 @@ function useFlightActions(
   flight: FlightInfo,
   api: DockviewApi | null,
   client: DaemonClient,
-  { onRemoveWorktree, onStop, onResume, onRestart, onClose }: RowHandlers,
+  { onRemoveWorktree, onStop, onStopClose, onResume, onRestart, onClose }: RowHandlers,
 ) {
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
@@ -390,6 +392,7 @@ function useFlightActions(
       setAsked(null);
       if (!yes || asking === null) return;
       if (asking === 'stop') onStop(flight);
+      else if (asking === 'stopClose') onStopClose(flight);
       else onRemoveWorktree(flight);
     },
   };

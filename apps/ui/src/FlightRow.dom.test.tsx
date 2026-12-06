@@ -85,6 +85,7 @@ function List({
       dropLine={reorder.lineOn(f.id)}
       onRemoveWorktree={onRemoveWorktree}
       onStop={onStop}
+      onStopClose={() => undefined}
       onResume={nothing}
       onRestart={nothing}
       onClose={onClose}

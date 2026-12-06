@@ -14,6 +14,7 @@ export type FlightActionId =
   | 'rename'
   | 'mute'
   | 'stop'
+  | 'stopClose'
   | 'close'
   | 'removeWorktree';
 
@@ -71,6 +72,15 @@ export function flightActionGroups(
     if (!at.popped) {
       run.push({ id: 'popOut', label: 'Pop out', title: 'Open this flight in its own window' });
     }
+    // A finished run, in no mission: end it and take it off the list in one go (#247).
+    if (!at.inMission && finished(flight)) {
+      end.push({
+        id: 'stopClose',
+        label: 'Stop and close',
+        title:
+          'End this flight and remove it from the list, with Undo once it has stopped. Its worktree stays.',
+      });
+    }
     end.push({
       id: 'stop',
       label: 'Stop',
@@ -98,6 +108,10 @@ export function flightActionGroups(
   return [run, own, end].filter((g) => g.length > 0);
 }
 
+/** A running flight whose run is over (done or idle): nothing is lost by ending it now. */
+export const finished = (flight: FlightInfo): boolean =>
+  !flight.exit && (flight.status === 'done' || flight.status === 'idle');
+
 /** The actions a sidebar row keeps as buttons: Stop while it runs, Resume or Start again after. */
 const DIRECT: readonly FlightActionId[] = ['stop', 'resume', 'restart'];
 
@@ -116,15 +130,18 @@ export function shortcutAction(
   groups: readonly MenuItem<FlightActionId>[][],
   key: string,
 ): FlightActionId | null {
-  const id = key === 'F2' ? 'rename' : key === 'Delete' ? 'close' : null;
-  return id !== null && groups.flat().some((a) => a.id === id) ? id : null;
+  const offered = (id: FlightActionId) => groups.flat().some((a) => a.id === id);
+  if (key === 'F2') return offered('rename') ? 'rename' : null;
+  if (key !== 'Delete') return null;
+  // A finished run that still runs is stopped and closed, after its question (#247).
+  return offered('close') ? 'close' : offered('stopClose') ? 'stopClose' : null;
 }
 
 /** The flight actions that ask first, on the row itself (#207). Close does not: it offers Undo. */
-export type AskedActionId = 'stop' | 'removeWorktree';
+export type AskedActionId = 'stop' | 'stopClose' | 'removeWorktree';
 
 export const asksFirst = (id: FlightActionId): id is AskedActionId =>
-  id === 'stop' || id === 'removeWorktree';
+  id === 'stop' || id === 'stopClose' || id === 'removeWorktree';
 
 /** What a row asks before an action: the few words that show, and the whole question. */
 export function flightConfirm(
@@ -137,6 +154,12 @@ export function flightConfirm(
     return {
       question: 'Stop?',
       detail: `Stop ${name}?${busy} You can resume it from the flight list.`,
+    };
+  }
+  if (id === 'stopClose') {
+    return {
+      question: 'Stop and close?',
+      detail: `Stop ${name} and remove it from the list? Undo brings it back, stopped, for a few seconds after.${flight.worktree ? ' Its worktree stays.' : ''}`,
     };
   }
   const branch = flight.worktree?.branch;
