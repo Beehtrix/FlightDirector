@@ -9,3 +9,12 @@ coverage/
 .env.*
 .DS_Store
 Thumbs.db
+
+# Local tool folders: agent settings, audit reports, demo repos, browser captures, editors.
+# CLAUDE.md at the root stays tracked.
+.claude/
+.claude-reports/
+.demo/
+.playwright-mcp/
+.vscode/
+.idea/
