@@ -80,7 +80,38 @@ FlightDirector is not an IDE, and it does not stage, commit, or open pull reques
 
 ## Quick start
 
-You need Windows 10 or 11, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in with `claude` on your `PATH`, [Git for Windows](https://git-scm.com/download/win), Node.js 22.12 or later (an even release), and pnpm 10 (`corepack enable`).
+You need Windows 10 or 11, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in with `claude` on your `PATH`, and [Git for Windows](https://git-scm.com/download/win).
+
+1. Download `FlightDirector Setup <version>.exe` from the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest).
+2. Run it. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installer is not code-signed, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+3. FlightDirector opens. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`.
+
+Then:
+
+- **Your first flight:** click **+ Flight** and pick a folder.
+- **Your first mission:** click **Mission** beside **Launch** (or press `Ctrl+Shift+M`), pick a repo, write a goal (or click a template), and **Start mission**. Read the plan, then **Approve**.
+- **Lost?** Press `F1` for the guide, or rest the pointer on any control for a tooltip.
+
+FlightDirector is free to use as a tool, commercial work included; see [Licence](#licence) for what is not allowed.
+
+<details>
+<summary><b>All requirements</b></summary>
+
+- Windows 10 or 11
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
+- [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section and, for now, for in-app updates.
+
+To run from source you also need:
+
+- Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
+- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9)
+- The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
+
+</details>
+
+<details>
+<summary><b>Run from source, and a desktop shortcut</b></summary>
 
 ```powershell
 git clone https://github.com/TMHSDigital/FlightDirector.git
@@ -88,36 +119,14 @@ cd FlightDirector
 .\FlightDirector.cmd
 ```
 
-`FlightDirector.cmd` installs dependencies on first run, builds, and opens the app. Then:
-
-- **Your first flight:** click **+ Flight** and pick a folder.
-- **Your first mission:** click **Mission** beside **Launch** (or press `Ctrl+Shift+M`), pick a repo, write a goal (or click a template), and **Start mission**. Read the plan, then **Approve**.
-- **Lost?** Press `F1` for the guide, or rest the pointer on any control for a tooltip.
-
-<details>
-<summary><b>All requirements</b></summary>
-
-- Windows 10 or 11
-- Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
-- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9)
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
-- [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
-- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section.
-- The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
+Or double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. After pulling changes that add dependencies, run `pnpm install` once if the build fails. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
 
 </details>
 
 <details>
-<summary><b>Running from the repo, and a desktop shortcut</b></summary>
+<summary><b>Build the installer yourself</b></summary>
 
-Double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. After pulling changes that add dependencies, run `pnpm install` once if the build fails. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
-
-</details>
-
-<details>
-<summary><b>Install it like an app</b></summary>
-
-Build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The app, installer, taskbar, and tray use the FlightDirector mark (a wall of screens, one flagged red; see [`docs/BRAND.md`](docs/BRAND.md)). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+From a clone, build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It is the same installer the releases carry: it installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The app, installer, taskbar, and tray use the FlightDirector mark (a wall of screens, one flagged red; see [`docs/BRAND.md`](docs/BRAND.md)). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
 </details>
 
