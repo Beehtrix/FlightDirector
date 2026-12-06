@@ -124,6 +124,17 @@ export function flightTitle(cwd: string): string {
   return parts.length > 1 ? (parts.at(-1) as string) : cwd;
 }
 
+/**
+ * The end of a folder's path, for a line too narrow for all of it (the switcher, #250): its last
+ * `keep` folders after an ellipsis, with the separator the path uses. A short path stays whole.
+ */
+export function pathTail(cwd: string, keep = 2): string {
+  const parts = cwd.split(/[\\/]/).filter((part) => part !== '');
+  if (parts.length <= keep + 1) return cwd;
+  const sep = cwd.includes('\\') ? '\\' : '/';
+  return `...${sep}${parts.slice(-keep).join(sep)}`;
+}
+
 /** What to call a flight: its launch name, or its folder name. */
 export function flightLabel(flight: { cwd: string; name?: string | null }): string {
   return flight.name ?? flightTitle(flight.cwd);

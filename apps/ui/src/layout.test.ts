@@ -6,6 +6,7 @@ import {
   flightTitle,
   hiddenFlights,
   initialPreset,
+  pathTail,
   presetOfGrid,
   presetPlacements,
   presetShape,
@@ -253,5 +254,19 @@ describe('presetOfGrid with side tiles (#256)', () => {
 
   it('is null when only side tiles are left', () => {
     expect(presetOfGrid(branch(tile('mission:m')), 'HORIZONTAL', side)).toBeNull();
+  });
+});
+
+describe('pathTail (#250)', () => {
+  it('keeps the last two folders of a long path, with its own separator', () => {
+    expect(pathTail('C:\\Users\\Jane Doe\\AppData\\Local\\Temp\\repos\\docs site')).toBe(
+      '...\\repos\\docs site',
+    );
+    expect(pathTail('/home/jane/code/shop/api')).toBe('.../shop/api');
+  });
+
+  it('leaves a short path whole', () => {
+    expect(pathTail('D:\\shop\\api')).toBe('D:\\shop\\api');
+    expect(pathTail('C:\\')).toBe('C:\\');
   });
 });

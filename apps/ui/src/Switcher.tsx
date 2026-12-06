@@ -3,7 +3,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { type Command, commandQuery, rankCommands } from './commands';
 import { useDialogFocus } from './dialogFocus';
 import { rankFlights } from './fuzzy';
-import { flightLabel } from './layout';
+import { flightLabel, pathTail } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
@@ -136,7 +136,10 @@ export function Switcher({
                 >
                   <StatusDot status={f.status} />
                   <span className="name">{flightLabel(f)}</span>
-                  <span className="path">{f.cwd}</span>
+                  {/* The end of the path, so the repo and worktree folders always show (#250). */}
+                  <span className="path" title={f.cwd}>
+                    {f.worktree ? `${f.worktree.branch} · ${pathTail(f.cwd)}` : pathTail(f.cwd)}
+                  </span>
                   <span className="status">{STATUS_LABEL[f.status]}</span>
                 </button>
               </li>

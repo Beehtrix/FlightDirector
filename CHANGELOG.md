@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- The switcher shows the end of each flight's folder (and its worktree branch) instead of the whole path cut off at the end, so the repo name is always visible. The full path is in the tooltip.
 - List view rows are one line again: the flight's name opens it, Stop (or Resume) stays as a button, and every other action, Folder and Copy path included, is in the "more" menu beside it.
 - The mission view opens in its own column at the right of the tiles, and a layout change keeps it there, instead of as a tab over the Flight Director's terminal.
 - A mission's plan is reviewed in the mission view, which opens by itself when the plan is ready, without taking the keyboard from the tile you are in. The sidebar shows a short "Plan ready" line with **Review plan** in place of the whole plan.
