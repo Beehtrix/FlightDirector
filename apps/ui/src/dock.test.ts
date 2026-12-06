@@ -239,6 +239,17 @@ describe('openMission', () => {
     expect(activated).toEqual([`${MISSION}:m1`]);
     expect(fake.panels).toHaveLength(2);
   });
+
+  it('opened inactive, shows in front of its column and hands focus back (#255)', () => {
+    const { api, fake } = fakeDock();
+    showFlight(api, flight('a'));
+    openMission(api, 'm1', 'Refunds');
+    const tile = fake.groups[0]?.panels[0];
+    tile?.api.setActive();
+    openMission(api, 'm2', 'Docs', { inactive: true });
+    expect(fake.groups[1]?.activePanel?.id).toBe(`${MISSION}:m2`);
+    expect(fake.activePanel).toBe(tile);
+  });
 });
 
 describe('vacateFlightTile', () => {

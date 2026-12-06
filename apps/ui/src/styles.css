@@ -3938,3 +3938,32 @@ body,
   gap: 6px;
   margin-top: 6px;
 }
+
+/* A mission's plan waits for you: a pointer to the mission view, where it is reviewed (#255). */
+.plan-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 14px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.plan-ready button {
+  padding: 4px 10px;
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border: 1px solid var(--fd-primary);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan-ready button:hover {
+  background: var(--fd-primary-hover);
+}

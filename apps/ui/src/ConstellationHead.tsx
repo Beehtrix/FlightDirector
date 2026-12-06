@@ -2,7 +2,7 @@ import {
   type ConstellationRef,
   type FlightInfo,
   landingBranch,
-  type MissionPlan,
+  type MissionInfo,
   type Overlap,
   type PermissionAnswer,
 } from '@fd/shared';
@@ -22,7 +22,6 @@ import { InlineConfirm } from './InlineConfirm';
 import { Menu, useMenu } from './Menu';
 import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
-import { PlanCard } from './PlanCard';
 import { abandonConfirm, type MissionActionId, missionActionGroups } from './rowActions';
 import { useBoard } from './store';
 
@@ -38,13 +37,17 @@ const NO_NOTES: never[] = [];
  * the one tab stop of the heading, with the arrow, Close mission, and "more" left to Left and
  * Right and the menu.
  */
+/** The crew a plan asks for, in words: "3 members". */
+function planCrew(mission: MissionInfo): string {
+  const n = mission.plan?.members.length ?? 0;
+  return n === 1 ? '1 member' : `${n} members`;
+}
+
 export function ConstellationHead({
   constellation,
   base,
   members,
   overlaps,
-  onApprovePlan,
-  onChangePlan,
   onAnswerPermission,
   onOpenMission,
   collapsed,
@@ -57,9 +60,6 @@ export function ConstellationHead({
   base: string | null;
   members: readonly FlightInfo[];
   overlaps: ReadonlyMap<string, readonly Overlap[]>;
-  /** A mission's plan card (docs/SPEC.md, Flight Director, step 2). */
-  onApprovePlan: (missionId: string, plan: MissionPlan) => Promise<void>;
-  onChangePlan: (missionId: string, text: string) => Promise<void>;
   /** A mission's permission cards (step 4). */
   onAnswerPermission: (
     missionId: string,
@@ -240,12 +240,14 @@ export function ConstellationHead({
               director={members.find((f) => f.id === mission.directorId)}
             />
           )}
+          {/* The plan is reviewed in the mission view, which has room for it (#255). */}
           {mission?.phase === 'approval' && (
-            <PlanCard
-              mission={mission}
-              onApprove={(plan) => onApprovePlan(mission.id, plan)}
-              onChange={(text) => onChangePlan(mission.id, text)}
-            />
+            <div className="plan-ready">
+              <span>Plan ready: {planCrew(mission)}. Nothing starts until you approve it.</span>
+              <button type="button" onClick={() => onOpenMission(mission.id, mission.name)}>
+                Review plan
+              </button>
+            </div>
           )}
           <div className="constellation-status">
             {shared > 0 && (

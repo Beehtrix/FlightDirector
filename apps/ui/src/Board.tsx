@@ -483,6 +483,19 @@ export function Board({
   const openMissionView = (id: string, name: string) => {
     if (api) openMission(api, id, name);
   };
+  // A plan that is ready is reviewed in the mission view, which opens by itself once per plan,
+  // without taking the keyboard from what the user is in (#255).
+  const shownPlans = useRef(new Set<string>());
+  useEffect(() => {
+    if (!api) return;
+    for (const m of missions) {
+      if (m.phase !== 'approval') shownPlans.current.delete(m.id);
+      else if (!shownPlans.current.has(m.id)) {
+        shownPlans.current.add(m.id);
+        openMission(api, m.id, m.name, { inactive: true });
+      }
+    }
+  }, [api, missions]);
 
   // What a row's action could not do is said at the foot of the flight list, until dismissed.
   const failed = (what: string) => (err: unknown) =>
@@ -956,8 +969,6 @@ export function Board({
                         return (
                           <li key={constellation.id} className="constellation">
                             <ConstellationHead
-                              onApprovePlan={approvePlan}
-                              onChangePlan={actions.changePlan}
                               onAnswerPermission={actions.answerPermission}
                               onOpenMission={openMissionView}
                               constellation={constellation}

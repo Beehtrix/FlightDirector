@@ -28,7 +28,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 
 | | |
 | --- | --- |
-| ![The plan card under a mission in the sidebar: three members, each with its task and the files it owns, and Approve and Change buttons](docs/images/mission-plan.png) | ![A permission card: the member api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny, while its tile shows Claude's own prompt](docs/images/mission-permission.png) |
+| ![The plan card in the mission view: three members, each with its task and the files it owns, and Approve and Change buttons](docs/images/mission-plan.png) | ![A permission card: the member api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny, while its tile shows Claude's own prompt](docs/images/mission-permission.png) |
 | **The plan.** Each member, its task, and its files. Approve it, or tell the Director what to change. | **A permission.** Who wants to run what. Only you can answer; no agent can. |
 
 ![The mission view after landing, beside a member's tile: the goal, the crew with each member's task and the files it owns, and the log, newest first, from the cleanup and the landing back to the members' turns](docs/images/mission-view.png)

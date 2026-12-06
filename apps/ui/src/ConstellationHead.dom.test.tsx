@@ -64,8 +64,6 @@ function head(over: Partial<Props> = {}, missions: MissionInfo[] = [mission()]) 
     base: 'main',
     members: [flight('d1'), flight('a1')],
     overlaps: new Map(),
-    onApprovePlan: async () => {},
-    onChangePlan: async () => {},
     onAnswerPermission: async () => {},
     onOpenMission: vi.fn(),
     collapsed: false,

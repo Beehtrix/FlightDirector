@@ -263,7 +263,8 @@ export function openDiff(api: DockviewApi, key: string, title: string, params: o
 
 /**
  * Open a mission's view in its own column at the right of the board (#256), or focus it if it is
- * already open. `inactive` opens it without taking focus, and leaves an open one where it is.
+ * already open. `inactive` shows it in its column but hands focus back to the tile that had it,
+ * and leaves one already open where it is.
  */
 export function openMission(
   api: DockviewApi,
@@ -286,15 +287,17 @@ export function openMission(
   const column = api.groups.find(
     (g) => g.panels.length > 0 && g.panels.every((p) => p.api.component === MISSION),
   );
+  const before = api.activePanel;
   const panel = api.addPanel({
     id,
     component: MISSION,
     title: `Mission: ${name}`,
     params: { missionId },
     position: column ? { referenceGroup: column, direction: 'within' } : { direction: 'right' },
-    ...(inactive ? { inactive: true } : {}),
   });
   if (!column) panel.group.api.setSize({ width: missionColumnWidth(api) });
+  // The new view is its column's tab in front; the tile the user was in keeps the keyboard.
+  if (inactive && before && before.group !== panel.group) before.api.setActive();
 }
 
 /** Open a file editor as a tab in the editor tile (see openTile), or focus it if it is open. */
