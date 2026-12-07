@@ -240,7 +240,11 @@ export function FlightRow({
             {rowStatus(flight, now)}
             {flight.muted && !flight.exit ? ' · muted' : ''}
           </span>
-          {detail && <span className="detail">{detail}</span>}
+          {detail && (
+            <span className={`detail${flight.turnError && !flight.exit ? ' turn-error' : ''}`}>
+              {detail}
+            </span>
+          )}
         </span>
         {hooksMissing && (
           <span className="hooks-missing" title={HOOKS_MISSING_HELP}>

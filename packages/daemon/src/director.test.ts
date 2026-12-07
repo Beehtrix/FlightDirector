@@ -486,6 +486,26 @@ describe('MemberOutbox', () => {
     return { ...t, api, dir };
   };
 
+  it("tells the Director when a member's turn ends on an API error (#300)", async () => {
+    const t = await crewOf('Limits');
+    t.hook(t.api.id, {
+      hook_event_name: 'StopFailure',
+      error: 'rate_limit',
+      error_details: 'resets 3pm',
+    });
+    const told = [...t.inbox.queued(t.mission.id), ...t.prompts.map((p) => p.text)].join('\n');
+    expect(told).toMatch(
+      /api's turn ended on an API error, not finished: Usage limit reached: resets 3pm/,
+    );
+    expect(await t.missions.readLog(t.mission.id)).toContainEqual(
+      expect.objectContaining({
+        kind: 'member',
+        member: 'api',
+        text: 'Its turn ended on an API error: Usage limit reached: resets 3pm',
+      }),
+    );
+  });
+
   it('holds a note for a working member and types it at its turn end, before the Director hears', async () => {
     const t = await crewOf('Hold');
     expect((await t.call('send_member', { name: 'api', text: 'Use v2.' })).text).toBe(

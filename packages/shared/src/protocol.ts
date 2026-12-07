@@ -521,6 +521,11 @@ export const FlightInfo = z.object({
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
   /**
+   * Why the last turn ended on an API error (a usage limit, billing, an outage) instead of
+   * finishing; gone once a new prompt is sent or a turn finishes (#300).
+   */
+  turnError: z.string().max(400).optional(),
+  /**
    * When the turn that is running began (its UserPromptSubmit hook, ms since epoch); gone once the
    * turn has ended.
    */
@@ -586,6 +591,12 @@ export const HookPayload = z.looseObject({
    * hook, and anything but text is dropped, so the flight still becomes done.
    */
   last_assistant_message: z.string().optional().catch(undefined),
+  /**
+   * StopFailure: what ended the turn instead of a Stop (rate_limit, billing_error, overloaded,
+   * server_error, ...), and Claude Code's details. Display only (#300).
+   */
+  error: clipped(64).catch(undefined),
+  error_details: clipped(1000).catch(undefined),
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 
@@ -865,6 +876,8 @@ export const HoustonState = z.object({
         id: FlightId,
         name: z.string().max(256),
         summary: z.string().max(4096).optional(),
+        /** Why its turn ended on an API error: a toast whatever toastDone says (#300). */
+        turnError: z.string().max(400).optional(),
       }),
     )
     .max(256),

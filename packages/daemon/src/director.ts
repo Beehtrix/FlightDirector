@@ -21,7 +21,7 @@ import {
   settingUp,
 } from '@fd/shared';
 import type { NoteBoard } from './board.js';
-import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.js';
+import { type CreateOptions, type FlightRegistry, PROMPTABLE, turnErrorText } from './flights.js';
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
@@ -1059,6 +1059,24 @@ export function wireDirectorNotes(
       inbox.tell(missionId, `${flightName(f)} ${how}.`);
       void missions.log(missionId, { kind: 'member', member: flightName(f), text: `It ${how}.` });
     }
+  });
+  // A member's turn that ended on an API error (a usage limit, an outage) sends StopFailure, not
+  // Stop: the Director hears why, so the crew does not seem to stall for no reason (#300).
+  registry.onHook((flightId: string, payload: HookPayload) => {
+    if (payload.hook_event_name !== 'StopFailure') return;
+    const f = registry.list().find((x) => x.id === flightId);
+    const missionId = f?.constellation?.id;
+    if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
+    const why = turnErrorText(payload.error, payload.error_details);
+    inbox.tell(
+      missionId,
+      `${flightName(f)}'s turn ended on an API error, not finished: ${why}. It is waiting; send_member it again when the error has passed.`,
+    );
+    void missions.log(missionId, {
+      kind: 'member',
+      member: flightName(f),
+      text: `Its turn ended on an API error: ${why}`,
+    });
   });
   registry.onHook((flightId: string, payload: HookPayload) => {
     if (payload.hook_event_name !== 'Stop') return;

@@ -24,17 +24,18 @@ export function rowStatus(
 
 /**
  * What a row says after its status, on one line: for a flight that needs you, the start of what
- * it is asking; for a finished one, the start of Claude's last message. Null otherwise.
+ * it is asking; for a finished one, why its turn ended on an API error (#300), or else the start
+ * of Claude's last message. Null otherwise.
  */
 export function rowDetail(
-  flight: Pick<FlightInfo, 'status' | 'exit' | 'notice' | 'summary'>,
+  flight: Pick<FlightInfo, 'status' | 'exit' | 'notice' | 'summary' | 'turnError'>,
 ): string | null {
   if (flight.exit) return null;
   const text =
     flight.status === 'needs-you'
       ? flight.notice
       : flight.status === 'done' || flight.status === 'idle'
-        ? flight.summary
+        ? (flight.turnError ?? flight.summary)
         : null;
   const line = text?.replace(/\s+/g, ' ').trim().slice(0, DETAIL_MAX);
   return line ? line : null;

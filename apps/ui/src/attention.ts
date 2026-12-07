@@ -57,6 +57,7 @@ export function houstonState(
         id: f.id,
         name: flightLabel(f),
         ...(f.summary ? { summary: f.summary } : {}),
+        ...(f.turnError ? { turnError: f.turnError } : {}),
       })),
     ...(toastDone ? { toastDone } : {}),
     active: flights.filter((f) => f.exit === null).length,

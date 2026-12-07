@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- A turn that ends on an API error (a usage limit, billing, an outage) no longer looks like a normal finish: the flight's row and the list view say why in amber (often with when a limit resets), a toast says so even with finished-run toasts off, and a mission member's Director is told.
+
 ### Changed
 
 - The mission view puts a plan waiting for you, and permission cards, above the mission's own controls; **Abandon mission...** comes after them, quieter.

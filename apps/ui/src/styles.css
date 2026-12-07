@@ -324,6 +324,12 @@ body,
   text-overflow: ellipsis;
 }
 
+/* A turn that ended on an API error (a usage limit): amber, like a crash, never red (#300). */
+.flight-row .detail.turn-error,
+.list-view .summary.turn-error {
+  color: var(--amber);
+}
+
 .dock {
   box-sizing: border-box;
   min-height: 0;

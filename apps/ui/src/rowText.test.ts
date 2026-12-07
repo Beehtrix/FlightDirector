@@ -92,6 +92,18 @@ describe('rowStatus', () => {
 });
 
 describe('rowDetail', () => {
+  it('gives why a finished turn ended on an API error before its last message (#300)', () => {
+    expect(
+      rowDetail({
+        status: 'done',
+        exit: null,
+        notice: null,
+        summary: 'Half done',
+        turnError: 'Usage limit reached',
+      }),
+    ).toBe('Usage limit reached');
+  });
+
   it('gives what a flight that needs you is asking', () => {
     expect(
       rowDetail({ status: 'needs-you', exit: null, notice: 'Claude needs your permission' }),

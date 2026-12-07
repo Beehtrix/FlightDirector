@@ -123,9 +123,12 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
         if (missionNews.has(news.key)) continue;
         toast(missionToast(news.key), news.directorId, news.title, news.body);
       }
-      // Opt-in (Settings): a finished run, while the board is not in front. Never red.
-      if (parsed.data.toastDone) {
-        for (const flight of newlyBlocked(finished, nowDone)) {
+      // A turn that ended on an API error (a usage limit) always, since the flight waits until
+      // the user acts; a finished run only when opted in (Settings). Never red.
+      for (const flight of newlyBlocked(finished, nowDone)) {
+        if (flight.turnError) {
+          flightNews(flight.id, `${flight.name} stopped on an API error`, flight.turnError);
+        } else if (parsed.data.toastDone) {
           flightNews(
             flight.id,
             `${flight.name} finished`,

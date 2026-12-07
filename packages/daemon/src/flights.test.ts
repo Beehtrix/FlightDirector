@@ -530,6 +530,27 @@ describe('FlightRegistry', () => {
     expect(info).not.toHaveProperty('tool');
   });
 
+  it('keeps why a turn ended on an API error until the next prompt (#300)', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, {
+      hook_event_name: 'StopFailure',
+      error: 'rate_limit',
+      error_details: '5-hour limit reached \n resets 3pm',
+    });
+    expect(registry.info(id)).toMatchObject({
+      status: 'done',
+      turnError: 'Usage limit reached: 5-hour limit reached resets 3pm',
+    });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id)).not.toHaveProperty('turnError');
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'something_new' });
+    expect(registry.info(id).turnError).toBe('The turn ended on an API error');
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(registry.info(id)).not.toHaveProperty('turnError');
+  });
+
   it('summarize cuts a long first line and ignores empty messages', () => {
     expect(summarize('x'.repeat(500))).toBe(`${'x'.repeat(SUMMARY_LENGTH - 3)}...`);
     expect(summarize(' \r\n ')).toBeUndefined();

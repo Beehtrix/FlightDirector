@@ -13,6 +13,8 @@ export const HTTP_HOOK_EVENTS = [
   'PostToolUseFailure',
   'PostToolBatch',
   'Stop',
+  // A turn that ended on an API error (a usage limit, an outage) sends this instead of Stop.
+  'StopFailure',
   'SessionEnd',
 ] as const;
 

@@ -124,6 +124,7 @@ describe('every status against every event', () => {
     ],
     ['PostToolBatch', hook('PostToolBatch'), { 'needs-you': 'working' }],
     ['Stop', hook('Stop'), all('done')],
+    ['StopFailure', hook('StopFailure'), all('done')],
     ['SessionEnd', hook('SessionEnd'), {}],
     ['PermissionRequest', hook('PermissionRequest', { tool_name: 'Bash' }), all('needs-you')],
     ['seen', { type: 'seen' }, { done: 'idle' }],

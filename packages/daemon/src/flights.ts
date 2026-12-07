@@ -72,6 +72,33 @@ function setActivity(info: FlightInfo, next: Activity): boolean {
 }
 
 /** One line from Claude's last message: its first non-empty line, cut to SUMMARY_LENGTH. */
+/** What a StopFailure's error kind means, in a few words (#300). Unknown kinds say "API error". */
+const TURN_ERRORS: Record<string, string> = {
+  rate_limit: 'Usage limit reached',
+  overloaded: 'Claude is overloaded',
+  billing_error: 'A billing problem stopped it',
+  authentication_failed: 'Claude Code is not signed in',
+  oauth_org_not_allowed: 'This organization may not use Claude Code',
+  account_on_hold: 'The account is on hold',
+  verification_required: 'The account needs verifying',
+  server_error: 'The API had a server error',
+  invalid_request: 'The API refused the request',
+  model_not_found: 'The model was not found',
+  max_output_tokens: 'The reply was too long',
+  cloud_credential_error: 'Cloud credentials failed',
+};
+
+/**
+ * Why a turn ended on an API error, for the flight's row: the kind in words, then Claude Code's
+ * details (which often say when a usage limit resets), on one line.
+ */
+export function turnErrorText(error: string | undefined, details: string | undefined): string {
+  const kind = (error && TURN_ERRORS[error]) || 'The turn ended on an API error';
+  const more = details?.replace(/\s+/g, ' ').trim();
+  const text = more ? `${kind}: ${more}` : kind;
+  return text.length > 400 ? `${text.slice(0, 397)}...` : text;
+}
+
 export function summarize(message: string): string | undefined {
   const line = message
     .split(/\r?\n/)
@@ -417,12 +444,25 @@ export class FlightRegistry {
       changed = true;
     }
     // A finished run shows the start of Claude's last message until the next prompt.
+    const event = payload.hook_event_name;
     const summary =
-      payload.hook_event_name === 'Stop'
+      event === 'Stop' || event === 'StopFailure'
         ? summarize(payload.last_assistant_message ?? '')
-        : payload.hook_event_name === 'UserPromptSubmit'
+        : event === 'UserPromptSubmit'
           ? undefined
           : flight.info.summary;
+    // A turn that ended on an API error says why, until the next prompt or a turn that finishes.
+    const turnError =
+      event === 'StopFailure'
+        ? turnErrorText(payload.error, payload.error_details)
+        : event === 'Stop' || event === 'UserPromptSubmit'
+          ? undefined
+          : flight.info.turnError;
+    if (turnError !== flight.info.turnError) {
+      if (turnError === undefined) delete flight.info.turnError;
+      else flight.info.turnError = turnError;
+      changed = true;
+    }
     if (summary !== flight.info.summary) {
       if (summary === undefined) delete flight.info.summary;
       else flight.info.summary = summary;

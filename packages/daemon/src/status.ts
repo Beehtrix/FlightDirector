@@ -76,6 +76,7 @@ function fromHook(current: FlightStatus, payload: HookPayload, waiting: number):
       // parallel call, a subagent's), the flight stays needs-you.
       return answered(current, waiting);
     case 'Stop':
+    case 'StopFailure':
       return 'done';
     default:
       return current;

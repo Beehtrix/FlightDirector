@@ -267,7 +267,10 @@ export function ListView({
                     {SESSION_START_MISSING_NOTE}
                   </div>
                 )}
-                {(f.status === 'done' || f.status === 'idle') && f.summary && (
+                {(f.status === 'done' || f.status === 'idle') && f.turnError && (
+                  <div className="summary turn-error">{f.turnError}</div>
+                )}
+                {(f.status === 'done' || f.status === 'idle') && !f.turnError && f.summary && (
                   <div className="summary">{f.summary}</div>
                 )}
               </td>
