@@ -483,7 +483,9 @@ export function inside(rootReal: string, candidate: string): boolean {
  * The Files view and the Git panel's diffs both read files through this.
  */
 export async function resolveInside(root: string, rel: string): Promise<string | null> {
-  const rootReal = await realpath(root);
+  const rootReal = await realpath(root).catch(() => {
+    throw new RequestError(`the folder no longer exists: ${root}`);
+  });
   let real: string;
   try {
     real = await realpath(path.resolve(root, rel));

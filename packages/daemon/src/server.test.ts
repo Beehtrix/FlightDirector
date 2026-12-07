@@ -1503,6 +1503,26 @@ describe('worktree launch and removal', () => {
     expect(listed.find((f: { id: string }) => f.id === flight.id).worktree).toBeNull();
   });
 
+  it('answers no Files request for a flight whose worktree was removed', async () => {
+    const flight = await launch('api');
+    await stop(flight.id);
+    expect((await call('DELETE', `/flights/${flight.id}/worktree`)).status).toBe(200);
+    for (const [method, route] of [
+      ['GET', 'files?path='],
+      ['GET', 'file?path=a.txt'],
+      ['GET', 'filenames'],
+    ] as const) {
+      const res = await call(method, `/flights/${flight.id}/${route}`);
+      expect(res.status).toBe(404);
+      expect((await res.json()).error).toBe("this flight's worktree was removed");
+    }
+    const saved = await call('PUT', `/flights/${flight.id}/file?path=a.txt`, {
+      text: 'x',
+      baseHash: 'f'.repeat(64),
+    });
+    expect(saved.status).toBe(404);
+  });
+
   it('will not resume or start again a flight whose worktree was removed', async () => {
     const flight = await launch('api');
     registry.hook(flight.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });

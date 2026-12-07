@@ -940,6 +940,11 @@ async function handleFiles(
   const saving = match[2] === 'file' && req.method === 'PUT';
   const flight = flightOr404(res, registry, decodeURIComponent(match[1] as string));
   if (!flight) return;
+  // As for the Git view: its folder is gone, or is a later launch's new worktree at the same path.
+  if (flight.worktreeRemoved) {
+    sendJson(res, 404, { error: "this flight's worktree was removed" });
+    return;
+  }
   const { cwd } = flight;
   const rel = searchParams.get('path') ?? '';
   try {
