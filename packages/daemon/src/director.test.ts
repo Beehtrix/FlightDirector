@@ -288,6 +288,40 @@ describe('Director tools', () => {
     expect(t.created.length - before).toBe(2);
   });
 
+  it('removes the worktree it made for a member that failed to start, and keeps one it reused (#305)', async () => {
+    const t = await setup('Failed Start', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const tried: string[] = [];
+    t.s.create = async (cwd) => {
+      // The worktree is there when the flight start fails.
+      if (existsSync(cwd)) tried.push(cwd);
+      throw new Error('claude is not installed');
+    };
+    const made = await t.call('start_member', { name: 'api' });
+    expect(tried).toHaveLength(1);
+    expect(existsSync(tried[0] as string)).toBe(false);
+    expect(made).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/Could not start api/),
+    });
+    const apiTree = path.join(
+      path.dirname(repo),
+      '.flights',
+      path.basename(repo),
+      'failed-start-api',
+    );
+    expect(existsSync(apiTree)).toBe(false);
+
+    // A worktree that was there already (a member started before) is kept.
+    const kept = await t.s.worktrees.ensure(repo, 'failed-start-web', {
+      branch: 'constellation/failed-start/web',
+      base: 'constellation/failed-start/landing',
+    });
+    expect((await t.call('start_member', { name: 'web' })).isError).toBe(true);
+    expect(existsSync(kept.worktree.path)).toBe(true);
+  });
+
   it('does not start a member whose mission ended or was re-planned during its checkout', async () => {
     const t = await setup('Slow Checkout', 3);
     await t.call('propose_plan', plan);

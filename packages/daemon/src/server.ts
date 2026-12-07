@@ -287,14 +287,8 @@ function directorServices(
     reports: services.reports,
     crew: services.crew,
     resumable: () => services.resume.pending(),
-    create: async (cwd, options) => {
-      await registry.requireFolder(cwd);
-      const flight = registry.create(cwd, options);
-      await recent
-        .add(recentFolder(flight))
-        .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
-      return flight;
-    },
+    // A member starts as any flight does (#305).
+    create: (cwd, options) => startFlight({ registry, recent }, cwd, options),
   };
 }
 
@@ -744,7 +738,7 @@ async function handleBoard(
  * instead of starting a second claude.
  */
 async function startFlight(
-  { registry, recent }: Services,
+  { registry, recent }: Pick<Services, 'registry' | 'recent'>,
   cwd: string,
   options: Parameters<FlightRegistry['create']>[1],
   claim?: { still: () => void; take: () => void },
