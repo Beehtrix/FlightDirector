@@ -5,7 +5,7 @@
 // Credentials stay with git's own credential helper or ssh agent: the daemon never sees one.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   CloneRequest,
@@ -107,13 +107,18 @@ export class CloneService {
     const parentStat = await stat(parent).catch(() => null);
     if (!parentStat?.isDirectory()) throw new RequestError(`The folder ${parent} does not exist.`);
     const target = path.join(parent, folder);
-    if (
-      await stat(target).then(
-        () => true,
-        () => false,
-      )
-    ) {
-      throw new RequestError(`${target} already exists. Choose another name.`);
+    // Made here, not by git, and not recursively: a folder that exists (another clone's, still
+    // running, or the user's) fails with EEXIST, so the folder removed on failure is always this
+    // clone's own. git clones into an empty folder.
+    try {
+      await mkdir(target);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new RequestError(`${target} already exists. Choose another name.`);
+      }
+      throw new RequestError(
+        `Could not make ${target}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     const id = randomUUID();
     const job: Job = {

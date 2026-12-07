@@ -44,6 +44,8 @@ export function CloneForm({
   const [query, setQuery] = useState('');
   const [job, setJob] = useState<CloneStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** From the click until the daemon answers, so a double click cannot start a second clone. */
+  const [asking, setAsking] = useState(false);
   const first = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -97,11 +99,15 @@ export function CloneForm({
   const target = parent && folder ? `${parent.replace(/[\\/]+$/, '')}\\${folder}` : '';
 
   const start = async () => {
+    if (asking) return;
+    setAsking(true);
     setError(null);
     try {
       setJob(await launches.clone({ url: url.trim(), parent, folder }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAsking(false);
     }
   };
   const stop = async () => {
@@ -219,7 +225,7 @@ export function CloneForm({
           <button
             type="button"
             className="primary"
-            disabled={!urlOk || !folderOk || !parent}
+            disabled={!urlOk || !folderOk || !parent || asking}
             title={target ? `Clone into ${target}` : 'Fill in the URL and the folder first'}
             onClick={() => void start()}
           >

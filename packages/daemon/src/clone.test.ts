@@ -162,4 +162,20 @@ describe('CloneService (#102)', () => {
     );
     expect(calls).toEqual([]);
   });
+
+  it("refuses a second clone into a running clone's folder, and leaves the first alone", async () => {
+    const calls: string[][] = [];
+    const svc = new CloneService(async () => {}, fakeGit(0, '', calls, true));
+    const both = await Promise.allSettled([
+      svc.start({ url, parent, folder: 'app' }),
+      svc.start({ url, parent, folder: 'app' }),
+    ]);
+    const won = both.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const lost = both.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []));
+    expect(won).toHaveLength(1);
+    expect(lost).toEqual([expect.stringMatching(/already exists/)]);
+    expect(calls).toHaveLength(1);
+    expect(existsSync(path.join(parent, 'app'))).toBe(true);
+    await svc.cancel((won[0] as { id: string }).id);
+  });
 });

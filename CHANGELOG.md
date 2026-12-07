@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - A clean, smudge, or process filter set in a repo's own git config no longer runs when FlightDirector reads the repo or adds a worktree, as its fsmonitor command and hooks already did not.
 - A mission member whose worktree was still being made when the mission was abandoned or landed, or its plan replaced, is no longer started afterwards; its new worktree is removed.
+- A double click on **Clone**, or a second clone into the same folder, can no longer make the failed one delete the folder the first is cloning into.
 
 ## 1.7.7 (2026-12-06)
 
