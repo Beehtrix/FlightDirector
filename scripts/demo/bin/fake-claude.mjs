@@ -27,6 +27,7 @@ if (verb === 'auth' && sub === 'login') {
   process.stdout.write('Signed in. You can close this tile.\r\n');
   process.exit(0);
 }
+const here = path.dirname(fileURLToPath(import.meta.url));
 const scenarios = JSON.parse(readFileSync(path.join(here, 'scenarios.json'), 'utf8'));
 const cwd = process.cwd();
 let scenario = scenarios[path.basename(cwd)] ?? scenarios.default;
