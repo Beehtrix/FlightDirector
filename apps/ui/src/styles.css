@@ -693,8 +693,9 @@ body,
   gap: 4px;
 }
 
+/* As wide as the name, so the actions shown over the row's end never take a click meant for it. */
 .recent-start {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   padding: 3px 0;
   overflow: hidden;
