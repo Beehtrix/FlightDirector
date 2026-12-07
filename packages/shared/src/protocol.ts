@@ -1025,7 +1025,9 @@ export const ServerMessage = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('output'), flightId: FlightId, data: z.string() }),
   z.object({ type: z.literal('exited'), flightId: FlightId, exit: FlightExit }),
-  z.object({ type: z.literal('error'), message: z.string() }),
+  // An error: the answer to this window's own bad request, or (stray) one the daemon hit outside
+  // any request and carried on from, which the board shows as a notice.
+  z.object({ type: z.literal('error'), message: z.string(), stray: z.literal(true).optional() }),
   // Settings were saved; pop-outs apply them (the terminal font size) without a reload.
   z.object({ type: z.literal('settings'), settings: Settings }),
   // Whether flights.json could not be read, so this run's flights are not being saved for resume.

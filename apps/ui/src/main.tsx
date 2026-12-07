@@ -191,8 +191,10 @@ function App() {
                 : {},
             ),
           // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
-          onError: (message) =>
-            useBoard.setState((s) => ({ daemonError: withDaemonError(s.daemonError, message) })),
+          onError: (message, stray) =>
+            useBoard.setState((s) => ({
+              daemonError: withDaemonError(s.daemonError, message, stray),
+            })),
         },
       );
       setState({

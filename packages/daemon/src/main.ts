@@ -162,4 +162,6 @@ wireStop(
 );
 // A stray rejection or a throw in an event callback must never take every flight down with the
 // daemon (only Quit stops them). Set up last, so a failure while starting still ends the daemon.
-surviveStrayErrors(process, (message) => registry.announce({ type: 'error', message }));
+surviveStrayErrors(process, (message) =>
+  registry.announce({ type: 'error', message, stray: true }),
+);

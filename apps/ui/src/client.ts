@@ -42,7 +42,8 @@ export interface ClientEvents {
    * An `error` message: the answer to a bad request from this window, or the daemon saying it hit
    * an unexpected error and carried on. Always written to the console as well.
    */
-  onError?: (message: string) => void;
+  /** An error from the daemon; `stray` when it hit it outside any request and carried on. */
+  onError?: (message: string, stray: boolean) => void;
 }
 type TileHandler = (msg: TileMessage) => void;
 
@@ -119,7 +120,7 @@ export class DaemonClient {
         // raise the daemon error notice, once until a list arrives that can be read.
         if (!this.#listDropped && messageType(String(event.data)) === 'flights') {
           this.#listDropped = true;
-          events.onError?.(DROPPED_LIST_ERROR);
+          events.onError?.(DROPPED_LIST_ERROR, true);
         }
         return;
       }
@@ -135,7 +136,7 @@ export class DaemonClient {
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
-        events.onError?.(msg.message);
+        events.onError?.(msg.message, msg.stray === true);
       } else this.#tiles.get(msg.flightId)?.handler(msg);
     };
   }

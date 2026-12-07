@@ -6,16 +6,12 @@ const stray = (why: string) =>
   `The daemon hit an unexpected error and carried on: ${why} (details in daemon.log)`;
 
 describe('strayErrorReason', () => {
-  it("gives the error's own text for a stray daemon error", () => {
+  it("gives the error's own text, without the daemon's wording around it", () => {
     expect(strayErrorReason(stray('Cannot read properties of undefined'))).toBe(
       'Cannot read properties of undefined',
     );
-  });
-
-  it('is null for the answers to one bad request', () => {
-    expect(strayErrorReason('invalid message')).toBeNull();
-    expect(strayErrorReason('flight not found')).toBeNull();
-    expect(strayErrorReason('')).toBeNull();
+    // Reworded on the daemon's side, the text still shows whole (#325).
+    expect(strayErrorReason('Something new went wrong')).toBe('Something new went wrong');
   });
 
   it('keeps an error text that itself has parentheses or colons', () => {
@@ -29,28 +25,22 @@ describe('strayErrorReason', () => {
     expect(reason).toBe(`${'x'.repeat(200)}...`);
     expect(strayErrorReason(stray(''))).toBe('no message');
   });
-
-  it('still reads a message whose ending changed', () => {
-    expect(strayErrorReason('The daemon hit an unexpected error and carried on: boom')).toBe(
-      'boom',
-    );
-  });
 });
 
 describe('withDaemonError', () => {
   it('starts counting at the first stray error', () => {
-    expect(withDaemonError(null, stray('boom'))).toEqual({ reason: 'boom', count: 1 });
+    expect(withDaemonError(null, stray('boom'), true)).toEqual({ reason: 'boom', count: 1 });
   });
 
   it('counts each one and keeps the latest text', () => {
-    const first = withDaemonError(null, stray('boom'));
-    expect(withDaemonError(first, stray('bang'))).toEqual({ reason: 'bang', count: 2 });
+    const first = withDaemonError(null, stray('boom'), true);
+    expect(withDaemonError(first, stray('bang'), true)).toEqual({ reason: 'bang', count: 2 });
   });
 
-  it('leaves the board as it is for any other error message', () => {
+  it('leaves the board as it is for an answer to a bad request, whatever it says', () => {
     const current = { reason: 'boom', count: 1 };
-    expect(withDaemonError(current, 'invalid message')).toBe(current);
-    expect(withDaemonError(null, 'flight not found')).toBeNull();
+    expect(withDaemonError(current, 'invalid message', false)).toBe(current);
+    expect(withDaemonError(null, stray('looks stray, is not'), false)).toBeNull();
   });
 });
 

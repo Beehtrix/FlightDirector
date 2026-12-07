@@ -122,18 +122,24 @@ describe('DaemonClient', () => {
     expect(closed).toBe(1);
   });
 
-  it('passes an error message from the daemon to the callback', () => {
+  it('passes an error message from the daemon to the callback, saying whether it is stray', () => {
     const socket = new FakeSocket();
-    const seen: string[] = [];
+    const seen: [string, boolean][] = [];
     new DaemonClient(socket, () => {}, undefined, undefined, undefined, undefined, {
-      onError: (message) => seen.push(message),
+      onError: (message, stray) => seen.push([message, stray]),
     });
     socket.open();
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     socket.onmessage?.({
       data: JSON.stringify({ type: 'error', message: 'invalid message' }),
     } as MessageEvent);
-    expect(seen).toEqual(['invalid message']);
+    socket.onmessage?.({
+      data: JSON.stringify({ type: 'error', message: 'boom', stray: true }),
+    } as MessageEvent);
+    expect(seen).toEqual([
+      ['invalid message', false],
+      ['boom', true],
+    ]);
     expect(logged).toHaveBeenCalledWith('daemon:', 'invalid message');
     logged.mockRestore();
   });
@@ -155,7 +161,7 @@ describe('DaemonClient', () => {
     socket.onmessage?.({ data: 'not json' } as MessageEvent);
     expect(lists).toEqual([]);
     expect(seen).toEqual([DROPPED_LIST_ERROR]);
-    expect(withDaemonError(null, DROPPED_LIST_ERROR)).toEqual({
+    expect(withDaemonError(null, DROPPED_LIST_ERROR, true)).toEqual({
       reason:
         'it sent a flight list the board could not read, so the flights shown may be out of date',
       count: 1,
