@@ -36,7 +36,7 @@ import {
 } from './missions.js';
 import type { RefusedEdits } from './ownership.js';
 import { samePath } from './path-list.js';
-import type { WorktreeService } from './worktrees.js';
+import { startInWorktree, type WorktreeService } from './worktrees.js';
 
 /** What a tool call answers: text for the model, and whether it is an error. */
 export interface ToolResult {
@@ -459,6 +459,9 @@ function memberFlight(mission: MissionRecord, flights: readonly FlightInfo[], na
   return members.filter((m) => sameName(flightName(m), name)).find(live) ?? null;
 }
 
+/** A member that is no longer to start once its worktree is made: the reason is the message. */
+class MemberRefused extends Error {}
+
 /** start_member, once its checks have passed: the member's worktree, then its flight. */
 async function startMember(
   s: DirectorServices,
@@ -466,64 +469,65 @@ async function startMember(
   member: MissionPlanType['members'][number],
 ): Promise<ToolResult> {
   const { worktreeRoot } = await s.settings.get();
-  let made: Awaited<ReturnType<WorktreeService['ensure']>>;
+  // Whether the worktree was made (or found), so a failure says which step failed.
+  let inWorktree = false;
+  let started: FlightInfo;
   try {
-    made = await s.worktrees.ensure(
-      mission.repo,
-      `${branchSlug(mission.name, 'group')}-${branchSlug(member.name, 'member')}`,
-      { branch: memberBranch(mission.name, member.name), base: landingBranch(mission.name) },
-      worktreeRoot,
+    started = await startInWorktree(
+      s.worktrees,
+      {
+        repo: mission.repo,
+        flight: `${branchSlug(mission.name, 'group')}-${branchSlug(member.name, 'member')}`,
+        spec: {
+          branch: memberBranch(mission.name, member.name),
+          base: landingBranch(mission.name),
+        },
+        root: worktreeRoot,
+      },
+      async (made) => {
+        inWorktree = true;
+        // The checkout can take minutes: the user may have abandoned the mission, or the Director
+        // landed it or proposed a new plan, meanwhile. Check again, with nothing awaited before
+        // the create.
+        const now = s.missions.get(mission.id);
+        const refusal = !now
+          ? 'This mission no longer exists.'
+          : missionEnded(now)
+            ? 'This mission is over.'
+            : !now.plan || !now.approved
+              ? 'The plan changed while the worktree was made and is not approved yet.'
+              : !now.plan.members.some((m) => sameName(m.name, member.name))
+                ? `${member.name} is no longer in the approved plan.`
+                : null;
+        if (refusal) throw new MemberRefused(refusal);
+        // Branched from the Director's branch, which is also what its conflicts and branch
+        // changes are measured against (the worktree's base).
+        return s.create(made.cwd, {
+          name: member.name,
+          args: mission.args,
+          worktree: made.worktree,
+          constellation: { id: mission.id, name: mission.name },
+          task: member.task,
+          prompt: memberBrief(mission, member),
+        });
+      },
+      // A member's new branch stays when it does not start: the daemon deletes a mission's
+      // branches only once it has landed or been abandoned, or its Director failed to start.
     );
   } catch (err) {
-    return error(`Could not make ${member.name}'s worktree: ${errorText(err)}`);
-  }
-  // The checkout can take minutes: the user may have abandoned the mission, or the Director landed
-  // it or proposed a new plan, meanwhile. Check again, with nothing awaited before the create.
-  const now = s.missions.get(mission.id);
-  const refusal = !now
-    ? 'This mission no longer exists.'
-    : missionEnded(now)
-      ? 'This mission is over.'
-      : !now.plan || !now.approved
-        ? 'The plan changed while the worktree was made and is not approved yet.'
-        : !now.plan.members.some((m) => sameName(m.name, member.name))
-          ? `${member.name} is no longer in the approved plan.`
-          : null;
-  if (refusal) {
-    if (made.created) {
-      await s.worktrees
-        .remove(made.worktree, false)
-        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
-    }
-    return error(`${member.name} was not started: ${refusal}`);
-  }
-  // Branched from the Director's branch, which is also what its conflicts and branch changes
-  // are measured against (the worktree's base).
-  const worktree = made.worktree;
-  try {
-    await s.create(made.cwd, {
-      name: member.name,
-      args: mission.args,
-      worktree,
-      constellation: { id: mission.id, name: mission.name },
-      task: member.task,
-      prompt: memberBrief(mission, member),
-    });
-  } catch (err) {
-    if (made.created) {
-      await s.worktrees
-        .remove(made.worktree, false)
-        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
-    }
+    if (!inWorktree) return error(`Could not make ${member.name}'s worktree: ${errorText(err)}`);
+    if (err instanceof MemberRefused)
+      return error(`${member.name} was not started: ${err.message}`);
     return error(`Could not start ${member.name}: ${errorText(err)}`);
   }
+  const branch = started.worktree?.branch ?? memberBranch(mission.name, member.name);
   await s.missions.log(mission.id, {
     kind: 'member',
     member: member.name,
-    text: `Started on ${worktree.branch}.`,
+    text: `Started on ${branch}.`,
   });
   return ok(
-    `${member.name} started on ${worktree.branch}. FlightDirector will tell you here when it finishes a turn.`,
+    `${member.name} started on ${branch}. FlightDirector will tell you here when it finishes a turn.`,
   );
 }
 

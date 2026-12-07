@@ -14,6 +14,7 @@ import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights
 import { readJson, sendJson } from '../http-body.js';
 import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
+import { startInWorktree } from '../worktrees.js';
 import { cleanupEnded } from './missions.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
@@ -200,24 +201,19 @@ export async function handleCreateFlight(
       return;
     }
     const { worktreeRoot } = await settings.get();
-    const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
-    // So Settings still lists it once nothing else points at the repo.
-    await services.worktreeRepos
-      .add(made.worktree.repo)
-      .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
-    try {
-      const flight = await startFlight(services, made.cwd, { ...options, worktree: made.worktree });
-      sendJson(res, 201, flight);
-    } catch (err) {
-      // No flight owns a worktree made for a flight that did not start, so take it back out.
-      // The branch stays: the daemon's only git writes are worktree add and remove.
-      if (made.created) {
-        await worktrees
-          .remove(made.worktree, false)
-          .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
-      }
-      throw err;
-    }
+    // A worktree made for a flight that did not start is taken back out; the branch stays.
+    const flight = await startInWorktree(
+      worktrees,
+      { repo: cwd, flight: options.name ?? spec.branch, spec, root: worktreeRoot },
+      async (made) => {
+        // So Settings still lists it once nothing else points at the repo.
+        await services.worktreeRepos
+          .add(made.worktree.repo)
+          .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+        return startFlight(services, made.cwd, { ...options, worktree: made.worktree });
+      },
+    );
+    sendJson(res, 201, flight);
   } catch (err) {
     // A RequestError goes on to the server, which answers it (#327).
     if (!(err instanceof FlightError)) throw err;

@@ -29,7 +29,7 @@ import {
 } from './missions.js';
 import { pathKey, samePath } from './path-list.js';
 import type { PermissionDesk } from './permissions.js';
-import type { WorktreeRepoStore, WorktreeService } from './worktrees.js';
+import { startInWorktree, type WorktreeRepoStore, type WorktreeService } from './worktrees.js';
 
 /** Another mission is already running under the same branches. */
 export class MissionConflict extends ConflictError {}
@@ -148,17 +148,6 @@ async function startNamed(
     );
   }
 
-  const { worktreeRoot } = await s.settings.get();
-  const made = await s.worktrees.ensure(
-    repo,
-    `${slug}-director`,
-    { branch: landingBranch(name), base },
-    worktreeRoot,
-  );
-  await s.worktreeRepos
-    .add(made.worktree.repo)
-    .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
-
   const id = randomUUID();
   const record: MissionRecord = {
     id,
@@ -176,33 +165,38 @@ async function startNamed(
     createdAt: Date.now(),
     landedAt: null,
   };
-  let director: FlightInfo;
-  try {
-    director = await create(made.cwd, {
-      name: DIRECTOR_NAME,
-      args: record.args,
-      worktree: made.worktree,
-      constellation: { id, name },
-      role: 'director',
-      prompt: directorBrief({
-        ...record,
-        crewWritten: body.crew !== undefined,
-        standing: (await s.settings.get().catch(() => ({}) as Settings)).directorInstructions,
-      }),
-    });
-  } catch (err) {
-    // Nothing owns a worktree made for a Director that did not start, so take it back out, and
-    // the landing branch made with it: left behind, it would turn a retry into "Name 2". The name
-    // was free of branches before this start, so the branch is this start's own, with no work on
-    // it, and git branch -d refuses one that has any.
-    if (made.created) {
-      await s.worktrees
-        .remove(made.worktree, false)
-        .then(() => s.landing.deleteBranches(record, []))
-        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
-    }
-    throw err;
-  }
+  const { worktreeRoot } = await s.settings.get();
+  // Nothing owns a worktree made for a Director that did not start, so it is taken back out, and
+  // the landing branch made with it: left behind, it would turn a retry into "Name 2". The name
+  // was free of branches before this start, so the branch is this start's own, with no work on
+  // it, and git branch -d refuses one that has any.
+  const director = await startInWorktree(
+    s.worktrees,
+    {
+      repo,
+      flight: `${slug}-director`,
+      spec: { branch: landingBranch(name), base },
+      root: worktreeRoot,
+    },
+    async (made) => {
+      await s.worktreeRepos
+        .add(made.worktree.repo)
+        .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+      return create(made.cwd, {
+        name: DIRECTOR_NAME,
+        args: record.args,
+        worktree: made.worktree,
+        constellation: { id, name },
+        role: 'director',
+        prompt: directorBrief({
+          ...record,
+          crewWritten: body.crew !== undefined,
+          standing: (await s.settings.get().catch(() => ({}) as Settings)).directorInstructions,
+        }),
+      });
+    },
+    () => s.landing.deleteBranches(record, []),
+  );
   await s.missions.remove(missionsToForget(s.missions.list(), s.registry.list()));
   await s.missions.add(record);
   await s.missions.log(id, {

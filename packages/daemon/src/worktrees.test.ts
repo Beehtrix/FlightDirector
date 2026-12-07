@@ -11,6 +11,7 @@ import {
   inWorktreeFolder,
   mapLimit,
   parseWorktreeList,
+  startInWorktree,
   WorktreeRepoStore,
   WorktreeService,
   worktreePath,
@@ -307,5 +308,76 @@ describe('WorktreeService.removeAll guards (#297)', () => {
     const sneaky = `${flights()}${path.sep}..`;
     await expect(trees.removeAll({ repo, path: sneaky }, undefined, 1)).rejects.toThrow();
     expect(existsSync(kept)).toBe(true);
+  });
+});
+
+describe('startInWorktree (#305)', () => {
+  const worktree = {
+    repo: String.raw`C:\Users\Jane Doe\shop`,
+    path: String.raw`C:\Users\Jane Doe\.flights\shop\api`,
+    branch: 'flight/api',
+    base: 'main',
+  };
+  const fake = (created: boolean) => {
+    const removed: string[] = [];
+    return {
+      removed,
+      worktrees: {
+        ensure: async () => ({ cwd: worktree.path, worktree, created }),
+        remove: async (w: { path: string }) => {
+          removed.push(w.path);
+        },
+      },
+    };
+  };
+  const where = {
+    repo: worktree.repo,
+    flight: 'api',
+    spec: { branch: 'flight/api', base: 'main' },
+  };
+
+  it('starts in the worktree and gives back what the start gave', async () => {
+    const { worktrees, removed } = fake(true);
+    await expect(startInWorktree(worktrees, where, async (made) => made.cwd)).resolves.toBe(
+      worktree.path,
+    );
+    expect(removed).toEqual([]);
+  });
+
+  it('takes a worktree it made back out when the start fails, then rolls back the rest', async () => {
+    const { worktrees, removed } = fake(true);
+    const order: string[] = [];
+    const failing = startInWorktree(
+      worktrees,
+      where,
+      async () => {
+        throw new Error('claude was not found on PATH');
+      },
+      async () => {
+        order.push(`rolled back after ${removed.length} removal`);
+      },
+    );
+    await expect(failing).rejects.toThrow('claude was not found on PATH');
+    expect(removed).toEqual([worktree.path]);
+    expect(order).toEqual(['rolled back after 1 removal']);
+  });
+
+  it('keeps a worktree it found, and rolls back nothing', async () => {
+    const { worktrees, removed } = fake(false);
+    let rolledBack = false;
+    await expect(
+      startInWorktree(
+        worktrees,
+        where,
+        async () => {
+          throw new Error('no');
+        },
+        async () => {
+          rolledBack = true;
+        },
+      ),
+    ).rejects.toThrow('no');
+    expect(removed).toEqual([]);
+    expect(rolledBack).toBe(false);
   });
 });

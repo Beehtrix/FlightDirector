@@ -72,6 +72,36 @@ export function insidePath(p: string, folder: string): boolean {
   return isInside(p, folder);
 }
 
+/** A worktree as `WorktreeService.ensure` gives it: where to start, and whether this call made it. */
+export type EnsuredWorktree = Awaited<ReturnType<WorktreeService['ensure']>>;
+
+/**
+ * Start something in a worktree (#305): make it, or reuse the one there, then run `start` in it.
+ * If `start` throws, nothing owns a worktree made for it, so a worktree this call made is removed
+ * again, then `onRolledBack` runs (a mission's start deletes its new landing branch there), and
+ * the error is thrown on. A reused worktree, and any branch, stay: the daemon's git writes are
+ * limited (CLAUDE.md), and only a mission's own start deletes a branch it made.
+ */
+export async function startInWorktree<T>(
+  worktrees: Pick<WorktreeService, 'ensure' | 'remove'>,
+  where: { repo: string; flight: string; spec: WorktreeSpec; root?: string | undefined },
+  start: (made: EnsuredWorktree) => Promise<T>,
+  onRolledBack?: () => Promise<unknown>,
+): Promise<T> {
+  const made = await worktrees.ensure(where.repo, where.flight, where.spec, where.root);
+  try {
+    return await start(made);
+  } catch (err) {
+    if (made.created) {
+      await worktrees
+        .remove(made.worktree, false)
+        .then(onRolledBack)
+        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+    }
+    throw err;
+  }
+}
+
 /**
  * Whether a worktree of `repo` sits where launches put them: <root>\<repo>\<name> for the chosen
  * root, or the default .flights folder beside the repo (worktrees made before a root was chosen).
