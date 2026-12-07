@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Clear exited** and **Clear finished** sit under the flight list, outside the part that scrolls, so they are no longer cut in half at its end; the Undo line after a Close shows in their place instead of over them.
 - Recent folder names use the whole row: **Launch...** and **Remove** show over the end of the name on hover or focus, instead of keeping their space while hidden.
 - The status dot of an exited flight is a ring with a slash through it, easy to see in the collapsed flight list and different in shape from idle's ring, instead of a dot barely darker than the background.
 - A permission card shows hidden characters in a command or its description (bidi overrides, zero-width characters, control characters) by their code, such as `[U+202E]`, so a command can never read as a different one.

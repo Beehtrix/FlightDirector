@@ -3406,9 +3406,18 @@ body,
 }
 
 /* After .sidebar-link, which it also is. */
+/* Clear exited and Clear finished, under the flight list's scrolling part (#283). */
+.list-clear {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 4px 14px 6px;
+}
+
 .clear-exited {
-  margin: 0 14px 8px;
-  align-self: flex-start;
+  margin: 0;
 }
 
 /* A question asked in place of the action it is about (InlineConfirm, #207): "Stop? Yes No" on a

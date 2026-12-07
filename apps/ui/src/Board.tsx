@@ -1121,41 +1121,47 @@ export function Board({
                         </button>
                       </p>
                     )}
-                    {exited.length > 0 && (
-                      <button
-                        type="button"
-                        className="sidebar-link clear-exited"
-                        title={clearExitedTitle(
-                          exited,
-                          missions.filter(missionOver).map((m) => m.id),
-                        )}
-                        onClick={clearExited}
-                      >
-                        Clear exited ({exited.length})
-                      </button>
-                    )}
-                    {finishedFlights.length > 0 &&
-                      (askingFinished ? (
-                        <span className="clear-exited">
-                          <InlineConfirm
-                            {...clearFinishedConfirm(finishedFlights)}
-                            onAnswer={(yes) => {
-                              setAskingFinished(false);
-                              if (yes) stopAndClose(finishedFlights);
-                            }}
-                          />
-                        </span>
-                      ) : (
+                  </SidebarScroll>
+                  {/* Under the list, not in it: never scrolled away, never covered by the Undo line,
+                      which shows in their place while it is up (#283). */}
+                  {!undo && (exited.length > 0 || finishedFlights.length > 0) && (
+                    <div className="list-clear">
+                      {exited.length > 0 && (
                         <button
                           type="button"
                           className="sidebar-link clear-exited"
-                          title="Stop every flight whose run is done or idle (in no mission) and remove it from the list, with one Undo. Asks once first."
-                          onClick={() => setAskingFinished(true)}
+                          title={clearExitedTitle(
+                            exited,
+                            missions.filter(missionOver).map((m) => m.id),
+                          )}
+                          onClick={clearExited}
                         >
-                          Clear finished ({finishedFlights.length})
+                          Clear exited ({exited.length})
                         </button>
-                      ))}
-                  </SidebarScroll>
+                      )}
+                      {finishedFlights.length > 0 &&
+                        (askingFinished ? (
+                          <span className="clear-exited">
+                            <InlineConfirm
+                              {...clearFinishedConfirm(finishedFlights)}
+                              onAnswer={(yes) => {
+                                setAskingFinished(false);
+                                if (yes) stopAndClose(finishedFlights);
+                              }}
+                            />
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="sidebar-link clear-exited"
+                            title="Stop every flight whose run is done or idle (in no mission) and remove it from the list, with one Undo. Asks once first."
+                            onClick={() => setAskingFinished(true)}
+                          >
+                            Clear finished ({finishedFlights.length})
+                          </button>
+                        ))}
+                    </div>
+                  )}
                   <BulkBar
                     selected={chosen}
                     isPopped={(id) => poppedOut.includes(id)}
