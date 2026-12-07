@@ -1,5 +1,5 @@
 import type { FlightInfo, MissionLogEntry, MissionPlan, PermissionAnswer } from '@fd/shared';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   crewRows,
   filterLog,
@@ -32,17 +32,56 @@ export interface MissionActions {
 
 const NO_LOG: MissionLogEntry[] = [];
 
-/** When a log line was written: the time, and the day too unless it is today. */
-function time(at: number): string {
+// Made once: a formatter per line made a 2,000-line log take a fifth of a second to draw (#290).
+const CLOCK = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+/** When a log line was written: the time, and the day too unless it is `today`. */
+function time(at: number, today: string): string {
   const when = new Date(at);
-  const clock = when.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  if (when.toDateString() === new Date().toDateString()) return clock;
-  return `${when.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${clock}`;
+  const clock = CLOCK.format(when);
+  if (when.toDateString() === today) return clock;
+  return `${DAY.format(when)} ${clock}`;
 }
+
+/**
+ * The log, newest first, drawn again only when it or the kind shown changes, not on every flight
+ * push. Keyed by each line's own content: the log is cut from the front once it is full, so a
+ * line's place in it is not stable.
+ */
+const MissionLog = memo(function MissionLog({
+  log,
+  kind,
+}: {
+  log: readonly MissionLogEntry[];
+  kind: MissionLogEntry['kind'] | null;
+}) {
+  const today = new Date().toDateString();
+  const seen = new Map<string, number>();
+  return (
+    <ol className="mission-log">
+      {filterLog(log, kind).map(({ entry: e }) => {
+        const base = `${e.at}|${e.kind}|${e.member ?? ''}|${e.text}`;
+        const n = (seen.get(base) ?? 0) + 1;
+        seen.set(base, n);
+        return (
+          <li key={`${base}|${n}`} className={`log-${e.kind}`}>
+            <span className="log-when">{time(e.at, today)}</span>
+            <span className="log-kind">{logLabel(e.kind)}</span>
+            <span className="log-text">
+              {e.member && <strong>{e.member} </strong>}
+              {e.text}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+});
 
 /**
  * A mission at a glance (docs/SPEC.md, Flight Director, step 5), in a tile beside the flights:
@@ -192,19 +231,7 @@ export function MissionPanel({
         {log.length === 0 ? (
           <p className="muted">Nothing yet.</p>
         ) : (
-          <ol className="mission-log">
-            {filterLog(log, shownKind).map(({ entry: e, index }) => (
-              // The log only grows at its end, so a line's place in it is a stable key.
-              <li key={index} className={`log-${e.kind}`}>
-                <span className="log-when">{time(e.at)}</span>
-                <span className="log-kind">{logLabel(e.kind)}</span>
-                <span className="log-text">
-                  {e.member && <strong>{e.member} </strong>}
-                  {e.text}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <MissionLog log={log} kind={shownKind} />
         )}
       </section>
     </div>
