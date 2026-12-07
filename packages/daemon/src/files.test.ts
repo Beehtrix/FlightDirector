@@ -183,6 +183,35 @@ describe('FileService', () => {
     expect(statuses).toBe(2);
   });
 
+  it('asks git what is ignored again only when the folder or an ignore file changed (#293)', async () => {
+    let checks = 0;
+    let clock = 1000;
+    const counting: RunGit = (cwd, args) => {
+      if (args.includes('check-ignore')) checks++;
+      return runGit(cwd, args);
+    };
+    const counted = new FileService(new GitService(), counting, () => clock);
+    const first = await counted.list(repo, '');
+    const asked = checks;
+    expect(asked).toBeGreaterThan(0);
+    clock += 1000;
+    const again = await counted.list(repo, '');
+    expect(checks).toBe(asked);
+    expect(again.entries.map((e) => [e.name, e.ignored])).toEqual(
+      first.entries.map((e) => [e.name, e.ignored]),
+    );
+    // A new entry in the folder is asked about.
+    const extra = path.join(repo, 'extra-293.txt');
+    writeFileSync(extra, 'x');
+    try {
+      clock += 1000;
+      await counted.list(repo, '');
+      expect(checks).toBeGreaterThan(asked);
+    } finally {
+      rmSync(extra);
+    }
+  });
+
   it('never shares a slow status run that started before a later change', async () => {
     let statuses = 0;
     let clock = 1000;

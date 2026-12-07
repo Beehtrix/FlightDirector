@@ -88,6 +88,15 @@ const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true
 const STATUS_REUSE_MS = 250;
 
 /**
+ * How long a folder's ignored entries are reused while its entries and ignore files are as they
+ * were: ignores change only with an ignore file, and those the key does not see (a global
+ * excludes file, a linked worktree's info/exclude) are read again after this.
+ */
+const IGNORED_REUSE_MS = 60_000;
+/** Folders whose ignored entries are kept, across every flight. */
+const MAX_IGNORED_KEPT = 500;
+
+/**
  * A file's hash is trusted from its size and modified time only once that time is this old, so a
  * second write within the file system's timestamp resolution (2 s on FAT) is never missed.
  */
@@ -146,7 +155,12 @@ export class FileService {
   readonly #run: RunGit;
   readonly #now: () => number;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
-  readonly #statuses = new Map<string, { started: number; output: Promise<string> }>();
+  readonly #statuses = new Map<
+    string,
+    { started: number; output: Promise<string>; parsed?: Promise<ReturnType<typeof parseStatus>> }
+  >();
+  /** Each listed folder's ignored entries, with what they were worked out from (#293). */
+  readonly #ignoredKept = new Map<string, { at: number; key: string; ignored: Set<string> }>();
   /** The hash of each file read lately, by real path, with the size and time it had then. */
   readonly #hashes = new Map<string, { size: number; mtimeMs: number; hash: string }>();
 
@@ -172,6 +186,53 @@ export class FileService {
       if (this.#statuses.get(root) === entry) this.#statuses.delete(root);
     });
     return entry.output;
+  }
+
+  /** The repo's status, parsed once per run however many folders are listed from it. */
+  #parsedStatus(root: string): Promise<ReturnType<typeof parseStatus>> {
+    const output = this.#status(root);
+    const entry = this.#statuses.get(root);
+    if (entry?.output !== output) return output.then(parseStatus);
+    entry.parsed ??= output.then(parseStatus);
+    return entry.parsed;
+  }
+
+  /**
+   * A folder's ignored entries, from the last check while the folder holds the same entries and
+   * its ignore files (each .gitignore from the root down, and .git/info/exclude) are unchanged:
+   * a listing is asked for again on every repo change, and git check-ignore is a process start
+   * per folder.
+   */
+  async #ignoredKeptOr(root: string, rel: string, entries: DirEntry[]): Promise<Set<string>> {
+    const folders =
+      rel === '' ? [''] : ['', ...rel.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))];
+    const sources = [
+      ...folders.map((f) => path.join(root, f, '.gitignore')),
+      path.join(root, '.git', 'info', 'exclude'),
+      // A file added to the index is no longer ignored.
+      path.join(root, '.git', 'index'),
+    ];
+    const stamps = await Promise.all(
+      sources.map((p) =>
+        stat(p).then(
+          (st) => `${st.mtimeMs}:${st.size}`,
+          () => '-',
+        ),
+      ),
+    );
+    const key = `${stamps.join('|')}\0${entries.map((e) => `${e.kind}:${e.name}`).join('\0')}`;
+    const id = `${root}\0${rel}`;
+    const now = this.#now();
+    const kept = this.#ignoredKept.get(id);
+    if (kept && kept.key === key && now - kept.at < IGNORED_REUSE_MS) return kept.ignored;
+    const ignored = await this.#ignored(root, rel, entries);
+    this.#ignoredKept.delete(id);
+    if (this.#ignoredKept.size >= MAX_IGNORED_KEPT) {
+      const oldest = this.#ignoredKept.keys().next().value;
+      if (oldest !== undefined) this.#ignoredKept.delete(oldest);
+    }
+    this.#ignoredKept.set(id, { at: now, key, ignored });
+    return ignored;
   }
 
   /**
@@ -225,8 +286,8 @@ export class FileService {
     }
 
     if (repo) {
-      const ignored = await this.#ignored(root, rel, entries);
-      const status = parseStatus(await this.#status(root));
+      const ignored = await this.#ignoredKeptOr(root, rel, entries);
+      const status = await this.#parsedStatus(root);
       const colors = decorate(rel, [...status.staged, ...status.unstaged]);
       for (const e of entries) {
         e.ignored = ignored.has(e.path);

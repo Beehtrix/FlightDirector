@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- The Files view starts far fewer git processes while a flight works: what is ignored is asked again only when a folder's entries or an ignore file change.
 - A flight update that changes nothing no longer makes the board redraw.
 - The daemon no longer rebuilds and compares every kept mission on each tool call of any flight: only when a mission flight's status, name, or state changes.
 - A mission view with a long log no longer stalls the whole board on every flight update: the log is drawn again only when it changes, and much faster.
