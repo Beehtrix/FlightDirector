@@ -26,7 +26,7 @@ import {
   missionPhase,
   missionsToForget,
 } from './missions.js';
-import { samePath } from './path-list.js';
+import { pathKey, samePath } from './path-list.js';
 import type { PermissionDesk } from './permissions.js';
 import type { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -57,6 +57,13 @@ export function missionList(
 }
 
 /**
+ * Mission names (repo and branch slug) being started: a start is saved only once its worktree is
+ * made and its Director started, so two at once with one name would otherwise both pass the
+ * checks and share branches and a worktree.
+ */
+const starting = new Set<string>();
+
+/**
  * Starts a mission: refuses one that would share branches with a mission still running in the
  * repo, makes (or reuses) the Director's worktree on the landing branch from the base, starts the
  * Director with its brief and the goal, and saves the mission. `create` starts a flight as the
@@ -82,10 +89,12 @@ export async function startMission(
           branchSlug(r.name, 'group') === branchSlug(candidate, 'group') &&
           !['landed', 'stopped'].includes(missionPhase(r, flights)),
       );
-  const clash = running(asked);
+  const startKey = (candidate: string) => `${pathKey(repo)}|${branchSlug(candidate, 'group')}`;
+  const being = (candidate: string) => starting.has(startKey(candidate));
+  const clash = running(asked)?.name ?? (being(asked) ? asked : null);
   if (clash) {
     throw new MissionConflict(
-      `A mission named ${clash.name} is already running in this repo. Give this one another name.`,
+      `A mission named ${clash} is already running in this repo. Give this one another name.`,
     );
   }
   // An earlier mission of this name left a branch behind (it stopped without landing, or a
@@ -95,7 +104,7 @@ export async function startMission(
   const left = async (candidate: string) =>
     (await s.worktrees.branches(repo, landingBranch(candidate).replace(/landing$/, ''))).length > 0;
   let name = asked;
-  for (let n = 2; (await left(name)) || running(name); n++) {
+  for (let n = 2; (await left(name)) || running(name) || being(name); n++) {
     if (n > 50) {
       throw new MissionConflict(
         `Too many earlier missions are named ${asked} in this repo. Give this one another name.`,
@@ -103,6 +112,25 @@ export async function startMission(
     }
     name = `${asked.slice(0, 76).trim()} ${n}`;
   }
+  // Taken with nothing awaited since the checks above, and given back once the mission is saved
+  // (from then on it is found among the records) or its start failed.
+  const key = startKey(name);
+  starting.add(key);
+  try {
+    return await startNamed(s, body, create, repo, name);
+  } finally {
+    starting.delete(key);
+  }
+}
+
+/** The rest of startMission, once `name` is free in `repo` and reserved for this start. */
+async function startNamed(
+  s: MissionServices,
+  body: CreateMissionRequest,
+  create: (cwd: string, options: CreateOptions) => Promise<FlightInfo>,
+  repo: string,
+  name: string,
+): Promise<{ mission: MissionInfo; director: FlightInfo }> {
   const slug = branchSlug(name, 'group');
   // The base must be a branch: it is what the work lands on.
   const base = body.base ?? (await s.worktrees.currentBranch(repo));

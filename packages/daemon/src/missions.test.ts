@@ -491,6 +491,23 @@ describe('startMission', () => {
     );
   });
 
+  it('never gives two starts at the same moment one name, branch, or worktree (#314)', async () => {
+    const { s, create } = services();
+    const both = await Promise.allSettled([
+      startMission(s, { repo, goal: 'One.', name: 'Racing' }, create),
+      startMission(s, { repo, goal: 'Two.', name: 'Racing' }, create),
+    ]);
+    const started = both.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    for (const r of both) {
+      if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(MissionConflict);
+    }
+    expect(started.length).toBeGreaterThan(0);
+    const names = started.map((o) => o.mission.name.toLowerCase());
+    const folders = started.map((o) => o.director.cwd);
+    expect(new Set(names).size).toBe(started.length);
+    expect(new Set(folders).size).toBe(started.length);
+  });
+
   it('takes the next free name when an earlier mission left its branch behind', async () => {
     const { s, create, flights } = services();
     const first = await startMission(s, { repo, goal: 'One.', name: 'Again' }, create);
