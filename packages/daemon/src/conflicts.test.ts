@@ -5,6 +5,7 @@ import path from 'node:path';
 import { type FlightConflict, type FlightInfo, MAX_TOUCHED } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  branchStartWith,
   ConflictWatch,
   isAncestorWith,
   parseMergeTree,
@@ -170,6 +171,45 @@ describe('ConflictWatch', () => {
     await watch.check(constellation.id);
     expect(merged.get('docs')).toBe(false);
     git('branch', '-D', 'constellation/x/landing');
+  });
+
+  it('marks a mission member merged by a fast-forward, and never one with no commits (#310)', async () => {
+    // Mission members branch from the landing branch: their base is the landing branch itself.
+    const landing = 'constellation/x/landing';
+    git('branch', landing, 'main');
+    git('branch', 'constellation/x/ff', landing);
+    const flights = [member('ff', landing)];
+    const merged = new Map<string, boolean>();
+    const watch = new ConflictWatch({
+      flights: () => flights,
+      publish: (id, _c, m) => merged.set(id, m),
+      revParse: revParseWith(runGit),
+      isAncestor: isAncestorWith(runGit),
+      branchStart: branchStartWith(runGit),
+    });
+    try {
+      await watch.check(constellation.id);
+      expect(merged.get('ff')).toBe(false); // no commits of its own yet
+
+      git('checkout', '-q', 'constellation/x/ff');
+      commit('ff.txt', 'ff\n', 'ff work');
+      git('checkout', '-q', 'main');
+      await watch.check(constellation.id);
+      expect(merged.get('ff')).toBe(false);
+
+      // The Director fast-forwards the landing branch to the member's tip.
+      git('branch', '-f', landing, 'constellation/x/ff');
+      await watch.check(constellation.id);
+      expect(merged.get('ff')).toBe(true);
+
+      // A member started after that merge, with nothing of its own, is not merged.
+      git('branch', 'constellation/x/late', landing);
+      flights.push(member('late', landing));
+      await watch.check(constellation.id);
+      expect(Object.fromEntries(merged)).toEqual({ ff: true, late: false });
+    } finally {
+      git('branch', '-D', landing, 'constellation/x/ff', 'constellation/x/late');
+    }
   });
 
   it('clears a member whose worktree is gone, and keeps checking after a failed check', async () => {

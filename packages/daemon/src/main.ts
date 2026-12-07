@@ -2,7 +2,13 @@ import os from 'node:os';
 import path from 'node:path';
 import type { DaemonReady } from '@fd/shared';
 import { generateToken } from './auth.js';
-import { ConflictWatch, isAncestorWith, revParseWith, wireConflictWatch } from './conflicts.js';
+import {
+  branchStartWith,
+  ConflictWatch,
+  isAncestorWith,
+  revParseWith,
+  wireConflictWatch,
+} from './conflicts.js';
 import { ErrorLog, toolVersion } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
@@ -67,6 +73,7 @@ const conflictWatch = new ConflictWatch({
   publish: (flightId, conflicts, merged) => registry.setConflicts(flightId, conflicts, merged),
   revParse: revParseWith(runGit),
   isAncestor: isAncestorWith(runGit),
+  branchStart: branchStartWith(runGit),
 });
 wireConflictWatch(registry, conflictWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);

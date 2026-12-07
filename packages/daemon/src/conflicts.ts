@@ -58,6 +58,9 @@ export type RevParse = (repo: string, ref: string) => Promise<string | null>;
 /** Whether commit `a` is already contained in `b`. */
 export type IsAncestor = (repo: string, a: string, b: string) => Promise<boolean>;
 
+/** The commit a branch was created at (its oldest reflog entry), or null if git no longer knows. */
+export type BranchStart = (repo: string, branch: string) => Promise<string | null>;
+
 /** A constellation member that can be compared: it has a worktree branch. */
 interface Member {
   id: string;
@@ -103,6 +106,7 @@ export class ConflictWatch {
   readonly #mergeTree: MergeTree;
   readonly #revParse: RevParse;
   readonly #isAncestor: IsAncestor;
+  readonly #branchStart: BranchStart;
   readonly #delay: number;
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** `<commit a> <commit b>` to the files they conflict on. */
@@ -117,6 +121,7 @@ export class ConflictWatch {
     mergeTree?: MergeTree;
     revParse: RevParse;
     isAncestor?: IsAncestor;
+    branchStart?: BranchStart;
     delayMs?: number;
   }) {
     this.#flights = options.flights;
@@ -124,6 +129,7 @@ export class ConflictWatch {
     this.#mergeTree = options.mergeTree ?? runMergeTree;
     this.#revParse = options.revParse;
     this.#isAncestor = options.isAncestor ?? (async () => false);
+    this.#branchStart = options.branchStart ?? (async () => null);
     this.#delay = options.delayMs ?? 2000;
   }
 
@@ -201,8 +207,15 @@ export class ConflictWatch {
     // Merged: the member's branch has commits of its own, all already in the landing branch.
     const merged = async (m: Member): Promise<boolean> => {
       const [tip, landing] = [await commit(m.branch), await commit(m.landing)];
-      const base = m.base ? await commit(m.base) : null;
-      if (!tip || !landing || tip === base) return false;
+      if (!tip || !landing) return false;
+      if (m.base === m.landing) {
+        // A mission member branches from the landing branch, which a fast-forward merge moves to
+        // the member's own tip: its own commits are the ones since the commit it started at.
+        const start = await this.#branchStart(repo, m.branch).catch(() => null);
+        if (!start || tip === start) return false;
+      } else if (m.base && tip === (await commit(m.base))) {
+        return false;
+      }
       return this.#isAncestor(repo, tip, landing).catch(() => false);
     };
     for (const m of list) this.#publish(m.id, found.get(m.id) ?? [], await merged(m));
@@ -237,6 +250,18 @@ export function isAncestorWith(run: RunGit): IsAncestor {
       return true;
     } catch {
       return false;
+    }
+  };
+}
+
+/** A branch's first commit from its reflog, through the daemon's read-only git runner. */
+export function branchStartWith(run: RunGit): BranchStart {
+  return async (repo, branch) => {
+    try {
+      const out = await run(repo, ['reflog', 'show', '--format=%H', `refs/heads/${branch}`]);
+      return out.trim().split('\n').at(-1)?.trim() || null;
+    } catch {
+      return null;
     }
   };
 }

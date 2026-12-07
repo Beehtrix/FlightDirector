@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - The Files view of a flight whose worktree was removed now says so, instead of erroring or listing and saving into a later launch's worktree at the same path.
 - Quitting while a flight is exiting no longer leaves other flights running or loses the last saves of layouts, settings, and missions.
 - The clone form no longer fills in `C:` as the folder when the newest recent folder sits at the top of a drive; it fills in the drive root, `C:\`.
+- A mission member that the Director merged by a fast-forward now shows as merged.
 - A Flight Director's commits made through PowerShell show in the mission log as they are made, not only when its turn ends.
 - A double click on **Clone**, or a second clone into the same folder, can no longer make the failed one delete the folder the first is cloning into.
 
