@@ -4,6 +4,7 @@
 import { type FlightInfo, type HookPayload, landingBranch } from '@fd/shared';
 import type { RunGit } from './git.js';
 import { type MissionService, missionEnded } from './missions.js';
+import { SHELL_TOOLS } from './permissions.js';
 
 /** New commits logged at once, so a big merge does not flood the log. */
 const MAX_LINES = 10;
@@ -106,7 +107,8 @@ export function wireLandingWatch(
 ): void {
   registry.onHook((flightId, payload) => {
     const event = payload.hook_event_name;
-    if (event !== 'Stop' && !(event === 'PostToolUse' && payload.tool_name === 'Bash')) return;
+    const shell = event === 'PostToolUse' && SHELL_TOOLS.has(payload.tool_name ?? '');
+    if (event !== 'Stop' && !shell) return;
     const f = registry.list().find((x) => x.id === flightId);
     if (f?.role === 'director' && f.constellation) watch.schedule(f.constellation.id);
   });

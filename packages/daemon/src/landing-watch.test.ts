@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { FlightInfo, HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runGit } from './git.js';
-import { LandingWatch, parseCommitLines } from './landing-watch.js';
+import { LandingWatch, parseCommitLines, wireLandingWatch } from './landing-watch.js';
 import { MissionService } from './missions.js';
 
 const ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
@@ -73,5 +74,30 @@ describe('LandingWatch', () => {
     await restarted.prime();
     await restarted.check(ID);
     expect(await missions.readLog(ID)).toHaveLength(1);
+  });
+});
+
+describe('wireLandingWatch', () => {
+  it("looks at the Director's branch after either shell tool, and at the end of a turn", () => {
+    let listener: (flightId: string, payload: HookPayload) => void = () => {};
+    const director = {
+      id: 'd1',
+      role: 'director',
+      constellation: { id: 'm1', name: 'M' },
+    } as FlightInfo;
+    const scheduled: string[] = [];
+    const onHook = (l: typeof listener) => {
+      listener = l;
+    };
+    wireLandingWatch({ onHook, list: () => [director] }, {
+      schedule: (id: string) => void scheduled.push(id),
+    } as unknown as LandingWatch);
+    const hook = (payload: Partial<HookPayload>) =>
+      listener('d1', { session_id: 's', ...payload } as HookPayload);
+    hook({ hook_event_name: 'PostToolUse', tool_name: 'Bash' });
+    hook({ hook_event_name: 'PostToolUse', tool_name: 'PowerShell' });
+    hook({ hook_event_name: 'PostToolUse', tool_name: 'Edit' });
+    hook({ hook_event_name: 'Stop' });
+    expect(scheduled).toEqual(['m1', 'm1', 'm1']);
   });
 });

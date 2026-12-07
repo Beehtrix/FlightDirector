@@ -23,7 +23,7 @@ export const HOLD_MS = PERMISSION_HOLD_MS;
 export type HookAnswer = Record<string, unknown>;
 
 /** The tools that run a shell command, for which a rule names the program, not the whole tool. */
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
+export const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell']);
 
 /**
  * "Allow like this": the same tool. For Bash and PowerShell, the same program (with its
