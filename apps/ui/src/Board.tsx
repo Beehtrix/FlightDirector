@@ -126,12 +126,7 @@ import { SidebarScroll } from './SidebarScroll';
 import { SIDE_PANEL_DEFAULT, SidePanel, useWindowWidth } from './SidePanel';
 import { Switcher } from './Switcher';
 import { type BulkId, clearFinishedConfirm, rowFlights } from './selection';
-import {
-  confirmCloseUnsaved,
-  confirmDiscardUnsaved,
-  confirmReconnectUnsaved,
-  useBoard,
-} from './store';
+import { confirmUnsaved, useBoard } from './store';
 import { TilePicker } from './TilePicker';
 import { useSelection } from './useSelection';
 import { removeWorktreeAsked } from './worktreeRemoval';
@@ -337,7 +332,7 @@ export function Board({
 
   // A preset shows tiles, so it leaves the list view (#253).
   const preset = (p: Preset) => {
-    if (!api || !confirmDiscardUnsaved()) return;
+    if (!api || !confirmUnsaved('Change the layout')) return;
     applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
     setListView(false);
   };
@@ -457,7 +452,7 @@ export function Board({
     setListView(false);
     if (!api || started.length === 0) return;
     // Declining keeps the board as it is; the new flights still fill any empty tiles.
-    if (!confirmDiscardUnsaved()) {
+    if (!confirmUnsaved('Change the layout')) {
       fillEmptyTiles(api, onBoardOnly(started));
       return;
     }
@@ -473,7 +468,7 @@ export function Board({
     const state = useBoard.getState();
     const mission = state.missions.find((m) => m.id === missionId);
     const director = state.flights.find((f) => f.id === mission?.directorId);
-    if (!api || !mission?.plan || !director || !confirmDiscardUnsaved()) return;
+    if (!api || !mission?.plan || !director || !confirmUnsaved('Change the layout')) return;
     applyPreset(api, initialPreset(1 + mission.plan.members.length), [director]);
     built.current = true;
   };
@@ -643,7 +638,11 @@ export function Board({
   // Closing takes the flight's file tabs with it, so ask first if any has unsaved edits: those
   // would be lost, so that question stays a dialog.
   const confirmCloseTabs = (closing: FlightInfo[]) =>
-    !api || confirmCloseUnsaved(closing.flatMap((f) => flightPanels(api, f.id).map((p) => p.id)));
+    !api ||
+    confirmUnsaved(
+      'Close',
+      closing.flatMap((f) => flightPanels(api, f.id).map((p) => p.id)),
+    );
 
   // Closing forgets the flight. A worktree stays on disk, which the Undo line says.
   const closeAll = (closing: FlightInfo[]) => {
@@ -780,7 +779,7 @@ export function Board({
       listKeys.focus();
     } else if (id === 'mute' || id === 'unmute') {
       for (const f of targets) client.setMuted(f.id, id === 'mute');
-    } else if (api && confirmDiscardUnsaved()) {
+    } else if (api && confirmUnsaved('Change the layout')) {
       // Show: the board is laid out with just these flights, as a launch lays out its own. A
       // preset places live flights only, so the ended ones take the tiles it left empty.
       setListView(false);
@@ -825,7 +824,8 @@ export function Board({
       ...useBoard.getState().flights,
       ...created.filter((f) => !known.has(f.id)),
     ]);
-    if (built.current && !confirmDiscardUnsaved()) fillEmptyTiles(api, onBoardOnly(created));
+    if (built.current && !confirmUnsaved('Change the layout'))
+      fillEmptyTiles(api, onBoardOnly(created));
     else restoreBoard(api, all, useBoard.getState().layouts.last, built.current);
     built.current = true;
     if (failure) throw failure.reason;
@@ -1277,7 +1277,7 @@ export function Board({
                         className="primary"
                         title="Connect again and show the flights as they are now"
                         onClick={() => {
-                          if (confirmReconnectUnsaved()) onReconnect();
+                          if (confirmUnsaved('Reconnect')) onReconnect();
                         }}
                       >
                         Reconnect

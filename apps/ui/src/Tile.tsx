@@ -6,6 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
+import { currentFontSize, EDITOR_FONT } from './editorFont';
 import { useBoard } from './store';
 import { clipboardAction, GITHUB_LINK, pasteText } from './terminalKeys';
 
@@ -59,8 +60,8 @@ export function Tile({
     if (!el) return;
 
     const t = new Terminal({
-      fontFamily: '"Cascadia Mono", Consolas, monospace',
-      fontSize: terminalFontSize(useBoard.getState().settings),
+      fontFamily: EDITOR_FONT,
+      fontSize: currentFontSize(),
       scrollback: TILE_SCROLLBACK,
       theme: { background: '#0f1114' },
     });

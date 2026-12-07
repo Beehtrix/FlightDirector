@@ -5,7 +5,7 @@ import { applyPreset } from './dock';
 import { initialPreset } from './layout';
 import { loadLayout, saveLayout } from './restore';
 import { onBoardOnly } from './reveal';
-import { confirmDiscardUnsaved, useBoard } from './store';
+import { confirmUnsaved, useBoard } from './store';
 
 /** Switch to, save, and delete named layouts. */
 export function LayoutPicker({
@@ -22,7 +22,7 @@ export function LayoutPicker({
 
   const choose = (value: string) => {
     const saved = layouts.saved.find((l) => l.name === value);
-    if (saved && api && !confirmDiscardUnsaved()) return;
+    if (saved && api && !confirmUnsaved('Change the layout')) return;
     setSelected(value);
     if (!api || !saved) return;
     const flights = onBoardOnly(useBoard.getState().flights);

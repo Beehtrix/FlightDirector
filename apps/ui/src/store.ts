@@ -95,35 +95,15 @@ export const useBoard = create<BoardState>()(() => ({
 }));
 
 /**
- * Before the board is replaced (a preset, a saved layout, a launch): true if no file tab has
- * unsaved edits, or the user agrees to lose them. Closing one such tab asks the same way.
+ * Before something that would drop file tabs with unsaved edits (the board replaced by a preset,
+ * a saved layout, or a launch; a reconnect; flights closing with their tabs): true if none of
+ * them (or of `panelIds`, when given) has unsaved edits, or the user agrees to lose them. `verb`
+ * says what happens: "Change the layout", "Reconnect", "Close".
  */
-export function confirmDiscardUnsaved(): boolean {
-  const n = useBoard.getState().unsavedFiles.length;
-  if (n === 0) return true;
-  const files = n === 1 ? 'A file has' : `${n} files have`;
-  return window.confirm(`${files} unsaved changes. Change the layout and discard them?`);
-}
-
-/**
- * Before the board reconnects to the daemon, which builds it again: true if no file tab has
- * unsaved edits, or the user agrees to lose them.
- */
-export function confirmReconnectUnsaved(): boolean {
-  const n = useBoard.getState().unsavedFiles.length;
-  if (n === 0) return true;
-  const files = n === 1 ? 'A file has' : `${n} files have`;
-  return window.confirm(`${files} unsaved changes. Reconnect and discard them?`);
-}
-
-/**
- * Before flights close and take their tabs with them: true if none of the given panels has
- * unsaved edits, or the user agrees to lose them.
- */
-export function confirmCloseUnsaved(panelIds: string[]): boolean {
+export function confirmUnsaved(verb: string, panelIds?: readonly string[]): boolean {
   const unsaved = useBoard.getState().unsavedFiles;
-  const n = panelIds.filter((id) => unsaved.includes(id)).length;
+  const n = panelIds ? panelIds.filter((id) => unsaved.includes(id)).length : unsaved.length;
   if (n === 0) return true;
   const files = n === 1 ? 'A file has' : `${n} files have`;
-  return window.confirm(`${files} unsaved changes. Close and discard them?`);
+  return window.confirm(`${files} unsaved changes. ${verb} and discard them?`);
 }
