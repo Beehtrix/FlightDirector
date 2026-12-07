@@ -161,6 +161,11 @@ const WITH_SUBCOMMAND = new Set([
   'pnpm',
   'yarn',
   'npx',
+  'pnpx',
+  'bunx',
+  'uvx',
+  'uv',
+  'pipx',
   'docker',
   'cargo',
   'go',
@@ -207,6 +212,9 @@ const RUNS_ANOTHER = new Set([
 
 /** Subcommands that do the same: `pnpm exec <anything>`, `yarn dlx <anything>`. */
 const RUNS_ANOTHER_SUBCOMMAND = new Set(['exec', 'dlx', 'x']);
+
+/** Subcommands that do the same for one program only: `npm run` runs the repo's own scripts. */
+const RUNS_ANOTHER_PAIR = new Set(['pipx run', 'uv run', 'uv tool', 'go run']);
 
 /** A program's name as rules compare it: any case, without .exe, .cmd, or .bat. */
 const programName = (word: string) => word.toLowerCase().replace(/\.(exe|cmd|bat)$/, '');
@@ -257,6 +265,13 @@ const INLINE_CODE_LONG = new Set([
   '--experimental-loader',
 ]);
 
+/** A word's runtime name (node, python3.12 as python), or null when it names no runtime. */
+function runtimeName(word: string): string | null {
+  const bare = word.replace(/["']/g, '');
+  const name = programName(bare.split(/[\\/]/).pop() ?? bare).replace(/[\d.]+$/, '');
+  return Object.hasOwn(INLINE_CODE_FLAGS, name) ? name : null;
+}
+
 /**
  * Whether a command hands code to a runtime on the command line (`node -e`, `python -c`,
  * `perl -e`, `deno eval`, also behind a runner as in `npx tsx -e`): any word after a runtime's
@@ -274,9 +289,9 @@ export function runsInlineCode(words: readonly string[]): boolean {
       if (INLINE_CODE_LONG.has((bare.split('=')[0] ?? '').toLowerCase())) return true;
       if (/^-[^-]/.test(bare) && [...bare.slice(1)].some((c) => letters.includes(c))) return true;
     }
-    const name = programName(bare.split(/[\\/]/).pop() ?? bare).replace(/[\d.]+$/, '');
-    const known = Object.hasOwn(INLINE_CODE_FLAGS, name) ? INLINE_CODE_FLAGS[name] : undefined;
-    if (known) {
+    const name = runtimeName(bare);
+    const known = name ? INLINE_CODE_FLAGS[name] : undefined;
+    if (name && known) {
       letters += known;
       after = name;
     } else {
@@ -300,6 +315,9 @@ export function ruleWords(command: string): string[] | null {
   const words = trimmed.split(/[ \t]+/);
   const [program = '', second] = words;
   if (program.includes('=') || runsAnother(program) || runsInlineCode(words)) return null;
+  // A runtime runs whatever script it is given, one the member just wrote included, and bun and
+  // deno also run packages: a rule for one would cover any code.
+  if (runtimeName(program)) return null;
   // A quoted program may hold spaces the split above cuts through, and a git reached through a
   // folder is still git: a rule for either would name no subcommand and cover every one, so
   // none is made.
@@ -315,7 +333,9 @@ export function ruleWords(command: string): string[] | null {
   // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
   if (!second || second.startsWith('-')) return null;
   const sub = second.toLowerCase();
-  return RUNS_ANOTHER_SUBCOMMAND.has(sub) ? null : [first, sub];
+  return RUNS_ANOTHER_SUBCOMMAND.has(sub) || RUNS_ANOTHER_PAIR.has(`${first} ${sub}`)
+    ? null
+    : [first, sub];
 }
 
 /** Where a flight works: its worktree, or its folder when it has none. */

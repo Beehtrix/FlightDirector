@@ -213,21 +213,56 @@ describe('what a permission is for', () => {
       expect(ruleFor('Bash', { command }), command).toBeNull();
       expect(ruleFor('PowerShell', { command }), command).toBeNull();
     }
-    // A script run by the same runtime still makes a per-program rule, which never covers them.
-    const node = ruleFor('Bash', { command: 'node build.js --watch' });
-    expect(node).toEqual({ tool: 'Bash', words: ['node'] });
-    const python = ruleFor('Bash', { command: 'python3 manage.py test' });
-    expect(python).toEqual({ tool: 'Bash', words: ['python3'] });
-    if (!node || !python) throw new Error('no rule');
-    expect(matchesRule(node, 'Bash', { command: 'node scripts/gen.js' })).toBe(true);
+    // A rule saved by an older version for a runtime still never covers inline code.
+    const node = { tool: 'Bash', words: ['node'] };
     expect(matchesRule(node, 'Bash', { command: 'node -e x' })).toBe(false);
     expect(matchesRule(node, 'Bash', { command: 'node --print x' })).toBe(false);
-    expect(matchesRule(python, 'Bash', { command: 'python3 -c x' })).toBe(false);
     const npx = ruleFor('Bash', { command: 'npx tsx build.ts' });
     if (!npx) throw new Error('no rule');
     expect(matchesRule(npx, 'Bash', { command: 'npx tsx -e x' })).toBe(false);
     expect(runsInlineCode(['git', 'commit', '-e'])).toBe(false);
     expect(runsInlineCode(['node', '--version'])).toBe(false);
+  });
+
+  it('makes no rule for a runtime running a script, or a runner running a package (#307)', () => {
+    for (const command of [
+      'node build.js --watch',
+      'python3 manage.py test',
+      'python -m pytest',
+      'py -3 tool.py',
+      'bun run dev',
+      'bun x cowsay',
+      'deno run https://example.com/x.ts',
+      'tsx build.ts',
+      'ruby app.rb',
+      'pipx run black .',
+      'uv run app.py',
+      'uv tool run ruff',
+      'go run ./cmd/x',
+      'C:\\tools\\node.exe app.js',
+    ]) {
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+      expect(ruleFor('PowerShell', { command }), command).toBeNull();
+    }
+    // Runners that name the package: the rule names it too, and covers no other package.
+    const uvx = ruleFor('Bash', { command: 'uvx ruff check' });
+    expect(uvx).toEqual({ tool: 'Bash', words: ['uvx', 'ruff'] });
+    if (!uvx) throw new Error('no rule');
+    expect(matchesRule(uvx, 'Bash', { command: 'uvx evil-pkg' })).toBe(false);
+    expect(ruleFor('Bash', { command: 'bunx prettier --check .' })).toEqual({
+      tool: 'Bash',
+      words: ['bunx', 'prettier'],
+    });
+    expect(ruleFor('Bash', { command: 'uvx --from evil ruff' })).toBeNull();
+    // A repo's own scripts and builds still get a rule.
+    expect(ruleFor('Bash', { command: 'npm run build' })).toEqual({
+      tool: 'Bash',
+      words: ['npm', 'run'],
+    });
+    expect(ruleFor('Bash', { command: 'uv sync' })).toEqual({
+      tool: 'Bash',
+      words: ['uv', 'sync'],
+    });
   });
 
   it('scopes a rule for an edit tool to the worktree of the flight that asks', () => {

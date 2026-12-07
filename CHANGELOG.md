@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Allow like this** is no longer offered for a runtime running a script (`node build.js`, `python -m pytest`, `bun run`, `deno run`) or for `pipx run`, `uv run`, `uv tool`, and `go run`, since one click would have allowed any code for the rest of the mission. For `bunx`, `uvx`, and `pnpx`, as for `npx`, the rule names the package.
+
 ### Fixed
 
 - A permission card shows hidden characters in a command or its description (bidi overrides, zero-width characters, control characters) by their code, such as `[U+202E]`, so a command can never read as a different one.
