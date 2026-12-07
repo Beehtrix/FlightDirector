@@ -1,6 +1,7 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useContext, useEffect, useRef, useState } from 'react';
+import { RowHandlersContext } from './boardContext';
 import type { DaemonClient } from './client';
 import { DirectorMark } from './DirectorMark';
 import { FLIGHT_MIME } from './dock';
@@ -75,7 +76,6 @@ export function FlightRow({
   onSelect,
   onDrag,
   dropLine = null,
-  ...handlers
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
@@ -99,11 +99,11 @@ export function FlightRow({
   overlap?: { text: string; title: string } | null;
   /** For a constellation member: branches its committed work would conflict with. */
   conflict?: { text: string; title: string } | null;
-} & RowHandlers) {
+}) {
   const panel = api?.getPanel(flight.id);
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const rowButton = useRef<HTMLButtonElement>(null);
-  const actions = useFlightActions(flight, api, client, handlers);
+  const actions = useFlightActions(flight, api, client);
   // An action picked in the command palette (#251) runs here, on the row, so it asks the same
   // question in place as from the row's menu.
   const request = useBoard((s) => s.rowRequest);
@@ -358,12 +358,10 @@ function PlacementIcon({ placement }: { placement: Placement }) {
  * A flight's actions for its state (rowActions.ts) and what each does, shared by the sidebar row,
  * its menu, and the list view so they cannot drift.
  */
-function useFlightActions(
-  flight: FlightInfo,
-  api: DockviewApi | null,
-  client: DaemonClient,
-  { onRemoveWorktree, onStop, onStopClose, onPlace, onResume, onRestart, onClose }: RowHandlers,
-) {
+function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: DaemonClient) {
+  const handlers = useContext(RowHandlersContext);
+  if (!handlers) throw new Error('a flight row needs RowHandlersContext from the board');
+  const { onRemoveWorktree, onStop, onStopClose, onPlace, onResume, onRestart, onClose } = handlers;
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
   // A mission knows its Director and members by name, so they keep theirs.
@@ -471,14 +469,13 @@ export function FlightRowActions<Extra extends string>({
   api,
   client,
   extra,
-  ...handlers
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
   client: DaemonClient;
   extra?: { items: MenuItem<Extra>[]; run: (id: Extra) => void };
-} & RowHandlers) {
-  const actions = useFlightActions(flight, api, client, handlers);
+}) {
+  const actions = useFlightActions(flight, api, client);
   const menu = useMenu();
   if (actions.renaming) {
     return <RenameForm flight={flight} client={client} onDone={actions.endRename} />;

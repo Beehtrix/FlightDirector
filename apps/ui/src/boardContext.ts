@@ -1,9 +1,15 @@
 import type { PromptFlightsResponse } from '@fd/shared';
 import { createContext } from 'react';
 import type { DaemonClient } from './client';
+import type { RowHandlers } from './FlightRow';
 import type { GitApi } from './GitPanel';
 import type { MissionActions } from './MissionPanel';
 
+/**
+ * What the board does for a flight's row actions, for the sidebar rows and the list view, so the
+ * handlers are given once and each row needs no new props for them (#304).
+ */
+export const RowHandlersContext = createContext<RowHandlers | null>(null);
 /** The window's daemon client, for tiles rendered inside dockview. */
 export const ClientContext = createContext<DaemonClient | null>(null);
 /** Git queries, for diff tiles rendered inside dockview. */

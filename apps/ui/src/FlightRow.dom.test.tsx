@@ -2,6 +2,7 @@
 import type { FlightInfo } from '@fd/shared';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RowHandlersContext } from './boardContext';
 import type { DaemonClient } from './client';
 import { FlightRow } from './FlightRow';
 import { arrangeFlights, ENDED_ROW, flightRowKey, listRows } from './flightList';
@@ -83,44 +84,48 @@ function List({
       onSelect={(picked, how) => selection.select(picked.id, how)}
       onDrag={reorder.onDrag}
       dropLine={reorder.lineOn(f.id)}
-      onRemoveWorktree={onRemoveWorktree}
-      onStop={onStop}
-      onStopClose={() => undefined}
-      onPlace={() => undefined}
-      onResume={nothing}
-      onRestart={nothing}
-      onClose={onClose}
     />
   );
+  const handlers = {
+    onRemoveWorktree,
+    onStop,
+    onStopClose: () => undefined,
+    onPlace: () => undefined,
+    onResume: nothing,
+    onRestart: nothing,
+    onClose,
+  };
   return (
-    <ul
-      className="flights"
-      data-selected={selection.ids.join(' ')}
-      ref={keys.list}
-      onKeyDown={(e) => {
-        if (!reorder.onKeyDown(e)) keys.onKeyDown(e);
-      }}
-      onFocus={keys.onFocus}
-      onBlur={keys.onBlur}
-      onDragOver={reorder.onDragOver}
-      onDragLeave={reorder.onDragLeave}
-      onDrop={reorder.onDrop}
-    >
-      {listing.entries.map((e) => (e.group ? null : row(e.flight)))}
-      {listing.ended.length > 0 && (
-        <li>
-          <button
-            type="button"
-            data-row={ENDED_ROW}
-            tabIndex={keys.tabStop === ENDED_ROW ? 0 : -1}
-            aria-expanded={endedOpen}
-          >
-            Ended
-          </button>
-          {endedOpen && <ul>{listing.ended.map(row)}</ul>}
-        </li>
-      )}
-    </ul>
+    <RowHandlersContext.Provider value={handlers}>
+      <ul
+        className="flights"
+        data-selected={selection.ids.join(' ')}
+        ref={keys.list}
+        onKeyDown={(e) => {
+          if (!reorder.onKeyDown(e)) keys.onKeyDown(e);
+        }}
+        onFocus={keys.onFocus}
+        onBlur={keys.onBlur}
+        onDragOver={reorder.onDragOver}
+        onDragLeave={reorder.onDragLeave}
+        onDrop={reorder.onDrop}
+      >
+        {listing.entries.map((e) => (e.group ? null : row(e.flight)))}
+        {listing.ended.length > 0 && (
+          <li>
+            <button
+              type="button"
+              data-row={ENDED_ROW}
+              tabIndex={keys.tabStop === ENDED_ROW ? 0 : -1}
+              aria-expanded={endedOpen}
+            >
+              Ended
+            </button>
+            {endedOpen && <ul>{listing.ended.map(row)}</ul>}
+          </li>
+        )}
+      </ul>
+    </RowHandlersContext.Provider>
   );
 }
 

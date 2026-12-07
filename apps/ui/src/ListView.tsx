@@ -9,7 +9,7 @@ import type { DockviewApi } from 'dockview-react';
 import { useEffect, useState } from 'react';
 import type { DaemonClient } from './client';
 import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
-import { FlightRowActions, MERGED_NOTE, type RowHandlers } from './FlightRow';
+import { FlightRowActions, MERGED_NOTE } from './FlightRow';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import {
@@ -179,13 +179,12 @@ export function ListView({
   client,
   onOpen,
   onPrompt,
-  ...handlers
 }: {
   api: DockviewApi | null;
   client: DaemonClient;
   onOpen: (flight: FlightInfo) => void;
   onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
-} & RowHandlers) {
+}) {
   const flights = useBoard((s) => s.flights);
   const hasEditor = useHasEditor();
   const rows = rankFlights(flights, '');
@@ -315,7 +314,6 @@ export function ListView({
                       else void navigator.clipboard.writeText(f.cwd).catch(() => {});
                     },
                   }}
-                  {...handlers}
                 />
               </td>
             </tr>

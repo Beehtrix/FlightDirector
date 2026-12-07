@@ -1,0 +1,325 @@
+// Parts of the flight list's sidebar, out of Board.tsx (#304): the permissions waiting on the
+// user, the Clear exited and Clear finished line, and the controls and footer at its foot; and the
+// mark and the buttons that start things, at its top.
+import {
+  type FlightInfo,
+  type LayoutsState,
+  type MissionInfo,
+  type PermissionAnswer,
+  type PermissionCard,
+  resolveHotkeys,
+} from '@fd/shared';
+import type { DockviewApi } from 'dockview-react';
+import type { Ref } from 'react';
+import markUrl from '../../../docs/brand/mark.svg';
+import { missionOver } from './constellation';
+import { InlineConfirm } from './InlineConfirm';
+import { LayoutPicker } from './LayoutPicker';
+import { flightLabel, PRESETS, type Preset } from './layout';
+import { NewFlightIcon } from './NewFlightIcon';
+import { PermissionCards } from './PermissionCards';
+import { clearExitedTitle } from './pendingClose';
+import type { SettingsPage } from './SettingsDialog';
+import { SignInStatus } from './SignInStatus';
+import { clearFinishedConfirm } from './selection';
+import { useBoard } from './store';
+import type { SidePanelState } from './useSidePanel';
+
+/**
+ * Every flight's permission cards, above the part of the sidebar that scrolls, so each prompt is
+ * answered in one place; and the cards that timed out, whose flight still asks in its tile (#249).
+ */
+export function SidebarPermissions({
+  cards,
+  inTile,
+  onAnswer,
+  onShow,
+}: {
+  cards: PermissionCard[];
+  inTile: PermissionCard[];
+  onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
+  onShow: (flightId: string) => void;
+}) {
+  const flights = useBoard((s) => s.flights);
+  if (cards.length === 0 && inTile.length === 0) return null;
+  return (
+    <section className="flight-permissions">
+      <div className="section-label">
+        Waiting on you <span className="count">{cards.length + inTile.length}</span>
+      </div>
+      <PermissionCards name="Flights" cards={cards} onAnswer={onAnswer} onShow={onShow} />
+      {inTile.length > 0 && (
+        <ul className="permission-expired">
+          {inTile.map((card) => {
+            const flight = flights.find((f) => f.id === card.flightId);
+            return (
+              <li key={card.id}>
+                <span>
+                  <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still asks to use{' '}
+                  {card.tool}. Its card timed out, so answer in its tile.
+                </span>
+                <button type="button" onClick={() => onShow(card.flightId)}>
+                  Go to tile
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Clear exited and Clear finished, under the list, not in it: never scrolled away, never covered
+ * by the Undo line, which shows in their place while it is up (#283).
+ */
+export function ListClear({
+  exited,
+  finished,
+  missions,
+  asking,
+  onAsk,
+  onClearExited,
+  onClearFinished,
+}: {
+  exited: FlightInfo[];
+  /** Done or idle flights in no mission, which Clear finished stops and closes (#247). */
+  finished: FlightInfo[];
+  missions: MissionInfo[];
+  /** Whether Clear finished is asking first. */
+  asking: boolean;
+  onAsk: (asking: boolean) => void;
+  onClearExited: () => void;
+  onClearFinished: (flights: FlightInfo[]) => void;
+}) {
+  const undo = useBoard((s) => s.undo);
+  if (undo || (exited.length === 0 && finished.length === 0)) return null;
+  return (
+    <div className="list-clear">
+      {exited.length > 0 && (
+        <button
+          type="button"
+          className="sidebar-link clear-exited"
+          title={clearExitedTitle(
+            exited,
+            missions.filter(missionOver).map((m) => m.id),
+          )}
+          onClick={onClearExited}
+        >
+          Clear exited ({exited.length})
+        </button>
+      )}
+      {finished.length > 0 &&
+        (asking ? (
+          <span className="clear-exited">
+            <InlineConfirm
+              {...clearFinishedConfirm(finished)}
+              onAnswer={(yes) => {
+                onAsk(false);
+                if (yes) onClearFinished(finished);
+              }}
+            />
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="sidebar-link clear-exited"
+            title="Stop every flight whose run is done or idle (in no mission) and remove it from the list, with one Undo. Asks once first."
+            onClick={() => onAsk(true)}
+          >
+            Clear finished ({finished.length})
+          </button>
+        ))}
+    </div>
+  );
+}
+
+/**
+ * The foot of the sidebar: the layout presets and the list view, the side panel's views, saved
+ * layouts, Claude Code's sign-in, and Settings, the version, and the guide.
+ */
+export function SidebarFoot({
+  api,
+  listView,
+  onListView,
+  currentPreset,
+  onPreset,
+  side,
+  saveLayouts,
+  onSettings,
+  onHelp,
+}: {
+  api: DockviewApi | null;
+  listView: boolean;
+  onListView: () => void;
+  /** The preset the board is laid out as now, if any. */
+  currentPreset: Preset | null;
+  onPreset: (preset: Preset) => void;
+  side: SidePanelState;
+  saveLayouts: (state: LayoutsState) => void;
+  onSettings: (page: SettingsPage) => void;
+  onHelp: () => void;
+}) {
+  const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
+  const update = useBoard((s) => s.update);
+  return (
+    <>
+      <div className="sidebar-controls">
+        <div className="control-row">
+          <span className="control-label" aria-hidden="true">
+            Layout
+          </span>
+          <fieldset className="seg">
+            <legend className="sr-only">Layout</legend>
+            {PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                title={`${p} tile${p === 1 ? '' : 's'} (${hotkeys[`preset${p}`]})`}
+                className={!listView && currentPreset === p ? 'on' : ''}
+                aria-pressed={!listView && currentPreset === p}
+                onClick={() => onPreset(p)}
+              >
+                {p}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={listView ? 'on' : ''}
+              title={`List view (${hotkeys.listView})`}
+              aria-pressed={listView}
+              onClick={onListView}
+            >
+              List
+            </button>
+          </fieldset>
+        </div>
+        <div className="control-row">
+          <span className="control-label" aria-hidden="true">
+            Panel
+          </span>
+          <fieldset className="seg">
+            <legend className="sr-only">Side panel</legend>
+            <button
+              type="button"
+              className={side.shown && side.view === 'files' ? 'on' : ''}
+              title={`Files (${hotkeys.filesPanel})`}
+              aria-pressed={side.shown && side.view === 'files'}
+              onClick={() => side.showView('files')}
+            >
+              Files
+            </button>
+            <button
+              type="button"
+              className={side.shown && side.view === 'git' ? 'on' : ''}
+              title={`Git (${hotkeys.gitPanel} shows or hides the panel)`}
+              aria-pressed={side.shown && side.view === 'git'}
+              onClick={() => side.showView('git')}
+            >
+              Git
+            </button>
+          </fieldset>
+        </div>
+        <LayoutPicker api={api} saveLayouts={saveLayouts} />
+      </div>
+      <SignInStatus />
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className="sidebar-link"
+          title="Notifications, font size, hotkeys, worktrees, missions, updates, logs, and about"
+          onClick={() => onSettings('notifications')}
+        >
+          Settings
+        </button>
+        {update && <span className="version">v{update.current}</span>}
+        {update?.available && (
+          <button
+            type="button"
+            className="sidebar-link update-link"
+            title={`Version ${update.available.version} is built. Open Settings to restart into it.`}
+            onClick={() => onSettings('notifications')}
+          >
+            Update ready
+          </button>
+        )}
+        <button
+          type="button"
+          className="sidebar-help"
+          aria-label="How FlightDirector works"
+          title={`How FlightDirector works: a guide to everything on the board (${hotkeys.help})`}
+          onClick={onHelp}
+        >
+          ?
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** The top of the sidebar: the mark, then Launch, + Flight, Mission, and collapse, on one line. */
+export function SidebarTop({
+  onLaunch,
+  onAddFlight,
+  collapseRef,
+  onCollapse,
+  addError,
+}: {
+  onLaunch: (kind: 'flights' | 'mission') => void;
+  onAddFlight: () => void;
+  /** The collapse button, which takes focus back when the list was collapsed by a click. */
+  collapseRef: Ref<HTMLButtonElement>;
+  onCollapse: () => void;
+  /** Why the last + Flight failed, if it did. */
+  addError: string | null;
+}) {
+  const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
+  return (
+    <>
+      <div className="brand-bar">
+        <img src={markUrl} alt="" />
+        <span className="wordmark">FLIGHT DIRECTOR</span>
+      </div>
+      <div className="add-flight">
+        {/* One line that never wraps; the buttons give way a little first. */}
+        <div className="add-flight-row">
+          <button
+            type="button"
+            onClick={() => onLaunch('flights')}
+            title={`Launch flights in several folders, or a saved launch (${hotkeys.launch})`}
+          >
+            Launch
+          </button>
+          <button
+            type="button"
+            className="primary new-flight icon-only"
+            onClick={onAddFlight}
+            aria-label="+ Flight"
+            title="+ Flight: start a flight in a folder"
+          >
+            <NewFlightIcon />
+          </button>
+          <button
+            type="button"
+            onClick={() => onLaunch('mission')}
+            title={`New mission: a Flight Director plans a crew on one repo, runs it, and lands the result (${hotkeys.mission})`}
+          >
+            Mission
+          </button>
+          <button
+            type="button"
+            className="sidebar-collapse"
+            ref={collapseRef}
+            aria-label="Collapse the flight list"
+            title={`Collapse the flight list to a rail of status dots (${hotkeys.sidebar})`}
+            onClick={onCollapse}
+          >
+            &laquo;
+          </button>
+        </div>
+        {addError && <p className="error">{addError}</p>}
+      </div>
+    </>
+  );
+}
