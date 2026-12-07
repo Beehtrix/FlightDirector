@@ -1,3 +1,4 @@
+import type { PromptFlightsResponse } from '@fd/shared';
 import { createContext } from 'react';
 import type { DaemonClient } from './client';
 import type { GitApi } from './GitPanel';
@@ -25,6 +26,10 @@ export const StartContext = createContext<{
   launch: () => void;
   mission: () => void;
 } | null>(null);
+/** Type one follow-up prompt into flights that are idle or done, for Review's comments (#301). */
+export const PromptContext = createContext<
+  ((flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>) | null
+>(null);
 /** Open a flight's file in the editor (flight id, repo path, tab title), for diff tabs. */
 export const OpenFileContext = createContext<
   ((flightId: string, path: string, name: string) => void) | null

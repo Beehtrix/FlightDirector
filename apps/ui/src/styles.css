@@ -4344,6 +4344,37 @@ body,
   height: 420px;
 }
 
+/* Comments on a file's lines, and the box to add one, under its diff (#301). */
+.review-comments {
+  margin: 4px 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.review-comments li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.review-comment-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 12px 10px;
+}
+
+.review-comment-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.review-send {
+  margin-left: auto;
+}
+
 /* + Flight (NewFlightIcon): a screen from the brand mark with a plus, then "Flight". The badge
    behind the plus takes the button's fill, so the plus stands clear of the screen's corner. */
 .new-flight-icon {

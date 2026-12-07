@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Added
 
+- Comment on lines in a **Review** tab: select lines on the changed side, add a comment, and **Send review** types all of them into the flight as one follow-up prompt, each with its file, lines, and the lines quoted.
 - Search every flight's terminal at once: type `?` and some text in the switcher (`Ctrl+Alt+K`) to list the flights that show it; picking a line opens that flight with Find on the text.
 - Dropping files from Explorer on a tile types their paths into the flight, quoted when they have spaces, as Windows Terminal does.
 - **VS Code** in a flight's menu in the list view opens its folder in VS Code, when VS Code is installed.

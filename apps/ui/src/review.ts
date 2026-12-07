@@ -45,3 +45,42 @@ export function reviewItems(summary: GitSummary, which: ReviewParams['which']): 
     ),
   ];
 }
+
+/** A comment on lines of the changed side of one file's diff (#301), kept in the page only. */
+export interface ReviewComment {
+  path: string;
+  /** The first and last line commented on, 1-based, in the changed file. */
+  start: number;
+  end: number;
+  /** Those lines as they are. */
+  quote: string;
+  text: string;
+}
+
+/** The longest stretch of a file's lines a comment quotes. */
+const QUOTE_LINES = 12;
+
+/** Where a comment is: `path:12`, or `path:12-14`. */
+export const commentPlace = (c: Pick<ReviewComment, 'path' | 'start' | 'end'>): string =>
+  `${c.path}:${c.start}${c.end > c.start ? `-${c.end}` : ''}`;
+
+/**
+ * The review as one follow-up prompt: each comment with its file and lines, the lines it is on
+ * (quoted, cut after QUOTE_LINES), and what to change.
+ */
+export function reviewPrompt(comments: readonly ReviewComment[]): string {
+  const parts = comments.map((c, i) => {
+    const lines = c.quote.split(/\r?\n/);
+    const shown = lines.slice(0, QUOTE_LINES).map((l) => `   > ${l}`);
+    if (lines.length > QUOTE_LINES)
+      shown.push(`   > ... (${lines.length - QUOTE_LINES} more lines)`);
+    return [`${i + 1}. ${commentPlace(c)}`, ...shown, `   ${c.text.trim()}`].join('\n');
+  });
+  return [
+    `Review comments on your changes (${comments.length}):`,
+    '',
+    parts.join('\n\n'),
+    '',
+    'Please address each one.',
+  ].join('\n');
+}

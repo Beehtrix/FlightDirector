@@ -29,6 +29,7 @@ import {
   GitContext,
   MissionContext,
   OpenFileContext,
+  PromptContext,
   StartContext,
   TilesCoveredContext,
 } from './boardContext';
@@ -1337,20 +1338,22 @@ export function Board({
                       mission: () => openLaunch('mission'),
                     }}
                   >
-                    <TilesCoveredContext.Provider value={listView}>
-                      {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
-                      <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
-                        <DockviewReact
-                          theme={TILE_THEME}
-                          components={components}
-                          defaultTabComponent={FlightTab}
-                          rightHeaderActionsComponent={TileStatus}
-                          watermarkComponent={Watermark}
-                          onReady={onReady}
-                          onDidDrop={onDidDrop}
-                        />
-                      </div>
-                    </TilesCoveredContext.Provider>
+                    <PromptContext.Provider value={actions.prompt}>
+                      <TilesCoveredContext.Provider value={listView}>
+                        {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
+                        <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
+                          <DockviewReact
+                            theme={TILE_THEME}
+                            components={components}
+                            defaultTabComponent={FlightTab}
+                            rightHeaderActionsComponent={TileStatus}
+                            watermarkComponent={Watermark}
+                            onReady={onReady}
+                            onDidDrop={onDidDrop}
+                          />
+                        </div>
+                      </TilesCoveredContext.Provider>
+                    </PromptContext.Provider>
                   </StartContext.Provider>
                   {placing && api && !listView && (
                     <TilePicker

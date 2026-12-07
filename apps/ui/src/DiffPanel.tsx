@@ -26,6 +26,7 @@ export default function DiffPanel({
   visible,
   onEdit,
   refreshKey,
+  onSelect,
 }: {
   git: GitApi;
   params: DiffParams;
@@ -37,7 +38,11 @@ export default function DiffPanel({
    * only with HEAD, so Review passes HEAD's commit for it.
    */
   refreshKey?: string;
+  /** The changed side's selected lines (or the cursor's line), as they change (#301). */
+  onSelect?: (lines: { start: number; end: number; text: string }) => void;
 }) {
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const tick = useLiveTick(params.flightId);
@@ -83,7 +88,25 @@ export default function DiffPanel({
       fontSize: currentFontSize(),
     });
     editor.current = ed;
+    // The lines selected on the changed side (or the cursor's line), for a review comment (#301).
+    const changed = ed.getModifiedEditor();
+    const selection = changed.onDidChangeCursorSelection(({ selection: s }) => {
+      const model = changed.getModel();
+      if (!model || !onSelectRef.current) return;
+      const start = s.startLineNumber;
+      // A selection that ends at the start of a line does not take that line.
+      const end =
+        s.endLineNumber > start && s.endColumn === 1 ? s.endLineNumber - 1 : s.endLineNumber;
+      const text = model.getValueInRange({
+        startLineNumber: start,
+        startColumn: 1,
+        endLineNumber: end,
+        endColumn: model.getLineMaxColumn(end),
+      });
+      onSelectRef.current({ start, end, text });
+    });
     return () => {
+      selection.dispose();
       const model = ed.getModel();
       ed.dispose();
       model?.original.dispose();

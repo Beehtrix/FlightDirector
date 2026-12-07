@@ -1,9 +1,17 @@
 import { type DiffSpec, errorText, type GitSummary } from '@fd/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { PromptContext } from './boardContext';
 import DiffPanel from './DiffPanel';
 import { type GitApi, KIND_LETTER } from './GitPanel';
 import { useLiveTick } from './liveTick';
-import { type ReviewParams, reviewItems } from './review';
+import {
+  commentPlace,
+  type ReviewComment,
+  type ReviewParams,
+  reviewItems,
+  reviewPrompt,
+} from './review';
+import { useBoard } from './store';
 
 export type { ReviewParams } from './review';
 
@@ -22,15 +30,36 @@ function ReviewDiff({
   spec,
   visible,
   refreshKey,
+  comments,
+  onComment,
+  onRemove,
 }: {
   git: GitApi;
   flightId: string;
   spec: DiffSpec;
   visible: boolean;
   refreshKey?: string;
+  /** This file's comments, and adding or removing one (#301). */
+  comments: readonly ReviewComment[];
+  onComment: (comment: ReviewComment) => void;
+  onRemove: (comment: ReviewComment) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(true);
+  // The changed side's selected lines, and the comment being written on them.
+  const [lines, setLines] = useState<{ start: number; end: number; text: string } | null>(null);
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    if (!lines || !draft.trim()) return;
+    onComment({
+      path: spec.path,
+      start: lines.start,
+      end: lines.end,
+      quote: lines.text,
+      text: draft,
+    });
+    setDraft('');
+  };
   useEffect(() => {
     const el = box.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -41,14 +70,48 @@ function ReviewDiff({
     return () => watch.disconnect();
   }, []);
   return (
-    <div className="review-diff" ref={box}>
-      <DiffPanel
-        git={git}
-        params={{ flightId, spec }}
-        visible={visible && near}
-        {...(refreshKey !== undefined ? { refreshKey } : {})}
-      />
-    </div>
+    <>
+      <div className="review-diff" ref={box}>
+        <DiffPanel
+          git={git}
+          params={{ flightId, spec }}
+          visible={visible && near}
+          onSelect={setLines}
+          {...(refreshKey !== undefined ? { refreshKey } : {})}
+        />
+      </div>
+      {comments.length > 0 && (
+        <ul className="review-comments">
+          {comments.map((c) => (
+            <li key={`${c.start}-${c.end}-${c.text}`}>
+              <span className="muted">{commentPlace(c)}</span> {c.text}
+              <button type="button" className="link-button" onClick={() => onRemove(c)}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="review-comment-row">
+        <input
+          value={draft}
+          aria-label={`Comment on ${spec.path}`}
+          placeholder={
+            lines
+              ? `Comment on line${lines.end > lines.start ? `s ${lines.start}-${lines.end}` : ` ${lines.start}`}`
+              : 'Select lines in the changed side to comment on them'
+          }
+          disabled={!lines}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') add();
+          }}
+        />
+        <button type="button" disabled={!lines || !draft.trim()} onClick={add}>
+          Add comment
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -67,6 +130,11 @@ export default function ReviewPanel({
   visible: boolean;
 }) {
   const tick = useLiveTick(params.flightId);
+  const prompt = useContext(PromptContext);
+  const status = useBoard((s) => s.flights.find((f) => f.id === params.flightId)?.status);
+  // Review comments, in this tab only until sent (#301).
+  const [comments, setComments] = useState<ReviewComment[]>([]);
+  const [sendNote, setSendNote] = useState<string | null>(null);
   const [summary, setSummary] = useState<GitSummary | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string> | null>(null);
@@ -99,6 +167,22 @@ export default function ReviewPanel({
       : summary.totals.staged + summary.totals.unstaged;
   const shown = open ?? new Set(items.slice(0, OPEN_AT_FIRST).map((i) => i.key));
   const closed = items.filter((i) => !shown.has(i.key));
+  const canSend = status === 'idle' || status === 'done';
+  const send = async () => {
+    if (!prompt || comments.length === 0) return;
+    setSendNote(null);
+    try {
+      const out = await prompt([params.flightId], reviewPrompt(comments));
+      if (out.sent.length > 0) {
+        setComments([]);
+        setSendNote('Sent the review to the flight.');
+      } else {
+        setSendNote('Not sent: the flight is not idle or done. Send it once its turn ends.');
+      }
+    } catch (err) {
+      setSendNote(`Could not send the review: ${errorText(err)}`);
+    }
+  };
   // A branch diff (base..HEAD) changes only when HEAD does: the newest of the branch's commits.
   const headKey = params.which === 'branch' ? (summary.commits[0]?.sha ?? '') : undefined;
   const toggle = (key: string, to = !shown.has(key)) => {
@@ -147,7 +231,23 @@ export default function ReviewPanel({
         <button type="button" className="link-button" onClick={() => setOpen(new Set())}>
           Close all
         </button>
+        {comments.length > 0 && prompt && (
+          <button
+            type="button"
+            className="primary review-send"
+            disabled={!canSend}
+            title={
+              canSend
+                ? 'Type the comments into the flight as one prompt'
+                : 'The flight is working: send once its turn ends'
+            }
+            onClick={() => void send()}
+          >
+            Send review ({comments.length})
+          </button>
+        )}
       </div>
+      {sendNote && <p className="git-note">{sendNote}</p>}
       <ol className="review-index" aria-label="Files">
         {items.map((item) => (
           <li key={item.key}>
@@ -179,6 +279,12 @@ export default function ReviewPanel({
                 flightId={params.flightId}
                 spec={item.spec}
                 visible={visible}
+                comments={comments.filter((c) => c.path === item.spec.path)}
+                onComment={(c) => {
+                  setSendNote(null);
+                  setComments((all) => [...all, c]);
+                }}
+                onRemove={(c) => setComments((all) => all.filter((x) => x !== c))}
                 {...(headKey !== undefined ? { refreshKey: headKey } : {})}
               />
             )}
