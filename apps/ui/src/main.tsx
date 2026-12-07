@@ -101,11 +101,26 @@ function App() {
       // Saves go one at a time, in the order they were made, so the daemon ends with the latest.
       const settingsSaves = saveQueue();
       const layoutSaves = saveQueue();
+      // The settings the daemon last accepted: a refused save puts the board back to them.
+      let acceptedSettings = settings;
       const saveSettings = (next: Settings) => {
         useBoard.setState({ settings: next });
         void applyGlobal(next);
-        return settingsSaves(() => putSettings(conn, next)).catch((err: unknown) =>
-          console.error('could not save settings:', err),
+        return settingsSaves(() => putSettings(conn, next)).then(
+          () => {
+            acceptedSettings = next;
+          },
+          (err: unknown) => {
+            console.error('could not save settings:', err);
+            // Unless a later change has replaced it, so the board never shows what was not saved.
+            if (useBoard.getState().settings === next) {
+              useBoard.setState({ settings: acceptedSettings });
+              void applyGlobal(acceptedSettings);
+            }
+            throw new Error(
+              `Could not save the settings: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          },
         );
       };
       const resume: Resume = {
@@ -133,8 +148,14 @@ function App() {
       };
       const saveLayouts = (next: LayoutsState) => {
         useBoard.setState({ layouts: next });
-        layoutSaves(() => putLayouts(conn, next)).catch((err: unknown) =>
-          console.error('could not save layouts:', err),
+        layoutSaves(() => putLayouts(conn, next)).then(
+          () => {
+            if (useBoard.getState().layoutsUnsaved) useBoard.setState({ layoutsUnsaved: false });
+          },
+          (err: unknown) => {
+            console.error('could not save layouts:', err);
+            useBoard.setState({ layoutsUnsaved: true });
+          },
         );
       };
       client = new DaemonClient(

@@ -60,18 +60,30 @@ export function SettingsDialog({
 }) {
   const update = useBoard((s) => s.update);
   const settings = useBoard((s) => s.settings);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Every change saves at once; a refused one is said here, whatever page is showing.
+  const save = (next: Settings) => {
+    setSaveError(null);
+    return onSaveSettings(next).then(
+      () => true,
+      (err: unknown) => {
+        setSaveError(err instanceof Error ? err.message : String(err));
+        return false;
+      },
+    );
+  };
   const dialog = useDialogFocus<HTMLDivElement>();
   const setWorktreeRoot = (worktreeRoot: string | undefined) => {
     const { worktreeRoot: _old, ...rest } = settings;
     // The daemon lists worktrees under the saved root, so reload once the save has landed.
-    void onSaveSettings(worktreeRoot ? { ...rest, worktreeRoot } : rest).then(loadTrees);
+    void save(worktreeRoot ? { ...rest, worktreeRoot } : rest).then((saved) => {
+      if (saved) loadTrees();
+    });
   };
   const fontSize = terminalFontSize(settings);
   const setFontSize = (size: number) => {
     const { terminalFontSize: _old, ...rest } = settings;
-    void onSaveSettings(
-      size === TERMINAL_FONT_SIZE.default ? rest : { ...rest, terminalFontSize: size },
-    );
+    void save(size === TERMINAL_FONT_SIZE.default ? rest : { ...rest, terminalFontSize: size });
   };
   const chooseWorktreeRoot = async () => {
     const picked = await window.fd.pickFolder();
@@ -91,7 +103,7 @@ export function SettingsDialog({
       if (next[key] === undefined) delete next[key];
     }
     const { missionDefaults: _old, ...rest } = settings;
-    void onSaveSettings(Object.keys(next).length ? { ...rest, missionDefaults: next } : rest);
+    void save(Object.keys(next).length ? { ...rest, missionDefaults: next } : rest);
   };
   const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
   // The daemon builds and redacts the report; the page only puts it on the clipboard.
@@ -195,6 +207,11 @@ export function SettingsDialog({
           </span>
         </div>
 
+        {saveError && (
+          <p className="error" role="alert">
+            {saveError}
+          </p>
+        )}
         <div className="paged-body">
           <PageNav
             label="Settings sections"
@@ -212,7 +229,7 @@ export function SettingsDialog({
                   checked={settings.toastOnDone === true}
                   onChange={(e) => {
                     const { toastOnDone: _old, ...rest } = settings;
-                    void onSaveSettings(e.target.checked ? { ...rest, toastOnDone: true } : rest);
+                    void save(e.target.checked ? { ...rest, toastOnDone: true } : rest);
                   }}
                 />
                 Toast when a flight finishes while FlightDirector is not in front

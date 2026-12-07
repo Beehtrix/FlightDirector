@@ -104,6 +104,8 @@ export const TERMINAL_FONT_SIZE = { default: 13, min: 9, max: 24 } as const;
 /** How many goal templates of their own a user keeps, and how long a template's name is. */
 export const MAX_MISSION_TEMPLATES = 30;
 export const MAX_TEMPLATE_NAME = 40;
+/** The longest goal a template keeps: a mission's own goal cap. */
+export const MAX_TEMPLATE_GOAL = 8000;
 
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
@@ -140,7 +142,7 @@ export const Settings = z.object({
     .array(
       z.object({
         name: z.string().trim().min(1).max(MAX_TEMPLATE_NAME),
-        goal: z.string().trim().min(1).max(8000),
+        goal: z.string().trim().min(1).max(MAX_TEMPLATE_GOAL),
       }),
     )
     .max(MAX_MISSION_TEMPLATES)

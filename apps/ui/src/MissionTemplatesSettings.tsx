@@ -37,7 +37,9 @@ export function MissionTemplatesSettings({
     if (!next.missionTemplates?.length) delete next.missionTemplates;
     if (!next.hiddenMissionTemplates?.length) delete next.hiddenMissionTemplates;
     if (!next.directorInstructions) delete next.directorInstructions;
-    void onSaveSettings(next);
+    void Promise.resolve(onSaveSettings(next)).catch((err: unknown) =>
+      setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   const saveEditing = () => {

@@ -17,7 +17,7 @@ export function HotkeysDialog({
   saveSettings,
   onClose,
 }: {
-  saveSettings: (settings: Settings) => void;
+  saveSettings: (settings: Settings) => Promise<void>;
   onClose: () => void;
 }) {
   const settings = useBoard((s) => s.settings);
@@ -31,7 +31,9 @@ export function HotkeysDialog({
     const next = { ...settings.hotkeys };
     if (binding === null || binding === DEFAULT_HOTKEYS[action]) delete next[action];
     else next[action] = binding;
-    saveSettings({ ...settings, hotkeys: next });
+    saveSettings({ ...settings, hotkeys: next }).catch((err: unknown) =>
+      setProblem(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   // While recording, the next key press becomes the binding; Esc cancels. The board's own hotkey

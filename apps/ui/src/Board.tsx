@@ -174,6 +174,7 @@ export function Board({
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
   const resumeUnsaved = useBoard((s) => s.resumeUnsaved);
+  const layoutsUnsaved = useBoard((s) => s.layoutsUnsaved);
   const disconnected = useBoard((s) => s.disconnected);
   const daemonError = useBoard((s) => s.daemonError);
   const update = useBoard((s) => s.update);
@@ -1290,6 +1291,12 @@ export function Board({
                       >
                         Dismiss
                       </button>
+                    </p>
+                  )}
+                  {layoutsUnsaved && (
+                    <p className="board-notice" role="status">
+                      The layout could not be saved to layouts.json, so changes to it are lost when
+                      the app restarts. The daemon log says why.
                     </p>
                   )}
                   {resumeUnsaved && (

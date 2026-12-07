@@ -4,6 +4,7 @@ import {
   type CreateMissionRequest,
   MAX_MEMBER_CAP,
   MAX_MISSION_TEMPLATES,
+  MAX_TEMPLATE_GOAL,
   MAX_TEMPLATE_NAME,
   type MissionPlan,
   type MissionTemplate,
@@ -228,6 +229,8 @@ export function withTemplate(
   if (name.length > MAX_TEMPLATE_NAME)
     return `A template name is at most ${MAX_TEMPLATE_NAME} characters.`;
   if (!goal) return 'A template needs a goal.';
+  if (goal.length > MAX_TEMPLATE_GOAL)
+    return `A template goal is at most ${MAX_TEMPLATE_GOAL} characters.`;
   const rest = own.filter((t, i) => i !== index && t.name.toLowerCase() !== name.toLowerCase());
   if (rest.length >= MAX_MISSION_TEMPLATES) {
     return `You can keep ${MAX_MISSION_TEMPLATES} templates. Delete one in Settings first.`;

@@ -28,6 +28,8 @@ interface BoardState extends CloseState {
   resumable: FlightRecord[];
   /** The daemon could not read flights.json, so flights are not being saved for resume. */
   resumeUnsaved: boolean;
+  /** The last layouts.json save failed: the board's layout changes are not kept past a restart. */
+  layoutsUnsaved: boolean;
   /** Bumped per flight when the daemon says its repo changed; git views refetch on change. */
   gitTicks: Record<string, number>;
   /** The user's settings (hotkey overrides), loaded from the daemon. */
@@ -72,6 +74,7 @@ export const useBoard = create<BoardState>()(() => ({
   layouts: { last: null, saved: [] },
   resumable: [],
   resumeUnsaved: false,
+  layoutsUnsaved: false,
   gitTicks: {},
   settings: {},
   unavailableHotkeys: [],

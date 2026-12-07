@@ -238,6 +238,7 @@ describe('withTemplate', () => {
     expect(withTemplate(own, { name: ' ', goal: 'x' })).toMatch(/name/);
     expect(withTemplate(own, { name: 'x', goal: ' ' })).toMatch(/goal/);
     expect(withTemplate(own, { name: 'x'.repeat(41), goal: 'g' })).toMatch(/at most 40/);
+    expect(withTemplate(own, { name: 'x', goal: 'g'.repeat(8001) })).toMatch(/at most 8000/);
     const full = Array.from({ length: 30 }, (_, i) => ({ name: `t${i}`, goal: 'g' }));
     expect(withTemplate(full, { name: 'one more', goal: 'g' })).toMatch(/30 templates/);
     // Replacing one of the thirty is fine.
