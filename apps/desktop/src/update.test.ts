@@ -8,9 +8,12 @@ import {
   compareVersions,
   installerPath,
   installRefusal,
+  installSteps,
   installUpdate,
   parseManifest,
+  type Release,
   removeOldInstallerCopies,
+  updateChecker,
   updateFrom,
   verifyDownloaded,
   verifyInstaller,
@@ -220,5 +223,89 @@ describe('installUpdate', () => {
       expect(s.all.run).not.toHaveBeenCalled();
       expect(s.all.quit).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('updateChecker and installSteps (#298)', () => {
+  const release = (version: string): Release => ({
+    tag: `v${version}`,
+    manifest: {
+      version,
+      file: `FlightDirector Setup ${version}.exe`,
+      sha512: 'x',
+      size: 1,
+      builtAt: '2026-12-07T12:00:00.000Z',
+    },
+  });
+  const initial = {
+    current: '1.7.8',
+    source: 'GitHub Releases',
+    available: null,
+    canInstall: true,
+    error: null,
+  };
+
+  it('says what each check found, and publishes it', async () => {
+    const published: unknown[] = [];
+    const answers: (Release | null | Error)[] = [release('1.7.9'), null, new Error('gh missing')];
+    const checker = updateChecker({
+      latest: async () => {
+        const next = answers.shift() ?? null;
+        if (next instanceof Error) throw next;
+        return next;
+      },
+      problem: (err) => `problem: ${(err as Error).message}`,
+      publish: (status) => published.push(status),
+      initial,
+    });
+    expect((await checker.check()).release?.tag).toBe('v1.7.9');
+    expect(checker.status().available).toMatchObject({ version: '1.7.9' });
+    expect(await checker.check()).toMatchObject({ release: null, status: { available: null } });
+    expect((await checker.check()).status.error).toBe('problem: gh missing');
+    expect(published).toHaveLength(3);
+  });
+
+  it('gives no release that is not newer than the app', async () => {
+    const checker = updateChecker({
+      latest: async () => release('1.7.8'),
+      problem: String,
+      publish: () => {},
+      initial,
+    });
+    expect((await checker.check()).release).toBeNull();
+  });
+
+  it('downloads the release its own check found, whatever a later check found', async () => {
+    const answers = [release('1.7.9'), release('1.8.0')];
+    const checker = updateChecker({
+      latest: async () => answers.shift() ?? null,
+      problem: String,
+      publish: () => {},
+      initial,
+    });
+    const downloaded: string[] = [];
+    const steps = installSteps(checker, async (r) => {
+      downloaded.push(r.tag);
+      return { exe: r.manifest.file };
+    });
+    expect(await steps.check()).toBeNull();
+    // The hourly check runs between the install's check and its download.
+    await checker.check();
+    expect(await steps.download()).toEqual({ exe: 'FlightDirector Setup 1.7.9.exe' });
+    expect(downloaded).toEqual(['v1.7.9']);
+  });
+
+  it('downloads nothing when its check found no update', async () => {
+    const checker = updateChecker({
+      latest: async () => null,
+      problem: String,
+      publish: () => {},
+      initial,
+    });
+    const download = vi.fn();
+    const steps = installSteps(checker, download);
+    expect(await steps.check()).toBe('No update is available.');
+    expect(await steps.download()).toEqual({ error: 'No update is available.' });
+    expect(download).not.toHaveBeenCalled();
   });
 });

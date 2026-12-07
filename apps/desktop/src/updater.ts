@@ -1,9 +1,14 @@
 import { spawn } from 'node:child_process';
-import type { UpdateManifest, UpdateStatus } from '@fd/shared';
 import { app, type BrowserWindow, ipcMain } from 'electron';
 import { fromWindow } from './checks.js';
 import { downloadInstaller, ghProblem, latestRelease, runGh, UPDATE_REPO } from './github.js';
-import { installRefusal, installUpdate, removeOldInstallerCopies, updateFrom } from './update.js';
+import {
+  installRefusal,
+  installSteps,
+  installUpdate,
+  removeOldInstallerCopies,
+  updateChecker,
+} from './update.js';
 
 /** How often the app looks for a new release while it runs, besides at start and Check now. */
 const CHECK_EVERY_MS = 60 * 60 * 1000;
@@ -21,28 +26,21 @@ export function startUpdates(
   confirmUpdate: () => Promise<boolean>,
   quit: () => void,
 ): void {
-  let release: { tag: string; manifest: UpdateManifest } | null = null;
-  let status: UpdateStatus = {
-    current: app.getVersion(),
-    source: `GitHub Releases (${UPDATE_REPO})`,
-    available: null,
-    canInstall: app.isPackaged,
-    error: null,
-  };
-
-  const check = async (): Promise<UpdateStatus> => {
-    let error: string | null = null;
-    try {
-      release = await latestRelease(runGh);
-    } catch (err) {
-      release = null;
-      error = ghProblem(err);
-    }
-    const available = release ? updateFrom(app.getVersion(), release.manifest) : null;
-    status = { ...status, available, error };
-    if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);
-    return status;
-  };
+  const checker = updateChecker({
+    latest: () => latestRelease(runGh),
+    problem: ghProblem,
+    publish: (status) => {
+      if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);
+    },
+    initial: {
+      current: app.getVersion(),
+      source: `GitHub Releases (${UPDATE_REPO})`,
+      available: null,
+      canInstall: app.isPackaged,
+      error: null,
+    },
+  });
+  const check = async () => (await checker.check()).status;
 
   // The installer an earlier update downloaded is still in temp: it could not remove itself.
   // Only the installed app makes them, so only it clears them.
@@ -59,22 +57,17 @@ export function startUpdates(
   ipcMain.handle('fd:install-update', async (event) => {
     if (!fromBoard(event)) return 'not allowed';
     // Before anything is read: only the installed app installs updates.
-    const refused = installRefusal(status.canInstall);
+    const refused = installRefusal(checker.status().canInstall);
     if (refused) return refused;
-    let chosen: { tag: string; manifest: UpdateManifest } | null = null;
+    // A fresh look at the newest release, so what is installed is what it says now; and the
+    // download is of the release that check found (#298).
+    const steps = installSteps(checker, (release) =>
+      downloadInstaller(runGh, release.tag, release.manifest, app.getPath('temp')),
+    );
     return installUpdate({
-      // A fresh look at the newest release, so what is installed is what it says now.
-      check: async () => {
-        const now = await check();
-        if (now.error) return now.error;
-        chosen = now.available && release ? release : null;
-        return chosen ? null : 'No update is available.';
-      },
+      check: steps.check,
       confirm: confirmUpdate,
-      download: async () =>
-        chosen
-          ? downloadInstaller(runGh, chosen.tag, chosen.manifest, app.getPath('temp'))
-          : { error: 'No update is available.' },
+      download: steps.download,
       // Silent install, then the installer reopens the app (--force-run). Detached, so it
       // outlives us. Resolves once the process has started; a failure to start rejects.
       run: (exe) =>

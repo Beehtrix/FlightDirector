@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { UpdateManifest } from '@fd/shared';
+import { UpdateManifest, type UpdateStatus } from '@fd/shared';
 
 /** Negative, zero, or positive as `a` is older than, the same as, or newer than `b`. */
 export function compareVersions(a: string, b: string): number {
@@ -163,4 +163,69 @@ export async function installUpdate(steps: {
   }
   steps.quit();
   return null;
+}
+
+/** A release as `latestRelease` finds it: its tag and its update.json. */
+export interface Release {
+  tag: string;
+  manifest: UpdateManifest;
+}
+
+/**
+ * The app's look at the newest release (#298). Each check gives back the release it found with
+ * the status it made of it, so an install acts on its own check: a check that ends meanwhile (the
+ * hourly one) cannot change which release it downloads.
+ */
+export function updateChecker(deps: {
+  /** The newest release, or null when there is none. */
+  latest: () => Promise<Release | null>;
+  /** What to say when looking failed (gh missing, not signed in). */
+  problem: (err: unknown) => string;
+  /** Told every status a check makes, for the board. */
+  publish: (status: UpdateStatus) => void;
+  initial: UpdateStatus;
+}): {
+  status: () => UpdateStatus;
+  check: () => Promise<{ status: UpdateStatus; release: Release | null }>;
+} {
+  let status = deps.initial;
+  return {
+    status: () => status,
+    check: async () => {
+      let release: Release | null = null;
+      let error: string | null = null;
+      try {
+        release = await deps.latest();
+      } catch (err) {
+        error = deps.problem(err);
+      }
+      const available = release ? updateFrom(status.current, release.manifest) : null;
+      status = { ...status, available, error };
+      deps.publish(status);
+      return { status, release: available ? release : null };
+    },
+  };
+}
+
+/**
+ * The check and download steps of an install (installUpdate), from one checker: the download is
+ * of the release this install's own check found, or nothing.
+ */
+export function installSteps(
+  checker: ReturnType<typeof updateChecker>,
+  download: (release: Release) => Promise<{ exe: string } | { error: string }>,
+): {
+  check: () => Promise<string | null>;
+  download: () => Promise<{ exe: string } | { error: string }>;
+} {
+  let chosen: Release | null = null;
+  return {
+    check: async () => {
+      const { status, release } = await checker.check();
+      chosen = release;
+      if (status.error) return status.error;
+      return chosen ? null : 'No update is available.';
+    },
+    download: async () => (chosen ? download(chosen) : { error: 'No update is available.' }),
+  };
 }
