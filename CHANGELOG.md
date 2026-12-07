@@ -9,6 +9,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - A clean, smudge, or process filter set in a repo's own git config no longer runs when FlightDirector reads the repo or adds a worktree, as its fsmonitor command and hooks already did not.
 - A mission member whose worktree was still being made when the mission was abandoned or landed, or its plan replaced, is no longer started afterwards; its new worktree is removed.
 - A setting that could not be saved now says so in Settings (or the Hotkeys dialog, or the template editor) and goes back to what was saved, instead of looking applied and being lost on restart. A template whose goal is over 8000 characters is refused when saved. A layout that could not be saved shows a notice on the board.
+- Pressing Ctrl+S twice quickly in the file editor no longer shows a false "changed on disk" conflict: the second save waits for the first.
 - Two missions started at the same moment with the same name no longer share branches and a worktree.
 - The Files view of a flight whose worktree was removed now says so, instead of erroring or listing and saving into a later launch's worktree at the same path.
 - Quitting while a flight is exiting no longer leaves other flights running or loses the last saves of layouts, settings, and missions.

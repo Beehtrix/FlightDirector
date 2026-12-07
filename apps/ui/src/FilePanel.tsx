@@ -69,6 +69,11 @@ export default function FilePanel({
   /** The file changed on disk while there were unsaved changes, or a save was refused for it. */
   const [conflict, setConflict] = useState<'changed' | 'refused' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // One save at a time: a second Ctrl+S during one would send the old base hash and be refused as
+  // a change on disk. It runs once the first is done, against the hash that save returned.
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const saveAgain = useRef(false);
   /** Why the file is read-only (a save would change bytes the user did not edit), or null. */
   const [locked, setLocked] = useState<string | null>(null);
 
@@ -161,6 +166,12 @@ export default function FilePanel({
       const ed = editor.current;
       const text = ed ? textOf(ed) : undefined;
       if (text === undefined || !base.current || locked) return;
+      if (savingNow.current) {
+        if (!overwrite) saveAgain.current = true;
+        return;
+      }
+      savingNow.current = true;
+      setSaving(true);
       setStatus('Saving...');
       try {
         const from = base.current;
@@ -182,6 +193,13 @@ export default function FilePanel({
         setTimeout(() => setStatus((s) => (s === 'Saved' ? null : s)), 1500);
       } catch (err) {
         setStatus(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        savingNow.current = false;
+        setSaving(false);
+      }
+      if (saveAgain.current) {
+        saveAgain.current = false;
+        void saveRef.current();
       }
     },
     [git, params.flightId, params.path, markDirty, locked],
@@ -266,6 +284,7 @@ export default function FilePanel({
               <button
                 type="button"
                 title="Save your version over the one on disk, replacing the change made there"
+                disabled={saving}
                 onClick={() => void save(true)}
               >
                 Overwrite with mine
@@ -275,7 +294,7 @@ export default function FilePanel({
             <>
               <span>{status ?? 'Unsaved changes'}</span>
               {dirty && (
-                <button type="button" onClick={() => void save()}>
+                <button type="button" disabled={saving} onClick={() => void save()}>
                   Save (Ctrl+S)
                 </button>
               )}
