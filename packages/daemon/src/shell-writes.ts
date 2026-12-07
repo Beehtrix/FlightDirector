@@ -7,7 +7,7 @@ import type { RunGit } from './git.js';
 import { type MissionRecord, type MissionService, missionEnded } from './missions.js';
 
 /**
- * `git status --porcelain=v1 -z --untracked-files=all` as the changed files: each entry is
+ * `git status --porcelain=v1 -z --untracked-files=normal` as the changed files: each entry is
  * `XY <path>`, NUL-terminated, and a rename or copy is followed by the path it came from. A
  * renamed file counts under both names, since the old one is gone.
  */
@@ -24,6 +24,20 @@ export function parseStatusFiles(out: string): string[] {
     if (from && xy.includes('R')) files.push(from);
   }
   return files;
+}
+
+/**
+ * Another member who owns a path inside the untracked folder `folder` (`dir/`, as
+ * `--untracked-files=normal` lists a new folder instead of walking into it), by the literal part
+ * of the owned path before any wildcard, or null.
+ */
+function ownerInside(folder: string, owners: MissionRecord['owners'], me: string): string | null {
+  const inside = key(folder);
+  for (const o of owners) {
+    const literal = key(o.path.split(/[*?[{]/)[0] ?? '');
+    if (literal.startsWith(inside) && literal !== inside && key(o.member) !== me) return o.member;
+  }
+  return null;
 }
 
 /** `git diff --name-only -z` as the files it names. */
@@ -52,7 +66,9 @@ export function shellWrites(
   const found = new Map<string, ShellWrite>();
   for (const file of changed) {
     if (edited.has(key(file)) || found.has(key(file))) continue;
-    const owner = ownerOf(file, owners);
+    const owner =
+      ownerOf(file, owners) ??
+      (file.endsWith('/') ? ownerInside(file, owners, key(me.name ?? '')) : null);
     if (owner && key(owner) !== key(me.name ?? '')) found.set(key(file), { file, owner });
   }
   return [...found.values()];
@@ -96,7 +112,8 @@ export class ShellWriteWatch {
     if (!me.worktree || me.worktreeRemoved || !this.#live(missionId)) return;
     const { path: root, base } = me.worktree;
     const changed = parseStatusFiles(
-      await this.#run(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),
+      // normal, not all: all walks every untracked file, which in a big new folder takes minutes.
+      await this.#run(root, ['status', '--porcelain=v1', '-z', '--untracked-files=normal']),
     );
     // Without a base (or when it is gone), only the uncommitted changes are looked at.
     const committed = base

@@ -469,7 +469,7 @@ describe('hooks API', () => {
     expect(asked).toEqual([
       {
         cwd: worktree.path,
-        args: ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+        args: ['status', '--porcelain=v1', '-z', '--untracked-files=normal'],
       },
       {
         cwd: worktree.path,

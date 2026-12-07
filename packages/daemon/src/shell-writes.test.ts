@@ -64,6 +64,19 @@ describe('parseStatusFiles', () => {
   });
 });
 
+describe('untracked folders (#317)', () => {
+  it('reports a new folder that holds or sits in a path another member owns', () => {
+    expect(shellWrites({ name: 'web' }, ['src/', 'README.md'], owners)).toEqual([
+      { file: 'src/', owner: 'api' },
+    ]);
+    expect(shellWrites({ name: 'web' }, ['src/routes/new/'], owners)).toEqual([
+      { file: 'src/routes/new/', owner: 'api' },
+    ]);
+    expect(shellWrites({ name: 'api' }, ['src/'], owners)).toEqual([]);
+    expect(shellWrites({ name: 'web' }, ['docs/'], owners)).toEqual([]);
+  });
+});
+
 describe('parseNames', () => {
   it('reads NUL-terminated names', () => {
     expect(parseNames('src/a.ts\0docs/My Notes.md\0')).toEqual(['src/a.ts', 'docs/My Notes.md']);
