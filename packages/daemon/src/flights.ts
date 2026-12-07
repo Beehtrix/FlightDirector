@@ -646,7 +646,13 @@ export class FlightRegistry {
 
   shutdown(): void {
     for (const flight of this.#flights.values()) {
-      if (!flight.info.exit) flight.pty.kill();
+      // One PTY that cannot be killed must not leave the others running or cut off the
+      // shutdown's last writes: log it and go on.
+      try {
+        if (!flight.info.exit) ignoreIfExited(() => flight.pty.kill());
+      } catch (err) {
+        console.error(`daemon: could not kill flight ${flight.info.id} on shutdown:`, err);
+      }
       flight.term.dispose();
     }
   }

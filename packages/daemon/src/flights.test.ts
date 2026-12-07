@@ -729,6 +729,29 @@ describe('FlightRegistry', () => {
     registry.shutdown();
     expect(ptys[0]?.killed).toBe(true);
   });
+
+  it('kills every live pty on shutdown, even when one throws', () => {
+    const { registry, ptys } = setup();
+    registry.create(CWD);
+    registry.create(CWD);
+    registry.create(CWD);
+    const exited = ptys[0] as FakePty;
+    exited.kill = () => {
+      throw new Error('Cannot kill a pty that has already exited');
+    };
+    const broken = ptys[1] as FakePty;
+    broken.kill = () => {
+      throw new Error('Access is denied.');
+    };
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => registry.shutdown()).not.toThrow();
+      expect(ptys[2]?.killed).toBe(true);
+      expect(logged).toHaveBeenCalledTimes(1);
+    } finally {
+      logged.mockRestore();
+    }
+  });
 });
 
 describe('launch options', () => {
