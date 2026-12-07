@@ -8,8 +8,6 @@ import {
   allowedExternalUrl,
   devProfileFolder,
   fromWindow,
-  isPopoutId,
-  legalFileName,
   mayGetConnection,
   shouldReloadAfterCrash,
   stopQuestion,
@@ -19,6 +17,7 @@ import { DaemonLog } from './daemon-log.js';
 import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { registerHotkeys } from './global-hotkeys.js';
+import { openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
 import { onDaemonClosed } from './supervise.js';
 import { createTray, startHouston } from './tray.js';
@@ -236,34 +235,17 @@ app
     ipcMain.on('fd:open-logs', (event) => {
       if (fromWindow(event, win.webContents)) void shell.openPath(logsDir);
     });
-    // The licence or the third-party notices, from Settings, About. The page names one of two
-    // fixed files; main opens it from its own app folder, where pnpm package puts them, and only
-    // if it is there (a dev build has neither). Resolves to whether it opened.
-    ipcMain.handle('fd:open-legal', async (event, raw: unknown) => {
-      const name = legalFileName(raw);
-      if (!fromWindow(event, win.webContents) || !name) return false;
-      const file = path.join(app.getAppPath(), name);
-      const isFile = await stat(file).then(
-        (s) => s.isFile(),
-        () => false,
-      );
-      if (!isFile) return false;
-      return (await shell.openPath(file)) === '';
-    });
+    // The licence or the third-party notices, from Settings, About (open-actions.ts). Resolves to
+    // whether it opened.
+    const opener = { stat, openPath: (p: string) => shell.openPath(p) };
+    ipcMain.handle('fd:open-legal', (event, raw: unknown) =>
+      fromWindow(event, win.webContents) ? openLegal(raw, app.getAppPath(), opener) : false,
+    );
     // A flight's folder in Explorer. The page sends a flight id, never a path: main opens only
-    // the folder the daemon reports for that flight.
-    ipcMain.on('fd:open-flight-folder', async (event, raw: unknown) => {
-      if (!fromWindow(event, win.webContents) || !isPopoutId(raw)) return;
-      const flight = (await daemonFlights(connection))?.find((f) => f.id === raw);
-      if (!flight || !path.isAbsolute(flight.cwd)) return;
-      // Only a folder that is still there. Asked to open a path that is gone, Windows tries the
-      // name with each program extension, so a removed worktree "x" beside an "x.cmd" would run
-      // that file instead.
-      const isFolder = await stat(flight.cwd).then(
-        (s) => s.isDirectory(),
-        () => false,
-      );
-      if (isFolder) void shell.openPath(flight.cwd);
+    // the folder the daemon reports for that flight (open-actions.ts).
+    ipcMain.on('fd:open-flight-folder', (event, raw: unknown) => {
+      if (!fromWindow(event, win.webContents)) return;
+      void openFlightFolder(raw, () => daemonFlights(connection), opener);
     });
 
     const tray = createTray(win, () => void requestQuit());
