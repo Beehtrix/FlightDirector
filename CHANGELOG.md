@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- A narrow tile shows the start of its flight's name instead of hiding its only tab behind the overflow chevron; the chevron shows only when a tile has more tabs than fit, and the status in words gives way in a very narrow tile.
 - Changes in folders a repo's `.gitignore` names (caches, temp and log folders), and in AppData when the home folder is a repo, no longer make the Git and Files views refresh every two seconds.
 - The Files view starts far fewer git processes while a flight works: what is ignored is asked again only when a folder's entries or an ignore file change.
 - A flight update that changes nothing no longer makes the board redraw.

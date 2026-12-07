@@ -3738,6 +3738,41 @@ body,
 
 .dock .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--line);
+  container: tile-header / inline-size;
+}
+
+/*
+ * A tile's tabs shrink, cutting their names short, before any goes into dockview's overflow list:
+ * a narrow tile's only tab used to hide there, leaving the header without the flight's name, and
+ * the chevron now shows only when a tile has more tabs than fit at their narrowest (#276).
+ */
+.dock .dv-tab {
+  flex-shrink: 1;
+  min-width: 64px;
+  overflow: hidden;
+}
+
+.dock .fd-tab,
+.dock .dv-default-tab {
+  min-width: 0;
+}
+
+.dock .dv-default-tab-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock .dv-default-tab-action {
+  flex: none;
+}
+
+/* In a narrow tile the status in words gives way to the name; the tab's dot still shows it. */
+@container tile-header (max-width: 200px) {
+  .tile-status {
+    display: none;
+  }
 }
 
 /* The shown flight's status, at the right end of its tile's header. */
