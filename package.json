@@ -27,7 +27,7 @@
     "e2e": "node scripts/demo/e2e.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^24.0.0",
     "electron-builder": "26.18.0",
     "typescript": "7.0.2",

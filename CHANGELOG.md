@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- Electron 45.6.1, with Chromium 156.0.8078.129 and its security fixes.
 - **Allow like this** is no longer offered for a runtime running a script (`node build.js`, `python -m pytest`, `bun run`, `deno run`) or for `pipx run`, `uv run`, `uv tool`, and `go run`, since one click would have allowed any code for the rest of the mission. For `bunx`, `uvx`, and `pnpx`, as for `npx`, the rule names the package.
 
 ### Fixed
