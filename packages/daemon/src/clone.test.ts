@@ -83,14 +83,25 @@ function fakeGit(code: number, stderr: string, calls: string[][], hold = false):
     calls.push([...args]);
     const child = new EventEmitter() as ChildProcess & EventEmitter;
     const err = new PassThrough();
+    // Killed, it writes nothing more, as git stops writing once it has exited.
+    let killed = false;
     Object.assign(child, {
       stderr: err,
-      kill: () => setTimeout(() => child.emit('close', null), 0),
+      kill: () => {
+        killed = true;
+        setTimeout(() => child.emit('close', null), 0);
+      },
     });
     const target = args.at(-1) as string;
     setTimeout(async () => {
-      await mkdir(target, { recursive: true });
-      await writeFile(path.join(target, 'README.md'), 'hi');
+      try {
+        if (killed) return;
+        await mkdir(target, { recursive: true });
+        if (killed) return;
+        await writeFile(path.join(target, 'README.md'), 'hi');
+      } catch {
+        return; // the folder went (a cancel): nothing more to write
+      }
       err.write(stderr);
       if (!hold) setTimeout(() => child.emit('close', code), 5);
     }, 5);
@@ -142,7 +153,10 @@ describe('CloneService (#102)', () => {
   it('cancels a running clone and removes its folder', async () => {
     const svc = new CloneService(async () => {}, fakeGit(0, '', [], true));
     const started = await svc.start({ url, parent, folder: 'app' });
-    await new Promise((r) => setTimeout(r, 30));
+    // Cancel once the clone has written something, however slow the disk is.
+    while (!existsSync(path.join(parent, 'app', 'README.md'))) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
     expect((await svc.cancel(started.id))?.state).toBe('cancelled');
     expect(existsSync(path.join(parent, 'app'))).toBe(false);
   });
