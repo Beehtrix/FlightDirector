@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.7.8 (2026-12-07)
+
 ### Added
 
 - Comment on lines in a **Review** tab: select lines on the changed side, add a comment, and **Send review** types all of them into the flight as one follow-up prompt, each with its file, lines, and the lines quoted.
