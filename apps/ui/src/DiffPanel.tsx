@@ -25,12 +25,18 @@ export default function DiffPanel({
   params,
   visible,
   onEdit,
+  refreshKey,
 }: {
   git: GitApi;
   params: DiffParams;
   visible: boolean;
   /** Open this file in the editor; only for a file in the working tree. */
   onEdit?: () => void;
+  /**
+   * What says the diff changed, in place of every repo change: a branch diff (base..HEAD) changes
+   * only with HEAD, so Review passes HEAD's commit for it.
+   */
+  refreshKey?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
@@ -38,12 +44,12 @@ export default function DiffPanel({
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The repo change the diff was last fetched for, so it is not fetched again until the next. */
-  const fetchedAt = useRef<number | null>(null);
+  const fetchedAt = useRef<number | string | null>(null);
   // Bumped by Try again. A commit's diff is asked for once, so a failed read needs it.
   const [attempt, setAttempt] = useState(0);
 
   // A commit never changes; staged and working tree diffs refetch when the repo changes.
-  const refresh = params.spec.kind === 'commit' ? 0 : tick;
+  const refresh = params.spec.kind === 'commit' ? 0 : (refreshKey ?? tick);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt only triggers another read
   useEffect(() => {
     if (!visible || fetchedAt.current === refresh) return;

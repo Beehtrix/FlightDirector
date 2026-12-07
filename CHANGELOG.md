@@ -11,6 +11,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Review**'s **Open all** opens 20 files at a time (**Open next 20** for the rest), an open diff is read again only while it is on screen, and a branch's diffs only when it has a new commit, so reviewing a large change while its flight works no longer runs hundreds of git processes on every change.
 - A narrow tile shows the start of its flight's name instead of hiding its only tab behind the overflow chevron; the chevron shows only when a tile has more tabs than fit, and the status in words gives way in a very narrow tile.
 - Changes in folders a repo's `.gitignore` names (caches, temp and log folders), and in AppData when the home folder is a repo, no longer make the Git and Files views refresh every two seconds.
 - The Files view starts far fewer git processes while a flight works: what is ignored is asked again only when a folder's entries or an ignore file change.
