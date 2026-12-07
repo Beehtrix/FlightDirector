@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardAction, GITHUB_LINK, type KeyEventLike, pasteText } from './terminalKeys';
+import {
+  clipboardAction,
+  droppedPaths,
+  GITHUB_LINK,
+  type KeyEventLike,
+  pasteText,
+} from './terminalKeys';
+
+describe('droppedPaths (#302)', () => {
+  it('types each path, quoting one with a space or a character a shell reads', () => {
+    expect(droppedPaths(['C:\\logs\\run.log'])).toBe('C:\\logs\\run.log');
+    expect(droppedPaths(['C:\\My Shots\\a.png', 'D:\\x&y.txt', 'E:\\plain.txt'])).toBe(
+      '"C:\\My Shots\\a.png" "D:\\x&y.txt" E:\\plain.txt',
+    );
+  });
+
+  it('leaves out a file with no path', () => {
+    expect(droppedPaths(['', 'C:\\a.txt'])).toBe('C:\\a.txt');
+    expect(droppedPaths([''])).toBe('');
+  });
+});
 
 describe('GITHUB_LINK', () => {
   const find = (text: string) => text.match(GITHUB_LINK)?.[0] ?? null;

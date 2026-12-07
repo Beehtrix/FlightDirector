@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Added
 
+- Dropping files from Explorer on a tile types their paths into the flight, quoted when they have spaces, as Windows Terminal does.
 - **VS Code** in a flight's menu in the list view opens its folder in VS Code, when VS Code is installed.
 - A turn that ends on an API error (a usage limit, billing, an outage) no longer looks like a normal finish: the flight's row and the list view say why in amber (often with when a limit resets), a toast says so even with finished-run toasts off, and a mission member's Director is told.
 

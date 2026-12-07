@@ -40,3 +40,14 @@ export function clipboardAction(e: KeyEventLike, hasSelection: boolean): 'copy' 
   if (key === 'v' && e.shiftKey) return 'paste';
   return 'send';
 }
+
+/**
+ * Dropped files' paths as typed into a terminal, as Windows Terminal does: one after another,
+ * each in double quotes when it holds a space or a character a shell reads (#302).
+ */
+export function droppedPaths(paths: readonly string[]): string {
+  return paths
+    .filter((p) => p !== '')
+    .map((p) => (/[\s&()^;,'`!%=]/.test(p) ? `"${p}"` : p))
+    .join(' ');
+}

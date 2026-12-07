@@ -42,6 +42,8 @@ export interface FdApi {
   openLogs(): void;
   /** Open a flight's folder in Explorer; main looks the folder up by the flight's id. */
   openFlightFolder(flightId: string): void;
+  /** The path of a File dropped on the page ('' for one that has none); nothing else of it. */
+  pathForFile(file: unknown): string;
   /** Whether VS Code is installed, for Open in VS Code. */
   hasEditor(): Promise<boolean>;
   /** Open a flight's folder in VS Code, looked up by the flight's id like openFlightFolder. */

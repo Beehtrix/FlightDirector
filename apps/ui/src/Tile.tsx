@@ -6,9 +6,10 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
+import { FLIGHT_MIME } from './dock';
 import { currentFontSize, EDITOR_FONT } from './editorFont';
 import { useBoard } from './store';
-import { clipboardAction, GITHUB_LINK, pasteText } from './terminalKeys';
+import { clipboardAction, droppedPaths, GITHUB_LINK, pasteText } from './terminalKeys';
 
 /** How many flights' last screens are kept for remounting tiles. */
 const MAX_LAST_SCREENS = 32;
@@ -152,9 +153,31 @@ export function Tile({
       t.paste(pasteText(text));
     };
     el.addEventListener('paste', onPaste, true);
+    // Files dropped from Explorer type their quoted paths, as in Windows Terminal (#302). A
+    // flight dragged from the list is dockview's to place, so only a drag of files is taken.
+    const filesOnly = (e: DragEvent) =>
+      !!e.dataTransfer?.types.includes('Files') && !e.dataTransfer.types.includes(FLIGHT_MIME);
+    const onDragOver = (e: DragEvent) => {
+      if (!filesOnly(e) || !e.dataTransfer) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!filesOnly(e) || !e.dataTransfer) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const text = droppedPaths([...e.dataTransfer.files].map((f) => window.fd.pathForFile(f)));
+      if (!text) return;
+      t.paste(pasteText(text));
+      t.focus();
+    };
+    el.addEventListener('dragover', onDragOver);
+    el.addEventListener('drop', onDrop);
 
     return () => {
       el.removeEventListener('paste', onPaste, true);
+      el.removeEventListener('dragover', onDragOver);
+      el.removeEventListener('drop', onDrop);
       rememberScreen(flightId, serializer.serialize({ scrollback: TILE_SCROLLBACK }));
       uncover();
       if (t.element) rememberDrawn(flightId, t.element.cloneNode(true) as HTMLElement);

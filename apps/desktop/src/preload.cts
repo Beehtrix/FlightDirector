@@ -1,7 +1,7 @@
 // Sandboxed preload. CommonJS because sandboxed preloads cannot be ES modules.
 import type { FdApi } from './preload-api.js';
 
-const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron') as typeof import('electron');
 
 contextBridge.exposeInMainWorld('fd', {
   getConnection: (): Promise<unknown> => ipcRenderer.invoke('fd:connection'),
@@ -28,6 +28,14 @@ contextBridge.exposeInMainWorld('fd', {
   quit: (): void => ipcRenderer.send('fd:quit'),
   openLogs: (): void => ipcRenderer.send('fd:open-logs'),
   openFlightFolder: (flightId: string): void => ipcRenderer.send('fd:open-flight-folder', flightId),
+  // A file dropped on a tile (#302): its path only, read here, where Electron allows it.
+  pathForFile: (file: unknown): string => {
+    try {
+      return webUtils.getPathForFile(file as Parameters<typeof webUtils.getPathForFile>[0]);
+    } catch {
+      return '';
+    }
+  },
   hasEditor: (): Promise<boolean> => ipcRenderer.invoke('fd:has-editor'),
   openInEditor: (flightId: string): void => ipcRenderer.send('fd:open-in-editor', flightId),
   setGlobalHotkeys: (bindings: Record<string, string>): Promise<unknown> =>
