@@ -16,14 +16,12 @@ import {
   MAX_BRANCH_NAMES,
   type PrInfo,
 } from '@fd/shared';
+import { RequestError } from './errors.js';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 import { isInside } from './path-list.js';
 import { PrCache } from './pr.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
-
-/** A request the daemon refuses with 400 and this message, such as a path outside the folder. */
-export class RequestError extends Error {}
 
 /** A git command failed (or a commit id was malformed): also a refused request. */
 export class GitError extends RequestError {}

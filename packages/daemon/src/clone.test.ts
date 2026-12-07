@@ -13,7 +13,7 @@ import {
   parseGitHubRepos,
   type SpawnClone,
 } from './clone.js';
-import { RequestError } from './git.js';
+import { RequestError } from './errors.js';
 
 describe('cloneProgress', () => {
   it("reads the latest step and percent from git's redrawn progress", () => {

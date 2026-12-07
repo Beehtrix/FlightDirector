@@ -11,7 +11,6 @@ import {
   SessionId,
 } from '@fd/shared';
 import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
-import { RequestError } from '../git.js';
 import { readJson, sendJson } from '../http-body.js';
 import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
@@ -220,7 +219,8 @@ export async function handleCreateFlight(
       throw err;
     }
   } catch (err) {
-    if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
+    // A RequestError goes on to the server, which answers it (#327).
+    if (!(err instanceof FlightError)) throw err;
     sendJson(res, 400, { error: err.message });
   }
 }

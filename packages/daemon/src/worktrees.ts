@@ -6,7 +6,8 @@ import { mkdir, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
-import { GitError, type GitService, makeGitRunner, RequestError, type RunGit } from './git.js';
+import { RequestError } from './errors.js';
+import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
 import { isInside, PathListStore, pathKey, samePath } from './path-list.js';
 
 /**

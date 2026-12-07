@@ -12,8 +12,9 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RequestError } from './errors.js';
 import { decorate, FileService, walkFiles } from './files.js';
-import { GitService, RequestError, type RunGit, runGit } from './git.js';
+import { GitService, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
   const changes = [

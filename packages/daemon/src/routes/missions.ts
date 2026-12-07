@@ -9,9 +9,8 @@ import {
 } from '@fd/shared';
 import { abandonMission } from '../director.js';
 import { FlightError } from '../flights.js';
-import { RequestError } from '../git.js';
 import { readJson, sendJson } from '../http-body.js';
-import { MissionConflict, missionList, startMission } from '../mission-start.js';
+import { missionList, startMission } from '../mission-start.js';
 import { missionEnded, repoMissionDefaults } from '../missions.js';
 import { samePath } from '../path-list.js';
 import { addRule } from '../permissions.js';
@@ -32,8 +31,9 @@ export async function handleCreateMission(
     );
     sendJson(res, 201, started satisfies CreateMissionResponse);
   } catch (err) {
-    if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
-    sendJson(res, err instanceof MissionConflict ? 409 : 400, { error: err.message });
+    // A RequestError (a MissionConflict is a 409) goes on to the server, which answers it (#327).
+    if (!(err instanceof FlightError)) throw err;
+    sendJson(res, 400, { error: err.message });
   }
 }
 
@@ -185,14 +185,9 @@ export async function handleAbandon(
     sendJson(res, 409, { error: 'This mission has already landed.' });
     return;
   }
-  try {
-    await abandonMission(services.director, id, services.cleanup);
-  } catch (err) {
-    // It landed (or was forgotten) between the check above and the abandon.
-    if (!(err instanceof MissionConflict)) throw err;
-    sendJson(res, 409, { error: err.message });
-    return;
-  }
+  // One that landed (or was forgotten) between the check above and the abandon throws a
+  // MissionConflict, which the server answers with 409.
+  await abandonMission(services.director, id, services.cleanup);
   sendJson(
     res,
     200,

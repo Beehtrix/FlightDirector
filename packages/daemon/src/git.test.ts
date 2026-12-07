@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RequestError } from './errors.js';
 import {
   branchNames,
   Coalescer,
@@ -16,7 +17,6 @@ import {
   inside,
   MAX_LISTED_CHANGES,
   noRepoCommands,
-  RequestError,
   ROOT_REUSE_MS,
   type RunGit,
   repoFilterDrivers,

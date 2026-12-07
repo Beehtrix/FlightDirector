@@ -12,7 +12,6 @@ import {
   SaveFileRequest,
   type WorktreeChanges,
 } from '@fd/shared';
-import { RequestError } from '../git.js';
 import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
 import { GIT_CONCURRENCY, insidePath, mapLimit } from '../worktrees.js';
 import { flightOr404 } from './flights.js';
@@ -71,28 +70,23 @@ export async function handleFiles(
   }
   const { cwd } = flight;
   const rel = searchParams.get('path') ?? '';
-  try {
-    if (saving) {
-      // A saved file can be up to 2 MB of text, more than other requests carry.
-      const body = await readJson(req, res, SaveFileRequest, MAX_SAVE_BODY);
-      if (!body) return;
-      const saved = await files.write(cwd, rel, body.text, body.baseHash);
-      sendJson(res, 'conflict' in saved ? 409 : 200, saved);
-      return;
-    }
-    sendJson(
-      res,
-      200,
-      match[2] === 'filenames'
-        ? await files.names(cwd)
-        : match[2] === 'files'
-          ? await files.list(cwd, rel)
-          : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
-    );
-  } catch (err) {
-    if (!(err instanceof RequestError)) throw err;
-    sendJson(res, 400, { error: err.message });
+  if (saving) {
+    // A saved file can be up to 2 MB of text, more than other requests carry.
+    const body = await readJson(req, res, SaveFileRequest, MAX_SAVE_BODY);
+    if (!body) return;
+    const saved = await files.write(cwd, rel, body.text, body.baseHash);
+    sendJson(res, 'conflict' in saved ? 409 : 200, saved);
+    return;
   }
+  sendJson(
+    res,
+    200,
+    match[2] === 'filenames'
+      ? await files.names(cwd)
+      : match[2] === 'files'
+        ? await files.list(cwd, rel)
+        : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
+  );
 }
 
 /**
@@ -187,18 +181,12 @@ export async function removeWorktree(
     });
     return;
   }
-  try {
-    const changes = force ? 0 : await worktrees.changes(target);
-    if (changes > 0) {
-      sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
-      return;
-    }
-    await worktrees.remove(target, force);
-  } catch (err) {
-    if (!(err instanceof RequestError)) throw err;
-    sendJson(res, 400, { error: err.message });
+  const changes = force ? 0 : await worktrees.changes(target);
+  if (changes > 0) {
+    sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
     return;
   }
+  await worktrees.remove(target, force);
   for (const f of registry.list()) {
     if (within(f.worktree?.path)) registry.clearWorktree(f.id);
   }
@@ -222,34 +210,29 @@ export async function handleGit(
     else sendJson(res, 404, { error: "this flight's worktree was removed" });
     return;
   }
-  try {
-    if (!sub && req.method === 'GET') {
-      sendJson(res, 200, await git.summary(cwd, flight.worktree?.base));
-      return;
-    }
-    const root = await git.cachedRoot(cwd);
-    if (!root) {
-      sendJson(res, 404, { error: 'not a git repository' });
-      return;
-    }
-    if (sub === '/diff' && req.method === 'POST') {
-      const spec = await readJson(req, res, DiffSpec);
-      if (spec) sendJson(res, 200, await git.diff(root, spec));
-      return;
-    }
-    if (sub === '/pr' && req.method === 'GET') {
-      sendJson(res, 200, await git.pr(root));
-      return;
-    }
-    if (sha && req.method === 'GET') {
-      sendJson(res, 200, await git.commitFiles(root, decodeURIComponent(sha)));
-      return;
-    }
-    sendJson(res, 405, { error: 'method not allowed' });
-  } catch (err) {
-    if (!(err instanceof RequestError)) throw err;
-    sendJson(res, 400, { error: err.message });
+  if (!sub && req.method === 'GET') {
+    sendJson(res, 200, await git.summary(cwd, flight.worktree?.base));
+    return;
   }
+  const root = await git.cachedRoot(cwd);
+  if (!root) {
+    sendJson(res, 404, { error: 'not a git repository' });
+    return;
+  }
+  if (sub === '/diff' && req.method === 'POST') {
+    const spec = await readJson(req, res, DiffSpec);
+    if (spec) sendJson(res, 200, await git.diff(root, spec));
+    return;
+  }
+  if (sub === '/pr' && req.method === 'GET') {
+    sendJson(res, 200, await git.pr(root));
+    return;
+  }
+  if (sha && req.method === 'GET') {
+    sendJson(res, 200, await git.commitFiles(root, decodeURIComponent(sha)));
+    return;
+  }
+  sendJson(res, 405, { error: 'method not allowed' });
 }
 
 /** Routes with a flight or clone id in their path. */
@@ -292,12 +275,7 @@ export const GIT_PATHS: Record<string, FixedRoute> = {
     POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, CloneRequest);
       if (body === null) return;
-      try {
-        sendJson(res, 202, (await services.clones.start(body)) satisfies CloneStatus);
-      } catch (err) {
-        if (!(err instanceof RequestError)) throw err;
-        sendJson(res, 400, { error: err.message });
-      }
+      sendJson(res, 202, (await services.clones.start(body)) satisfies CloneStatus);
     },
   },
   '/github/repos': {

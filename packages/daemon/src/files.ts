@@ -10,12 +10,12 @@ import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ChangeKind, DirEntry, DirListing, FileChange, FileNames, FileRead } from '@fd/shared';
 import { errorText } from '@fd/shared';
+import { RequestError } from './errors.js';
 import {
   checkRelative,
   type GitService,
   inside,
   MAX_DIFF_BYTES,
-  RequestError,
   type RunGit,
   resolveInside,
   runGit,

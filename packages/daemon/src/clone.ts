@@ -15,7 +15,8 @@ import {
   type GitHubRepoList,
   MAX_GITHUB_REPOS,
 } from '@fd/shared';
-import { NO_REPO_HOOKS, RequestError } from './git.js';
+import { RequestError } from './errors.js';
+import { NO_REPO_HOOKS } from './git.js';
 
 /** The last progress step git printed ("Receiving objects:  45% (12/27)"), or nulls. */
 export function cloneProgress(stderr: string): { phase: string | null; percent: number | null } {

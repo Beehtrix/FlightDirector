@@ -15,8 +15,9 @@ import {
   planProblem,
   type Settings,
 } from '@fd/shared';
+import { ConflictError, RequestError } from './errors.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
-import { type GitService, RequestError } from './git.js';
+import type { GitService } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
 import {
@@ -31,7 +32,7 @@ import type { PermissionDesk } from './permissions.js';
 import type { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 /** Another mission is already running under the same branches. */
-export class MissionConflict extends RequestError {}
+export class MissionConflict extends ConflictError {}
 
 /** What starting a mission uses. */
 export interface MissionServices {

@@ -6,6 +6,7 @@ import { errorText, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { requestToken, tokensMatch } from './auth.js';
 import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
+import { RequestError } from './errors.js';
 import { CORS, sendJson } from './http-body.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
@@ -49,6 +50,11 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   wirePushes(full);
   const server = http.createServer((req, res) => {
     handleHttp(req, res, token, full).catch((err: unknown) => {
+      // A request the daemon refuses says why, with its own status, from any route (#327).
+      if (err instanceof RequestError) {
+        sendJson(res, err.status, { error: err.message });
+        return;
+      }
       // A target that is not a URL ("//"), or an id that cannot be decoded ("%zz"), is the
       // request's mistake, not the daemon's.
       const badPath =
