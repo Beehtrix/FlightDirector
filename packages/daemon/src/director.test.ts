@@ -4,10 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { AFTER_LANDING, type FlightInfo, type HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { NoteBoard } from './board.js';
 import {
   CrewState,
   callDirectorTool,
+  DIRECTOR_INPUTS,
+  DIRECTOR_TOOLS,
   DirectorInbox,
   type DirectorServices,
   MAX_HELD_NOTE,
@@ -177,6 +180,43 @@ const plan = {
     { name: 'docs', task: 'Docs.' },
   ],
 };
+
+describe('Director tool arguments (#306)', () => {
+  it('say what the tools tell the model: the same fields, the same required ones', () => {
+    for (const tool of DIRECTOR_TOOLS) {
+      const schema = z.toJSONSchema(DIRECTOR_INPUTS[tool.name]) as {
+        properties?: Record<string, unknown>;
+        required?: string[];
+      };
+      const told = tool.inputSchema as { properties: Record<string, unknown>; required?: string[] };
+      expect(Object.keys(schema.properties ?? {}).sort(), tool.name).toEqual(
+        Object.keys(told.properties).sort(),
+      );
+      expect([...(schema.required ?? [])].sort(), tool.name).toEqual(
+        [...(told.required ?? [])].sort(),
+      );
+    }
+  });
+
+  it('refuse a missing or wrong-typed field with what is wrong, for every tool that takes one', async () => {
+    const t = await setup('Bad Args', 3);
+    const bad: Record<string, Record<string, unknown>> = {
+      propose_plan: { members: 'everyone' },
+      start_member: { name: 5 },
+      send_member: { name: 'api', text: ['hi'] },
+      member_report: {},
+      set_owner: { path: 7 },
+      stop_member: { name: null },
+      land: {},
+      log: { text: 3 },
+    };
+    for (const [tool, args] of Object.entries(bad)) {
+      const out = await t.call(tool, args);
+      expect(out.isError, tool).toBe(true);
+      expect(out.text, tool).toMatch(new RegExp(`^${tool} was called with wrong arguments: `));
+    }
+  });
+});
 
 describe('Director tools', () => {
   it('proposes a plan within the cap, and starts nothing before approval', async () => {

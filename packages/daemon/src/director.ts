@@ -20,6 +20,7 @@ import {
   planProblem,
   settingUp,
 } from '@fd/shared';
+import { z } from 'zod';
 import type { NoteBoard } from './board.js';
 import { type CreateOptions, type FlightRegistry, PROMPTABLE, turnErrorText } from './flights.js';
 import type { RunGit } from './git.js';
@@ -150,6 +151,35 @@ export const DIRECTOR_TOOLS = [
     },
   },
 ] as const;
+
+/**
+ * Each Director tool's arguments, checked before the tool runs (#306): a model-driven flight calls
+ * these, and a missing or wrong-typed field is an error it can read, not an empty string. They
+ * must say what DIRECTOR_TOOLS tells the model (director.test.ts checks).
+ */
+export const DIRECTOR_INPUTS = {
+  propose_plan: z.object({
+    summary: z.string().optional(),
+    members: z.array(
+      z.object({ name: z.string(), task: z.string(), owns: z.array(z.string()).optional() }),
+    ),
+  }),
+  start_member: z.object({ name: z.string() }),
+  send_member: z.object({ name: z.string(), text: z.string() }),
+  crew_status: z.object({}),
+  member_report: z.object({ name: z.string() }),
+  set_owner: z.object({ path: z.string(), member: z.string().optional() }),
+  stop_member: z.object({ name: z.string() }),
+  land: z.object({ summary: z.string() }),
+  log: z.object({ text: z.string() }),
+} satisfies Record<(typeof DIRECTOR_TOOLS)[number]['name'], z.ZodType>;
+
+/** Why a tool's arguments are refused, for the model: the first field that is wrong. */
+export function badArguments(tool: string, error: z.ZodError): string {
+  const issue = error.issues[0];
+  const where = issue?.path.length ? issue.path.join('.') : 'the arguments';
+  return `${tool} was called with wrong arguments: ${where}: ${issue?.message ?? 'invalid'}.`;
+}
 
 /** What the Director's tools use. */
 export interface DirectorServices {
@@ -516,6 +546,11 @@ export async function callDirectorTool(
         : 'The user abandoned this mission, so it is over.',
     );
   }
+  const input = Object.hasOwn(DIRECTOR_INPUTS, tool)
+    ? DIRECTOR_INPUTS[tool as keyof typeof DIRECTOR_INPUTS]
+    : null;
+  const checked = input?.safeParse(args);
+  if (checked && !checked.success) return error(badArguments(tool, checked.error));
   const flights = s.registry.list();
   const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
 

@@ -9,7 +9,8 @@ import {
   MAX_NOTE,
   MAX_NOTES,
 } from '@fd/shared';
-import { DIRECTOR_TOOLS } from './director.js';
+import { z } from 'zod';
+import { badArguments, DIRECTOR_TOOLS } from './director.js';
 
 export { MAX_NOTE, MAX_NOTES };
 
@@ -82,6 +83,17 @@ const TOOLS = [
   },
 ] as const;
 
+/** Each board tool's arguments, checked before it runs, as TOOLS tells the model (#306). */
+export const BOARD_INPUTS = {
+  list_flights: z.object({}),
+  what_is_everyone_doing: z.object({}),
+  post_note: z.object({ text: z.string() }),
+  read_notes: z.object({ after: z.number().int().min(0).optional() }),
+} satisfies Record<(typeof TOOLS)[number]['name'], z.ZodType>;
+
+/** The board's own tools, as MCP lists them, for tests. */
+export const BOARD_TOOLS = TOOLS;
+
 interface Context {
   /** The member asking. */
   me: FlightInfo;
@@ -109,6 +121,12 @@ function members(ctx: Context): FlightInfo[] {
 function callTool(tool: string, args: Json, ctx: Context): { text: string; isError?: boolean } {
   const c = ctx.me.constellation;
   if (!c) return { text: 'This flight is not in a constellation.', isError: true };
+  const input = Object.hasOwn(BOARD_INPUTS, tool)
+    ? BOARD_INPUTS[tool as keyof typeof BOARD_INPUTS]
+    : null;
+  const checked = input?.safeParse(args);
+  if (checked && !checked.success)
+    return { text: badArguments(tool, checked.error), isError: true };
   const list = members(ctx);
   const nameOf = (id: string | null) =>
     id === null
