@@ -13,7 +13,7 @@ import { ErrorLog, toolVersion } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
-import { GitWatch, wireGitWatch } from './git-watch.js';
+import { GitWatch, gitIgnoresWith, wireGitWatch } from './git-watch.js';
 import { LandingWatch, wireLandingWatch } from './landing-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
@@ -64,7 +64,14 @@ const gitWatch = new GitWatch(
   (flightId) => registry.announce({ type: 'git-changed', flightId }),
   undefined,
   // A repo can hold these (when the home folder is a repo); they change all the time.
-  [...(dataDir ? [dataDir] : []), path.join(os.homedir(), '.claude')],
+  [
+    ...(dataDir ? [dataDir] : []),
+    path.join(os.homedir(), '.claude'),
+    path.join(os.homedir(), 'AppData'),
+  ],
+  undefined,
+  // And so can whatever the repo's own .gitignore names (#291).
+  gitIgnoresWith(runGit),
 );
 wireGitWatch(registry, gitWatch);
 // Constellations: predicted merge conflicts between members, after each member's turn.

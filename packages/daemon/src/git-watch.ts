@@ -72,8 +72,28 @@ export async function linkedGitDir(
   }
 }
 
+/** Whether git ignores this repo-relative folder (`dir/`) in `root`. */
+export type GitIgnores = (root: string, dir: string) => Promise<boolean>;
+
+/** `git check-ignore -q` through a git runner: exit 0 is ignored, anything else is not. */
+export function gitIgnoresWith(run: (cwd: string, args: string[]) => Promise<string>): GitIgnores {
+  return (root, dir) =>
+    run(root, ['check-ignore', '-q', '--', dir]).then(
+      () => true,
+      () => false,
+    );
+}
+
+/** Folders whose ignore answer is kept per repo, until an ignore file changes. */
+const MAX_IGNORE_ANSWERS = 2000;
+
 interface Repo {
   watchers: WatcherLike[];
+  /**
+   * Whether git ignores each folder that changed (#291): a folder .gitignore names (a cache, a
+   * temp folder, a log folder) can change all the time, and every change would run git status.
+   */
+  ignores: Map<string, boolean | Promise<boolean>>;
   flights: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
   /** When the first change of the refresh now waiting arrived. */
@@ -95,6 +115,7 @@ export class GitWatch {
   // which change on every status change and every message.
   readonly #skip: readonly string[];
   readonly #gitDir: (root: string) => Promise<string | null>;
+  readonly #gitIgnores: GitIgnores | null;
 
   constructor(
     root: (cwd: string) => Promise<string | null>,
@@ -102,12 +123,47 @@ export class GitWatch {
     watch: WatchFn = defaultWatch,
     skip: readonly string[] = [],
     gitDir: (root: string) => Promise<string | null> = linkedGitDir,
+    gitIgnores: GitIgnores | null = null,
   ) {
     this.#root = root;
     this.#announce = announce;
     this.#watch = watch;
     this.#skip = skip;
     this.#gitDir = gitDir;
+    this.#gitIgnores = gitIgnores;
+  }
+
+  /**
+   * A change at `rel` in a repo: announced unless git ignores its folder. The answer is kept per
+   * folder, and forgotten when an ignore file changes; until it is known, the change waits for it.
+   */
+  #changedAt(root: string, repo: Repo, rel: string): void {
+    const parts = rel.split(/[\\/]/);
+    const name = parts.at(-1) ?? '';
+    if (name === '.gitignore' || (parts[0] === '.git' && parts[1] === 'info')) repo.ignores.clear();
+    const dir = parts.slice(0, -1).join('/');
+    if (!this.#gitIgnores || dir === '' || parts[0] === '.git') {
+      this.#changed(repo);
+      return;
+    }
+    let known = repo.ignores.get(dir);
+    if (known === undefined) {
+      if (repo.ignores.size >= MAX_IGNORE_ANSWERS) repo.ignores.clear();
+      const asked = this.#gitIgnores(root, `${dir}/`).catch(() => false);
+      known = asked;
+      repo.ignores.set(dir, asked);
+      void asked.then((ignored) => {
+        if (repo.ignores.get(dir) === asked) repo.ignores.set(dir, ignored);
+      });
+    }
+    if (known === true) return;
+    if (known === false) {
+      this.#changed(repo);
+      return;
+    }
+    void known.then((ignored) => {
+      if (!ignored && this.#repos.get(root) === repo) this.#changed(repo);
+    });
   }
 
   #skipped(root: string, rel: string): boolean {
@@ -149,12 +205,21 @@ export class GitWatch {
 
   /** Watch a repo's folder and, for a linked worktree, its git folder elsewhere. */
   #open(root: string, gitDir: string | null): void {
-    const repo: Repo = { watchers: [], flights: new Set(), timer: null, since: 0 };
+    const repo: Repo = {
+      watchers: [],
+      ignores: new Map(),
+      flights: new Set(),
+      timer: null,
+      since: 0,
+    };
     this.#repos.set(root, repo);
-    const start = (dir: string, ignored: (rel: string) => boolean) => {
+    const start = (dir: string, ignored: (rel: string) => boolean, inRoot: boolean) => {
       try {
         const watcher = this.#watch(dir, (_event, filename) => {
-          if (filename === null || !ignored(filename)) this.#changed(repo);
+          if (filename === null) this.#changed(repo);
+          else if (ignored(filename)) return;
+          else if (inRoot) this.#changedAt(root, repo, filename);
+          else this.#changed(repo);
         });
         repo.watchers.push(watcher);
         // A deleted or unreadable folder ends the watch; Stop hooks still refresh the panel.
@@ -163,9 +228,9 @@ export class GitWatch {
         // Cannot watch this folder; Stop hooks still refresh the panel.
       }
     };
-    start(root, (rel) => this.#skipped(root, rel));
+    start(root, (rel) => this.#skipped(root, rel), true);
     // Its HEAD and index change on commit and checkout; its logs follow every one of those.
-    if (gitDir) start(gitDir, (rel) => IGNORED_GIT.has(rel.split(/[\\/]/)[0] ?? ''));
+    if (gitDir) start(gitDir, (rel) => IGNORED_GIT.has(rel.split(/[\\/]/)[0] ?? ''), false);
   }
 
   /** Something changed in a repo: refresh its flights' panels once the changes pause. */

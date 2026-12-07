@@ -124,6 +124,53 @@ describe('GitWatch', () => {
     expect(changed).toEqual(['f1', 'f1']);
   });
 
+  it('ignores changes in folders git ignores, asking once per folder (#291)', async () => {
+    const watchers = new Map<string, FakeWatcher>();
+    const watch: WatchFn = (dir, listener) => {
+      const w = new FakeWatcher();
+      w.on('change', (name: string) => listener('change', name));
+      watchers.set(dir, w);
+      return w;
+    };
+    const asked: string[] = [];
+    let ignored = new Set(['.cache/', 'logs/today/']);
+    const changed: string[] = [];
+    const gw = new GitWatch(
+      async () => 'C:\\r',
+      (id) => changed.push(id),
+      watch,
+      [],
+      async () => null,
+      async (_root, dir) => {
+        asked.push(dir);
+        return ignored.has(dir);
+      },
+    );
+    await gw.track('f1', 'C:\\r');
+    const w = watchers.get('C:\\r') as FakeWatcher;
+    const settle = async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    };
+    for (let i = 0; i < 5; i++) w.emit('change', `.cache\\blob${i}`);
+    w.emit('change', 'logs\\today\\server.log');
+    await settle();
+    expect(changed).toEqual([]);
+    expect(asked).toEqual(['.cache/', 'logs/today/']);
+
+    w.emit('change', 'src\\app.ts');
+    await settle();
+    expect(changed).toEqual(['f1']);
+
+    // A .gitignore change forgets the answers: the folder is asked about again.
+    ignored = new Set();
+    w.emit('change', '.gitignore');
+    await settle();
+    w.emit('change', '.cache\\blob9');
+    await settle();
+    expect(asked.filter((d) => d === '.cache/')).toHaveLength(2);
+    expect(changed).toEqual(['f1', 'f1', 'f1']);
+  });
+
   it('ignores changes only in ignored paths', async () => {
     const { gw, watchers, changed } = setup({ 'C:\\r': 'C:\\r' });
     await gw.track('f1', 'C:\\r');

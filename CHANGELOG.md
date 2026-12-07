@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- Changes in folders a repo's `.gitignore` names (caches, temp and log folders), and in AppData when the home folder is a repo, no longer make the Git and Files views refresh every two seconds.
 - The Files view starts far fewer git processes while a flight works: what is ignored is asked again only when a folder's entries or an ignore file change.
 - A flight update that changes nothing no longer makes the board redraw.
 - The daemon no longer rebuilds and compares every kept mission on each tool call of any flight: only when a mission flight's status, name, or state changes.
