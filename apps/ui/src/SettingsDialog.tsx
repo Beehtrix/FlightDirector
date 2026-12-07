@@ -2,6 +2,7 @@ import {
   CHANGELOG_URL,
   DEFAULT_MEMBER_CAP,
   DONATE_URL,
+  errorText,
   type LaunchWorktree,
   type LegalFile,
   MAX_MEMBER_CAP,
@@ -67,7 +68,7 @@ export function SettingsDialog({
     return onSaveSettings(next).then(
       () => true,
       (err: unknown) => {
-        setSaveError(err instanceof Error ? err.message : String(err));
+        setSaveError(errorText(err));
         return false;
       },
     );
@@ -116,7 +117,7 @@ export function SettingsDialog({
         (err: unknown) =>
           setCopied({
             ok: false,
-            text: `Could not copy the diagnostics: ${err instanceof Error ? err.message : String(err)}`,
+            text: `Could not copy the diagnostics: ${errorText(err)}`,
           }),
       );
   };
@@ -127,9 +128,7 @@ export function SettingsDialog({
     launches
       .worktrees()
       .then(setTrees, (err: unknown) =>
-        setTreeError(
-          `Could not list the worktrees: ${err instanceof Error ? err.message : String(err)}`,
-        ),
+        setTreeError(`Could not list the worktrees: ${errorText(err)}`),
       );
   }, [launches]);
   useEffect(loadTrees, [loadTrees]);
@@ -139,9 +138,7 @@ export function SettingsDialog({
     try {
       await confirmRemoveWorktree(tree, (force) => launches.removeLaunchWorktree(tree, force));
     } catch (err) {
-      setTreeError(
-        `Could not remove the worktree: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      setTreeError(`Could not remove the worktree: ${errorText(err)}`);
     }
     loadTrees();
   };
@@ -153,7 +150,7 @@ export function SettingsDialog({
       const parsed = UpdateStatus.safeParse(await call());
       if (parsed.success) useBoard.setState({ update: parsed.data });
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : String(err));
+      setMessage(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -167,7 +164,7 @@ export function SettingsDialog({
       // On success the app quits; a string is why it did not.
       if (typeof result === 'string' && result !== 'cancelled') setMessage(result);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : String(err));
+      setMessage(errorText(err));
     } finally {
       setBusy(false);
     }

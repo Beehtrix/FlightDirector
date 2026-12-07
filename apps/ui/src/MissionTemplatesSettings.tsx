@@ -1,4 +1,5 @@
 import {
+  errorText,
   MAX_MISSION_TEMPLATES,
   MAX_TEMPLATE_NAME,
   MISSION_TEMPLATES,
@@ -37,9 +38,7 @@ export function MissionTemplatesSettings({
     if (!next.missionTemplates?.length) delete next.missionTemplates;
     if (!next.hiddenMissionTemplates?.length) delete next.hiddenMissionTemplates;
     if (!next.directorInstructions) delete next.directorInstructions;
-    void Promise.resolve(onSaveSettings(next)).catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : String(err)),
-    );
+    void Promise.resolve(onSaveSettings(next)).catch((err: unknown) => setError(errorText(err)));
   };
 
   const saveEditing = () => {

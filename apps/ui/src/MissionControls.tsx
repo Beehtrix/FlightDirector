@@ -1,4 +1,4 @@
-import type { FlightInfo, MissionInfo } from '@fd/shared';
+import { errorText, type FlightInfo, type MissionInfo } from '@fd/shared';
 import { useContext, useRef, useState } from 'react';
 import { MissionContext } from './boardContext';
 import { InlineConfirm } from './InlineConfirm';
@@ -33,7 +33,7 @@ export function MissionControls({
     try {
       await work();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

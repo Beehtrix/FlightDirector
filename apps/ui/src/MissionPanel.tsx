@@ -1,4 +1,10 @@
-import type { FlightInfo, MissionLogEntry, MissionPlan, PermissionAnswer } from '@fd/shared';
+import {
+  errorText,
+  type FlightInfo,
+  type MissionLogEntry,
+  type MissionPlan,
+  type PermissionAnswer,
+} from '@fd/shared';
 import { memo, useEffect, useState } from 'react';
 import {
   crewRows,
@@ -106,9 +112,7 @@ export function MissionPanel({
   useEffect(() => {
     actions
       .loadLog(missionId)
-      .catch((err: unknown) =>
-        setError(`The log could not be read: ${err instanceof Error ? err.message : String(err)}`),
-      );
+      .catch((err: unknown) => setError(`The log could not be read: ${errorText(err)}`));
   }, [actions, missionId]);
 
   // Until the daemon's list arrives, a restored tab cannot tell a gone mission from one not sent yet.

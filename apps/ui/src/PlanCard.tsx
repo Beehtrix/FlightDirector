@@ -1,4 +1,4 @@
-import type { MissionInfo, MissionPlan } from '@fd/shared';
+import { errorText, type MissionInfo, type MissionPlan } from '@fd/shared';
 import { useState } from 'react';
 
 /**
@@ -29,7 +29,7 @@ export function PlanCard({
     try {
       await work();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

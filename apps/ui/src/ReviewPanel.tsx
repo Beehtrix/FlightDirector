@@ -1,4 +1,4 @@
-import type { DiffSpec, GitSummary } from '@fd/shared';
+import { type DiffSpec, errorText, type GitSummary } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import DiffPanel from './DiffPanel';
 import { type GitApi, KIND_LETTER } from './GitPanel';
@@ -81,7 +81,7 @@ export default function ReviewPanel({
         setSummary(s);
         setError(null);
       },
-      (err: unknown) => !cancelled && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => !cancelled && setError(errorText(err)),
     );
     return () => {
       cancelled = true;

@@ -1,4 +1,4 @@
-import type { FlightInfo, SavedLaunch } from '@fd/shared';
+import { errorText, type FlightInfo, type SavedLaunch } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { notStartedNote } from './launchForm';
@@ -84,7 +84,7 @@ export function SavedLaunches({
         setError(notStartedNote(started.length, failed));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(null);
     }

@@ -1,5 +1,6 @@
 import {
   type CreateMissionRequest,
+  errorText,
   FLIGHT_COLORS,
   type FlightInfo,
   type LaunchesState,
@@ -122,7 +123,7 @@ export function LaunchDialog({
         setSaved(state);
         setLoaded(true);
       },
-      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => setError(errorText(err)),
     );
     // Recent folders are a shortcut; without them, Add folders... still works.
     launches.recent().then(
@@ -172,7 +173,7 @@ export function LaunchDialog({
     try {
       addPaths(await launches.pickFolders());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 
@@ -248,7 +249,7 @@ export function LaunchDialog({
       const picked = await launches.pickFolders();
       setAddDirs((dirs) => [...dirs, ...picked.filter((p) => !dirs.includes(p))]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 
@@ -282,7 +283,7 @@ export function LaunchDialog({
       );
       setError(notStartedNote(started.length, failed));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -343,7 +344,7 @@ export function LaunchDialog({
       keptText.current = promptTexts(rows);
       setNote(`Saved "${parsed.data.name}".`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 
@@ -355,7 +356,7 @@ export function LaunchDialog({
       setSaved(next);
       load('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 

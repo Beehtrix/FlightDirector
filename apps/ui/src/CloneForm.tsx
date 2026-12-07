@@ -1,5 +1,6 @@
 import {
   type CloneStatus,
+  errorText,
   type GitHubRepo,
   parentFolder,
   repoNameFromUrl,
@@ -71,7 +72,7 @@ export function CloneForm({
         else if (now.state === 'failed') setError(now.error ?? 'The clone failed.');
         if (now.state === 'cloning') setTimeout(tick, POLL_MS);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorText(err));
       }
     };
     void tick();
@@ -101,7 +102,7 @@ export function CloneForm({
     try {
       setJob(await launches.clone({ url: url.trim(), parent, folder }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setAsking(false);
     }

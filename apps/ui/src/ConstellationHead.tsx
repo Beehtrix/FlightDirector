@@ -1,5 +1,6 @@
 import {
   type ConstellationRef,
+  errorText,
   type FlightInfo,
   landingBranch,
   type MissionInfo,
@@ -107,11 +108,7 @@ export function ConstellationHead({
     if (!yes || !mission) return;
     missionActions
       ?.abandon(mission.id)
-      .catch((err: unknown) =>
-        onError(
-          `Could not abandon the mission: ${err instanceof Error ? err.message : String(err)}`,
-        ),
-      );
+      .catch((err: unknown) => onError(`Could not abandon the mission: ${errorText(err)}`));
   };
   const asking = abandoning && mission && !missionOver(mission) ? mission : null;
   return (

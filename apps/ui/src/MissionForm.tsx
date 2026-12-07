@@ -1,6 +1,7 @@
 import {
   type CreateMissionRequest,
   DEFAULT_MEMBER_CAP,
+  errorText,
   type FlightInfo,
   MAX_MEMBER_CAP,
   type MissionTemplate,
@@ -141,7 +142,7 @@ export function MissionForm({
       );
       setTemplateName(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
   const goalIsTemplate = templates.some((t) => t.goal.trim() === f.goal.trim());
@@ -157,7 +158,7 @@ export function MissionForm({
       const [picked] = await launches.pickFolders();
       if (picked) set({ repo: picked });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 
@@ -183,7 +184,7 @@ export function MissionForm({
       const { director } = await launches.startMission(body);
       onStarted(director);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -202,7 +203,7 @@ export function MissionForm({
       kept.current = [...kept.current, ...missionTexts(f)];
       setNote(saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 

@@ -11,6 +11,7 @@ import {
   type DiffSpec,
   DirListing,
   ErrorResponse,
+  errorText,
   FileChangeList,
   FileNames,
   FileRead,
@@ -235,7 +236,7 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
         } catch (err) {
           result.failed.push({
             name: t.name,
-            error: err instanceof Error ? err.message : String(err),
+            error: errorText(err),
           });
         }
       }

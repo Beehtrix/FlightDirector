@@ -1,4 +1,10 @@
-import type { ChangeKind, DirEntry, DirListing, FileNames } from '@fd/shared';
+import {
+  type ChangeKind,
+  type DirEntry,
+  type DirListing,
+  errorText,
+  type FileNames,
+} from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { rankPaths } from './fuzzy';
 import type { GitApi } from './GitPanel';
@@ -56,7 +62,7 @@ export function FilesPanel({
       try {
         loaded = await git.listDir(id, path);
       } catch (err) {
-        loaded = { error: err instanceof Error ? err.message : String(err) };
+        loaded = { error: errorText(err) };
       }
       if (shown.current !== id || !isLatest()) return;
       setDirs((m) => new Map(m).set(path, loaded));
@@ -81,8 +87,7 @@ export function FilesPanel({
     let current = true;
     git.fileNames(flightId).then(
       (loaded) => current && setNames(loaded),
-      (err: unknown) =>
-        current && setNames({ error: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => current && setNames({ error: errorText(err) }),
     );
     return () => {
       current = false;

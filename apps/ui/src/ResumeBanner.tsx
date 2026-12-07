@@ -1,3 +1,4 @@
+import { errorText } from '@fd/shared';
 import { type CSSProperties, useState } from 'react';
 import { flightLabel, pathTail } from './layout';
 import { useBoard } from './store';
@@ -28,7 +29,7 @@ export function ResumeBanner({
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

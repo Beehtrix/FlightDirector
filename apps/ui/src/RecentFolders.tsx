@@ -1,4 +1,4 @@
-import type { FlightInfo, RecentFolder } from '@fd/shared';
+import { errorText, type FlightInfo, type RecentFolder } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { flightTitle } from './layout';
@@ -57,7 +57,7 @@ export function RecentFolders({
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(null);
     }

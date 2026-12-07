@@ -1,4 +1,4 @@
-import type { PermissionAnswer, PermissionCard } from '@fd/shared';
+import { errorText, type PermissionAnswer, type PermissionCard } from '@fd/shared';
 import { useState } from 'react';
 
 /**
@@ -55,7 +55,7 @@ function PermissionItem({
     try {
       await onAnswer(answer);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
       setBusy(false);
     }
   };

@@ -1,4 +1,4 @@
-import type { DaemonConnection } from '@fd/shared';
+import { type DaemonConnection, errorText } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { unseen } from './attention';
 import { DaemonClient } from './client';
@@ -39,7 +39,7 @@ export function Popout({ flightId }: { flightId: string }) {
           (err: unknown) => console.error('could not load settings:', err),
         );
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => setError(errorText(err)));
     return () => c?.close();
   }, []);
 

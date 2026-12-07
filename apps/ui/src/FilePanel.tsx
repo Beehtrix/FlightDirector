@@ -1,4 +1,4 @@
-import type { FileText } from '@fd/shared';
+import { errorText, type FileText } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentFontSize, EDITOR_FONT, useEditorFontSize } from './editorFont';
 import { type Base, onDiskRead, readFailurePlace, saveHash } from './editorSync';
@@ -152,7 +152,7 @@ export default function FilePanel({
       },
       (err: unknown) => {
         if (cancelled) return;
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorText(err);
         if (readFailurePlace(base.current) === 'bar') setStatus(`${READ_FAILED}: ${message}`);
         else setNote(message);
       },
@@ -193,7 +193,7 @@ export default function FilePanel({
         setStatus('Saved');
         setTimeout(() => setStatus((s) => (s === 'Saved' ? null : s)), 1500);
       } catch (err) {
-        setStatus(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+        setStatus(`Could not save: ${errorText(err)}`);
       } finally {
         savingNow.current = false;
         setSaving(false);
@@ -213,7 +213,7 @@ export default function FilePanel({
       if ('text' in file) showFromDisk(file.text, file.hash ?? '', file.notUtf8);
       else if (!('unchanged' in file)) setStatus(`Could not reload. ${why(file) ?? ''}`.trim());
     } catch (err) {
-      setStatus(`Could not reload: ${err instanceof Error ? err.message : String(err)}`);
+      setStatus(`Could not reload: ${errorText(err)}`);
     }
   }, [git, params.flightId, params.path, showFromDisk]);
 

@@ -1,6 +1,7 @@
 import {
   constellationOverlaps,
   type DiffSpec,
+  errorText,
   type FlightInfo,
   type GitPanelState,
   HOTKEY_LABELS,
@@ -437,7 +438,7 @@ export function Board({
       const flight = await addFlight();
       if (flight) onFlightStarted(flight);
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : String(err));
+      setAddError(errorText(err));
     }
   };
 
@@ -519,7 +520,7 @@ export function Board({
 
   // What a row's action could not do is said at the foot of the flight list, until dismissed.
   const failed = (what: string) => (err: unknown) =>
-    setListError(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
+    setListError(`Could not ${what}: ${errorText(err)}`);
 
   // The row has asked already (FlightRow, #207); only uncommitted changes ask again, in a dialog.
   const onRemoveWorktree = (flight: FlightInfo) => {
@@ -575,9 +576,7 @@ export function Board({
       waiting.ids.map((id) =>
         actions.close(id).catch((err: unknown) => {
           useBoard.setState((s) => closeFailed(s, id));
-          setListError(
-            `Could not close a flight: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          setListError(`Could not close a flight: ${errorText(err)}`);
         }),
       ),
     );

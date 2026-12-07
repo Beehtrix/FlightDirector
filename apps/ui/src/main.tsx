@@ -2,6 +2,7 @@ import '@xterm/xterm/css/xterm.css';
 import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
 import {
+  errorText,
   type FlightInfo,
   GLOBAL_ACTIONS,
   HotkeyAction,
@@ -117,9 +118,7 @@ function App() {
               useBoard.setState({ settings: acceptedSettings });
               void applyGlobal(acceptedSettings);
             }
-            throw new Error(
-              `Could not save the settings: ${err instanceof Error ? err.message : String(err)}`,
-            );
+            throw new Error(`Could not save the settings: ${errorText(err)}`);
           },
         );
       };
@@ -210,7 +209,7 @@ function App() {
       });
     })().catch((err: unknown) => {
       if (!cancelled) {
-        setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+        setState({ kind: 'error', message: errorText(err) });
       }
     });
     return () => {

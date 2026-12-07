@@ -2,6 +2,7 @@ import {
   bindingFromEvent,
   bindingProblem,
   DEFAULT_HOTKEYS,
+  errorText,
   GLOBAL_ACTIONS,
   HOTKEY_LABELS,
   HotkeyAction,
@@ -32,7 +33,7 @@ export function HotkeysDialog({
     if (binding === null || binding === DEFAULT_HOTKEYS[action]) delete next[action];
     else next[action] = binding;
     saveSettings({ ...settings, hotkeys: next }).catch((err: unknown) =>
-      setProblem(err instanceof Error ? err.message : String(err)),
+      setProblem(errorText(err)),
     );
   };
 

@@ -1,4 +1,4 @@
-import type { DiffResponse, DiffSpec, FileText } from '@fd/shared';
+import { type DiffResponse, type DiffSpec, errorText, type FileText } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import { currentFontSize, EDITOR_FONT, useEditorFontSize } from './editorFont';
 import type { GitApi } from './GitPanel';
@@ -61,7 +61,7 @@ export default function DiffPanel({
         setDiff(d);
         setError(null);
       },
-      (err: unknown) => !cancelled && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => !cancelled && setError(errorText(err)),
     );
     return () => {
       cancelled = true;

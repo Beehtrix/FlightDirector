@@ -1,4 +1,11 @@
-import type { ChangeKind, DiffSpec, FileChange, GitSummary, PrInfo } from '@fd/shared';
+import {
+  type ChangeKind,
+  type DiffSpec,
+  errorText,
+  type FileChange,
+  type GitSummary,
+  type PrInfo,
+} from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { useLiveTick } from './liveTick';
 import { useBoard } from './store';
@@ -68,9 +75,7 @@ export function GitPanel({
     let cancelled = false;
     git.summary(flightId).then(
       (summary) => !cancelled && setLoad({ kind: 'ready', summary }),
-      (err: unknown) =>
-        !cancelled &&
-        setLoad({ kind: 'error', message: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => !cancelled && setLoad({ kind: 'error', message: errorText(err) }),
     );
     return () => {
       cancelled = true;
@@ -339,7 +344,7 @@ function CommitRow({
     try {
       setFiles(await git.commitFiles(flightId, commit.sha));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
   // A list that failed to load is asked for again the next time the row opens.

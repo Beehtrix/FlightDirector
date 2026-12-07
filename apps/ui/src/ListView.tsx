@@ -1,5 +1,6 @@
 import {
   constellationOverlaps,
+  errorText,
   type FlightInfo,
   type Overlap,
   type PromptFlightsResponse,
@@ -68,7 +69,7 @@ export function PromptBox({
       setReport(promptReport(result, useBoard.getState().flights));
       if (result.sent.length > 0) setPrompt('');
     } catch (err) {
-      setReport(`Could not send the prompt: ${err instanceof Error ? err.message : String(err)}`);
+      setReport(`Could not send the prompt: ${errorText(err)}`);
     } finally {
       setBusy(false);
     }
