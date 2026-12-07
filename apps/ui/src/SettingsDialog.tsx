@@ -18,6 +18,7 @@ import markUrl from '../../../docs/brand/mark.svg';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { SUPPORT_URL } from './HelpDialog';
+import { HotkeysEditor } from './HotkeysEditor';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
@@ -43,18 +44,19 @@ const SETTINGS_SECTIONS = [
   { id: 'about', label: 'About' },
 ] as const;
 
-type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
+export type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
 
 export function SettingsDialog({
   launches,
   onClose,
-  onHotkeys,
   onHelp,
   onSaveSettings,
+  initialPage = 'notifications',
 }: {
   launches: LaunchApi;
   onClose: () => void;
-  onHotkeys: () => void;
+  /** The page shown first: Hotkeys for the palette's Change hotkeys. */
+  initialPage?: SettingsPage;
   /** Open the guide to the whole app (HelpDialog). */
   onHelp: () => void;
   onSaveSettings: (settings: Settings) => Promise<void>;
@@ -92,7 +94,7 @@ export function SettingsDialog({
   };
   const [busy, setBusy] = useState(false);
   // Each section is a page of its own, picked from the list on the left.
-  const [page, setPage] = useState<SettingsPage>('notifications');
+  const [page, setPage] = useState<SettingsPage>(initialPage);
   const [message, setMessage] = useState<string | null>(null);
   // Mission defaults (docs/SPEC.md, Flight Director): typed fields save when they lose focus.
   const defaults: MissionDefaults = settings.missionDefaults ?? {};
@@ -267,11 +269,7 @@ export function SettingsDialog({
 
             <section id="settings-hotkeys" role="tabpanel" hidden={page !== 'hotkeys'}>
               <h3>Hotkeys</h3>
-              <div className="row">
-                <button type="button" onClick={onHotkeys}>
-                  Change hotkeys
-                </button>
-              </div>
+              <HotkeysEditor saveSettings={onSaveSettings} />
             </section>
 
             <section id="settings-worktrees" role="tabpanel" hidden={page !== 'worktrees'}>

@@ -2359,16 +2359,13 @@ body,
   text-decoration: underline;
 }
 
-.hotkeys {
-  width: min(640px, 92vw);
-  max-height: 80vh;
-  overflow-y: auto;
-  background: var(--surface-1);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
-  /* Focused on open so Esc closes it; the box itself needs no ring. */
-  outline: none;
+/* The hotkeys table, as Settings' Hotkeys page (#282). */
+.hotkeys td:first-child {
+  padding-left: 0;
+}
+
+.hotkeys td:last-child {
+  padding-right: 0;
 }
 
 .hotkeys-head {

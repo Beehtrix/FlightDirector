@@ -91,7 +91,6 @@ import {
 import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
-import { HotkeysDialog } from './HotkeysDialog';
 import { InlineConfirm } from './InlineConfirm';
 import { LaunchDialog } from './LaunchDialog';
 import { LayoutPicker } from './LayoutPicker';
@@ -121,7 +120,7 @@ import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, revealFlight } from './reveal';
 import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
-import { SettingsDialog } from './SettingsDialog';
+import { SettingsDialog, type SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
 import { SIDE_PANEL_DEFAULT, SidePanel, useWindowWidth } from './SidePanel';
@@ -239,8 +238,8 @@ export function Board({
   const [sidebarDrag, setSidebarDrag] = useState<number | null>(null);
 
   const [api, setApi] = useState<DockviewApi | null>(null);
-  const [hotkeysOpen, setHotkeysOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Settings, open on a page (the palette's Change hotkeys opens it on Hotkeys), or closed.
+  const [settingsOpen, setSettingsOpen] = useState<SettingsPage | null>(null);
   // The guide, and the topic it opens at.
   const [help, setHelp] = useState<{ topic?: HelpTopic } | null>(null);
   const helpKey = useBoard((s) => resolveHotkeys(s.settings).help);
@@ -413,10 +412,7 @@ export function Board({
     preset4: () => preset(4),
     preset8: () => preset(8),
   };
-  useInAppHotkeys(
-    appActions,
-    launchOpen || settingsOpen || hotkeysOpen || switcherOpen || help !== null,
-  );
+  useInAppHotkeys(appActions, launchOpen || settingsOpen !== null || switcherOpen || help !== null);
 
   const onOpenDiff = useCallback(
     (flightId: string, spec: DiffSpec, title: string) => {
@@ -738,8 +734,8 @@ export function Board({
       const run = appActions[id];
       return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
     }),
-    { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen(true) },
-    { id: 'app:hotkeys', label: 'Change hotkeys', run: () => setHotkeysOpen(true) },
+    { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen('notifications') },
+    { id: 'app:hotkeys', label: 'Change hotkeys', run: () => setSettingsOpen('hotkeys') },
     ...(finishedFlights.length > 0
       ? [
           {
@@ -1238,7 +1234,7 @@ export function Board({
                       type="button"
                       className="sidebar-link"
                       title="Notifications, font size, hotkeys, worktrees, missions, updates, logs, and about"
-                      onClick={() => setSettingsOpen(true)}
+                      onClick={() => setSettingsOpen('notifications')}
                     >
                       Settings
                     </button>
@@ -1248,7 +1244,7 @@ export function Board({
                         type="button"
                         className="sidebar-link update-link"
                         title={`Version ${update.available.version} is built. Open Settings to restart into it.`}
-                        onClick={() => setSettingsOpen(true)}
+                        onClick={() => setSettingsOpen('notifications')}
                       >
                         Update ready
                       </button>
@@ -1414,25 +1410,19 @@ export function Board({
                   }}
                 />
               )}
-              {settingsOpen && (
+              {settingsOpen !== null && (
                 <SettingsDialog
                   launches={launches}
+                  initialPage={settingsOpen}
                   onSaveSettings={saveSettings}
-                  onClose={() => setSettingsOpen(false)}
-                  onHotkeys={() => {
-                    setSettingsOpen(false);
-                    setHotkeysOpen(true);
-                  }}
+                  onClose={() => setSettingsOpen(null)}
                   onHelp={() => {
-                    setSettingsOpen(false);
+                    setSettingsOpen(null);
                     setHelp({});
                   }}
                 />
               )}
               {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
-              {hotkeysOpen && (
-                <HotkeysDialog saveSettings={saveSettings} onClose={() => setHotkeysOpen(false)} />
-              )}
               {switcherOpen && (
                 <Switcher
                   commands={commands}
