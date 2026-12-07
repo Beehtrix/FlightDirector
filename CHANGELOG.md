@@ -13,6 +13,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - Two missions started at the same moment with the same name no longer share branches and a worktree.
 - The Files view of a flight whose worktree was removed now says so, instead of erroring or listing and saving into a later launch's worktree at the same path.
 - Quitting while a flight is exiting no longer leaves other flights running or loses the last saves of layouts, settings, and missions.
+- The clone form no longer fills in `C:` as the folder when the newest recent folder sits at the top of a drive; it fills in the drive root, `C:\`.
 - A double click on **Clone**, or a second clone into the same folder, can no longer make the failed one delete the folder the first is cloning into.
 
 ## 1.7.7 (2026-12-06)

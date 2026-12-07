@@ -39,6 +39,24 @@ export function repoNameFromUrl(url: string): string {
   return last.replace(/\.git$/i, '');
 }
 
+/**
+ * The folder above `folder`, where a recent folder's siblings go, without node:path (the renderer
+ * has none). A top-level folder's parent is its drive root (`C:\work` gives `C:\`), and a root
+ * is its own parent: a drive (`D:\`), a share (`\\server\share`), or `/`.
+ */
+export function parentFolder(folder: string): string {
+  const sep = folder.includes('\\') ? '\\' : '/';
+  const unc = /^([\\/]{2}[^\\/]+[\\/][^\\/]+)(.*)$/.exec(folder);
+  const drive = /^([A-Za-z]:)(.*)$/.exec(folder);
+  const posix = /^()(\/.*)$/.exec(folder);
+  const match = unc ?? drive ?? posix;
+  if (!match) return folder;
+  const parts = (match[2] ?? '').split(/[\\/]+/).filter(Boolean);
+  parts.pop();
+  if (unc) return [match[1], ...parts].join(sep);
+  return `${match[1]}${sep}${parts.join(sep)}`;
+}
+
 /** Windows' reserved device names, refused as a folder name. */
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
 

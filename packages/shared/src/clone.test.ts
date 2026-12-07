@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CloneRequest, repoNameFromUrl, validCloneUrl, validFolderName } from './clone.js';
+import {
+  CloneRequest,
+  parentFolder,
+  repoNameFromUrl,
+  validCloneUrl,
+  validFolderName,
+} from './clone.js';
 
 describe('validCloneUrl (#102)', () => {
   it('takes https, ssh://, and scp-like ssh addresses', () => {
@@ -68,5 +74,27 @@ describe('CloneRequest', () => {
     const ok = { url: 'https://github.com/a/b.git', parent: 'D:\\code', folder: 'b' };
     expect(CloneRequest.safeParse(ok).success).toBe(true);
     expect(CloneRequest.safeParse({ ...ok, parent: 'code' }).success).toBe(false);
+  });
+});
+
+describe('parentFolder (#316)', () => {
+  it('gives the folder above, and a root for a top-level folder', () => {
+    expect(parentFolder('D:\\My Repos\\app')).toBe('D:\\My Repos');
+    expect(parentFolder('D:\\My Repos\\app\\')).toBe('D:\\My Repos');
+    expect(parentFolder('C:\\work')).toBe('C:\\');
+    expect(parentFolder('D:\\')).toBe('D:\\');
+    expect(parentFolder('C:/work/app')).toBe('C:/work');
+    expect(parentFolder('C:/work')).toBe('C:/');
+    expect(parentFolder('\\\\server\\share\\repos\\app')).toBe('\\\\server\\share\\repos');
+    expect(parentFolder('\\\\server\\share\\app')).toBe('\\\\server\\share');
+    expect(parentFolder('\\\\server\\share')).toBe('\\\\server\\share');
+    expect(parentFolder('/home/me/app')).toBe('/home/me');
+    expect(parentFolder('/work')).toBe('/');
+  });
+
+  it('always gives a folder the daemon takes as absolute', () => {
+    for (const folder of ['C:\\work', 'D:\\', 'C:/work', '/work']) {
+      expect(CloneRequest.shape.parent.safeParse(parentFolder(folder)).success).toBe(true);
+    }
   });
 });

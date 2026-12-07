@@ -1,6 +1,7 @@
 import {
   type CloneStatus,
   type GitHubRepo,
+  parentFolder,
   repoNameFromUrl,
   validCloneUrl,
   validFolderName,
@@ -8,11 +9,6 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchApi } from './daemon';
 import { fuzzyScore } from './fuzzy';
-
-/** The folder above `folder`: where a recent folder's siblings go. Not node:path (renderer). */
-function parentOf(folder: string): string {
-  return folder.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || folder;
-}
 
 /** How often the form asks the daemon how far a clone has got. */
 const POLL_MS = 400;
@@ -38,7 +34,7 @@ export function CloneForm({
   const [url, setUrl] = useState('');
   const [folder, setFolder] = useState('');
   const [folderEdited, setFolderEdited] = useState(false);
-  const [parent, setParent] = useState(recent[0] ? parentOf(recent[0]) : '');
+  const [parent, setParent] = useState(recent[0] ? parentFolder(recent[0]) : '');
   const [repos, setRepos] = useState<GitHubRepo[] | null>(null);
   const [reposNote, setReposNote] = useState<string | null>(null);
   const [query, setQuery] = useState('');
