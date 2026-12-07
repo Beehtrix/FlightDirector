@@ -1238,7 +1238,7 @@ export function Board({
                     <button
                       type="button"
                       className="sidebar-link"
-                      title="Updates, notifications, font size, worktrees, mission defaults, logs, and hotkeys"
+                      title="Notifications, font size, hotkeys, worktrees, missions, updates, logs, and about"
                       onClick={() => setSettingsOpen(true)}
                     >
                       Settings

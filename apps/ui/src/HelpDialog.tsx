@@ -168,62 +168,50 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               </Topic>
 
               <Topic id="missions" title="Missions: a Flight Director and its crew">
-                <ul>
-                  <li>
-                    Click <strong>Mission</strong> beside <strong>Launch</strong> (or press{' '}
-                    <code>{hotkeys.mission}</code>; it is also a switch in Launch), choose a repo,
-                    and say what you want done. That starts the <strong>Flight Director</strong>:
-                    one flight you talk to, which reads the repo and plans a crew of members, one or
-                    several, each with a task and the files it owns.
-                  </li>
-                  <li>
-                    Nothing starts until you approve its plan. The mission view opens with it when
-                    it is ready (<strong>Review plan</strong> under the mission opens it too):{' '}
-                    <strong>Approve</strong>, or <strong>Change...</strong> to tell it what to do
-                    differently. Then it starts each member in its own worktree on its own branch. A
-                    new worktree has nothing installed, so a member often spends its first minutes
-                    installing: the mission view's crew shows it as <strong>setting up</strong>{' '}
-                    until its first edit.
-                  </li>
-                  <li>
-                    Members cannot edit each other's files: such an edit is refused and the member
-                    is told to ask the Director. When a member needs a permission, a card under the
-                    mission (and the member's own tile) asks you; only you can allow or deny it.{' '}
-                    <strong>Allow like this</strong> also allows plain commands of the same kind for
-                    the rest of the mission (the card says which); one with a pipe, a chain, or a
-                    redirect always asks, and so does an edit outside the flight's own worktree.
-                  </li>
-                  <li>
-                    The Director merges each member's work into its own branch, runs the tests, and
-                    lands the result on your base branch (fast-forward only; nothing is pushed). If
-                    your checkout of that branch has uncommitted changes, it waits and tells you.
-                    Then it removes the crew's worktrees and branches. The Director stays so you can
-                    ask it about the work; stop or close it when you are done. If a Director ends
-                    before landing, the mission offers <strong>Resume the Director</strong> and{' '}
-                    <strong>Abandon mission...</strong> (nothing lands; unmerged work stays on its
-                    branch). The mission view and its log, opened from the mission's name in the
-                    sidebar, show every step; the list in the log's heading shows one kind of line.{' '}
-                    <strong>Mission history</strong> in the sidebar lists past missions, and opens
-                    one read-only once its flights are closed.
-                  </li>
-                  <li>
-                    Under <strong>Advanced</strong>: the base branch, permission mode and model, how
-                    many members at most, the test command, instructions for the Director, and{' '}
-                    <strong>Write the crew yourself</strong> to skip planning. Settings, Missions
-                    sets what new missions start with.
-                  </li>
-                  <li>
-                    The chips above the goal are <strong>templates</strong>: one click fills the
-                    goal, and you edit it from there. <strong>Save as template</strong> keeps a goal
-                    you wrote; Settings, Missions holds your templates and the instructions every
-                    Director gets. A new mission also starts from what your last mission in that
-                    repo used (mode, model, crew size, test command, instructions).
-                  </li>
-                  <li>
-                    <strong>Save mission</strong> keeps one you run often: it shows under{' '}
-                    <strong>Saved launches</strong> in the sidebar, one click to start again.
-                  </li>
-                </ul>
+                <h4>Start</h4>
+                <p>
+                  Click <strong>Mission</strong> at the top of the sidebar (or press{' '}
+                  <code>{hotkeys.mission}</code>; it is also a switch in Launch), choose a repo, and
+                  say what you want done. That starts the <strong>Flight Director</strong>: one
+                  flight you talk to, which reads the repo and plans a crew of members, each with a
+                  task and the files it owns.
+                </p>
+                <h4>Approve</h4>
+                <p>
+                  Nothing starts until you approve its plan. The mission view opens with it when it
+                  is ready (<strong>Review plan</strong> under the mission opens it too):{' '}
+                  <strong>Approve</strong>, or <strong>Change...</strong> to say what to do
+                  differently. Then each member starts in its own worktree on its own branch; the
+                  crew shows it as <strong>setting up</strong> while it installs, until its first
+                  edit.
+                </p>
+                <h4>While it runs</h4>
+                <p>
+                  Members cannot edit each other's files: such an edit is refused, and the member is
+                  told to ask the Director. A permission a member needs comes to you as a card under
+                  the mission; only you allow or deny it. <strong>Allow like this</strong> also
+                  allows plain commands of the same kind for the rest of the mission (the card says
+                  which).
+                </p>
+                <h4>Landing</h4>
+                <p>
+                  The Director merges the members' work, runs the tests, and lands it on your base
+                  branch: fast-forward only, never pushed, and it waits if your checkout has
+                  uncommitted changes. Then it removes the crew's worktrees and branches, and stays
+                  so you can ask it about the work. If it ends before landing, the mission offers{' '}
+                  <strong>Abandon mission...</strong> (nothing lands) and{' '}
+                  <strong>Resume the Director</strong>.
+                </p>
+                <h4>Advanced and templates</h4>
+                <p>
+                  <strong>Advanced</strong> sets the base branch, permission mode, model, crew size,
+                  test command, and instructions, or lets you{' '}
+                  <strong>Write the crew yourself</strong>. The chips above the goal are templates;{' '}
+                  <strong>Save as template</strong> keeps yours, and Settings, Missions holds them
+                  with the defaults and the instructions every Director gets.{' '}
+                  <strong>Save mission</strong> puts one under <strong>Saved launches</strong>, and{' '}
+                  <strong>Mission history</strong> opens past missions read-only.
+                </p>
               </Topic>
 
               <Topic id="rows" title="Each flight's row">
@@ -356,14 +344,36 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               </Topic>
 
               <Topic id="settings" title="Settings">
-                <p>
-                  Version and updates (<strong>Update ready</strong> appears in the sidebar when a
-                  new build is available), toasts for finished runs, font size, where launch
-                  worktrees go and which are still on disk, what new missions start with, the logs
-                  folder, and hotkeys. <strong>Copy diagnostics</strong> puts a short report for a
-                  bug report on the clipboard, with folder paths, names, and tokens removed, and{' '}
-                  <strong>Support page</strong> beside it opens where to send it.
-                </p>
+                <p>Pick a page from the list on the left:</p>
+                <ul>
+                  <li>
+                    <strong>Notifications</strong>: a toast for each finished run.
+                  </li>
+                  <li>
+                    <strong>Font size</strong>: the terminals' text.
+                  </li>
+                  <li>
+                    <strong>Hotkeys</strong>: change any of them.
+                  </li>
+                  <li>
+                    <strong>Worktrees</strong>: where launch worktrees go, and the ones on disk.
+                  </li>
+                  <li>
+                    <strong>Missions</strong>: what new missions start with, your goal templates,
+                    and instructions for every Director.
+                  </li>
+                  <li>
+                    <strong>Updates</strong>: the version, and updates from GitHub Releases.
+                  </li>
+                  <li>
+                    <strong>Logs</strong>: the logs folder, <strong>Copy diagnostics</strong> (a
+                    report for a bug, with paths, names, and tokens removed), and the support page.
+                  </li>
+                  <li>
+                    <strong>About</strong>: the licence, third-party notices, the changelog,
+                    support, and donations.
+                  </li>
+                </ul>
               </Topic>
 
               <Topic id="hotkeys" title="Hotkeys">
