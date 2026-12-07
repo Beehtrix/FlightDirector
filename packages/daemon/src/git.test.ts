@@ -2,7 +2,7 @@
 // the output of the installed git, not only hand-written samples.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -15,11 +15,38 @@ import {
   GitService,
   inside,
   MAX_LISTED_CHANGES,
+  noRepoCommands,
   RequestError,
   ROOT_REUSE_MS,
   type RunGit,
+  repoFilterDrivers,
 } from './git.js';
 import { runGitWrite } from './worktrees.js';
+
+describe('repo filter drivers', () => {
+  it("keeps only the repo's own drivers, once each", () => {
+    const listing = [
+      'global\tfilter.lfs.clean',
+      'global\tfilter.lfs.process',
+      'local\tfilter.x.clean',
+      'local\tfilter.x.smudge',
+      'worktree\tfilter.a.b.process',
+      'command\tfilter.c.clean',
+      '',
+    ].join('\n');
+    expect(repoFilterDrivers(listing)).toEqual(['x', 'a.b']);
+  });
+
+  it('turns each driver off after the hook overrides', () => {
+    const env = noRepoCommands(['x']);
+    expect(env.GIT_CONFIG_COUNT).toBe('6');
+    expect(env.GIT_CONFIG_KEY_0).toBe('core.fsmonitor');
+    expect(env.GIT_CONFIG_KEY_2).toBe('filter.x.clean');
+    expect(env.GIT_CONFIG_VALUE_2).toBe('');
+    expect(env.GIT_CONFIG_KEY_5).toBe('filter.x.required');
+    expect(env.GIT_CONFIG_VALUE_5).toBe('false');
+  });
+});
 
 describe('Coalescer', () => {
   it('runs once at a time per key; calls during a run share one next run', async () => {
@@ -128,6 +155,45 @@ describe('GitService', () => {
       await rm(marker);
       await svc.summary(dir);
       expect(existsSync(marker)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never runs a repo's own clean or smudge filter, for queries or worktree add", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd filter '));
+    const repo = path.join(dir, 'repo');
+    const clean = path.join(dir, 'clean.txt').replace(/\\/g, '/');
+    const smudge = path.join(dir, 'smudge.txt').replace(/\\/g, '/');
+    const run = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+        cwd: repo,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    try {
+      await mkdir(repo);
+      run('init', '-q', '-b', 'main');
+      await writeFile(path.join(repo, '.gitattributes'), '* filter=x\n');
+      await writeFile(path.join(repo, 'a.txt'), 'x\n');
+      run('add', '.');
+      run('commit', '-q', '-m', 'first');
+      run('config', 'filter.x.clean', `echo hit >> "${clean}"; cat`);
+      run('config', 'filter.x.smudge', `echo hit >> "${smudge}"; cat`);
+      run('config', 'filter.x.required', 'true');
+      await writeFile(path.join(repo, 'a.txt'), 'y\n');
+      // Plain git runs both, so the checks below mean something.
+      run('status', '--porcelain');
+      run('checkout', '--', 'a.txt');
+      expect(existsSync(clean) && existsSync(smudge)).toBe(true);
+      await rm(clean);
+      await rm(smudge);
+      await writeFile(path.join(repo, 'a.txt'), 'z\n');
+      await svc.summary(repo);
+      await runGitWrite(repo, ['worktree', 'add', '-q', '-b', 'wt', path.join(dir, 'wt')]);
+      expect(existsSync(clean)).toBe(false);
+      expect(existsSync(smudge)).toBe(false);
+      expect(existsSync(path.join(dir, 'wt', 'a.txt'))).toBe(true);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

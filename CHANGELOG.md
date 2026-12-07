@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- A clean, smudge, or process filter set in a repo's own git config no longer runs when FlightDirector reads the repo or adds a worktree, as its fsmonitor command and hooks already did not.
+
 ## 1.7.7 (2026-12-06)
 
 ### Added

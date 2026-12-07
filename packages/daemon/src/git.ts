@@ -29,15 +29,12 @@ export class RequestError extends Error {}
 export class GitError extends RequestError {}
 
 /**
- * A git runner: resolves with stdout, rejects on a non-zero exit or a timeout with a GitError
- * carrying git's own message. `env` is added to the daemon's environment on every run.
- */
-/**
  * Config set on every git run, above any repo's own: `git status` would otherwise run the command
  * a repo's core.fsmonitor names, before the user has trusted the folder in Claude, and the
  * daemon's few writes (worktree add and remove, a landing's merge, update-ref, and branch -d)
  * would run the repo's post-checkout, post-merge, and reference-transaction hooks. Hooks are
- * looked for under the null device, where there are none.
+ * looked for under the null device, where there are none. Filter drivers a repo's own config
+ * names are switched off on top of this, per repo (repoGitEnv).
  */
 export const NO_REPO_HOOKS: Record<string, string> = {
   GIT_CONFIG_COUNT: '2',
@@ -47,19 +44,103 @@ export const NO_REPO_HOOKS: Record<string, string> = {
   GIT_CONFIG_VALUE_1: devNull,
 };
 
+const FILTER_KEY = /^filter\.(.+)\.(?:clean|smudge|process)$/;
+/** The same keys as a POSIX extended regex, for `git config --get-regexp`. */
+const FILTER_KEY_ERE = '^filter\\..*\\.(clean|smudge|process)$';
+
+/**
+ * The filter drivers a repo's own config (local or worktree scope, includes followed) defines a
+ * clean, smudge, or process command for, from `git config --show-scope --name-only` output.
+ * Drivers from the user's own global or system config (Git LFS, say) are theirs and stay on.
+ */
+export function repoFilterDrivers(listing: string): string[] {
+  const drivers = new Set<string>();
+  for (const line of listing.split('\n')) {
+    const [scope, key] = line.trim().split('\t');
+    if ((scope !== 'local' && scope !== 'worktree') || !key) continue;
+    const match = FILTER_KEY.exec(key);
+    if (match?.[1]) drivers.add(match[1]);
+  }
+  return [...drivers];
+}
+
+/**
+ * NO_REPO_HOOKS plus, for each filter driver, an empty clean, smudge, and process command and
+ * required off, which git takes as no filter: `git status` would otherwise run a repo's clean
+ * command and `git worktree add` its smudge command, before the folder is trusted in Claude.
+ */
+export function noRepoCommands(drivers: string[]): Record<string, string> {
+  const env: Record<string, string> = { ...NO_REPO_HOOKS };
+  let n = Number(NO_REPO_HOOKS.GIT_CONFIG_COUNT);
+  for (const driver of drivers) {
+    for (const [field, value] of [
+      ['clean', ''],
+      ['smudge', ''],
+      ['process', ''],
+      ['required', 'false'],
+    ]) {
+      env[`GIT_CONFIG_KEY_${n}`] = `filter.${driver}.${field}`;
+      env[`GIT_CONFIG_VALUE_${n}`] = value as string;
+      n++;
+    }
+  }
+  env.GIT_CONFIG_COUNT = String(n);
+  return env;
+}
+
+/** How long a folder's filter drivers are reused: git runs every few seconds per watched repo. */
+const FILTER_REUSE_MS = 5000;
+const filterCache = new Map<string, { at: number; env: Promise<Record<string, string>> }>();
+
+/**
+ * The config overrides for git run in `cwd`: NO_REPO_HOOKS plus the repo's own filter drivers
+ * switched off. Listing them runs `git config`, which applies no filter and runs no hook. A folder
+ * git cannot read gets NO_REPO_HOOKS alone (the command itself will fail there).
+ */
+export function repoGitEnv(cwd: string): Promise<Record<string, string>> {
+  const now = Date.now();
+  const cached = filterCache.get(cwd);
+  if (cached && now - cached.at < FILTER_REUSE_MS) return cached.env;
+  for (const [key, entry] of filterCache) {
+    if (now - entry.at >= FILTER_REUSE_MS) filterCache.delete(key);
+  }
+  const env = new Promise<Record<string, string>>((resolve) => {
+    execFile(
+      'git',
+      ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', FILTER_KEY_ERE],
+      {
+        cwd,
+        env: { ...process.env, ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+        encoding: 'utf8',
+        timeout: 15_000,
+        windowsHide: true,
+      },
+      // Exit 1 is "no such keys": no drivers.
+      (err, stdout) => resolve(noRepoCommands(err ? [] : repoFilterDrivers(stdout))),
+    );
+  });
+  filterCache.set(cwd, { at: now, env });
+  return env;
+}
+
+/**
+ * A git runner: resolves with stdout, rejects on a non-zero exit or a timeout with a GitError
+ * carrying git's own message. `env` is added to the daemon's environment on every run.
+ */
 export function makeGitRunner(options: {
   timeout: number;
   maxBuffer: number;
   env: Record<string, string>;
 }): RunGit {
-  return (cwd, args) =>
-    new Promise((resolve, reject) => {
+  return async (cwd, args) => {
+    const overrides = await repoGitEnv(cwd);
+    return new Promise((resolve, reject) => {
       execFile(
         'git',
         args,
         {
           cwd,
-          env: { ...process.env, ...NO_REPO_HOOKS, ...options.env },
+          env: { ...process.env, ...overrides, ...options.env },
           encoding: 'utf8',
           maxBuffer: options.maxBuffer,
           timeout: options.timeout,
@@ -71,6 +152,7 @@ export function makeGitRunner(options: {
         },
       );
     });
+  };
 }
 
 /** Read-only queries. They never take the index lock, so the panel never blocks Claude's git. */
@@ -436,14 +518,15 @@ export type GitExec = (
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 /** Git with its exit code (for commands where a non-zero exit is an answer), repo hooks off. */
-export const execGit: GitExec = (cwd, args) =>
-  new Promise((resolve, reject) => {
+export const execGit: GitExec = async (cwd, args) => {
+  const overrides = await repoGitEnv(cwd);
+  return new Promise((resolve, reject) => {
     execFile(
       'git',
       args,
       {
         cwd,
-        env: { ...process.env, ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+        env: { ...process.env, ...overrides, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
         encoding: 'utf8',
         maxBuffer: 8 * 1024 * 1024,
         timeout: 30_000,
@@ -456,6 +539,7 @@ export const execGit: GitExec = (cwd, args) =>
       },
     );
   });
+};
 
 /** Full ref names from for-each-ref, as branch names: local ones first, then remote ones. */
 export function branchNames(refs: string): string[] {

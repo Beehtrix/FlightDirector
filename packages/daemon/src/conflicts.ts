@@ -9,7 +9,7 @@ import {
   type HookPayload,
   landingBranch,
 } from '@fd/shared';
-import { GitError, NO_REPO_HOOKS, type RunGit } from './git.js';
+import { GitError, type RunGit, repoGitEnv } from './git.js';
 
 /** The files a merge would conflict on: none means it merges cleanly. */
 export type MergeTree = (repo: string, a: string, b: string) => Promise<string[]>;
@@ -23,8 +23,9 @@ export function parseMergeTree(stdout: string): string[] {
 }
 
 /** Runs merge-tree for real. Exit 0 is a clean merge, 1 a conflict; anything else is an error. */
-export const runMergeTree: MergeTree = (repo, a, b) =>
-  new Promise((resolve, reject) => {
+export const runMergeTree: MergeTree = async (repo, a, b) => {
+  const overrides = await repoGitEnv(repo);
+  return new Promise((resolve, reject) => {
     execFile(
       'git',
       ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b],
@@ -32,7 +33,7 @@ export const runMergeTree: MergeTree = (repo, a, b) =>
         cwd: repo,
         env: {
           ...process.env,
-          ...NO_REPO_HOOKS,
+          ...overrides,
           GIT_OPTIONAL_LOCKS: '0',
           GIT_TERMINAL_PROMPT: '0',
           LC_ALL: 'C',
@@ -49,6 +50,7 @@ export const runMergeTree: MergeTree = (repo, a, b) =>
       },
     );
   });
+};
 
 /** Resolves a branch to its commit id, or null if it does not exist. */
 export type RevParse = (repo: string, ref: string) => Promise<string | null>;
