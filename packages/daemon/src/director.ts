@@ -422,6 +422,26 @@ async function startMember(
       `Could not make ${member.name}'s worktree: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  // The checkout can take minutes: the user may have abandoned the mission, or the Director landed
+  // it or proposed a new plan, meanwhile. Check again, with nothing awaited before the create.
+  const now = s.missions.get(mission.id);
+  const refusal = !now
+    ? 'This mission no longer exists.'
+    : missionEnded(now)
+      ? 'This mission is over.'
+      : !now.plan || !now.approved
+        ? 'The plan changed while the worktree was made and is not approved yet.'
+        : !now.plan.members.some((m) => sameName(m.name, member.name))
+          ? `${member.name} is no longer in the approved plan.`
+          : null;
+  if (refusal) {
+    if (made.created) {
+      await s.worktrees
+        .remove(made.worktree, false)
+        .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+    }
+    return error(`${member.name} was not started: ${refusal}`);
+  }
   // Branched from the Director's branch, which is also what its conflicts and branch changes
   // are measured against (the worktree's base).
   const worktree = made.worktree;

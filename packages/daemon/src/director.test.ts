@@ -246,6 +246,43 @@ describe('Director tools', () => {
     expect(t.created.length - before).toBe(2);
   });
 
+  it('does not start a member whose mission ended or was re-planned during its checkout', async () => {
+    const t = await setup('Slow Checkout', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const ensure = t.s.worktrees.ensure.bind(t.s.worktrees);
+    const remove = t.s.worktrees.remove.bind(t.s.worktrees);
+    const removed: string[] = [];
+    t.s.worktrees.remove = async (w, force) => {
+      removed.push(path.basename(w.path));
+      return remove(w, force);
+    };
+    let during: () => Promise<unknown> = async () => {};
+    t.s.worktrees.ensure = async (...args) => {
+      const made = await ensure(...args);
+      await during();
+      return made;
+    };
+    const before = t.created.length;
+
+    during = () =>
+      t.missions.update(t.mission.id, (r) => ({
+        ...r,
+        plan: { summary: '', members: [{ name: 'web', task: 'Form.', owns: ['web'] }] },
+      }));
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(
+      /no longer in the approved plan/,
+    );
+    during = () => t.missions.update(t.mission.id, (r) => ({ ...r, approved: false }));
+    expect((await t.call('start_member', { name: 'web' })).text).toMatch(/not approved/);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    during = () => t.missions.update(t.mission.id, (r) => ({ ...r, abandonedAt: Date.now() }));
+    expect((await t.call('start_member', { name: 'web' })).text).toMatch(/mission is over/);
+
+    expect(t.created.length).toBe(before);
+    expect(removed).toEqual(['slow-checkout-api', 'slow-checkout-web', 'slow-checkout-web']);
+  });
+
   it('refuses a plan whose members would share a branch or take the Director folder', async () => {
     const t = await setup('Names', 3);
     const two = (a: string, b: string) => ({
