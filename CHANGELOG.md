@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- The daemon no longer rebuilds and compares every kept mission on each tool call of any flight: only when a mission flight's status, name, or state changes.
 - A mission view with a long log no longer stalls the whole board on every flight update: the log is drawn again only when it changes, and much faster.
 - The check after each mission member's turn for files another member owns no longer walks every file of a new untracked folder, which in a large one could take until the check timed out; a new folder that holds or sits in another member's files is reported as one entry.
 - **Clear exited** and **Clear finished** sit under the flight list, outside the part that scrolls, so they are no longer cut in half at its end; the Undo line after a Close shows in their place instead of over them.

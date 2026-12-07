@@ -145,6 +145,21 @@ export function startedMembers(members: readonly FlightInfo[]): MissionInfo['sta
     .map((m) => ({ name: m.name ?? m.id, flightId: m.id }));
 }
 
+/**
+ * What of the flights a mission's MissionInfo is made from (missionFlights, missionPhase, and
+ * startedMembers read only these): the same key means the same missions, so a flight push that
+ * changes no mission flight's part of it (any flight's tool call, a flight in no mission) need
+ * not rebuild and compare every mission (#292).
+ */
+export function missionFlightsKey(flights: readonly FlightInfo[]): string {
+  return flights
+    .filter((f) => f.constellation)
+    .map((f) =>
+      [f.id, f.constellation?.id, f.role ?? '', live(f) ? 1 : 0, f.status, f.name ?? ''].join('\t'),
+    )
+    .join('\n');
+}
+
 /** A mission as the board shows it. */
 export function missionInfo(
   r: MissionRecord,

@@ -15,6 +15,7 @@ import {
   type MissionRecord,
   MissionService,
   missionEnded,
+  missionFlightsKey,
   missionInfo,
   missionPhase,
   missionRules,
@@ -67,6 +68,25 @@ const record = (over: Partial<MissionRecord> = {}): MissionRecord => ({
 });
 
 const plan = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: ['src/api'] }] };
+
+describe('missionFlightsKey (#292)', () => {
+  it('changes only with what the missions are made of', () => {
+    const director = flight('d', { role: 'director' });
+    const api = flight('api', { status: 'working' });
+    const solo = flight('solo', { constellation: undefined });
+    const key = missionFlightsKey([director, api, solo]);
+    // A flight in no mission, or a mission flight's other fields, leave it as it is.
+    expect(missionFlightsKey([director, api, { ...solo, status: 'working' }])).toBe(key);
+    expect(missionFlightsKey([director, { ...api, touched: ['a.ts'], notice: 'x' }, solo])).toBe(
+      key,
+    );
+    // Its status, exit, name, or a new member change it.
+    expect(missionFlightsKey([director, { ...api, status: 'done' }, solo])).not.toBe(key);
+    expect(missionFlightsKey([director, { ...api, exit: { exitCode: 0 } }, solo])).not.toBe(key);
+    expect(missionFlightsKey([director, { ...api, name: 'API 2' }, solo])).not.toBe(key);
+    expect(missionFlightsKey([director, api, flight('web'), solo])).not.toBe(key);
+  });
+});
 
 describe('missionPhase', () => {
   const director = flight('dir', { role: 'director', name: DIRECTOR_NAME });

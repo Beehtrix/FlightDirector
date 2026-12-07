@@ -57,7 +57,13 @@ import { type GitService, RequestError, type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionConflict, missionList, startMission } from './mission-start.js';
-import { MissionService, missionEnded, missionRules, repoMissionDefaults } from './missions.js';
+import {
+  MissionService,
+  missionEnded,
+  missionFlightsKey,
+  missionRules,
+  repoMissionDefaults,
+} from './missions.js';
 import { denyAnswer, RefusedEdits, refusedEdit } from './ownership.js';
 import { samePath } from './path-list.js';
 import { addRule, flightRoot, PermissionDesk, permissionSummary } from './permissions.js';
@@ -341,7 +347,15 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   missions.onLog((missionId, entry) =>
     registry.announce({ type: 'mission-log', missionId, entry }),
   );
-  registry.onChange(pushMissions);
+  // Flight pushes come with every tool call of any flight: rebuild the missions only when what
+  // they are made of changed.
+  let lastFlightsKey = '';
+  registry.onChange(() => {
+    const key = missionFlightsKey(registry.list());
+    if (key === lastFlightsKey) return;
+    lastFlightsKey = key;
+    pushMissions();
+  });
   services.permissions.onChange(pushMissions);
   // So do the cards of flights in no mission (a mission flight's come with its mission).
   let lastCards = '[]';
