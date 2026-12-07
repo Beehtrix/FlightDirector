@@ -5,6 +5,7 @@ import { flightEnv } from './flight-env.js';
 import type { SpawnPty } from './flights.js';
 import { boardMcpConfig, hookSettings } from './hook-settings.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
+import { AUTH_LOGIN_ARGS } from './sign-in.js';
 
 export interface ClaudeSpawnerOptions {
   /** The daemon's base URL, e.g. http://127.0.0.1:51234. Known once the server listens. */
@@ -37,7 +38,18 @@ export function createClaudeSpawner({
   }
   mkdirSync(hooksDir, { recursive: true });
 
-  return ({ flightId, cwd, args, cols, rows, hookToken, board }) => {
+  return ({ flightId, cwd, args, cols, rows, hookToken, board, signIn }) => {
+    // The sign-in flight runs Claude Code's own sign-in: no session, so no hooks, settings, or token.
+    if (signIn) {
+      const { file, args: loginArgs } = resolve([...AUTH_LOGIN_ARGS], cwd);
+      return spawn(file, loginArgs, {
+        name: 'xterm-256color',
+        cols,
+        rows,
+        cwd,
+        env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
+      });
+    }
     const base = daemonUrl();
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
     const mcpFile = path.join(hooksDir, `${flightId}.mcp.json`);

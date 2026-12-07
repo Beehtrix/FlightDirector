@@ -380,6 +380,8 @@ function useFlightActions(
   const run = (id: FlightActionId) => {
     if (asksFirst(id)) return setAsked(id);
     switch (id) {
+      case 'signIn':
+        return useBoard.getState().openSignIn();
       case 'resume':
         return onResume(flight);
       case 'restart':

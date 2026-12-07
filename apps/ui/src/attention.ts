@@ -1,4 +1,13 @@
-import type { FlightId, FlightInfo, HoustonState, MissionInfo } from '@fd/shared';
+import {
+  type FlightId,
+  type FlightInfo,
+  type HoustonState,
+  type MissionInfo,
+  SIGN_IN_UNKNOWN,
+  type SignInState,
+  signInLevel,
+  timeLeft,
+} from '@fd/shared';
 import { flightLabel } from './layout';
 
 /**
@@ -43,15 +52,19 @@ export function houstonState(
   toastDone = false,
   missions: readonly MissionInfo[] = [],
   now = Date.now(),
+  signIn: SignInState = SIGN_IN_UNKNOWN,
 ): HoustonState {
+  // The sign-in flight is not one of the user's: its end is no news.
+  const own = flights.filter((f) => !f.signIn);
+  const active = own.filter((f) => f.exit === null).length;
   return {
-    blocked: flights
+    blocked: own
       .filter((f) => f.status === 'needs-you' && !f.muted)
       .map((f) => ({ id: f.id, name: flightLabel(f), notice: f.notice })),
-    crashed: flights
+    crashed: own
       .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)
       .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),
-    done: flights
+    done: own
       .filter((f) => f.status === 'done' && !f.muted)
       .map((f) => ({
         id: f.id,
@@ -60,9 +73,37 @@ export function houstonState(
         ...(f.turnError ? { turnError: f.turnError } : {}),
       })),
     ...(toastDone ? { toastDone } : {}),
-    active: flights.filter((f) => f.exit === null).length,
+    active,
     missions: missionNews(missions, now),
+    signIn: signInNews(signIn, active, now),
   };
+}
+
+/**
+ * Houston's word on the sign-in (docs/SPEC.md, Signing in): once when it is about to end, and once
+ * when it has ended (or was never there) while flights run. Null otherwise.
+ */
+export function signInNews(
+  state: SignInState,
+  active: number,
+  now: number,
+): HoustonState['signIn'] {
+  const level = signInLevel(state, now);
+  if (level === 'soon' && state.expiresAt !== null) {
+    return {
+      key: `soon:${state.expiresAt}`,
+      title: "Claude Code's sign-in ends soon",
+      body: `It ends in ${timeLeft(state.expiresAt - now)}. Sign in again from the foot of the flight list so flights keep working.`,
+    };
+  }
+  if (level === 'now' && active > 0) {
+    return {
+      key: `now:${state.expiresAt ?? 'signed-out'}`,
+      title: 'Claude Code needs you to sign in',
+      body: 'Flights cannot start turns until you do. Click Sign in at the foot of the flight list.',
+    };
+  }
+  return null;
 }
 
 /** How long after landing a mission still gets its "landed" toast (so a restart does not repeat old ones). */

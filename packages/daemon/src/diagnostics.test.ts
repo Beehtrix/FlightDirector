@@ -8,6 +8,7 @@ import {
   parseToolVersion,
   privateDetails,
   redact,
+  signInLine,
 } from './diagnostics.js';
 
 const DAEMON_TOKEN = '9f3c'.repeat(16);
@@ -458,6 +459,14 @@ describe('diagnosticsReport', () => {
     ],
     uptimeMs: (2 * 60 + 5) * 60_000 + 999,
     details: DETAILS,
+    signIn: {
+      known: true,
+      loggedIn: true,
+      method: 'claude.ai',
+      provider: 'firstParty',
+      expiresAt: Date.UTC(2026, 11, 5, 12),
+    },
+    now: Date.UTC(2026, 11, 2, 12),
   };
 
   it('says the versions, programs, hooks, counts, and last errors, and nothing private', () => {
@@ -470,6 +479,7 @@ describe('diagnosticsReport', () => {
         'System: Windows 11 Pro 10.0.26100 x64, Node 22.14.0',
         'Programs: claude found, git 2.47.1.windows.1, curl found, gh not found',
         'Hooks: 4 running flights, 1 with no hook event yet',
+        'Claude Code sign-in: signed in (claude.ai, firstParty), ends in 3 days',
         'Flights: 5 (working 1, idle 3, exited 1)',
         'Missions: 2 (working 1, landed 1)',
         'Daemon: running for 2 h 5 min',
@@ -492,6 +502,7 @@ describe('diagnosticsReport', () => {
       missions: [],
       errors: [],
       uptimeMs: 30_000,
+      signIn: { ...facts.signIn, known: false },
     });
     expect(leaks(report), report).toEqual([]);
     expect(report.split('\n').slice(1, -1)).toEqual([
@@ -499,11 +510,27 @@ describe('diagnosticsReport', () => {
       'System: Windows 11 Pro 10.0.26100 x64, Node 22.14.0',
       'Programs: claude not found, git not found, curl not found, gh not found',
       'Hooks: 1 running flight, 0 with no hook event yet, SessionStart cannot arrive without curl',
+      'Claude Code sign-in: not known',
       'Flights: 1 (idle 1)',
       'Missions: 0',
       'Daemon: running for 0 min',
       'Last daemon errors: none since the daemon started',
     ]);
+  });
+});
+
+describe('signInLine', () => {
+  const NOW = Date.UTC(2026, 11, 2, 12);
+  const known = { known: true, loggedIn: true, method: null, provider: null, expiresAt: null };
+  it('says whether Claude Code is signed in, how, and for how long, and nothing more', () => {
+    expect(signInLine(known, NOW)).toBe('signed in');
+    expect(signInLine({ ...known, method: 'claude.ai' }, NOW)).toBe('signed in (claude.ai)');
+    expect(signInLine({ ...known, expiresAt: NOW - 1 }, NOW)).toBe('signed in, ended');
+    expect(signInLine({ ...known, expiresAt: NOW + 5 * 3_600_000 }, NOW)).toBe(
+      'signed in, ends in 5 h',
+    );
+    expect(signInLine({ ...known, loggedIn: false }, NOW)).toBe('not signed in');
+    expect(signInLine({ ...known, known: false }, NOW)).toBe('not known');
   });
 });
 

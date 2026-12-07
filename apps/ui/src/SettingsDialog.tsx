@@ -9,6 +9,7 @@ import {
   SECURITY_URL,
   type Settings,
   SPONSOR_URL,
+  signInText,
   TERMINAL_FONT_SIZE,
   terminalFontSize,
   UpdateStatus,
@@ -22,6 +23,7 @@ import { HotkeysEditor } from './HotkeysEditor';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
+import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 import { confirmRemoveWorktree } from './worktreeRemoval';
@@ -39,6 +41,7 @@ const SETTINGS_SECTIONS = [
   { id: 'hotkeys', label: 'Hotkeys' },
   { id: 'worktrees', label: 'Worktrees' },
   { id: 'missions', label: 'Missions' },
+  { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs' },
   { id: 'about', label: 'About' },
@@ -389,6 +392,11 @@ export function SettingsDialog({
               <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
+            <section id="settings-claude" role="tabpanel" hidden={page !== 'claude'}>
+              <h3>Claude Code</h3>
+              <SignInSettings onOpen={onClose} />
+            </section>
+
             <div className="settings-brand" hidden={page !== 'updates' && page !== 'about'}>
               <img src={markUrl} alt="" />
               <div>
@@ -562,6 +570,39 @@ export function AboutPage() {
           onClick={() => window.fd.openExternal(DONATE_URL)}
         >
           Buy Me a Coffee
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Claude Code's sign-in (docs/SPEC.md, Signing in): what Claude Code says about it, and Sign in,
+ * which runs Claude Code's own sign-in in a tile. FlightDirector never sees a token.
+ */
+function SignInSettings({ onOpen }: { onOpen: () => void }) {
+  const state = useBoard((s) => s.signIn);
+  const now = Date.now();
+  const status = !state.known
+    ? 'Not known: Claude Code was not found, or did not say.'
+    : `${signInText(state, now)}${state.method ? `, with ${state.method}` : ''}.`;
+  return (
+    <>
+      <p className="muted">
+        Flights use Claude Code's own sign-in. Sign in runs <code>claude auth login</code> in a
+        tile, so the browser step and any code are Claude Code's; FlightDirector never reads or
+        keeps a token.
+      </p>
+      <div className="row">
+        <span title={state.known ? signInTitle(state, now) : undefined}>{status}</span>
+        <button
+          type="button"
+          onClick={() => {
+            onOpen();
+            useBoard.getState().openSignIn();
+          }}
+        >
+          Sign in to Claude Code
         </button>
       </div>
     </>

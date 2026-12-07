@@ -110,6 +110,31 @@ describe('createClaudeSpawner', () => {
     expect(existsSync(mcpFile)).toBe(false);
   });
 
+  it('runs only claude auth login for the sign-in flight, with no settings or token (#335)', () => {
+    const fake = fakeSpawn();
+    const spawnClaude = createClaudeSpawner({
+      daemonUrl: () => URL,
+      hooksDir,
+      spawn: fake.spawn,
+      resolve: (args) => ({ file: 'claude.exe', args }),
+    });
+    spawnClaude({
+      flightId: 'f-3',
+      cwd: base,
+      args: ['--model', 'opus'],
+      cols: 80,
+      rows: 24,
+      hookToken: TOKEN,
+      signIn: true,
+    });
+    const [call] = fake.calls;
+    expect(call?.args).toEqual(['auth', 'login']);
+    expect(call?.env).toMatchObject({ NoDefaultCurrentDirectoryInExePath: '1' });
+    expect(call?.env).not.toHaveProperty('FD_TOKEN');
+    expect(call?.env).not.toHaveProperty('FD_FLIGHT_ID');
+    expect(existsSync(path.join(hooksDir, 'f-3.json'))).toBe(false);
+  });
+
   it('writes no settings file when claude is not found', () => {
     const fake = fakeSpawn();
     const spawnClaude = createClaudeSpawner({

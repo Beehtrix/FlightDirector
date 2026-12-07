@@ -215,3 +215,27 @@ describe('missionActionGroups', () => {
     ).toEqual([['open', 'collapse'], ['close']]);
   });
 });
+
+describe('Sign in on a flight (#335)', () => {
+  const at = { popped: false, inMission: false };
+
+  it('comes first, as a button, when its turn failed for want of a sign-in', () => {
+    const signedOut = flight({
+      status: 'done',
+      signedOut: true,
+      turnError: 'Claude Code is not signed in',
+    });
+    const groups = flightActionGroups(signedOut, at);
+    expect(groups[0]?.[0]?.id).toBe('signIn');
+    expect(directFlightActions(groups).map((a) => a.id)).toEqual(['signIn', 'stop']);
+  });
+
+  it('is not offered otherwise, nor on the sign-in flight itself', () => {
+    const ids = (f: FlightInfo) =>
+      flightActionGroups(f, at)
+        .flat()
+        .map((a) => a.id);
+    expect(ids(flight({ status: 'done' }))).not.toContain('signIn');
+    expect(ids(flight({ signIn: true, signedOut: true }))).not.toContain('signIn');
+  });
+});

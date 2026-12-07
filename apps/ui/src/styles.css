@@ -2506,6 +2506,50 @@ body,
   color: var(--blue);
 }
 
+/* Claude Code's sign-in, above the footer: quiet until it matters (docs/SPEC.md, Signing in). */
+.sign-in-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 14px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sign-in-status:hover,
+.sign-in-status:focus-visible {
+  color: var(--text-2);
+}
+
+.sign-in-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.sign-in-status.sign-in-soon {
+  color: var(--amber);
+}
+
+.sign-in-soon .sign-in-dot {
+  background: var(--amber);
+}
+
+/* Red is for "needs you": a sign-in needed now is one. */
+.sign-in-status.sign-in-now {
+  color: var(--red-text);
+}
+
+.sign-in-now .sign-in-dot {
+  background: var(--red);
+}
+
 /* The guide, at the far right of the footer. */
 .sidebar-help {
   width: 20px;

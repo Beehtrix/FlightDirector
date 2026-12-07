@@ -5,7 +5,13 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Diagnostics, type ServerMessage } from '@fd/shared';
+import {
+  Diagnostics,
+  FlightInfo,
+  type ServerMessage,
+  SIGN_IN_UNKNOWN,
+  type SignInState,
+} from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { ErrorLog } from './diagnostics.js';
@@ -19,6 +25,7 @@ import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog } from './resume.js';
 import { createDaemonServer, FIXED_ROUTE_METHODS, hookEventInHead } from './server.js';
+import { SignInWatch } from './sign-in.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const TOKEN = 't'.repeat(64);
@@ -118,11 +125,16 @@ function killablePty() {
 let ptys: ReturnType<typeof killablePty>[];
 
 let missions: MissionService;
+/** What `claude auth status` answers, and how often it was asked (#335). */
+let signInState: SignInState;
+let signInReads: number;
 /** What git reports in a member's worktree after its turn (the ownership check); nothing unless set. */
 let memberGit: RunGit;
 
 beforeEach(async () => {
   missions = new MissionService(null, null);
+  signInState = { ...SIGN_IN_UNKNOWN, known: true };
+  signInReads = 0;
   memberGit = async () => '';
   spawnedArgs = [];
   hookTokens = new Map();
@@ -160,6 +172,11 @@ beforeEach(async () => {
     missions,
     ownershipGit: (cwd, args) => memberGit(cwd, args),
     preflight: { missing: ['gh'] },
+    signIn: new SignInWatch(async () => {
+      signInReads++;
+      return signInState;
+    }),
+    signInFolder: dataDir,
     diagnostics: {
       appVersion: '1.5.3',
       errors: errorLog,
@@ -223,6 +240,55 @@ describe('layouts API', () => {
       expect(res.status, `${wrong} ${route}`).toBe(405);
       expect(res.headers.get('allow')).toBe(methods.join(', '));
     }
+  });
+});
+
+describe('sign-in API (#335)', () => {
+  it('serves the sign-in as last read', async () => {
+    expect(await (await call('GET', '/sign-in')).json()).toEqual(SIGN_IN_UNKNOWN);
+  });
+
+  it('opens one sign-in flight in the app folder, running nothing but the sign-in', async () => {
+    const first = await call('POST', '/sign-in');
+    expect(first.status).toBe(201);
+    const flight = FlightInfo.parse(await first.json());
+    expect(flight).toMatchObject({ signIn: true, cwd: dataDir, args: [] });
+    expect(spawnedArgs).toEqual([[]]);
+    // A second click shows the one already running.
+    const again = await call('POST', '/sign-in');
+    expect(again.status).toBe(200);
+    expect(FlightInfo.parse(await again.json()).id).toBe(flight.id);
+    expect(spawnedArgs).toHaveLength(1);
+    // The app's folder is not one of the user's.
+    expect(await (await call('GET', '/recent')).json()).toEqual([]);
+  });
+
+  it('reads the sign-in again when the sign-in flight ends', async () => {
+    const flight = FlightInfo.parse(await (await call('POST', '/sign-in')).json());
+    const reads = signInReads;
+    signInState = {
+      known: true,
+      loggedIn: true,
+      method: 'claude.ai',
+      provider: null,
+      expiresAt: null,
+    };
+    registry.stop(flight.id);
+    await vi.waitFor(() => expect(signInReads).toBe(reads + 1));
+    await vi.waitFor(async () =>
+      expect(await (await call('GET', '/sign-in')).json()).toMatchObject({ loggedIn: true }),
+    );
+  });
+
+  it('reads it again when a turn fails for want of a sign-in', async () => {
+    const { id } = FlightInfo.parse(
+      await (await call('POST', '/flights', { cwd: dataDir })).json(),
+    );
+    const reads = signInReads;
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'authentication_failed' });
+    await vi.waitFor(() => expect(signInReads).toBe(reads + 1));
+    registry.hook(id, { hook_event_name: 'PostToolUse' });
+    expect(signInReads).toBe(reads + 1);
   });
 });
 
@@ -1995,6 +2061,8 @@ describe('websocket', () => {
     expect(await socket.next()).toEqual({ type: 'missions', missions: [] });
     // So do the permission cards of flights in no mission.
     expect(await socket.next()).toEqual({ type: 'permissions', permissions: [] });
+    // And Claude Code's sign-in as last read (#335).
+    expect(await socket.next()).toEqual({ type: 'sign-in', state: SIGN_IN_UNKNOWN });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -2016,7 +2084,9 @@ describe('websocket', () => {
     };
     expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
     let msg = await socket.next();
-    while (['flights', 'missions', 'permissions'].includes(msg.type)) msg = await socket.next();
+    while (['flights', 'missions', 'permissions', 'sign-in'].includes(msg.type)) {
+      msg = await socket.next();
+    }
     expect(msg).toMatchObject({
       type: 'board-notes',
       constellationId: constellation.id,

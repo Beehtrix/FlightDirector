@@ -8,9 +8,11 @@ import type {
   MissionLogEntry,
   PermissionCard,
   Settings,
+  SignInState,
   ToolName,
   UpdateStatus,
 } from '@fd/shared';
+import { SIGN_IN_UNKNOWN } from '@fd/shared';
 import { create } from 'zustand';
 import type { DaemonError } from './daemonError';
 import type { CloseState } from './pendingClose';
@@ -66,6 +68,10 @@ interface BoardState extends CloseState {
   daemonError: DaemonError | null;
   /** Programs the daemon did not find when it started (its preflight); the empty board says so. */
   missingTools: ToolName[];
+  /** Claude Code's sign-in as the daemon last read it (docs/SPEC.md, Signing in). */
+  signIn: SignInState;
+  /** Open the sign-in flight in a tile (a new one, or the one running); the board sets it. */
+  openSignIn: () => void;
 }
 
 export const useBoard = create<BoardState>()(() => ({
@@ -95,6 +101,8 @@ export const useBoard = create<BoardState>()(() => ({
   disconnected: false,
   daemonError: null,
   missingTools: [],
+  signIn: SIGN_IN_UNKNOWN,
+  openSignIn: () => {},
 }));
 
 /**

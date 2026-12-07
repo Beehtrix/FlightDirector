@@ -196,6 +196,7 @@ interface StartAgainSource {
   role?: FlightRole | undefined;
   touched?: string[];
   task?: string;
+  signIn?: boolean;
 }
 
 /**
@@ -213,6 +214,8 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     ...(src.role ? { role: src.role } : {}),
     ...(src.touched?.length ? { touched: src.touched } : {}),
     ...(src.task ? { task: src.task } : {}),
+    // Started again, the sign-in flight signs in again.
+    ...(src.signIn ? { signIn: true } : {}),
   };
 }
 

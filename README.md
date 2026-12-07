@@ -44,6 +44,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 - **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch.
 - **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs, commits, and pull request checks.
 - **Close the window, keep the work.** Flights keep running in the tray. Quit stops them cleanly and offers to resume each one next time.
+- **Sign in without a terminal.** A quiet line at the foot of the flight list says how long Claude Code's sign-in is good for, turns amber the day before it ends, and opens Claude Code's own sign-in in a tile when clicked. The app never sees a token.
 
 <details>
 <summary><b>See the board in motion, and more screenshots</b></summary>
@@ -98,7 +99,7 @@ FlightDirector is free to use as a tool, commercial work included; see [Licence]
 <summary><b>All requirements</b></summary>
 
 - Windows 10 or 11
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed and signed in, with `claude` on your `PATH`
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed, with `claude` on your `PATH`. Sign it in once, in a terminal or with **Sign in to Claude Code** in the app; a quiet line at the foot of the flight list says how long the sign-in is good for.
 - [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
 - Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section and, for now, for in-app updates.
 

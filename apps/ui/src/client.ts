@@ -10,6 +10,7 @@ import {
   parseMessage,
   ServerMessage,
   type Settings,
+  type SignInState,
 } from '@fd/shared';
 import { DROPPED_LIST_ERROR } from './daemonError';
 
@@ -38,6 +39,7 @@ export interface ClientEvents {
   onPermissions?: (permissions: PermissionCard[]) => void;
   /** A new line in a mission's log. */
   onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
+  onSignIn?: (state: SignInState) => void;
   /**
    * An `error` message: the answer to a bad request from this window, or the daemon saying it hit
    * an unexpected error and carried on. Always written to the console as well.
@@ -134,6 +136,7 @@ export class DaemonClient {
       else if (msg.type === 'missions') events.onMissions?.(msg.missions);
       else if (msg.type === 'permissions') events.onPermissions?.(msg.permissions);
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
+      else if (msg.type === 'sign-in') events.onSignIn?.(msg.state);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
         events.onError?.(msg.message, msg.stray === true);

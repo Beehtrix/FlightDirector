@@ -125,6 +125,7 @@ import { SettingsDialog, type SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
 import { SIDE_PANEL_DEFAULT, SidePanel, useWindowWidth } from './SidePanel';
+import { SignInStatus } from './SignInStatus';
 import { Switcher } from './Switcher';
 import { type BulkId, clearFinishedConfirm, rowFlights } from './selection';
 import { confirmUnsaved, useBoard } from './store';
@@ -559,6 +560,19 @@ export function Board({
   // Start an exited flight with no conversation again in place, as resume does.
   const onRestartExited = (flight: FlightInfo) =>
     replaceExited(flight, actions.restart, 'start the flight again');
+
+  // Sign in to Claude Code (docs/SPEC.md, Signing in): its own sign-in runs in a tile, from the
+  // sidebar foot, Settings, the empty board, or a row whose turn failed for want of one.
+  useEffect(() => {
+    useBoard.setState({
+      openSignIn: () => {
+        actions.signIn().then(
+          (flight) => revealFlight(latestMission.current.api, flight),
+          (err: unknown) => setListError(`Could not open the sign-in: ${errorText(err)}`),
+        );
+      },
+    });
+  }, [actions]);
 
   // Close with Undo (pendingClose.ts, #207). Closing forgets a flight in the daemon for good, so
   // the close is not sent at once: the flights leave the list and the tiles now, and the daemon
@@ -1230,6 +1244,7 @@ export function Board({
                     </div>
                     <LayoutPicker api={api} saveLayouts={saveLayouts} />
                   </div>
+                  <SignInStatus />
                   <div className="sidebar-footer">
                     <button
                       type="button"

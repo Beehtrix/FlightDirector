@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Sign in to Claude Code** from the app: a quiet line at the foot of the flight list says how long Claude Code's sign-in is good for, turns amber within a day of its end and red once a sign-in is needed, and opens Claude Code's own sign-in (`claude auth login`) in a tile when clicked. The same action is in Settings, Claude Code, on the empty board when Claude Code is not signed in, and on the row of a flight whose turn failed because it was not. Houston toasts once when the sign-in is about to end, and once when it has ended while flights run. **Copy diagnostics** says whether Claude Code is signed in, never the account. FlightDirector never reads or keeps a token.
+
 ## 1.7.8 (2026-12-07)
 
 ### Added

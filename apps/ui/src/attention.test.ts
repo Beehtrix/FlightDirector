@@ -1,6 +1,13 @@
-import type { FlightInfo, FlightStatus, MissionInfo } from '@fd/shared';
+import {
+  type FlightInfo,
+  type FlightStatus,
+  type MissionInfo,
+  SIGN_IN_SOON_MS,
+  SIGN_IN_UNKNOWN,
+  type SignInState,
+} from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { houstonState, missionNews, nextFlight, unseen } from './attention';
+import { houstonState, missionNews, nextFlight, signInNews, unseen } from './attention';
 
 const flight = (id: string, status: FlightStatus, statusSince: number): FlightInfo => ({
   id,
@@ -89,6 +96,7 @@ describe('houstonState', () => {
       // Muted flights still run; the two crashes and the exited flight do not.
       active: 4,
       missions: [],
+      signIn: null,
     });
   });
 
@@ -153,5 +161,47 @@ describe('missionNews', () => {
     });
     // Once landed or abandoned, an old refusal says nothing.
     expect(missionNews([{ ...waiting, phase: 'abandoned' }], 0)).toEqual([]);
+  });
+});
+
+describe('signInNews (#335)', () => {
+  const NOW = Date.UTC(2026, 11, 7, 12);
+  const signedIn = (expiresAt: number | null): SignInState => ({
+    known: true,
+    loggedIn: true,
+    method: 'claude.ai',
+    provider: null,
+    expiresAt,
+  });
+
+  it('says once, by the end time, that the sign-in ends soon', () => {
+    const ends = NOW + 5 * 3_600_000;
+    expect(signInNews(signedIn(ends), 0, NOW)).toEqual({
+      key: `soon:${ends}`,
+      title: "Claude Code's sign-in ends soon",
+      body: 'It ends in 5 h. Sign in again from the foot of the flight list so flights keep working.',
+    });
+    // The same key an hour on, so it is not toasted again.
+    expect(signInNews(signedIn(ends), 0, NOW + 3_600_000)?.key).toBe(`soon:${ends}`);
+  });
+
+  it('says a sign-in is needed only while flights run', () => {
+    const out = { ...SIGN_IN_UNKNOWN, known: true };
+    expect(signInNews(out, 0, NOW)).toBeNull();
+    expect(signInNews(out, 2, NOW)?.key).toBe('now:signed-out');
+    expect(signInNews(signedIn(NOW - 1), 1, NOW)?.key).toBe(`now:${NOW - 1}`);
+  });
+
+  it('says nothing while the sign-in is good, or not known', () => {
+    expect(signInNews(signedIn(NOW + SIGN_IN_SOON_MS + 1), 3, NOW)).toBeNull();
+    expect(signInNews(signedIn(null), 3, NOW)).toBeNull();
+    expect(signInNews(SIGN_IN_UNKNOWN, 3, NOW)).toBeNull();
+  });
+
+  it('leaves the sign-in flight out of what Houston counts', () => {
+    const signIn = { ...flight('s', 'starting', 1), signIn: true as const };
+    const ended = { ...flight('t', 'error', 1), signIn: true as const, exit: { exitCode: 1 } };
+    const state = houstonState([signIn, ended, flight('a', 'working', 1)], false, [], NOW);
+    expect(state).toMatchObject({ active: 1, crashed: [], signIn: null });
   });
 });

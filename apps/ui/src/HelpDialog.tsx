@@ -365,6 +365,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     and instructions for every Director.
                   </li>
                   <li>
+                    <strong>Claude Code</strong>: whether it is signed in, and{' '}
+                    <strong>Sign in to Claude Code</strong>, which runs its own sign-in in a tile.
+                    The line at the foot of the flight list says how long the sign-in is good for.
+                  </li>
+                  <li>
                     <strong>Updates</strong>: the version, and updates from GitHub Releases.
                   </li>
                   <li>

@@ -7,6 +7,7 @@ import { flightLabel } from './layout';
 import type { MenuItem } from './menuMath';
 
 export type FlightActionId =
+  | 'signIn'
   | 'resume'
   | 'restart'
   | 'sendPrompt'
@@ -36,6 +37,14 @@ export function flightActionGroups(
   const run: MenuItem<FlightActionId>[] = [];
   const own: MenuItem<FlightActionId>[] = [];
   const end: MenuItem<FlightActionId>[] = [];
+  // Its turn failed because Claude Code is not signed in: signing in comes first (#335).
+  if (flight.signedOut && !flight.signIn) {
+    run.push({
+      id: 'signIn',
+      label: 'Sign in',
+      title: 'Sign in to Claude Code in a tile running its own sign-in (claude auth login)',
+    });
+  }
   if (flight.exit) {
     if (!flight.worktreeRemoved) {
       run.push(
@@ -121,8 +130,8 @@ export function flightActionGroups(
 export const finished = (flight: FlightInfo): boolean =>
   !flight.exit && (flight.status === 'done' || flight.status === 'idle');
 
-/** The actions a sidebar row keeps as buttons: Stop while it runs, Resume or Start again after. */
-const DIRECT: readonly FlightActionId[] = ['stop', 'resume', 'restart'];
+/** The actions a sidebar row keeps as buttons: Sign in when it failed for want of one, Stop while it runs, Resume or Start again after. */
+const DIRECT: readonly FlightActionId[] = ['signIn', 'stop', 'resume', 'restart'];
 
 /** The one or two actions a sidebar row shows as buttons on hover; the rest are in its menu. */
 export function directFlightActions(

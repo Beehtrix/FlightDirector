@@ -68,13 +68,21 @@ export function useHoustonSync(flights: FlightInfo[]): void {
   const sent = useRef('');
   const toastDone = useBoard((s) => s.settings.toastOnDone === true);
   const missions = useBoard((s) => s.missions);
+  const signIn = useBoard((s) => s.signIn);
+  // A sign-in comes close to its end with time alone: looked at again each minute.
+  const [minute, setMinute] = useState(0);
   useEffect(() => {
-    const state = houstonState(flights, toastDone, missions);
+    const timer = setInterval(() => setMinute((m) => m + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: minute only makes it look again
+  useEffect(() => {
+    const state = houstonState(flights, toastDone, missions, Date.now(), signIn);
     const key = JSON.stringify(state);
     if (key === sent.current) return;
     sent.current = key;
     window.fd.setHouston(state);
-  }, [flights, toastDone, missions]);
+  }, [flights, toastDone, missions, signIn, minute]);
 }
 
 /**

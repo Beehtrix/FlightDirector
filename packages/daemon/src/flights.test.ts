@@ -856,6 +856,55 @@ describe('launch options', () => {
     expect(registry.info(quiet.id)).toMatchObject({ hooksMissing: false, status: 'idle' });
   });
 
+  it('starts the sign-in flight with no flags or hooks, and never flags its hooks missing (#335)', () => {
+    const timers: (() => void)[] = [];
+    const spawned: { args: string[]; signIn?: boolean }[] = [];
+    const registry = new FlightRegistry(
+      ({ args, signIn }) => {
+        spawned.push({ args, ...(signIn ? { signIn } : {}) });
+        return new FakePty();
+      },
+      () => true,
+      Date.now,
+      (fn) => timers.push(fn),
+      true,
+    );
+    const flight = registry.create(CWD, { signIn: true, name: 'Sign in to Claude Code' });
+    expect(spawned).toEqual([{ args: [], signIn: true }]);
+    expect(flight).toMatchObject({ signIn: true, args: [], promptPending: false });
+    expect(flight).not.toHaveProperty('sessionStartMissing');
+    for (const fn of timers.splice(0)) fn();
+    expect(registry.info(flight.id).hooksMissing).toBe(false);
+  });
+
+  it.each([
+    { args: ['--model', 'opus'] },
+    { prompt: 'hi' },
+    { resumeSessionId: 'abc' },
+    { constellation: { id: '00000000-0000-4000-8000-000000000000', name: 'x' } },
+  ])('refuses a sign-in flight with %j', (extra) => {
+    const { registry, spawned } = setup();
+    expect(() => registry.create(CWD, { signIn: true, ...extra })).toThrow(FlightError);
+    expect(spawned).toEqual([]);
+  });
+
+  it('marks a turn that failed for want of a sign-in, until a turn goes through (#335)', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'authentication_failed' });
+    expect(registry.info(id)).toMatchObject({
+      signedOut: true,
+      turnError: 'Claude Code is not signed in',
+    });
+    registry.hook(id, { hook_event_name: 'PostToolUse' });
+    expect(registry.info(id).signedOut).toBe(true);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id)).not.toHaveProperty('signedOut');
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    expect(registry.info(id)).not.toHaveProperty('signedOut');
+  });
+
   it('says at once when SessionStart cannot arrive, until one does', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(

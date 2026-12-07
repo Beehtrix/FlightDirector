@@ -13,10 +13,12 @@ const DETAIL_MAX = 140;
  * "stopped 2h", "error 5m (code 1)".
  */
 export function rowStatus(
-  flight: Pick<FlightInfo, 'status' | 'statusSince' | 'exit' | 'stopped'>,
+  flight: Pick<FlightInfo, 'status' | 'statusSince' | 'exit' | 'stopped' | 'signIn'>,
   now: number,
 ): string {
   const time = shortElapsed(now - flight.statusSince);
+  // The sign-in flight has no hooks, so it is never more than started: say what it is doing.
+  if (!flight.exit && flight.signIn) return `signing in ${time}`;
   if (!flight.exit) return `${STATUS_LABEL[flight.status]} ${time}`;
   if (flight.stopped) return `stopped ${time}`;
   return `${STATUS_LABEL[flight.status]} ${time} (code ${flight.exit.exitCode})`;

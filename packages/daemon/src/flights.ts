@@ -50,6 +50,8 @@ export interface SpawnOptions {
   hookToken: string;
   /** A constellation member: also connect it to its constellation's board (MCP). */
   board?: boolean;
+  /** The sign-in flight: `claude auth login` and nothing else, with no hooks (`args` is empty). */
+  signIn?: boolean;
 }
 export type SpawnPty = (options: SpawnOptions) => PtyLike;
 
@@ -169,6 +171,8 @@ export interface CreateOptions {
   touched?: string[];
   /** A constellation member's own task, shown to the other members. */
   task?: string;
+  /** The sign-in flight: `claude auth login`, no hooks; `args` and the prompt must be absent. */
+  signIn?: boolean;
 }
 
 /**
@@ -284,6 +288,13 @@ export class FlightRegistry {
     // Every start path (new, launch, resume) comes through here, so the allowlist holds for all.
     const argsError = claudeArgsError(args);
     if (argsError) throw new FlightError(argsError);
+    const signIn = options.signIn === true;
+    if (
+      signIn &&
+      (args.length || resumeSessionId || options.prompt !== undefined || options.constellation)
+    ) {
+      throw new FlightError('the sign-in flight takes no flags, prompt, session, or mission');
+    }
 
     const id = randomUUID();
     const hookToken = generateToken();
@@ -298,6 +309,7 @@ export class FlightRegistry {
         rows: DEFAULT_ROWS,
         hookToken,
         ...(options.constellation ? { board: true } : {}),
+        ...(signIn ? { signIn: true } : {}),
       });
     } catch (err) {
       // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
@@ -335,12 +347,13 @@ export class FlightRegistry {
         ...(options.role ? { role: options.role } : {}),
         ...(options.touched?.length ? { touched: options.touched } : {}),
         ...(options.task ? { task: options.task } : {}),
+        ...(signIn ? { signIn: true as const } : {}),
         stopped: false,
         crashSeen: false,
         hooksMissing: false,
         promptPending: options.prompt !== undefined,
         // Known at once, so a first prompt can be sent by hand without the HOOKS_MISSING_MS wait.
-        ...(this.#noSessionStart ? { sessionStartMissing: true } : {}),
+        ...(this.#noSessionStart && !signIn ? { sessionStartMissing: true } : {}),
       },
       hookToken,
       prompt: options.prompt ?? null,
@@ -376,8 +389,9 @@ export class FlightRegistry {
 
     // Hooks fail silently by design (curl or Git Bash missing, hooks turned off in the user's
     // Claude settings), which would leave the flight starting forever. Say so instead.
+    // The sign-in flight has no hooks to miss.
     this.#later(() => {
-      if (flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
+      if (signIn || flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
       flight.info.hooksMissing = true;
       this.#pushList();
     }, HOOKS_MISSING_MS);
@@ -477,6 +491,15 @@ export class FlightRegistry {
     if (turnError !== flight.info.turnError) {
       if (turnError === undefined) delete flight.info.turnError;
       else flight.info.turnError = turnError;
+      changed = true;
+    }
+    const signedOut =
+      event === 'StopFailure'
+        ? payload.error === 'authentication_failed'
+        : turnError !== undefined && flight.info.signedOut === true;
+    if (signedOut !== (flight.info.signedOut === true)) {
+      if (signedOut) flight.info.signedOut = true;
+      else delete flight.info.signedOut;
       changed = true;
     }
     if (summary !== flight.info.summary) {

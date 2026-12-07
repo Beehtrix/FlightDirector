@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ABSOLUTE_PATH, PERMISSION_MODES, Settings } from './hotkeys.js';
+import { SignInState } from './sign-in.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
 
@@ -525,6 +526,13 @@ export const FlightInfo = z.object({
    * finishing; gone once a new prompt is sent or a turn finishes (#300).
    */
   turnError: z.string().max(400).optional(),
+  /** That turn ended because Claude Code is not signed in (`authentication_failed`), so the row offers Sign in. */
+  signedOut: z.literal(true).optional(),
+  /**
+   * The sign-in flight (docs/SPEC.md, Signing in): it runs `claude auth login`, with no hooks, and
+   * is not a Claude session.
+   */
+  signIn: z.literal(true).optional(),
   /**
    * When the turn that is running began (its UserPromptSubmit hook, ms since epoch); gone once the
    * turn has ended.
@@ -916,6 +924,18 @@ export const HoustonState = z.object({
     )
     .max(100)
     .default([]),
+  /**
+   * Claude Code's sign-in is close to its end, or has ended while flights run (docs/SPEC.md,
+   * Signing in): one plain toast per key.
+   */
+  signIn: z
+    .object({
+      key: z.string().max(64),
+      title: z.string().max(256),
+      body: z.string().max(1024),
+    })
+    .nullable()
+    .default(null),
 });
 export type HoustonState = z.infer<typeof HoustonState>;
 
@@ -1070,6 +1090,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
     constellationId: ConstellationRef.shape.id,
     notes: z.array(BoardNote).max(MAX_NOTES),
   }),
+  // Claude Code's sign-in, on subscribing and whenever it changes (docs/SPEC.md, Signing in).
+  z.object({ type: z.literal('sign-in'), state: SignInState }),
   // Every mission, on subscribing and whenever one changes (docs/SPEC.md, Flight Director).
   z.object({ type: z.literal('missions'), missions: z.array(MissionInfo).max(200) }),
   // The permissions that flights in no mission are waiting on, oldest first: on subscribing and

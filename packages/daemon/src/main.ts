@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import type { DaemonReady } from '@fd/shared';
+import { type DaemonReady, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { generateToken } from './auth.js';
 import {
   branchStartWith,
@@ -25,6 +25,7 @@ import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon, wireStop } from './shutdown.js';
+import { readAuthStatus, SignInWatch } from './sign-in.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -103,6 +104,15 @@ await landingWatch
   .catch((err: unknown) => console.error('daemon: could not read the mission branches:', err));
 // Permission cards for mission flights; released on shutdown so Quit never waits on one.
 const permissions = new PermissionDesk();
+// Claude Code's sign-in, read with `claude auth status --json` (docs/SPEC.md, Signing in). The
+// sign-in flight runs in the app's data folder, never one of the user's repos.
+const signInFolder = dataDir ?? os.tmpdir();
+const signIn = new SignInWatch(() =>
+  preflight.missing.includes('claude')
+    ? Promise.resolve(SIGN_IN_UNKNOWN)
+    : readAuthStatus(signInFolder),
+);
+signIn.start();
 const server = createDaemonServer(token, {
   registry,
   layouts,
@@ -118,6 +128,8 @@ const server = createDaemonServer(token, {
   missions,
   permissions,
   preflight,
+  signIn,
+  signInFolder,
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
     appVersion: process.env.FD_APP_VERSION ?? null,

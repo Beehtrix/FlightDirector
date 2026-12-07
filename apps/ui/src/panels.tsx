@@ -203,10 +203,14 @@ export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
       ? (activePanel.params as Partial<FlightParams> | undefined)?.flightId
       : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  // The sign-in flight has no hooks, so it never gets past starting: say what it is doing.
+  const signingIn = useBoard((s) =>
+    s.flights.some((f) => f.id === flightId && f.signIn && !f.exit),
+  );
   if (!status) return null;
   return (
     <span className={`tile-status tile-status-${status} ${QUIET.has(status) ? 'quiet' : ''}`}>
-      {STATUS_LABEL[status]}
+      {signingIn ? 'signing in' : STATUS_LABEL[status]}
     </span>
   );
 }
@@ -216,6 +220,8 @@ export function Watermark() {
   const notes = preflightNotes(useBoard((s) => s.missingTools));
   const start = useContext(StartContext);
   const resumable = useBoard((s) => s.resumable.length);
+  // Known and not signed in (an ended sign-in shows in the sidebar foot, in red).
+  const signedOut = useBoard((s) => s.signIn.known && !s.signIn.loggedIn);
   return (
     <div className="board-empty">
       <img src={markUrl} alt="" />
@@ -253,6 +259,16 @@ export function Watermark() {
             <span>A Flight Director plans a crew on one repo and lands the result</span>
           </li>
         </ul>
+      )}
+      {signedOut && (
+        <div className="preflight sign-in-note">
+          <p>
+            Claude Code is not signed in, so flights cannot start turns.{' '}
+            <button type="button" onClick={() => useBoard.getState().openSignIn()}>
+              Sign in to Claude Code
+            </button>
+          </p>
+        </div>
       )}
       {notes.length > 0 && (
         <div className="preflight">

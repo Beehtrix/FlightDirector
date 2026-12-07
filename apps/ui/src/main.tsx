@@ -189,6 +189,7 @@ function App() {
                 ? { missionLogs: { ...s.missionLogs, [id]: appendLog(s.missionLogs[id], entry) } }
                 : {},
             ),
+          onSignIn: (signIn) => useBoard.setState({ signIn }),
           // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
           onError: (message, stray) =>
             useBoard.setState((s) => ({

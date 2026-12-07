@@ -13,7 +13,10 @@ import {
   MissionPhase,
   memberBranch,
   type Preflight,
+  SIGN_IN_UNKNOWN,
+  type SignInState,
   ToolName,
+  timeLeft,
 } from '@fd/shared';
 
 /** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
@@ -285,6 +288,20 @@ export interface DiagnosticsFacts {
   errors: readonly LoggedError[];
   uptimeMs: number;
   details: PrivateDetails;
+  /** Claude Code's sign-in as last read: never a token, an email, or an organization. */
+  signIn?: SignInState;
+  /** When the report is made, for the time left on the sign-in. */
+  now?: number;
+}
+
+/** "signed in (claude.ai, firstParty), ends in 3 days", "not signed in", or "not known". */
+export function signInLine(state: SignInState, now: number): string {
+  if (!state.known) return 'not known';
+  if (!state.loggedIn) return 'not signed in';
+  const how = [state.method, state.provider].filter(Boolean).join(', ');
+  const left = state.expiresAt === null ? null : state.expiresAt - now;
+  const ends = left === null ? '' : left <= 0 ? ', ended' : `, ends in ${timeLeft(left)}`;
+  return `signed in${how ? ` (${how})` : ''}${ends}`;
 }
 
 /** The report as text. Every free-text line in it has been through `redact`. */
@@ -310,6 +327,7 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
     `System: ${clean(facts.system)}, Node ${clean(facts.node)}`,
     `Programs: ${programs.join(', ')}`,
     `Hooks: ${hooks.join(', ')}`,
+    `Claude Code sign-in: ${clean(signInLine(facts.signIn ?? SIGN_IN_UNKNOWN, facts.now ?? Date.now()))}`,
     `Flights: ${tally(
       flights.map((f) => f.status),
       FlightStatus.options,
@@ -358,6 +376,7 @@ export async function daemonDiagnostics(
     flights: readonly FlightInfo[];
     missions: readonly MissionInfo[];
     preflight: Preflight;
+    signIn?: SignInState;
   },
   now: number = Date.now(),
 ): Promise<string> {
@@ -374,6 +393,8 @@ export async function daemonDiagnostics(
     missions: state.missions,
     errors: source.errors.list(),
     uptimeMs: now - source.startedAt,
+    ...(state.signIn ? { signIn: state.signIn } : {}),
+    now,
     details: privateDetails({
       tokens: state.tokens,
       flights: state.flights,

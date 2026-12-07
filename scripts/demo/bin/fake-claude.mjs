@@ -10,7 +10,23 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+// Claude Code's sign-in (docs/SPEC.md, Signing in): `auth status --json` answers signed in, good
+// for six more days, and `auth login` pretends to sign in. FD_DEMO_SIGNED_OUT=1 answers signed out.
+const [verb, sub] = process.argv.slice(2);
+if (verb === 'auth' && sub === 'status') {
+  const out = process.env.FD_DEMO_SIGNED_OUT === '1';
+  const ends = new Date(Date.now() + 6 * 24 * 3_600_000 + 3_600_000).toISOString();
+  process.stdout.write(
+    `${JSON.stringify(out ? { loggedIn: false, authMethod: 'none' } : { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', loginExpiresAt: ends })}\n`,
+  );
+  process.exit(out ? 1 : 0);
+}
+if (verb === 'auth' && sub === 'login') {
+  process.stdout.write('Opening your browser to sign in to Claude Code...\r\n');
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  process.stdout.write('Signed in. You can close this tile.\r\n');
+  process.exit(0);
+}
 const scenarios = JSON.parse(readFileSync(path.join(here, 'scenarios.json'), 'utf8'));
 const cwd = process.cwd();
 let scenario = scenarios[path.basename(cwd)] ?? scenarios.default;

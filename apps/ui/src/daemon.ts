@@ -116,6 +116,8 @@ export interface FlightActions {
   answerFlightPermission(cardId: string, answer: PermissionAnswer): Promise<void>;
   /** Lines with this text in any flight's terminal, newest first (#331). */
   search(query: string): Promise<SearchHit[]>;
+  /** The sign-in flight (docs/SPEC.md, Signing in): the one running, or a new one. */
+  signIn(): Promise<FlightInfo>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -128,6 +130,7 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
+    signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     // Sent after its time for Undo, which may be as the page goes: keepalive lets it finish then.
     close: async (id) => {
       await request(conn, 'DELETE', path(id), undefined, [], true);

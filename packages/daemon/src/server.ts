@@ -1,4 +1,5 @@
 import http from 'node:http';
+import os from 'node:os';
 import {
   type BranchList,
   ClientMessage,
@@ -32,6 +33,7 @@ import {
   type ServerMessage,
   SessionId,
   Settings,
+  SIGN_IN_UNKNOWN,
   type WorktreeChanges,
 } from '@fd/shared';
 import { WebSocketServer } from 'ws';
@@ -75,6 +77,7 @@ import { addRule, flightRoot, PermissionDesk, permissionSummary } from './permis
 import { type RecentStore, recentFolder } from './recent.js';
 import { type ResumeLog, restartOptions, resumeOptions } from './resume.js';
 import { ShellWriteWatch, wireShellWriteWatch } from './shell-writes.js';
+import { SignInWatch } from './sign-in.js';
 import { ASK_TOOL } from './status.js';
 import {
   GIT_CONCURRENCY,
@@ -132,6 +135,10 @@ export interface DaemonServices {
   githubRepos?: () => Promise<GitHubRepoList>;
   /** What the diagnostics report needs from main.ts; no version, errors, or queries when omitted. */
   diagnostics?: DiagnosticsSource;
+  /** Claude Code's sign-in (docs/SPEC.md, Signing in); one that never knows when omitted. */
+  signIn?: SignInWatch;
+  /** Where the sign-in flight runs: the app's data folder; the temp folder when omitted. */
+  signInFolder?: string;
 }
 
 /**
@@ -292,6 +299,34 @@ function directorServices(
   };
 }
 
+/**
+ * Every window hears of a sign-in change; and the sign-in is read again when the sign-in flight
+ * ends, or a turn fails for want of one.
+ */
+export function wireSignIn(registry: FlightRegistry, watch: SignInWatch): void {
+  watch.onChange((state) => registry.announce({ type: 'sign-in', state }));
+  const ended = new Set<string>();
+  const signedOut = new Set<string>();
+  registry.onChange(() => {
+    let changed = false;
+    const ids = new Set<string>();
+    for (const f of registry.list()) {
+      ids.add(f.id);
+      if (f.signIn && f.exit && !ended.has(f.id)) {
+        ended.add(f.id);
+        changed = true;
+      }
+      if (f.signedOut && !signedOut.has(f.id)) {
+        signedOut.add(f.id);
+        changed = true;
+      } else if (!f.signedOut) signedOut.delete(f.id);
+    }
+    for (const id of ended) if (!ids.has(id)) ended.delete(id);
+    for (const id of signedOut) if (!ids.has(id)) signedOut.delete(id);
+    if (changed) void watch.check();
+  });
+}
+
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
   const services = {
     ...given,
@@ -301,7 +336,10 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     landing: given.landing ?? new LandingService(),
     clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
     githubRepos: given.githubRepos ?? readGitHubRepos,
+    signIn: given.signIn ?? new SignInWatch(async () => SIGN_IN_UNKNOWN),
+    signInFolder: given.signInFolder ?? os.tmpdir(),
   };
+  wireSignIn(services.registry, services.signIn);
   const inbox = new DirectorInbox(given.registry, services.missions);
   const outbox = new MemberOutbox(given.registry, services.missions, inbox);
   const reports: MemberReports = new Map();
@@ -332,6 +370,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       flights: given.registry.list(),
       missions: missionList(services),
       preflight: given.preflight ?? { missing: [] },
+      signIn: services.signIn.state(),
     });
   const full = { ...services, ...stores, inbox, cleanup, report };
   const { registry, resume, notes, missions } = services;
@@ -432,6 +471,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
             // tab waits for it before saying its mission is gone).
             sub.send({ type: 'missions', missions: missionList(services) });
             sub.send({ type: 'permissions', permissions: services.permissions.flightCards() });
+            sub.send({ type: 'sign-in', state: services.signIn.state() });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
@@ -508,6 +548,8 @@ type Services = DaemonServices & {
   refusals: RefusedEdits;
   reports: MemberReports;
   crew: CrewState;
+  signIn: SignInWatch;
+  signInFolder: string;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
   /** The diagnostics report, already redacted. */
@@ -747,6 +789,8 @@ async function startFlight(
   claim?.still();
   const flight = registry.create(cwd, options);
   claim?.take();
+  // The sign-in flight's folder is the app's own, not one of the user's.
+  if (flight.signIn) return flight;
   await recent
     .add(recentFolder(flight))
     .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
@@ -1199,6 +1243,30 @@ const FIXED_ROUTES: Record<string, FixedRoute> = {
   '/preflight': {
     GET: ({ res, services }) =>
       sendJson(res, 200, services.preflight ?? ({ missing: [] } satisfies Preflight)),
+  },
+  '/sign-in': {
+    // Claude Code's sign-in as last read (docs/SPEC.md, Signing in).
+    GET: ({ res, services }) => sendJson(res, 200, services.signIn.state()),
+    // Open the sign-in flight: the one already running, or a new one running `claude auth login`.
+    POST: async ({ res, services }) => {
+      const { registry } = services;
+      const running = registry.list().find((f) => f.signIn && !f.exit);
+      if (running) {
+        sendJson(res, 200, running);
+        return;
+      }
+      try {
+        await registry.requireFolder(services.signInFolder);
+        const again = registry.list().find((f) => f.signIn && !f.exit);
+        const flight =
+          again ??
+          registry.create(services.signInFolder, { signIn: true, name: 'Sign in to Claude Code' });
+        sendJson(res, again ? 200 : 201, flight);
+      } catch (err) {
+        if (!(err instanceof FlightError)) throw err;
+        sendJson(res, 409, { error: err.message });
+      }
+    },
   },
   '/diagnostics': {
     GET: async ({ res, services }) =>
