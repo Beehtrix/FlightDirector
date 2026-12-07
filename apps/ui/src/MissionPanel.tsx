@@ -39,11 +39,8 @@ export interface MissionActions {
 const NO_LOG: MissionLogEntry[] = [];
 
 // Made once: a formatter per line made a 2,000-line log take a fifth of a second to draw (#290).
-const CLOCK = new Intl.DateTimeFormat(undefined, {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-});
+const CLOCK = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const FULL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
 /** When a log line was written: the time, and the day too unless it is `today`. */
@@ -76,7 +73,9 @@ const MissionLog = memo(function MissionLog({
         seen.set(base, n);
         return (
           <li key={`${base}|${n}`} className={`log-${e.kind}`}>
-            <span className="log-when">{time(e.at, today)}</span>
+            <span className="log-when" title={FULL.format(e.at)}>
+              {time(e.at, today)}
+            </span>
             <span className="log-kind">{logLabel(e.kind)}</span>
             <span className="log-text">
               {e.member && <strong>{e.member} </strong>}

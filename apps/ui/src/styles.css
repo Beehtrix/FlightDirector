@@ -3873,6 +3873,7 @@ body,
 
 /* The mission view (MissionPanel.tsx): a mission at a glance, in a tile beside the flights. */
 .mission-panel {
+  container: mission-panel / inline-size;
   height: 100%;
   box-sizing: border-box;
   overflow-y: auto;
@@ -4020,6 +4021,23 @@ body,
 .log-text strong {
   color: var(--text);
   font-weight: 600;
+}
+
+/* A narrow mission view: time and kind on one small line, the message the whole width under it. */
+@container mission-panel (max-width: 460px) {
+  .mission-log li {
+    grid-template-columns: auto 1fr;
+    gap: 0 8px;
+  }
+
+  .mission-log .log-text {
+    grid-column: 1 / -1;
+  }
+
+  .mission-log .log-when,
+  .mission-log .log-kind {
+    font-size: 11px;
+  }
 }
 
 /* Refusals and permissions are what the user may want to find again. */
