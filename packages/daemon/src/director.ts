@@ -938,8 +938,11 @@ export function wireMissionCleanup(
     running.set(missionId, pass);
     return pass;
   };
+  // The land tool saves landedAt before it logs the landing: the record says it landed, whatever
+  // the line's wording (#326).
   s.missions.onLog((missionId, entry) => {
-    if (entry.kind === 'landing' && entry.text.startsWith('Landed ')) void run(missionId);
+    if (entry.kind === 'landing' && s.missions.get(missionId)?.landedAt != null)
+      void run(missionId);
   });
   // A landed mission's Director has ended: the rest can go.
   const directorRan = new Map<string, boolean>();

@@ -535,6 +535,10 @@ export const FlightInfo = z.object({
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
+/** What `POST /missions` answers: the mission as the board shows it, and its Director's flight. */
+export const CreateMissionResponse = z.object({ mission: MissionInfo, director: FlightInfo });
+export type CreateMissionResponse = z.infer<typeof CreateMissionResponse>;
+
 export const FlightList = z.array(FlightInfo);
 export type FlightList = z.infer<typeof FlightList>;
 

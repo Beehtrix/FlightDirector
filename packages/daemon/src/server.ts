@@ -6,6 +6,7 @@ import {
   type CloneStatus,
   CreateFlightRequest,
   CreateMissionRequest,
+  type CreateMissionResponse,
   type Diagnostics,
   DiffSpec,
   type FlightInfo,
@@ -1271,10 +1272,10 @@ async function handleCreateMission(
   const body = await readJson(req, res, CreateMissionRequest);
   if (!body) return;
   try {
-    const mission = await startMission(services, body, (cwd, options) =>
+    const started = await startMission(services, body, (cwd, options) =>
       startFlight(services, cwd, options),
     );
-    sendJson(res, 201, mission);
+    sendJson(res, 201, started satisfies CreateMissionResponse);
   } catch (err) {
     if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
     sendJson(res, err instanceof MissionConflict ? 409 : 400, { error: err.message });
