@@ -9,6 +9,7 @@ import {
   type CreateMissionResponse,
   type Diagnostics,
   DiffSpec,
+  errorText,
   type FlightInfo,
   type FlightRecord,
   type FlightWorktree,
@@ -386,7 +387,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       const badPath =
         err instanceof URIError || (err as NodeJS.ErrnoException)?.code === 'ERR_INVALID_URL';
       sendJson(res, badPath ? 400 : 500, {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       });
     });
   });
@@ -440,7 +441,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
           // One flight's failure must never take down the daemon and every other flight.
           if (!(err instanceof FlightError))
             console.error('daemon: websocket message failed:', err);
-          sub.send({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+          sub.send({ type: 'error', message: errorText(err) });
         }
       });
       // ws closes the socket itself on a bad frame (too large, not UTF-8), then reports it here.
@@ -722,7 +723,7 @@ async function handleBoard(
               return await callDirectorTool(directorServices(services), me, tool, args);
             } catch (err) {
               console.error(`daemon: the Director's ${tool} failed:`, err);
-              const why = err instanceof Error ? err.message : String(err);
+              const why = errorText(err);
               return { text: `${tool} failed: ${why}`, isError: true };
             }
           },

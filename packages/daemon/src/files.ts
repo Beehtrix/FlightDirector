@@ -9,6 +9,7 @@ import type { Dirent } from 'node:fs';
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ChangeKind, DirEntry, DirListing, FileChange, FileNames, FileRead } from '@fd/shared';
+import { errorText } from '@fd/shared';
 import {
   checkRelative,
   type GitService,
@@ -69,7 +70,7 @@ async function refused<T>(step: Promise<T>): Promise<T> {
   try {
     return await step;
   } catch (err) {
-    throw new RequestError(err instanceof Error ? err.message : String(err));
+    throw new RequestError(errorText(err));
   }
 }
 

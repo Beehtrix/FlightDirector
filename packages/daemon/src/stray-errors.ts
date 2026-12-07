@@ -1,3 +1,5 @@
+import { errorText } from '@fd/shared';
+
 /** The part of `process` the guard listens on, so a test can pass an EventEmitter. */
 export interface StrayErrorSource {
   on(event: 'uncaughtException' | 'unhandledRejection', listener: (err: unknown) => void): unknown;
@@ -5,7 +7,7 @@ export interface StrayErrorSource {
 
 /** What the board is told after a stray error, as an `error` message. */
 export function strayErrorNotice(err: unknown): string {
-  const why = err instanceof Error ? err.message : String(err);
+  const why = errorText(err);
   return `The daemon hit an unexpected error and carried on: ${why} (details in daemon.log)`;
 }
 

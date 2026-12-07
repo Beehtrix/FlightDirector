@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   type ConstellationRef,
   claudeArgsError,
+  errorText,
   FLIGHT_COLORS,
   type FlightConflict,
   type FlightExit,
@@ -257,7 +258,7 @@ export class FlightRegistry {
       });
     } catch (err) {
       // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
-      throw new FlightError(err instanceof Error ? err.message : String(err));
+      throw new FlightError(errorText(err));
     }
     const term = new Terminal({
       cols: DEFAULT_COLS,

@@ -10,6 +10,7 @@ import path from 'node:path';
 import {
   CloneRequest,
   type CloneStatus,
+  errorText,
   type GitHubRepo,
   type GitHubRepoList,
   MAX_GITHUB_REPOS,
@@ -116,9 +117,7 @@ export class CloneService {
       if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
         throw new RequestError(`${target} already exists. Choose another name.`);
       }
-      throw new RequestError(
-        `Could not make ${target}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      throw new RequestError(`Could not make ${target}: ${errorText(err)}`);
     }
     const id = randomUUID();
     const job: Job = {

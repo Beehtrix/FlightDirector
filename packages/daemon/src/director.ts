@@ -5,6 +5,7 @@ import {
   AFTER_LANDING,
   branchSlug,
   constellationOverlaps,
+  errorText,
   type FlightInfo,
   type FlightRecord,
   type HookPayload,
@@ -444,9 +445,7 @@ async function startMember(
       worktreeRoot,
     );
   } catch (err) {
-    return error(
-      `Could not make ${member.name}'s worktree: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    return error(`Could not make ${member.name}'s worktree: ${errorText(err)}`);
   }
   // The checkout can take minutes: the user may have abandoned the mission, or the Director landed
   // it or proposed a new plan, meanwhile. Check again, with nothing awaited before the create.
@@ -486,9 +485,7 @@ async function startMember(
         .remove(made.worktree, false)
         .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
     }
-    return error(
-      `Could not start ${member.name}: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    return error(`Could not start ${member.name}: ${errorText(err)}`);
   }
   await s.missions.log(mission.id, {
     kind: 'member',
@@ -712,7 +709,7 @@ export async function callDirectorTool(
       try {
         landed = await s.landing.land(mission, flights);
       } catch (err) {
-        return error(`Could not land: ${err instanceof Error ? err.message : String(err)}`);
+        return error(`Could not land: ${errorText(err)}`);
       }
       if (!landed.landed) {
         // The board says so too: the reason is often something only the user can clear.
@@ -874,7 +871,7 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
   let retry = false;
   const { worktreeRoot } = await s.settings.get().catch(() => ({ worktreeRoot: undefined }));
   const worktrees = await s.worktrees.onBranches(mission.repo, branches).catch((err: unknown) => {
-    kept.push(`the worktrees (${err instanceof Error ? err.message : String(err)})`);
+    kept.push(`the worktrees (${errorText(err)})`);
     retry = true;
     return [];
   });
@@ -897,7 +894,7 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
       for (const f of flights) s.registry.clearWorktree(f.id);
       removed.push(name);
     } catch (err) {
-      kept.push(`${name}'s worktree (${err instanceof Error ? err.message : String(err)})`);
+      kept.push(`${name}'s worktree (${errorText(err)})`);
       retry = true;
     }
   }
@@ -905,7 +902,7 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
     .deleteBranches(mission, members, !directorRuns)
     .catch((err: unknown) => ({
       deleted: [] as string[],
-      kept: [`the branches (${err instanceof Error ? err.message : String(err)})`],
+      kept: [`the branches (${errorText(err)})`],
     }));
   kept.push(...deleted.kept);
   const finished = !directorRuns && !retry;
