@@ -42,6 +42,10 @@ export interface FdApi {
   openLogs(): void;
   /** Open a flight's folder in Explorer; main looks the folder up by the flight's id. */
   openFlightFolder(flightId: string): void;
+  /** Whether VS Code is installed, for Open in VS Code. */
+  hasEditor(): Promise<boolean>;
+  /** Open a flight's folder in VS Code, looked up by the flight's id like openFlightFolder. */
+  openInEditor(flightId: string): void;
   /** A Houston toast was clicked; focus that flight. Returns a function that stops listening. */
   onFocusFlight(listener: (flightId: unknown) => void): () => void;
   /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */

@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('fd', {
   quit: (): void => ipcRenderer.send('fd:quit'),
   openLogs: (): void => ipcRenderer.send('fd:open-logs'),
   openFlightFolder: (flightId: string): void => ipcRenderer.send('fd:open-flight-folder', flightId),
+  hasEditor: (): Promise<boolean> => ipcRenderer.invoke('fd:has-editor'),
+  openInEditor: (flightId: string): void => ipcRenderer.send('fd:open-in-editor', flightId),
   setGlobalHotkeys: (bindings: Record<string, string>): Promise<unknown> =>
     ipcRenderer.invoke('fd:set-global-hotkeys', bindings),
   openExternal: (url: string): void => ipcRenderer.send('fd:open-external', url),

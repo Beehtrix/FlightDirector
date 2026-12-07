@@ -1,5 +1,6 @@
 // Electron main: starts the daemon, opens the board, and wires the tray, Houston, hotkeys,
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
+import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { DaemonConnection } from '@fd/shared';
@@ -16,8 +17,9 @@ import {
 import { DaemonLog } from './daemon-log.js';
 import { daemonFlights, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
+import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
-import { openFlightFolder, openLegal } from './open-actions.js';
+import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
 import { onDaemonClosed } from './supervise.js';
 import { createTray, startHouston } from './tray.js';
@@ -246,6 +248,26 @@ app
     ipcMain.on('fd:open-flight-folder', (event, raw: unknown) => {
       if (!fromWindow(event, win.webContents)) return;
       void openFlightFolder(raw, () => daemonFlights(connection), opener);
+    });
+    // The same folder in VS Code (#333): its Code.exe, found once, with the folder as its only
+    // argument and no shell. The page learns only whether VS Code is there.
+    const vsCode = findVsCode(process.env, (file) =>
+      stat(file).then(
+        (s) => s.isFile(),
+        () => false,
+      ),
+    );
+    ipcMain.handle('fd:has-editor', async (event) =>
+      fromWindow(event, win.webContents) ? (await vsCode) !== null : false,
+    );
+    ipcMain.on('fd:open-in-editor', async (event, raw: unknown) => {
+      if (!fromWindow(event, win.webContents)) return;
+      const exe = await vsCode;
+      const folder = exe ? await flightFolder(raw, () => daemonFlights(connection), opener) : null;
+      if (!exe || !folder) return;
+      spawn(exe, [folder], { detached: true, stdio: 'ignore', env: editorEnv(process.env) })
+        .on('error', (err) => console.error('could not start VS Code:', err))
+        .unref();
     });
 
     const tray = createTray(win, () => void requestQuit());

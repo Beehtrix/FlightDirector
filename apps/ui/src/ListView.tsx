@@ -6,7 +6,7 @@ import {
   type PromptFlightsResponse,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DaemonClient } from './client';
 import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
 import { FlightRowActions, MERGED_NOTE, type RowHandlers } from './FlightRow';
@@ -159,6 +159,21 @@ function ActivityCell({ flight, now }: { flight: FlightInfo; now: number }) {
  * has Open and the same actions as the flight's sidebar row, and a box above the table types one
  * follow-up prompt into the ticked flights.
  */
+/** Whether VS Code is installed (asked of Electron main once per page), for its row action. */
+let editorKnown: Promise<boolean> | null = null;
+function useHasEditor(): boolean {
+  const [has, setHas] = useState(false);
+  useEffect(() => {
+    editorKnown ??= window.fd.hasEditor().catch(() => false);
+    let live = true;
+    void editorKnown.then((h) => live && setHas(h));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return has;
+}
+
 export function ListView({
   api,
   client,
@@ -172,6 +187,7 @@ export function ListView({
   onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
 } & RowHandlers) {
   const flights = useBoard((s) => s.flights);
+  const hasEditor = useHasEditor();
   const rows = rankFlights(flights, '');
   // The same constellation warnings as the sidebar rows, so a merge here is never blind.
   const overlaps = constellationOverlaps(flights);
@@ -288,10 +304,14 @@ export function ListView({
                   extra={{
                     items: [
                       { id: 'folder', label: 'Folder', title: `Open ${f.cwd} in Explorer` },
+                      ...(hasEditor
+                        ? [{ id: 'editor', label: 'VS Code', title: `Open ${f.cwd} in VS Code` }]
+                        : []),
                       { id: 'copyPath', label: 'Copy path', title: `Copy ${f.cwd}` },
                     ],
                     run: (id) => {
                       if (id === 'folder') window.fd.openFlightFolder(f.id);
+                      else if (id === 'editor') window.fd.openInEditor(f.id);
                       else void navigator.clipboard.writeText(f.cwd).catch(() => {});
                     },
                   }}
