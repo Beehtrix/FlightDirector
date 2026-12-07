@@ -629,6 +629,11 @@ body,
   margin: 6px 0;
 }
 
+.launch-empty {
+  margin: 8px 0;
+  font-size: 12px;
+}
+
 .launch-recent button {
   max-width: 200px;
   padding: 2px 8px;

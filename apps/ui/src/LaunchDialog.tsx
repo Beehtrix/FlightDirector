@@ -497,6 +497,12 @@ export function LaunchDialog({
             </div>
           )}
 
+          {!onMission && rows.length === 0 && !cloneOpen && (
+            <p className="muted launch-empty">
+              No folders yet. Add folders, click a Recent one, or clone a repo.
+            </p>
+          )}
+
           {!onMission && rows.length > 0 && (
             <ul className="launch-rows">
               {rows.map((r) => (
@@ -690,7 +696,7 @@ export function LaunchDialog({
                     title="Pick folders Claude may use besides the flight's own"
                     onClick={() => void addExtraFolders()}
                   >
-                    Add folders...
+                    Add extra folders...
                   </button>
                 </div>
               </div>
@@ -720,7 +726,13 @@ export function LaunchDialog({
                   className="primary"
                   disabled={busy || included === 0}
                   onClick={launch}
-                  title="Start the ticked flights (Ctrl+Enter)"
+                  title={
+                    rows.length === 0
+                      ? 'Add at least one folder first'
+                      : included === 0
+                        ? 'Tick at least one folder first'
+                        : 'Start the ticked flights (Ctrl+Enter)'
+                  }
                 >
                   {busy ? 'Launching...' : `Launch ${included || ''}`.trim()}
                 </button>
