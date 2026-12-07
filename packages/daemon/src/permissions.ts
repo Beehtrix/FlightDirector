@@ -107,12 +107,33 @@ export function permissionSummary(payload: HookPayload): {
     text(input?.url) ||
     text(input?.pattern) ||
     (input ? JSON.stringify(input) : '');
-  const description = text(input?.description).trim();
+  const description = showHidden(text(input?.description).trim());
   return {
     tool,
-    summary: cutSummary(oneLine(summary)),
+    summary: cutSummary(showHidden(oneLine(summary))),
     ...(description ? { description: description.slice(0, 1000) } : {}),
   };
+}
+
+/**
+ * Characters that change how text reads without showing: Unicode format characters (bidi
+ * overrides and isolates, zero-width spaces and joiners, the byte order mark) and control
+ * characters. Tabs and line breaks are left to oneLine.
+ */
+const HIDDEN = /[\p{Cf}\p{Cc}]/gu;
+const LINE_SPACE = /[\t\n\r]/;
+
+/**
+ * Text with every hidden character shown as its code (`[U+202E]`), so what the card shows reads in
+ * the order and with the characters that will run: a bidi override could otherwise make a
+ * command look like a different one (Trojan Source).
+ */
+export function showHidden(text: string): string {
+  return text.replace(HIDDEN, (c) =>
+    LINE_SPACE.test(c)
+      ? c
+      : `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`,
+  );
 }
 
 /**

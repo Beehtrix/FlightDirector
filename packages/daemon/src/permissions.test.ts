@@ -52,6 +52,23 @@ describe('what a permission is for', () => {
     );
   });
 
+  it('shows bidi, zero-width, and control characters by their code (#309)', () => {
+    const tricky = permissionSummary({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: {
+        command: 'echo ‮fdsa‬; rm​ -rf ⁦x⁩ \u001b[2K',
+        description: 'Say ‮hi',
+      },
+    });
+    expect(tricky.summary).toBe(
+      'echo [U+202E]fdsa[U+202C]; rm[U+200B] -rf [U+2066]x[U+2069] [U+001B][2K',
+    );
+    expect(tricky.description).toBe('Say [U+202E]hi');
+    // Ordinary text, accents and all, is left as it is.
+    expect(permissionSummary(bash('echo café ünïcode')).summary).toBe('echo café ünïcode');
+  });
+
   it('allows like this by tool, and for Bash by the command’s first word', () => {
     const rule = ruleFor('Bash', { command: '  LS -la src' });
     if (!rule) throw new Error('no rule');
