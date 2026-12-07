@@ -88,6 +88,7 @@ export function MissionControls({
             <button
               ref={abandonButton}
               type="button"
+              className="quiet"
               disabled={busy}
               title={`Stop this mission for good: its flights stop and its worktrees are removed. Nothing lands on ${mission.base}; unmerged work stays on its branch.`}
               onClick={() => setAsking(true)}

@@ -145,15 +145,9 @@ export function MissionPanel({
             Talk to the Director
           </button>
         )}
-        {closed ? (
-          <p className="mission-note">
-            A past mission, shown read-only: its flights are closed. Its log is kept.
-          </p>
-        ) : (
-          <MissionControls mission={mission} director={director} />
-        )}
       </header>
 
+      {/* What waits on the user comes first; the mission's own controls (Abandon) after (#277). */}
       <PermissionCards
         name={mission.name}
         cards={mission.permissions}
@@ -165,6 +159,13 @@ export function MissionPanel({
           onApprove={(plan) => actions.approvePlan(mission.id, plan)}
           onChange={(text) => actions.changePlan(mission.id, text)}
         />
+      )}
+      {closed ? (
+        <p className="mission-note">
+          A past mission, shown read-only: its flights are closed. Its log is kept.
+        </p>
+      ) : (
+        <MissionControls mission={mission} director={director} />
       )}
 
       <section>
