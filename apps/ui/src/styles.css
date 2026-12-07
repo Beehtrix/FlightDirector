@@ -1695,6 +1695,15 @@ body,
   align-items: flex-start;
   padding-top: 12vh;
   background: rgba(0, 0, 0, 0.55);
+  /* The board stays recognisable but no longer competes with the dialog (#285). */
+  backdrop-filter: blur(3px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .switcher-backdrop {
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: none;
+  }
 }
 
 .switcher {
@@ -2841,14 +2850,15 @@ body,
 }
 
 /* Paged dialogs (the guide and Settings): a list of pages down the left and one page beside it.
-   The dialog keeps one size, so moving between pages does not jump; a page scrolls only when it
-   is longer than the dialog. */
+   The dialog is as tall as its tallest page (or its list of pages), up to min(700px, 86vh), so
+   short pages sit in a shorter box and moving between pages does not jump (#285); a page scrolls
+   only when it is longer than the dialog. */
 .settings.paged {
   display: flex;
   flex-direction: column;
   width: min(880px, 94vw);
-  height: min(700px, 86vh);
-  max-height: none;
+  height: auto;
+  max-height: min(700px, 86vh);
   overflow: hidden;
 }
 
@@ -2893,10 +2903,22 @@ body,
 }
 
 .page {
+  display: grid;
   flex: 1;
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* Every page in one cell: the box is as tall as the tallest, and the hidden ones are not seen. */
+.page > section {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.page > section[hidden] {
+  display: block;
+  visibility: hidden;
 }
 
 /* One page at a time: its section has no rule above it. */
