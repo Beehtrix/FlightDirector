@@ -24,6 +24,7 @@ import { type CreateOptions, type FlightRegistry, PROMPTABLE } from './flights.j
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
+import { MissionConflict } from './mission-start.js';
 import {
   MAX_OWNERS,
   type MissionRecord,
@@ -977,8 +978,8 @@ export async function abandonMission(
   cleanup: (missionId: string) => Promise<void>,
 ): Promise<void> {
   const mission = s.missions.get(missionId);
-  if (!mission) throw new Error(`unknown mission ${missionId}`);
-  if (mission.landedAt !== null) throw new Error('This mission has already landed.');
+  if (!mission) throw new MissionConflict(`unknown mission ${missionId}`);
+  if (mission.landedAt !== null) throw new MissionConflict('This mission has already landed.');
   if (mission.abandonedAt === undefined) {
     await s.missions.update(missionId, (r) => ({ ...r, abandonedAt: Date.now() }));
     await s.missions.log(missionId, {

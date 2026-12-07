@@ -18,7 +18,7 @@ import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog } from './resume.js';
-import { createDaemonServer, hookEventInHead } from './server.js';
+import { createDaemonServer, FIXED_ROUTE_METHODS, hookEventInHead } from './server.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const TOKEN = 't'.repeat(64);
@@ -212,6 +212,17 @@ describe('layouts API', () => {
     expect((await call('POST', '/layouts', {})).status).toBe(405);
     expect((await call('GET', '/nope')).status).toBe(404);
     expect((await call('GET', '/layouts', undefined, 'x'.repeat(64))).status).toBe(401);
+  });
+
+  it('answers 405, naming the methods it takes, for every fixed path asked another way (#327)', async () => {
+    const paths = Object.keys(FIXED_ROUTE_METHODS);
+    expect(paths).toEqual(expect.arrayContaining(['/missions', '/git/branches', '/clone']));
+    for (const [route, methods] of Object.entries(FIXED_ROUTE_METHODS)) {
+      const wrong = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].find((m) => !methods.includes(m));
+      const res = await call(wrong as string, route, wrong === 'GET' ? undefined : {});
+      expect(res.status, `${wrong} ${route}`).toBe(405);
+      expect(res.headers.get('allow')).toBe(methods.join(', '));
+    }
   });
 });
 

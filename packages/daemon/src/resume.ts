@@ -11,15 +11,15 @@ import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-f
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
 export const MAX_PENDING = 20;
 
-/**
- * The previous flights worth offering: one record per Claude session (the newest), and only
- * the newest MAX_PENDING, in their saved order.
- */
 /** What decides whether live records changed: everything but when they were saved. */
 function recordsKey(records: readonly FlightRecord[]): string {
   return JSON.stringify(records.map(({ savedAt: _, ...rest }) => rest));
 }
 
+/**
+ * The previous flights worth offering: one record per Claude session (the newest), and only
+ * the newest MAX_PENDING, in their saved order.
+ */
 export function carryOver(records: readonly FlightRecord[]): FlightRecord[] {
   const newest = new Map<string, FlightRecord>();
   for (const r of records) {

@@ -916,7 +916,14 @@ async function handleAbandon({ res, services }: Call, match: RegExpExecArray): P
     sendJson(res, 409, { error: 'This mission has already landed.' });
     return;
   }
-  await abandonMission(directorServices(services), id, services.cleanup);
+  try {
+    await abandonMission(directorServices(services), id, services.cleanup);
+  } catch (err) {
+    // It landed (or was forgotten) between the check above and the abandon.
+    if (!(err instanceof MissionConflict)) throw err;
+    sendJson(res, 409, { error: err.message });
+    return;
+  }
   sendJson(
     res,
     200,
@@ -924,7 +931,6 @@ async function handleAbandon({ res, services }: Call, match: RegExpExecArray): P
   );
 }
 
-/** A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5). */
 /** A clone's progress, or cancelling it (#102). */
 async function handleCloneJob({ req, res, services }: Call, match: RegExpExecArray): Promise<void> {
   const id = decodeURIComponent(match[1] as string);
@@ -934,6 +940,7 @@ async function handleCloneJob({ req, res, services }: Call, match: RegExpExecArr
   else sendJson(res, 404, { error: `no clone with id ${id}` });
 }
 
+/** A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5). */
 async function handleMissionLog({ res, services }: Call, match: RegExpExecArray): Promise<void> {
   const id = decodeURIComponent(match[1] as string);
   if (!services.missions.get(id)) {
@@ -1109,92 +1116,96 @@ async function handleFlightAction(
   }
 }
 
-/** The routes with a fixed path, and the 405 or 404 for a request no route took. */
-async function handleFixedRoute(
-  { req, res, services, searchParams }: Call,
-  pathname: string,
-): Promise<void> {
-  const { registry, layouts, resume, git, settings, launches, recent } = services;
-  switch (`${req.method} ${pathname}`) {
-    case 'GET /flights':
-      sendJson(res, 200, registry.list());
-      return;
-    case 'GET /missions':
-      sendJson(res, 200, missionList(services));
-      return;
-    case 'GET /missions/repo-defaults': {
-      // What the last mission in this repo used, to start the next one from (step 7).
+/** A route with a fixed path: its handler for each method it takes. */
+type FixedRoute = Partial<Record<string, (call: Call) => Promise<void> | void>>;
+
+/**
+ * The routes with a fixed path, by path and then method. A path here asked with another method is
+ * a 405, worked out from this table, so a new route cannot be left out of it (#327).
+ */
+const FIXED_ROUTES: Record<string, FixedRoute> = {
+  '/flights': {
+    GET: ({ res, services }) => sendJson(res, 200, services.registry.list()),
+    POST: ({ req, res, services }) => handleCreateFlight(req, res, services),
+  },
+  '/missions': {
+    GET: ({ res, services }) => sendJson(res, 200, missionList(services)),
+    POST: ({ req, res, services }) => handleCreateMission(req, res, services),
+  },
+  '/missions/repo-defaults': {
+    // What the last mission in this repo used, to start the next one from (step 7).
+    GET: async ({ res, services, searchParams }) => {
       const asked = searchParams.get('repo') ?? '';
-      const root = asked ? await git.root(asked).catch(() => null) : null;
+      const root = asked ? await services.git.root(asked).catch(() => null) : null;
       sendJson(res, 200, root ? repoMissionDefaults(services.missions.list(), root, samePath) : {});
-      return;
-    }
-    case 'GET /git/branches': {
-      // A launch worktree's Branch and From suggestions (#246): one read-only for-each-ref.
+    },
+  },
+  '/git/branches': {
+    // A launch worktree's Branch and From suggestions (#246): one read-only for-each-ref.
+    GET: async ({ res, services, searchParams }) => {
       const asked = searchParams.get('repo') ?? '';
       sendJson(res, 200, {
-        branches: asked ? await git.branches(asked) : [],
+        branches: asked ? await services.git.branches(asked) : [],
       } satisfies BranchList);
-      return;
-    }
-    case 'POST /missions':
-      await handleCreateMission(req, res, services);
-      return;
-    case 'GET /permissions':
-      // The cards of flights in no mission; a mission's come with it in /missions.
-      sendJson(res, 200, services.permissions.flightCards());
-      return;
-    case 'POST /flights':
-      await handleCreateFlight(req, res, services);
-      return;
-    case 'POST /prompt': {
-      // One follow-up prompt for several flights; only idle and done ones get it.
+    },
+  },
+  '/permissions': {
+    // The cards of flights in no mission; a mission's come with it in /missions.
+    GET: ({ res, services }) => sendJson(res, 200, services.permissions.flightCards()),
+  },
+  '/prompt': {
+    // One follow-up prompt for several flights; only idle and done ones get it.
+    POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, PromptFlightsRequest);
       if (!body) return;
       sendJson(
         res,
         200,
-        registry.promptFlights(body.flightIds, body.prompt) satisfies PromptFlightsResponse,
+        services.registry.promptFlights(
+          body.flightIds,
+          body.prompt,
+        ) satisfies PromptFlightsResponse,
       );
-      return;
-    }
-    case 'GET /resumable':
-      sendJson(res, 200, await resumeOffers(services));
-      return;
-    case 'DELETE /resumable':
-      await resume.dismiss();
+    },
+  },
+  '/resumable': {
+    GET: async ({ res, services }) => sendJson(res, 200, await resumeOffers(services)),
+    DELETE: async ({ res, services }) => {
+      await services.resume.dismiss();
       cleanupEnded(services);
       sendJson(res, 200, []);
-      return;
-    case 'GET /settings':
-      sendJson(res, 200, await settings.get());
-      return;
-    case 'PUT /settings': {
+    },
+  },
+  '/settings': {
+    GET: async ({ res, services }) => sendJson(res, 200, await services.settings.get()),
+    PUT: async ({ req, res, services }) => {
       const body = await readJson(req, res, Settings);
       if (!body) return;
-      await settings.put(body);
-      registry.announce({ type: 'settings', settings: body });
+      await services.settings.put(body);
+      services.registry.announce({ type: 'settings', settings: body });
       sendJson(res, 200, body);
-      return;
-    }
-    case 'GET /launches':
-      sendJson(res, 200, await launches.get());
-      return;
-    case 'PUT /launches': {
+    },
+  },
+  '/launches': {
+    GET: async ({ res, services }) => sendJson(res, 200, await services.launches.get()),
+    PUT: async ({ req, res, services }) => {
       const body = await readJson(req, res, LaunchesState);
       if (!body) return;
-      await launches.put(body);
+      await services.launches.put(body);
       sendJson(res, 200, body);
-      return;
-    }
-    case 'GET /preflight':
-      sendJson(res, 200, services.preflight ?? ({ missing: [] } satisfies Preflight));
-      return;
-    case 'GET /diagnostics':
-      sendJson(res, 200, { report: await services.report() } satisfies Diagnostics);
-      return;
-    case 'POST /clone': {
-      // A clone into a new folder (#102): checked again here, whatever the page checked.
+    },
+  },
+  '/preflight': {
+    GET: ({ res, services }) =>
+      sendJson(res, 200, services.preflight ?? ({ missing: [] } satisfies Preflight)),
+  },
+  '/diagnostics': {
+    GET: async ({ res, services }) =>
+      sendJson(res, 200, { report: await services.report() } satisfies Diagnostics),
+  },
+  '/clone': {
+    // A clone into a new folder (#102): checked again here, whatever the page checked.
+    POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, CloneRequest);
       if (body === null) return;
       try {
@@ -1203,64 +1214,67 @@ async function handleFixedRoute(
         if (!(err instanceof RequestError)) throw err;
         sendJson(res, 400, { error: err.message });
       }
-      return;
-    }
-    case 'GET /github/repos':
-      sendJson(res, 200, (await services.githubRepos()) satisfies GitHubRepoList);
-      return;
-    case 'GET /recent':
-      sendJson(res, 200, await recent.list());
-      return;
-    case 'DELETE /recent': {
-      // Only one folder at a time; the list is otherwise built from flights started.
+    },
+  },
+  '/github/repos': {
+    GET: async ({ res, services }) =>
+      sendJson(res, 200, (await services.githubRepos()) satisfies GitHubRepoList),
+  },
+  '/recent': {
+    GET: async ({ res, services }) => sendJson(res, 200, await services.recent.list()),
+    // Only one folder at a time; the list is otherwise built from flights started.
+    DELETE: async ({ res, services, searchParams }) => {
       const folder = searchParams.get('path');
       if (!folder) {
         sendJson(res, 400, { error: 'path is required' });
         return;
       }
-      await recent.remove(folder);
-      sendJson(res, 200, await recent.list());
-      return;
-    }
-    case 'GET /worktrees':
-      sendJson(res, 200, await launchWorktrees(services));
-      return;
-    case 'POST /worktrees/remove': {
+      await services.recent.remove(folder);
+      sendJson(res, 200, await services.recent.list());
+    },
+  },
+  '/worktrees': {
+    GET: async ({ res, services }) => sendJson(res, 200, await launchWorktrees(services)),
+  },
+  '/worktrees/remove': {
+    POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, RemoveWorktreeRequest);
       if (!body) return;
       await removeLaunchWorktree(res, services, body);
-      return;
-    }
-    case 'GET /layouts':
-      sendJson(res, 200, await layouts.get());
-      return;
-    case 'PUT /layouts': {
+    },
+  },
+  '/layouts': {
+    GET: async ({ res, services }) => sendJson(res, 200, await services.layouts.get()),
+    PUT: async ({ req, res, services }) => {
       const body = await readJson(req, res, LayoutsState);
       if (!body) return;
-      await layouts.put(body);
+      await services.layouts.put(body);
       sendJson(res, 200, body);
-      return;
-    }
+    },
+  },
+};
+
+/** The fixed paths, each with the methods it takes, for tests. */
+export const FIXED_ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  Object.entries(FIXED_ROUTES).map(([p, methods]) => [p, Object.keys(methods)]),
+);
+
+/** A request to a fixed path: its handler, a 405 for a method the path does not take, or a 404. */
+async function handleFixedRoute(call: Call, pathname: string): Promise<void> {
+  const route = Object.hasOwn(FIXED_ROUTES, pathname) ? FIXED_ROUTES[pathname] : undefined;
+  if (!route) {
+    sendJson(call.res, 404, { error: 'not found' });
+    return;
   }
-  if (
-    [
-      '/diagnostics',
-      '/flights',
-      '/launches',
-      '/layouts',
-      '/permissions',
-      '/preflight',
-      '/prompt',
-      '/recent',
-      '/resumable',
-      '/settings',
-      '/worktrees',
-    ].includes(pathname)
-  ) {
-    sendJson(res, 405, { error: 'method not allowed' });
-  } else {
-    sendJson(res, 404, { error: 'not found' });
+  const handler = Object.hasOwn(route, call.req.method ?? '')
+    ? route[call.req.method ?? '']
+    : undefined;
+  if (!handler) {
+    call.res.setHeader('Allow', Object.keys(route).join(', '));
+    sendJson(call.res, 405, { error: 'method not allowed' });
+    return;
   }
+  await handler(call);
 }
 
 /** Start a Flight Director mission (docs/SPEC.md, Flight Director, step 1). */
