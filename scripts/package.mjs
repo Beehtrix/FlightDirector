@@ -11,7 +11,6 @@
 // The app is not packed into an asar archive: the daemon runs as its own Node process and
 // node-pty loads native binaries, both simpler and sturdier with plain files.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -19,12 +18,12 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeNotices } from './notices.mjs';
+import { updateManifest } from './release-notes.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = path.join(root, 'release', 'app');
@@ -122,13 +121,7 @@ for (const required of [
 const file = `FlightDirector Setup ${pkg.version}.exe`;
 const installer = path.join(out, file);
 
-const manifest = {
-  version: pkg.version,
-  file,
-  sha512: createHash('sha512').update(readFileSync(installer)).digest('hex'),
-  size: statSync(installer).size,
-  builtAt: new Date().toISOString(),
-};
+const manifest = updateManifest(pkg.version, file, readFileSync(installer));
 const tmp = path.join(out, 'update.json.tmp');
 writeFileSync(tmp, `${JSON.stringify(manifest, null, 2)}\n`);
 renameSync(tmp, path.join(out, 'update.json'));

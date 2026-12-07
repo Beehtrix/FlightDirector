@@ -24,7 +24,7 @@ import { createClaudeSpawner } from './pty.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
-import { shutdownDaemon } from './shutdown.js';
+import { shutdownDaemon, wireStop } from './shutdown.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -141,31 +141,25 @@ listenLocal(server).then(
   },
 );
 
-let stopping = false;
-function shutdown(): void {
-  if (stopping) return;
-  stopping = true;
-  conflictWatch.dispose();
-  permissions.dispose();
-  landingWatch.dispose();
-  // Pending JSON writes finish first (bounded), so the last change before Quit is kept.
-  void shutdownDaemon(resume, registry, server, [
-    layouts,
-    settings,
-    launches,
-    worktreeRepos,
-    recent,
-    missions,
-  ]).finally(() => process.exit(0));
-}
-
-// The parent holds our stdin open. When it closes (parent quit or crashed), stop all flights.
-if (!process.stdin.isTTY) {
-  process.stdin.on('end', shutdown);
-  process.stdin.resume();
-}
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+// Quit: the parent closes our stdin (or it crashed), or a signal. Every store with pending JSON
+// writes is listed, so the last change before Quit is kept.
+wireStop(
+  process,
+  () => {
+    conflictWatch.dispose();
+    permissions.dispose();
+    landingWatch.dispose();
+    return shutdownDaemon(resume, registry, server, [
+      layouts,
+      settings,
+      launches,
+      worktreeRepos,
+      recent,
+      missions,
+    ]);
+  },
+  () => process.exit(0),
+);
 // A stray rejection or a throw in an event callback must never take every flight down with the
 // daemon (only Quit stops them). Set up last, so a failure while starting still ends the daemon.
 surviveStrayErrors(process, (message) => registry.announce({ type: 'error', message }));

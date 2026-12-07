@@ -34,6 +34,7 @@ pnpm hooks:install   # once per clone: pre-push runs pnpm verify
 pnpm dev             # daemon + ui (vite) + electron; FD_DEV_CWD='C:\a;D:\b' optionally starts flights; $env:FD_PROFILE='dev' runs it beside the installed app with its own data
 .\FlightDirector.cmd # what users double-click: build, then run the built app without vite
 pnpm test            # vitest run
+pnpm coverage        # vitest with v8 coverage: a summary, and an HTML report in coverage\; not part of verify
 pnpm lint            # biome check
 pnpm format          # biome check --write
 pnpm typecheck       # tsc --noEmit in every workspace

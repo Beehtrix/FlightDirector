@@ -15,6 +15,14 @@ export default defineConfig({
     // Tests that run real git take seconds when several `pnpm verify` runs share the machine, as
     // a mission's members do, so the 5 second default fails them at random.
     testTimeout: 30_000,
+    // pnpm coverage only (not part of verify): which source lines the tests reach.
+    coverage: {
+      provider: 'v8',
+      include: ['packages/*/src/**', 'apps/*/src/**', 'scripts/**/*.mjs'],
+      exclude: ['**/*.test.*', '**/dist/**'],
+      reporter: ['text-summary', 'html'],
+      reportsDirectory: 'coverage',
+    },
     hookTimeout: 30_000,
     // Tests that run real git ignore the machine's global and system git config (signing,
     // hooks, templates), so they behave the same everywhere. The global file does not exist.

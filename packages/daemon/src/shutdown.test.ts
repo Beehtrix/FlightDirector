@@ -1,10 +1,11 @@
+import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { ResumeLog, resumableRecords } from './resume.js';
-import { shutdownDaemon } from './shutdown.js';
+import { shutdownDaemon, wireStop } from './shutdown.js';
 
 const SESSION = 'deadbeef-0000-4000-8000-000000000001';
 
@@ -85,5 +86,55 @@ describe('shutdownDaemon', () => {
     const started = Date.now();
     await shutdownDaemon(resume, registry, server, [stuck], 50);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('wireStop (#322)', () => {
+  const fakeProcess = (tty = false) => {
+    const proc = new EventEmitter() as EventEmitter & {
+      stdin: EventEmitter & { isTTY?: boolean; resume(): void };
+    };
+    proc.stdin = Object.assign(new EventEmitter(), { isTTY: tty, resume: () => {} });
+    return proc;
+  };
+
+  it('stops once, then exits, however many ways it is asked', async () => {
+    const proc = fakeProcess();
+    let stops = 0;
+    let exits = 0;
+    let finish!: () => void;
+    wireStop(
+      proc,
+      () =>
+        new Promise<void>((resolve) => {
+          stops++;
+          finish = resolve;
+        }),
+      () => exits++,
+    );
+    proc.stdin.emit('end');
+    proc.emit('SIGINT');
+    proc.emit('SIGTERM');
+    proc.stdin.emit('end');
+    expect(stops).toBe(1);
+    expect(exits).toBe(0); // only once the stores are written
+    finish();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(exits).toBe(1);
+  });
+
+  it('exits even when stopping fails, and does not watch a terminal stdin', async () => {
+    const proc = fakeProcess(true);
+    let exits = 0;
+    wireStop(
+      proc,
+      async () => Promise.reject(new Error('disk full')),
+      () => exits++,
+    );
+    proc.stdin.emit('end');
+    expect(exits).toBe(0);
+    proc.emit('SIGTERM');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(exits).toBe(1);
   });
 });

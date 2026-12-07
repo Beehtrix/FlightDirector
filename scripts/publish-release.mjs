@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changelogSection } from './release-notes.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'release', 'dist');
@@ -45,19 +46,13 @@ const installer = path.join(out, manifest.file);
 if (!existsSync(installer)) fail(`No installer at ${installer}.`);
 
 // The version's section of the changelog, from its heading to the next version's.
-const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-const start = changelog.indexOf(`\n## ${version} `);
-if (start < 0) fail(`CHANGELOG.md has no "## ${version}" section.`);
-const body = changelog.slice(changelog.indexOf('\n', start + 1) + 1);
-const next = body.indexOf('\n## ');
+const section = changelogSection(readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), version);
+if (section === null) fail(`CHANGELOG.md has no "## ${version}" section.`);
 const notes = path.join(root, 'release', `notes-${version}.md`);
 // The installer is unsigned (#12), so every release says what Windows will show.
 const smartScreen =
   "The installer is not code-signed, so Windows SmartScreen may say it protected your PC the first time you run it. Choose **More info**, then **Run anyway**. Updates from inside the app check each installer against this release's `update.json` (size and SHA-512) before running it.";
-writeFileSync(
-  notes,
-  `${(next < 0 ? body : body.slice(0, next)).trim()}\n\n---\n\n${smartScreen}\n`,
-);
+writeFileSync(notes, `${section}\n\n---\n\n${smartScreen}\n`);
 
 const exists =
   run('gh', ['release', 'view', tag, '--json', 'tagName'], { quiet: true }).status === 0;
