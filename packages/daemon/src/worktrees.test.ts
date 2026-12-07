@@ -86,6 +86,12 @@ describe('worktree helpers', () => {
     expect(inWorktreeFolder(path.join('D:', 'work', 'elsewhere'), repo)).toBe(false);
     expect(inWorktreeFolder(path.join('D:', 'work', '.flights', 'Other', 'api'), repo)).toBe(false);
     expect(inWorktreeFolder(repo, repo)).toBe(false);
+    // A `..` is resolved first: the worktree folder itself, or a way out of it, is not in it (#297).
+    const flights = path.join('D:', 'work', '.flights', 'My Repo');
+    expect(inWorktreeFolder(`${flights}${path.sep}..`, repo)).toBe(false);
+    expect(inWorktreeFolder(`${flights}${path.sep}api${path.sep}..`, repo)).toBe(false);
+    expect(inWorktreeFolder(`${flights}${path.sep}..${path.sep}x`, repo)).toBe(false);
+    expect(inWorktreeFolder(`${flights}${path.sep}x${path.sep}..${path.sep}api`, repo)).toBe(true);
   });
 
   it('tells whether a path is inside a folder', () => {
@@ -249,5 +255,57 @@ describe('WorktreeService', () => {
       if (before === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
       else process.env.GIT_CEILING_DIRECTORIES = before;
     }
+  });
+});
+
+describe('WorktreeService.removeAll guards (#297)', () => {
+  const trees = new WorktreeService(new GitService());
+  const flights = () => path.join(base, '.flights', 'My Repo');
+
+  it('keeps a folder in the worktree folder that holds a .git folder or file', async () => {
+    for (const [name, make] of [
+      ['has git folder', (dir: string) => mkdirSync(path.join(dir, '.git'))],
+      ['has git file', (dir: string) => writeFileSync(path.join(dir, '.git'), 'gitdir: x\n')],
+    ] as const) {
+      const dir = path.join(flights(), name);
+      mkdirSync(dir, { recursive: true });
+      make(dir);
+      writeFileSync(path.join(dir, 'mine.txt'), 'keep me');
+      await expect(trees.removeAll({ repo, path: dir }, undefined, 1)).rejects.toThrow();
+      expect(existsSync(path.join(dir, 'mine.txt'))).toBe(true);
+    }
+  });
+
+  it('never deletes a worktree git still lists, with changes in it', async () => {
+    const { worktree } = await trees.ensure(repo, 'still listed', {
+      branch: 'flight/still-listed',
+    });
+    writeFileSync(path.join(worktree.path, 'work.txt'), 'uncommitted');
+    await expect(trees.removeAll(worktree, undefined, 1)).rejects.toThrow();
+    expect(existsSync(path.join(worktree.path, 'work.txt'))).toBe(true);
+    expect(git(repo, 'worktree', 'list')).toContain('still listed');
+  });
+
+  it('deletes a leftover under a chosen root with spaces, and never a sibling of the root', async () => {
+    const root = path.join(base, 'Chosen Root');
+    const left = path.join(root, 'My Repo', 'left over');
+    mkdirSync(left, { recursive: true });
+    writeFileSync(path.join(left, 'held.txt'), 'x');
+    await trees.removeAll({ repo, path: left }, root, 1);
+    expect(existsSync(left)).toBe(false);
+    const sibling = path.join(base, 'Chosen Root Sibling', 'My Repo', 'other');
+    mkdirSync(sibling, { recursive: true });
+    await expect(trees.removeAll({ repo, path: sibling }, root, 1)).rejects.toThrow();
+    expect(existsSync(sibling)).toBe(true);
+  });
+
+  it('never deletes the worktree folder itself, named with a ..', async () => {
+    const kept = path.join(flights(), 'kept.txt');
+    mkdirSync(flights(), { recursive: true });
+    writeFileSync(kept, 'x');
+    // `.flights\My Repo\..` is `.flights`, with every worktree of every repo in it.
+    const sneaky = `${flights()}${path.sep}..`;
+    await expect(trees.removeAll({ repo, path: sneaky }, undefined, 1)).rejects.toThrow();
+    expect(existsSync(kept)).toBe(true);
   });
 });

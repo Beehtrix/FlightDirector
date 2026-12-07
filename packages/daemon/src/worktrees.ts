@@ -77,7 +77,8 @@ export function insidePath(p: string, folder: string): boolean {
  * Pure.
  */
 export function inWorktreeFolder(worktree: string, repo: string, root?: string): boolean {
-  const parent = path.dirname(worktree);
+  // Resolved first: `<folder>\..`, whose dirname is the folder, is the folder's parent.
+  const parent = path.dirname(path.resolve(worktree));
   return [root, undefined].some((r) => samePath(parent, path.dirname(worktreePath(repo, 'x', r))));
 }
 
