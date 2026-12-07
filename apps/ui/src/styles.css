@@ -3770,7 +3770,7 @@ body,
 
 /* In a narrow tile the status in words gives way to the name; the tab's dot still shows it. */
 @container tile-header (max-width: 200px) {
-  .tile-status {
+  .dock .tile-status {
     display: none;
   }
 }
