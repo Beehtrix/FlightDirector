@@ -9,6 +9,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import {
   DRAFT_MS,
+  excerpt,
   FlightError,
   FlightRegistry,
   HOOKS_MISSING_MS,
@@ -18,6 +19,7 @@ import {
   type PtyLike,
   promptPaste,
   readable,
+  SEARCH_PER_FLIGHT,
   SUMMARY_LENGTH,
   type Subscriber,
   summarize,
@@ -153,6 +155,33 @@ describe('FlightRegistry', () => {
     expect(data).toContain('line 1999');
     expect(data).toContain(`line ${String(1999 - TILE_SCROLLBACK).padStart(4, '0')}`);
     expect(data).not.toContain('line 0100');
+  });
+
+  it('finds text in every flight, newest first, capped per flight (#331)', async () => {
+    const { registry, ptys } = setup();
+    const a = registry.create(CWD);
+    const b = registry.create(CWD);
+    const many = Array.from({ length: 8 }, (_, i) => `step ${i}: TypeError in cart.ts`);
+    ptys[0]?.emitData(`${many.join('\r\n')}\r\nall good\r\n`);
+    ptys[1]?.emitData('Build ok\r\nnothing to see\r\n');
+    await vi.waitFor(() => expect(registry.search('nothing to')).toHaveLength(1));
+    const hits = registry.search('typeerror');
+    expect(hits).toHaveLength(SEARCH_PER_FLIGHT);
+    expect(hits.every((h) => h.flightId === a.id)).toBe(true);
+    expect(hits[0]?.text).toBe('step 7: TypeError in cart.ts');
+    expect(registry.search('build OK')).toEqual([
+      { flightId: b.id, line: expect.any(Number), text: 'Build ok' },
+    ]);
+    expect(registry.search('not there')).toEqual([]);
+  });
+
+  it('cuts a long line around the match', () => {
+    const line = `${'a'.repeat(300)}NEEDLE${'b'.repeat(300)}`;
+    const cut = excerpt(line, 300, 6);
+    expect(cut).toContain('NEEDLE');
+    expect(cut.startsWith('...') && cut.endsWith('...')).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual(166);
+    expect(excerpt('short line', 0, 5)).toBe('short line');
   });
 
   it('knows when the user is writing a prompt that is not sent yet', () => {

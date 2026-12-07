@@ -56,6 +56,8 @@ interface BoardState extends CloseState {
   expiredPermissions: PermissionCard[];
   /** A flight action the command palette asked for, run by that flight's sidebar row (#251). */
   rowRequest: { flightId: string; action: FlightActionId } | null;
+  /** Find this text in that flight's tile, asked for from the switcher's search (#331). */
+  findRequest: { flightId: string; query: string } | null;
   /** Mission logs read so far, by mission id; live lines are added as they are written. */
   missionLogs: Record<string, MissionLogEntry[]>;
   /** The socket to the daemon closed: the board is stale and input goes nowhere until a reconnect. */
@@ -88,6 +90,7 @@ export const useBoard = create<BoardState>()(() => ({
   permissions: [],
   expiredPermissions: [],
   rowRequest: null,
+  findRequest: null,
   missionLogs: {},
   disconnected: false,
   daemonError: null,

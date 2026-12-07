@@ -540,6 +540,21 @@ export const FlightInfo = z.object({
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
+/**
+ * A line of a flight's terminal with the text searched for (`GET /search?q=`, #331): which flight,
+ * the line's place in its buffer, and the part of it around the match.
+ */
+export const SearchHit = z.object({
+  flightId: FlightId,
+  line: z.number().int().min(0),
+  text: z.string().max(400),
+});
+export type SearchHit = z.infer<typeof SearchHit>;
+export const SearchHits = z.array(SearchHit).max(100);
+export type SearchHits = z.infer<typeof SearchHits>;
+/** The shortest and longest text `GET /search` takes. */
+export const SEARCH_QUERY = { min: 2, max: 200 } as const;
+
 /** What `POST /missions` answers: the mission as the board shows it, and its Director's flight. */
 export const CreateMissionResponse = z.object({ mission: MissionInfo, director: FlightInfo });
 export type CreateMissionResponse = z.infer<typeof CreateMissionResponse>;

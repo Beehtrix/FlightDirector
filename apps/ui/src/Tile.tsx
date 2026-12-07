@@ -214,7 +214,21 @@ export function Tile({
     setFinding(true);
   };
 
+  // The switcher's search chose this flight (#331): open Find with its text, once.
+  const findRequest = useBoard((s) =>
+    s.findRequest?.flightId === flightId ? s.findRequest.query : null,
+  );
+  const [findFirst, setFindFirst] = useState('');
+  useEffect(() => {
+    if (findRequest === null) return;
+    useBoard.setState({ findRequest: null });
+    setFindFirst(findRequest);
+    setFinding(false);
+    requestAnimationFrame(() => setFinding(true));
+  }, [findRequest]);
+
   const closeFind = () => {
+    setFindFirst('');
     setFinding(false);
     term.current?.clearSelection();
     term.current?.focus();
@@ -223,7 +237,7 @@ export function Tile({
   return (
     <div className="tile-wrap" onKeyDownCapture={onKeyDownCapture}>
       <div ref={host} className="tile" />
-      {finding && <FindBar search={search} onClose={closeFind} />}
+      {finding && <FindBar search={search} onClose={closeFind} first={findFirst} />}
     </div>
   );
 }
@@ -232,16 +246,17 @@ export function Tile({
 function FindBar({
   search,
   onClose,
+  first = '',
 }: {
   search: RefObject<SearchAddon | null>;
   onClose: () => void;
+  /** Text to find at once, from the switcher's search (#331). */
+  first?: string;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(first);
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [missed, setMissed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-
-  useEffect(() => input.current?.focus(), []);
 
   // Typing searches as you go (incremental keeps the current match while it still matches).
   const find = (forward: boolean, text = query, incremental = false, matchCase = caseSensitive) => {
@@ -253,6 +268,14 @@ function FindBar({
     const options = { caseSensitive: matchCase, incremental };
     setMissed(!(forward ? addon.findNext(text, options) : addon.findPrevious(text, options)));
   };
+
+  // Opened with text from the switcher: show its newest match at once (searching back from the
+  // end); otherwise wait for typing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the bar opens
+  useEffect(() => {
+    input.current?.focus();
+    if (first) find(false, first);
+  }, []);
 
   return (
     <search className="find-bar" aria-label="Find in terminal">

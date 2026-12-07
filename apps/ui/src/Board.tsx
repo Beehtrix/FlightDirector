@@ -1428,6 +1428,11 @@ export function Board({
                   commands={commands}
                   onClose={() => setSwitcherOpen(false)}
                   onPick={(flight) => revealFlight(api, flight)}
+                  onSearch={actions.search}
+                  onFind={(flight, query) => {
+                    revealFlight(api, flight);
+                    useBoard.setState({ findRequest: { flightId: flight.id, query } });
+                  }}
                 />
               )}
             </MissionContext.Provider>

@@ -11,6 +11,14 @@ export interface Command {
 
 /** What starts command mode in the switcher, as in VS Code. */
 export const COMMAND_PREFIX = '>';
+/** What starts searching every flight's terminal text (#331). */
+export const SEARCH_PREFIX = '?';
+
+/** The text to search every flight's terminal for, or null while not searching. */
+export function searchQuery(input: string): string | null {
+  const trimmed = input.trimStart();
+  return trimmed.startsWith(SEARCH_PREFIX) ? trimmed.slice(SEARCH_PREFIX.length).trim() : null;
+}
 
 /** The command-mode query, or null while the switcher is finding flights. */
 export function commandQuery(input: string): string | null {

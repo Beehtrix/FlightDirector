@@ -27,6 +27,8 @@ import {
   parseMessage,
   RemoveWorktreeRequest,
   SaveFileRequest,
+  SEARCH_QUERY,
+  type SearchHits,
   type ServerMessage,
   SessionId,
   Settings,
@@ -1236,6 +1238,19 @@ const FIXED_ROUTES: Record<string, FixedRoute> = {
       }
       await services.recent.remove(folder);
       sendJson(res, 200, await services.recent.list());
+    },
+  },
+  '/search': {
+    // Which flight printed that (#331): read-only, over the daemon's own copy of every terminal.
+    GET: ({ res, services, searchParams }) => {
+      const q = searchParams.get('q') ?? '';
+      if (q.length < SEARCH_QUERY.min || q.length > SEARCH_QUERY.max) {
+        sendJson(res, 400, {
+          error: `search for ${SEARCH_QUERY.min} to ${SEARCH_QUERY.max} characters`,
+        });
+        return;
+      }
+      sendJson(res, 200, services.registry.search(q) satisfies SearchHits);
     },
   },
   '/worktrees': {

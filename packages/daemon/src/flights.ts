@@ -14,6 +14,7 @@ import {
   type FlightWorktree,
   type HookPayload,
   MAX_CONFLICTS,
+  type SearchHit,
   type ServerMessage,
   SessionId,
   TILE_SCROLLBACK,
@@ -97,6 +98,21 @@ export function turnErrorText(error: string | undefined, details: string | undef
   const more = details?.replace(/\s+/g, ' ').trim();
   const text = more ? `${kind}: ${more}` : kind;
   return text.length > 400 ? `${text.slice(0, 397)}...` : text;
+}
+
+/** The most search hits a flight gives, and in all (#331). */
+export const SEARCH_PER_FLIGHT = 5;
+export const SEARCH_MAX = 100;
+/** How much of a line a search hit shows, around its match. */
+const EXCERPT_CHARS = 160;
+
+/** The part of `text` around the match at `at`, trimmed, with an ellipsis where it was cut. */
+export function excerpt(text: string, at: number, length: number): string {
+  const room = Math.max(0, EXCERPT_CHARS - length);
+  const start = Math.max(0, Math.min(at - Math.floor(room / 3), text.length - EXCERPT_CHARS));
+  const end = Math.min(text.length, start + EXCERPT_CHARS);
+  const part = text.slice(start, end).trim();
+  return `${start > 0 ? '...' : ''}${part}${end < text.length ? '...' : ''}`;
 }
 
 export function summarize(message: string): string | undefined {
@@ -598,6 +614,29 @@ export class FlightRegistry {
 
   list(): FlightInfo[] {
     return [...this.#flights.values()].map((f) => ({ ...f.info }));
+  }
+
+  /**
+   * Lines with `query` in them (any case), across every flight's screen and scrollback (#331):
+   * newest first within each flight, at most SEARCH_PER_FLIGHT per flight and SEARCH_MAX in all.
+   * Each hit is cut to the part around the match.
+   */
+  search(query: string): SearchHit[] {
+    const q = query.toLowerCase();
+    const hits: SearchHit[] = [];
+    for (const flight of this.#flights.values()) {
+      const buffer = flight.term.buffer.active;
+      let found = 0;
+      for (let i = buffer.length - 1; i >= 0 && found < SEARCH_PER_FLIGHT; i--) {
+        const text = buffer.getLine(i)?.translateToString(true) ?? '';
+        const at = text.toLowerCase().indexOf(q);
+        if (at < 0) continue;
+        hits.push({ flightId: flight.info.id, line: i, text: excerpt(text, at, q.length) });
+        found++;
+        if (hits.length >= SEARCH_MAX) return hits;
+      }
+    }
+    return hits;
   }
 
   attach(flightId: string, sub: Subscriber): void {

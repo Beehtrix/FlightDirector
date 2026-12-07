@@ -330,7 +330,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   <li>
                     The switcher finds a flight by typing part of its name or folder. Type{' '}
                     <code>&gt;</code> first for a command: any of the app's actions, with its
-                    hotkey, or a flight's own, such as <strong>Stop: api</strong>.
+                    hotkey, or a flight's own, such as <strong>Stop: api</strong>. Type{' '}
+                    <code>?</code> first to search what every flight's terminal shows: pick a line
+                    and its flight opens with Find on it.
                   </li>
                 </ul>
               </Topic>

@@ -2,7 +2,10 @@
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Switcher } from './Switcher';
+import { useBoard } from './store';
 import { find, press, render } from './testDom';
+
+const noSearch = async () => [];
 
 describe('Switcher', () => {
   beforeEach(() => {
@@ -12,7 +15,15 @@ describe('Switcher', () => {
 
   it('opens with focus in its input, and Esc there closes it', () => {
     const onClose = vi.fn();
-    render(<Switcher onPick={vi.fn()} onClose={onClose} commands={[]} />);
+    render(
+      <Switcher
+        onPick={vi.fn()}
+        onClose={onClose}
+        commands={[]}
+        onSearch={noSearch}
+        onFind={vi.fn()}
+      />,
+    );
     const input = find('input');
     expect(document.activeElement).toBe(input);
     press(input, 'Escape');
@@ -21,7 +32,15 @@ describe('Switcher', () => {
 
   it('closes on Esc when focus is on the dialog itself, as after a click beside the input', () => {
     const onClose = vi.fn();
-    render(<Switcher onPick={vi.fn()} onClose={onClose} commands={[]} />);
+    render(
+      <Switcher
+        onPick={vi.fn()}
+        onClose={onClose}
+        commands={[]}
+        onSearch={noSearch}
+        onFind={vi.fn()}
+      />,
+    );
     const dialog = find('[role="dialog"]');
     dialog.focus();
     press(dialog, 'Escape');
@@ -36,7 +55,15 @@ describe('Switcher', () => {
       { id: 'a', label: 'Layout: 4 tiles', hotkey: 'Ctrl+Alt+4', run },
       { id: 'b', label: 'Settings', run: vi.fn() },
     ];
-    render(<Switcher onPick={vi.fn()} onClose={onClose} commands={commands} />);
+    render(
+      <Switcher
+        onPick={vi.fn()}
+        onClose={onClose}
+        commands={commands}
+        onSearch={noSearch}
+        onFind={vi.fn()}
+      />,
+    );
     const input = find<HTMLInputElement>('input');
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     act(() => {
@@ -51,5 +78,46 @@ describe('Switcher', () => {
     vi.runAllTimers();
     expect(run).toHaveBeenCalledOnce();
     vi.useRealTimers();
+  });
+
+  it("searches every flight's text after ?, and finds it in the chosen flight (#331)", async () => {
+    vi.useFakeTimers();
+    const flight = {
+      id: 'f1',
+      cwd: 'C:\\work\\shop',
+      name: 'shop',
+      status: 'done',
+      exit: null,
+    } as unknown as import('@fd/shared').FlightInfo;
+    useBoard.setState({ flights: [flight] });
+    const onSearch = vi.fn(async (q: string) => [{ flightId: 'f1', line: 3, text: `x ${q} y` }]);
+    const onFind = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <Switcher
+        onPick={vi.fn()}
+        onClose={onClose}
+        commands={[]}
+        onSearch={onSearch}
+        onFind={onFind}
+      />,
+    );
+    const input = find<HTMLInputElement>('input');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    act(() => {
+      set?.call(input, '?TypeError');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(onSearch).toHaveBeenCalledWith('TypeError');
+    expect(document.querySelector('.search-hit')?.textContent).toContain('x TypeError y');
+    press(input, 'Enter');
+    expect(onClose).toHaveBeenCalledOnce();
+    vi.runAllTimers();
+    expect(onFind).toHaveBeenCalledWith(flight, 'TypeError');
+    vi.useRealTimers();
+    useBoard.setState({ flights: [] });
   });
 });

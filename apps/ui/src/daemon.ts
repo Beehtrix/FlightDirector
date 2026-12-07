@@ -37,6 +37,8 @@ import {
   RepoMissionDefaults,
   type SaveFileRequest,
   SaveFileResponse,
+  type SearchHit,
+  SearchHits,
   Settings,
   WorktreeChanges,
 } from '@fd/shared';
@@ -112,11 +114,15 @@ export interface FlightActions {
   answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
   /** Answer a permission a flight in no mission is waiting on. Only the user does this. */
   answerFlightPermission(cardId: string, answer: PermissionAnswer): Promise<void>;
+  /** Lines with this text in any flight's terminal, newest first (#331). */
+  search(query: string): Promise<SearchHit[]>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
   const path = (id: string) => `/flights/${encodeURIComponent(id)}`;
   return {
+    search: async (query) =>
+      SearchHits.parse(await request(conn, 'GET', `/search?q=${encodeURIComponent(query)}`)),
     stop: async (id) => {
       await request(conn, 'POST', `${path(id)}/stop`);
     },
