@@ -9,6 +9,7 @@ import {
   closeSent,
   closeUndone,
   flightsPushed,
+  keepUnchanged,
 } from './pendingClose';
 
 const flight = (id: string, over: Partial<FlightInfo> = {}): FlightInfo => ({
@@ -38,6 +39,27 @@ const [api, web, docs] = [flight('api'), flight('web'), flight('docs')] as const
 const start = (all: FlightInfo[]): CloseState =>
   flightsPushed({ everyFlight: [], flights: [], hidden: [], undo: null }, all);
 const ids = (s: CloseState) => s.flights.map((f) => f.id);
+
+describe('keepUnchanged (#294)', () => {
+  it('keeps the objects of unchanged flights, and the list when nothing changed', () => {
+    const before = [api, web];
+    const same = [{ ...api }, { ...web }];
+    expect(keepUnchanged(before, same)).toBe(before);
+    const changed = keepUnchanged(before, [{ ...api }, { ...web, status: 'working' as const }]);
+    expect(changed).not.toBe(before);
+    expect(changed[0]).toBe(api);
+    expect(changed[1]).toMatchObject({ id: 'web', status: 'working' });
+    expect(keepUnchanged(before, [{ ...api }])).toEqual([api]);
+    expect(keepUnchanged(before, [{ ...web }, { ...api }])).toEqual([web, api]);
+  });
+
+  it('leaves the store as it was when a push changes nothing', () => {
+    const s = start([api, web]);
+    const again = flightsPushed(s, [{ ...api }, { ...web }]);
+    expect(again.flights).toBe(s.flights);
+    expect(again.everyFlight).toBe(s.everyFlight);
+  });
+});
 
 describe('closedText', () => {
   it('names one flight, and counts several', () => {

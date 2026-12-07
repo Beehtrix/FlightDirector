@@ -64,16 +64,41 @@ export function clearExitedTitle(exited: readonly FlightInfo[], ended: readonly 
   return `Remove every exited flight from the list.${kept}`;
 }
 
+/**
+ * `next` with each flight that did not change kept as the object it was in `prev`, and `prev`
+ * itself when nothing changed: a push comes with every tool call of any flight, and what renders
+ * a flight (or the whole list) can then tell that nothing of it changed (#294).
+ */
+export function keepUnchanged(prev: FlightInfo[], next: FlightInfo[]): FlightInfo[] {
+  const before = new Map(prev.map((f) => [f.id, f]));
+  let same = prev.length === next.length;
+  const kept = next.map((f, i) => {
+    const old = before.get(f.id);
+    const keep = old !== undefined && JSON.stringify(old) === JSON.stringify(f) ? old : f;
+    if (keep !== prev[i]) same = false;
+    return keep;
+  });
+  return same ? prev : kept;
+}
+
 /** The daemon pushed its flights. One that is gone is no longer hidden or waiting on Undo. */
-export function flightsPushed(s: CloseState, all: FlightInfo[]): CloseState {
+export function flightsPushed(s: CloseState, pushed: FlightInfo[]): CloseState {
+  const all = keepUnchanged(s.everyFlight, pushed);
   const has = (id: string) => all.some((f) => f.id === id);
   const hidden = s.hidden.filter(has);
   const ids = s.undo?.ids.filter(has) ?? [];
+  const flights =
+    all === s.everyFlight && hidden.length === s.hidden.length ? s.flights : shown(all, hidden);
   return {
     everyFlight: all,
-    flights: shown(all, hidden),
-    hidden,
-    undo: s.undo && ids.length > 0 ? { ...s.undo, ids } : null,
+    flights,
+    hidden: hidden.length === s.hidden.length ? s.hidden : hidden,
+    undo:
+      s.undo && ids.length > 0
+        ? ids.length === s.undo.ids.length
+          ? s.undo
+          : { ...s.undo, ids }
+        : null,
   };
 }
 
