@@ -98,26 +98,28 @@ export function RecentFolders({
               >
                 {busy === f.path ? 'Starting...' : name}
               </button>
-              {f.exists && (
+              <span className="recent-actions">
+                {f.exists && (
+                  <button
+                    type="button"
+                    className="row-action"
+                    title="Open Launch with this folder, for a first prompt, options, or a worktree"
+                    onClick={() => onLaunchIn(f.path)}
+                  >
+                    Launch...
+                  </button>
+                )}
                 <button
                   type="button"
                   className="row-action"
-                  title="Open Launch with this folder, for a first prompt, options, or a worktree"
-                  onClick={() => onLaunchIn(f.path)}
+                  aria-label={`Remove ${name} from recent`}
+                  title="Remove from recent"
+                  disabled={busy !== null}
+                  onClick={() => void forget(f.path)}
                 >
-                  Launch...
+                  Remove
                 </button>
-              )}
-              <button
-                type="button"
-                className="row-action"
-                aria-label={`Remove ${name} from recent`}
-                title="Remove from recent"
-                disabled={busy !== null}
-                onClick={() => void forget(f.path)}
-              >
-                Remove
-              </button>
+              </span>
             </li>
           );
         })}

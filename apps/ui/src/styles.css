@@ -687,6 +687,7 @@ body,
 }
 
 .recent-folders li {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -721,18 +722,41 @@ body,
   text-decoration: line-through;
 }
 
-/* Recent rows show their actions on hover or focus, like a flight's. */
-.recent-folders .row-action {
-  min-height: 0;
-  padding: 1px 6px;
+/*
+ * Recent rows show their actions on hover or focus, like a flight's, over the end of the name, so
+ * the name has the whole row until then. Still focusable while hidden: Tab reaches them.
+ */
+.recent-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  background: var(--surface-1);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 120ms ease-out;
 }
 
-.recent-folders li:hover .row-action,
-.recent-folders li:focus-within .row-action,
-.recent-folders li.gone .row-action {
+/* A folder that is gone keeps Remove in the row, beside its struck-through name. */
+.recent-folders li.gone .recent-actions {
+  position: static;
+  padding-left: 0;
+}
+
+.recent-folders .row-action {
+  min-height: 0;
+  padding: 1px 6px;
+}
+
+.recent-folders li:hover .recent-actions,
+.recent-folders li:focus-within .recent-actions,
+.recent-folders li.gone .recent-actions {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .add-flight-row {
