@@ -6,6 +6,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- The mission view puts a plan waiting for you, and permission cards, above the mission's own controls; **Abandon mission...** comes after them, quieter.
+- In a narrow mission view, each log line puts its time and kind on one small line and the message the full width under it. Times leave out seconds; the full time is in the tooltip.
+- The Launch dialog says what to do when no folder is added yet, its disabled **Launch** says why, and the second folder button is **Add extra folders...**.
+- Settings' **Hotkeys** page lists every hotkey with **Change**, instead of a button that opened a second dialog. **Change hotkeys** in the switcher opens Settings on that page.
+- Settings and the guide fit their pages instead of always opening 700 px tall, and the board is blurred behind every dialog.
 - Electron 45.6.1, with Chromium 156.0.8078.129 and its security fixes.
 - **Allow like this** is no longer offered for a runtime running a script (`node build.js`, `python -m pytest`, `bun run`, `deno run`) or for `pipx run`, `uv run`, `uv tool`, and `go run`, since one click would have allowed any code for the rest of the mission. For `bunx`, `uvx`, and `pnpx`, as for `npx`, the rule names the package.
 
