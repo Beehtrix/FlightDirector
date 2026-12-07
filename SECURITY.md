@@ -24,7 +24,7 @@ The rules FlightDirector keeps are in the README's [Security model](README.md#se
 - reaching the daemon without its per-run token, or from another machine;
 - getting the daemon to run a command, write a file, or move a git ref it should not;
 - a flight or a mission agent approving its own permission, or starting flights outside an approved plan;
-- the page reaching Node, opening a link that is not `https://github.com`, or getting an installer run that did not come from a release of this repository.
+- the page reaching Node, opening a link that is not an `https://github.com` link or the one fixed donation link, or getting an installer run that did not come from a release of this repository.
 
 Out of scope: what Claude Code itself does inside a flight with the permissions you grant it, and problems that need an attacker who already controls your Windows account.
 

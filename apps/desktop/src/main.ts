@@ -222,8 +222,8 @@ app
         ipcMain.on('fd:closes-flushed', answered);
         win.webContents.send('fd:flush-closes');
       });
-    // Links out from the git panel. Only GitHub https URLs, so a page can never make the app open
-    // an arbitrary program or file.
+    // Links out from the page. Only GitHub https URLs, plus the one fixed donation link matched
+    // exactly, so a page can never make the app open an arbitrary program, file, or site.
     ipcMain.on('fd:open-external', (event, raw: unknown) => {
       if (!fromWindow(event, win.webContents)) return;
       const url = allowedExternalUrl(raw);
