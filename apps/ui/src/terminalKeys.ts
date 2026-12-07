@@ -4,6 +4,19 @@
  */
 export const GITHUB_LINK = /https:\/\/github\.com\/[^\s"'<>()]*[^\s"'<>().,;:!?]/;
 
+/** Control characters a paste may not carry: all of C0 but tab and line breaks, DEL, and C1. */
+const PASTE_CONTROLS = /[\p{Cc}]/gu;
+const PASTE_KEEPS = /[\t\n\r]/;
+
+/**
+ * Clipboard text as a tile pastes it: without escape and other control characters, so a hidden
+ * `ESC[201~` cannot end the bracketed paste early and send the rest to Claude as typed keys
+ * (Enter, Shift+Tab), as other terminals also strip them.
+ */
+export function pasteText(text: string): string {
+  return text.replace(PASTE_CONTROLS, (c) => (PASTE_KEEPS.test(c) ? c : ''));
+}
+
 /** The parts of a keyboard event the terminal's key handler looks at. */
 export interface KeyEventLike {
   type: string;

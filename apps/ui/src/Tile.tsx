@@ -7,7 +7,7 @@ import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from './client';
 import { useBoard } from './store';
-import { clipboardAction, GITHUB_LINK } from './terminalKeys';
+import { clipboardAction, GITHUB_LINK, pasteText } from './terminalKeys';
 
 /** How many flights' last screens are kept for remounting tiles. */
 const MAX_LAST_SCREENS = 32;
@@ -111,7 +111,7 @@ export function Tile({
         t.clearSelection();
       } else {
         void navigator.clipboard.readText().then(
-          (text) => t.paste(text),
+          (text) => t.paste(pasteText(text)),
           () => {},
         );
       }
@@ -141,8 +141,19 @@ export function Tile({
     const resize = t.onResize(({ cols, rows }) => client.resize(flightId, cols, rows));
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(el);
+    // A paste the browser hands xterm (the context menu, say) is cleaned the same way: taken here,
+    // before xterm's own handler sees it.
+    const onPaste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData('text/plain');
+      if (!text) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      t.paste(pasteText(text));
+    };
+    el.addEventListener('paste', onPaste, true);
 
     return () => {
+      el.removeEventListener('paste', onPaste, true);
       rememberScreen(flightId, serializer.serialize({ scrollback: TILE_SCROLLBACK }));
       uncover();
       if (t.element) rememberDrawn(flightId, t.element.cloneNode(true) as HTMLElement);

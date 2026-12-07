@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - A permission card shows hidden characters in a command or its description (bidi overrides, zero-width characters, control characters) by their code, such as `[U+202E]`, so a command can never read as a different one.
+- Pasting into a tile drops escape and other control characters, so hidden text copied from a page cannot end the paste early and type keys into Claude (such as Enter or Shift+Tab).
 - A clean, smudge, or process filter set in a repo's own git config no longer runs when FlightDirector reads the repo or adds a worktree, as its fsmonitor command and hooks already did not.
 - A mission member whose worktree was still being made when the mission was abandoned or landed, or its plan replaced, is no longer started afterwards; its new worktree is removed.
 - A setting that could not be saved now says so in Settings (or the Hotkeys dialog, or the template editor) and goes back to what was saved, instead of looking applied and being lost on restart. A template whose goal is over 8000 characters is refused when saved. A layout that could not be saved shows a notice on the board.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardAction, GITHUB_LINK, type KeyEventLike } from './terminalKeys';
+import { clipboardAction, GITHUB_LINK, type KeyEventLike, pasteText } from './terminalKeys';
 
 describe('GITHUB_LINK', () => {
   const find = (text: string) => text.match(GITHUB_LINK)?.[0] ?? null;
@@ -46,5 +46,18 @@ describe('clipboardAction', () => {
     expect(clipboardAction(key({ ctrlKey: false }), true)).toBe('send');
     expect(clipboardAction(key({ altKey: true }), true)).toBe('send');
     expect(clipboardAction(key({ key: 'v' }), true)).toBe('send');
+  });
+});
+
+describe('pasteText (#308)', () => {
+  it('drops escape and other control characters, keeping tabs and line breaks', () => {
+    const esc = String.fromCharCode(27);
+    const hidden = `ls${esc}[201~${String.fromCharCode(13)}rm -rf x${esc}[Z`;
+    expect(pasteText(hidden)).toBe(`ls[201~${String.fromCharCode(13)}rm -rf x[Z`);
+    expect(pasteText(`a${String.fromCharCode(9)}b${String.fromCharCode(10)}c`)).toBe(
+      `a${String.fromCharCode(9)}b${String.fromCharCode(10)}c`,
+    );
+    expect(pasteText(`x${String.fromCharCode(0x9b)}y${String.fromCharCode(0x7f)}z`)).toBe('xyz');
+    expect(pasteText('plain text, café')).toBe('plain text, café');
   });
 });
