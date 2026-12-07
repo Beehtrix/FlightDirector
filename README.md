@@ -57,7 +57,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 
 ![List view beside the side panel: every flight with its status, the start of its last message, its turns, and its actions](docs/images/list.png)
 
-**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked the start of Claude's last message when a run has finished, and what each flight is doing: the tool its turn is on, how long the turn has run, and its turns so far.
+**List view** (`Ctrl+Alt+L`): every flight at a glance, most urgent first, with the permission message when one is blocked, or the start of Claude's last message when a run has finished, and what each flight is doing: the tool its turn is on, how long the turn has run, and its turns so far.
 
 The screenshots and demos use demo projects. Claude Code's account line (plan and organization) is removed from them.
 
@@ -89,7 +89,7 @@ You need Windows 10 or 11, [Claude Code](https://docs.anthropic.com/en/docs/clau
 Then:
 
 - **Your first flight:** click **+ Flight** and pick a folder.
-- **Your first mission:** click **Mission** beside **Launch** (or press `Ctrl+Shift+M`), pick a repo, write a goal (or click a template), and **Start mission**. Read the plan, then **Approve**.
+- **Your first mission:** click **Mission** at the top of the sidebar (or press `Ctrl+Shift+M`), pick a repo, write a goal (or click a template), and **Start mission**. Read the plan, then **Approve**.
 - **Lost?** Press `F1` for the guide, or rest the pointer on any control for a tooltip.
 
 FlightDirector is free to use as a tool, commercial work included; see [Licence](#licence) for what is not allowed.
@@ -177,10 +177,10 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 
 | Keys or action | What it does |
 | --- | --- |
-| **+ Flight** | Start a flight in a folder you pick. |
+| **+ Flight** (the icon between **Launch** and **Mission**) | Start a flight in a folder you pick. |
 | **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. **Clone a repo...** clones a repository (an https or ssh URL, or one of your GitHub repos when `gh` is signed in) into a new folder and adds it as a row. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
 | A saved launch under **Launch** in the sidebar | Start all of its flights in one click, without opening the Launch dialog. |
-| **Mission** (beside Launch, `Ctrl+Shift+M`, or the switch in the Launch dialog) | Give a **Flight Director** a repo and a goal. It plans a crew of members (one or several, each with a task and the files it owns) and shows you the plan; nothing starts until you click **Approve**. Then it starts each member in its own worktree on its own branch. Members cannot edit each other's files, and every permission they need comes to you as a card in the app. When the crew is done, the Director merges their work, runs the tests, and lands it on your base branch, fast-forward only and never pushed, then cleans up the worktrees and branches. Click the mission's name in the sidebar for its view: plan, crew, permissions, and a log of every step. **Mission history** in the sidebar lists past missions and opens one read-only after its flights are closed. **Advanced** sets the base branch, permission mode, model, crew size, test command, and lets you write the crew yourself; **Save mission** keeps it for one click. |
+| **Mission** (at the top of the sidebar, `Ctrl+Shift+M`, or the switch in the Launch dialog) | Give a **Flight Director** a repo and a goal. It plans a crew of members (one or several, each with a task and the files it owns) and shows you the plan; nothing starts until you click **Approve**. Then it starts each member in its own worktree on its own branch. Members cannot edit each other's files, and every permission they need comes to you as a card in the app. When the crew is done, the Director merges their work, runs the tests, and lands it on your base branch, fast-forward only and never pushed, then cleans up the worktrees and branches. Click the mission's name in the sidebar for its view: plan, crew, permissions, and a log of every step. **Mission history** in the sidebar lists past missions and opens one read-only after its flights are closed. **Advanced** sets the base branch, permission mode, model, crew size, test command, and lets you write the crew yourself; **Save mission** keeps it for one click. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder once you answer Yes on its row, and asks again in a dialog if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge: while you drag, every tile is outlined and the one under the pointer shows where the flight would go. With the list sorted by start, drop a flight on another row to move it there (a line shows where), or press `Alt+Up` or `Alt+Down` on its row; the order is remembered. A mission's flights stay together under its heading. Its row says how long it has been in its status ("needs you 12m"), the start of what it asks or of its last message, its worktree's branch, and, as a small icon, whether it is shown in a tile, in a tab, in no tile, or in its own window. |
 | The sort, the chips, and the magnifier in the flight list's heading | Sort the list by start or by status (flights that need you first). Click a chip such as "2 need you" to show only those flights, and again to show all. The magnifier or `/` opens a box that filters by name, folder, or branch; Esc closes it. Ended flights gather under **Ended**, which collapses. A row never moves while the pointer is over the list. |
@@ -205,7 +205,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working or a file you are editing has unsaved changes. |
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
-| **Settings** (bottom of the sidebar) | Version, updates, toasts for finished runs, font size, where launch worktrees go, the launch worktrees still on disk (each with **Remove**), what new missions start with (members at most, permission mode, model), **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), **Support page** (opens [`SUPPORT.md`](SUPPORT.md) on GitHub), and hotkeys. **Update ready** appears there when a new build is available. |
+| **Settings** (bottom of the sidebar) | Pages picked from a list on the left. **Notifications**: a toast for each finished run. **Font size**: the terminals'. **Hotkeys**. **Worktrees**: where launch worktrees go, and the ones still on disk, each with **Remove**. **Missions**: what new missions start with (members at most, permission mode, model), your goal templates, and instructions for every Director. **Updates**: the version, and updates from GitHub Releases (**Check now**, **Restart to update**). **Logs**: **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), and **Support page** (opens [`SUPPORT.md`](SUPPORT.md) on GitHub). **About**: what the licence allows, the licence and third-party notices, the changelog, support and security links, and donations. |
 
 </details>
 
@@ -303,7 +303,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | --- | --- |
 | `layouts.json` | The last board, saved layouts, the side panel's width and view, and the flight list's width, sort, dragged order, and whether it is collapsed. |
 | `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
-| `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, and, if you chose one, the folder for launch worktrees. |
+| `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, your goal templates (and the built-in ones you hid), your instructions for every Director, and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `recent.json` | The last 10 folders flights were started in, newest first, for **Recent** in the sidebar. |
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
