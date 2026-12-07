@@ -1,6 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { type CSSProperties, useContext, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, memo, useContext, useEffect, useRef, useState } from 'react';
 import { RowHandlersContext } from './boardContext';
 import type { DaemonClient } from './client';
 import { DirectorMark } from './DirectorMark';
@@ -76,6 +76,7 @@ export function FlightRow({
   onSelect,
   onDrag,
   dropLine = null,
+  placement,
 }: {
   flight: FlightInfo;
   api: DockviewApi | null;
@@ -99,8 +100,13 @@ export function FlightRow({
   overlap?: { text: string; title: string } | null;
   /** For a constellation member: branches its committed work would conflict with. */
   conflict?: { text: string; title: string } | null;
+  /**
+   * Where its tile is, from the board, which works it out as the layout changes; read from `api`
+   * when not given.
+   */
+  placement?: TilePlacement;
 }) {
-  const panel = api?.getPanel(flight.id);
+  const panel = placement === undefined ? api?.getPanel(flight.id) : undefined;
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const rowButton = useRef<HTMLButtonElement>(null);
   const actions = useFlightActions(flight, api, client);
@@ -120,13 +126,7 @@ export function FlightRow({
   const [hovering, setHovering] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
-  const state: Placement = popped
-    ? 'popped'
-    : panel
-      ? panel.api.isVisible
-        ? 'shown'
-        : 'tab'
-      : 'hidden';
+  const state: Placement = popped ? 'popped' : (placement ?? tilePlacement(api, flight.id, panel));
   // The time in its status counts up while nothing else changes.
   const now = useNow(30_000);
   const detail = rowDetail(flight);
@@ -323,6 +323,37 @@ export function FlightRow({
 }
 
 /** Where a flight is on screen, as a small icon; its tooltip says it in words (#204). */
+/** Where a flight's tile is on the board: shown, a tab behind another, or in no tile. */
+export type TilePlacement = Exclude<Placement, 'popped'>;
+
+export function tilePlacement(
+  api: DockviewApi | null,
+  flightId: string,
+  panel = api?.getPanel(flightId),
+): TilePlacement {
+  return panel ? (panel.api.isVisible ? 'shown' : 'tab') : 'hidden';
+}
+
+type Note = { text: string; title: string } | null | undefined;
+const sameNote = (a: Note, b: Note) => a?.text === b?.text && a?.title === b?.title;
+
+/**
+ * FlightRow, drawn again only when what it shows changed (#294): a push that changes one flight
+ * leaves the other rows as they are. Its notes are new objects on every render, so they are
+ * compared by what they say; every other prop must keep its identity while unchanged.
+ */
+export function sameRowProps<P extends object>(prev: P, next: P): boolean {
+  for (const key of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+    const a = (prev as Record<string, unknown>)[key];
+    const b = (next as Record<string, unknown>)[key];
+    if (key === 'overlap' || key === 'conflict') {
+      if (!sameNote(a as Note, b as Note)) return false;
+    } else if (!Object.is(a, b)) return false;
+  }
+  return true;
+}
+export const MemoFlightRow = memo(FlightRow, sameRowProps);
+
 function PlacementIcon({ placement }: { placement: Placement }) {
   const { label, title } = PLACEMENT_TEXT[placement];
   return (

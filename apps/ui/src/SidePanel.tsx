@@ -60,8 +60,18 @@ export function SidePanel({
   onOpenDiff: OpenDiff;
   onOpenFile: OpenFile;
 }) {
-  const flights = useBoard((s) => s.flights);
-  const flight = flights.find((f) => f.id === flightId) ?? null;
+  // Only what it shows, so a push that changes another flight's status does not draw it again
+  // (#294): its own flight, and each flight's id and name for the picker, as one string.
+  const flight = useBoard((s) => s.flights.find((f) => f.id === flightId) ?? null);
+  const choices = useBoard((s) =>
+    JSON.stringify(
+      s.flights.map((f) => [
+        f.id,
+        `${flightLabel(f)}${f.worktree ? ` (${f.worktree.branch})` : ''}`,
+      ]),
+    ),
+  );
+  const flights = JSON.parse(choices) as [id: string, label: string][];
   const view = state.view ?? 'git';
   // The saved width may come from a wider window; what is shown, dragged from, and stepped from is
   // the width that fits this one. The saved width itself changes only when the user resizes.
@@ -161,10 +171,9 @@ export function SidePanel({
             onChange={(e) => onPin(e.target.value || null)}
           >
             {!flight && <option value="">Focus a flight, or pick one</option>}
-            {flights.map((f) => (
-              <option key={f.id} value={f.id}>
-                {flightLabel(f)}
-                {f.worktree ? ` (${f.worktree.branch})` : ''}
+            {flights.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
               </option>
             ))}
           </select>

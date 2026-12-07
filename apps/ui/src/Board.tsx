@@ -73,7 +73,7 @@ import {
 import { waitingInTile } from './expiredCards';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { ListClear, SidebarFoot, SidebarPermissions, SidebarTop } from './FlightListSidebar';
-import { FlightRow, type RowHandlers } from './FlightRow';
+import { MemoFlightRow, type RowHandlers, tilePlacement } from './FlightRow';
 import {
   arrangeFlights,
   ENDED_ROW,
@@ -120,7 +120,7 @@ import { type BulkId, rowFlights } from './selection';
 import { confirmUnsaved, useBoard } from './store';
 import { TilePicker } from './TilePicker';
 import { useCloseWithUndo } from './useCloseWithUndo';
-import { useSelection } from './useSelection';
+import { type SelectHow, useSelection } from './useSelection';
 import { useSidePanel } from './useSidePanel';
 import { removeWorktreeAsked } from './worktreeRemoval';
 
@@ -258,7 +258,7 @@ export function Board({
   const side = useSidePanel(patchLayouts);
   const follow = side.follow;
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
-  const [, setLayoutTick] = useState(0);
+  const [layoutTick, setLayoutTick] = useState(0);
   // The board is saved as "last" only after it was first built, so an empty board at startup
   // never overwrites the layout we are about to restore.
   const built = useRef(false);
@@ -329,10 +329,14 @@ export function Board({
   };
   // The preset the board is laid out as now, marked in the Layout control; none for a custom one.
   // A mission view's column and the editor tile are not part of it (#256, #258).
-  const grid = api?.toJSON().grid;
-  const currentPreset = grid
-    ? presetOfGrid(grid.root as unknown as GridNode, String(grid.orientation), sideTile)
-    : null;
+  // Worked out again only when the layout changes, not on every flight push (#294).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: layoutTick marks a layout change
+  const currentPreset = useMemo(() => {
+    const grid = api?.toJSON().grid;
+    return grid
+      ? presetOfGrid(grid.root as unknown as GridNode, String(grid.orientation), sideTile)
+      : null;
+  }, [api, layoutTick]);
 
   const { showView } = side;
 
@@ -594,16 +598,29 @@ export function Board({
     const f = flights.find((x) => x.id === id);
     return f ? flightLabel(f) : id;
   };
+  // A row's select and drag, as functions that never change, so a memoized row is not drawn
+  // again for them (#294); they call the latest selection and reorder.
+  const latestList = useRef({ selection, reorder });
+  latestList.current = { selection, reorder };
+  const onSelectRow = useCallback(
+    (flight: FlightInfo, how: SelectHow) => latestList.current.selection.select(flight.id, how),
+    [],
+  );
+  const onDragRow = useCallback(
+    (flightId: string | null) => latestList.current.reorder.onDrag(flightId),
+    [],
+  );
   const flightRow = (f: FlightInfo) => (
-    <FlightRow
+    <MemoFlightRow
       key={f.id}
+      placement={tilePlacement(api, f.id)}
       flight={f}
       api={api}
       client={client}
       rowKey={flightRowKey(f.id)}
       selected={selection.has(f.id)}
-      onSelect={(flight, how) => selection.select(flight.id, how)}
-      onDrag={reorder.onDrag}
+      onSelect={onSelectRow}
+      onDrag={onDragRow}
       dropLine={reorder.lineOn(f.id)}
       tabStop={listKeys.tabStop === flightRowKey(f.id)}
       overlap={overlapNote(overlapsBesideConflicts(overlaps.get(f.id), f), nameOf)}
@@ -634,7 +651,8 @@ export function Board({
     'help',
     'quit',
   ];
-  const commands: Command[] = [
+  // Built only while the switcher is open, not on every render (#294).
+  const paletteCommands = (): Command[] => [
     ...PALETTE.flatMap((id) => {
       const run = appActions[id];
       return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
@@ -1078,7 +1096,7 @@ export function Board({
                 {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
                 {switcherOpen && (
                   <Switcher
-                    commands={commands}
+                    commands={paletteCommands()}
                     onClose={() => setSwitcherOpen(false)}
                     onPick={(flight) => revealFlight(api, flight)}
                     onSearch={actions.search}

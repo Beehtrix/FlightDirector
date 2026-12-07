@@ -4,7 +4,7 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RowHandlersContext } from './boardContext';
 import type { DaemonClient } from './client';
-import { FlightRow } from './FlightRow';
+import { FlightRow, sameRowProps } from './FlightRow';
 import { arrangeFlights, ENDED_ROW, flightRowKey, listRows } from './flightList';
 import { movedOrder } from './flightOrder';
 import { CONFIRM_MS } from './InlineConfirm';
@@ -598,5 +598,30 @@ describe('the rows of the flight list', () => {
       /^api, needs you for .+, Claude needs your permission to use Bash, hidden$/,
     );
     expect(rowOf('old').getAttribute('aria-label')).toMatch(/^old, stopped for .+, hidden$/);
+  });
+});
+
+describe('MemoFlightRow (#294)', () => {
+  const a = flight('a');
+  const base: {
+    flight: FlightInfo;
+    tabStop: boolean;
+    rowKey: string;
+    overlap: { text: string; title: string } | null;
+  } = {
+    flight: a,
+    tabStop: false,
+    rowKey: 'f:a',
+    overlap: { text: 'x', title: 'y' },
+  };
+
+  it('is drawn again only when what it shows changed', () => {
+    // The notes are new objects on every render: the same words are the same note.
+    expect(sameRowProps(base, { ...base, overlap: { text: 'x', title: 'y' } })).toBe(true);
+    expect(sameRowProps(base, { ...base, overlap: { text: 'x', title: 'z' } })).toBe(false);
+    expect(sameRowProps(base, { ...base, overlap: null })).toBe(false);
+    expect(sameRowProps(base, { ...base, tabStop: true })).toBe(false);
+    // A flight the daemon pushed again unchanged keeps its object (pendingClose.keepUnchanged).
+    expect(sameRowProps(base, { ...base, flight: { ...a } })).toBe(false);
   });
 });
