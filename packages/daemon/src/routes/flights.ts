@@ -1,0 +1,293 @@
+// Flights: start, stop, resume, start again, close, and the offers to resume.
+import type http from 'node:http';
+import {
+  CreateFlightRequest,
+  type FlightInfo,
+  type FlightRecord,
+  PromptFlightsRequest,
+  type PromptFlightsResponse,
+  SEARCH_QUERY,
+  type SearchHits,
+  SessionId,
+} from '@fd/shared';
+import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
+import { RequestError } from '../git.js';
+import { readJson, sendJson } from '../http-body.js';
+import { recentFolder } from '../recent.js';
+import { restartOptions, resumeOptions } from '../resume.js';
+import { cleanupEnded } from './missions.js';
+import type { Call, FixedRoute, Route, Services } from './types.js';
+
+/**
+ * Start a flight and put its folder at the top of Recent. The folder check is awaited, so two
+ * requests for the same resume or restart can both be waiting on it: `claim.still` runs after
+ * it and throws if the old flight or offer has gone meanwhile. `claim.take` runs as soon as the
+ * flight has started, with nothing awaited between the two, so the second request finds it gone
+ * instead of starting a second claude.
+ */
+export async function startFlight(
+  { registry, recent }: Pick<Services, 'registry' | 'recent'>,
+  cwd: string,
+  options: Parameters<FlightRegistry['create']>[1],
+  claim?: { still: () => void; take: () => void },
+): Promise<FlightInfo> {
+  await registry.requireFolder(cwd);
+  claim?.still();
+  const flight = registry.create(cwd, options);
+  claim?.take();
+  // The sign-in flight's folder is the app's own, not one of the user's.
+  if (flight.signIn) return flight;
+  await recent
+    .add(recentFolder(flight))
+    .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
+  return flight;
+}
+
+/**
+ * Throws unless the exited flight `id` can still be started again after the folder check's wait:
+ * not taken by another request (UnknownFlightError) and its worktree not removed meanwhile.
+ */
+export function stillStartable(registry: FlightRegistry, id: string): void {
+  const info = registry.info(id);
+  if (info.worktreeRemoved) throw new FlightError(worktreeGone(info));
+}
+
+/** Why a flight whose worktree was removed cannot resume or start again. */
+export function worktreeGone(flight: FlightInfo): string {
+  return `this flight's worktree was removed: ${flight.cwd}`;
+}
+
+/** The flight with this id, or null after answering 404. */
+export function flightOr404(
+  res: http.ServerResponse,
+  registry: FlightRegistry,
+  id: string,
+): ReturnType<FlightRegistry['info']> | null {
+  try {
+    return registry.info(id);
+  } catch (err) {
+    if (!(err instanceof UnknownFlightError)) throw err;
+    sendJson(res, 404, { error: err.message });
+    return null;
+  }
+}
+
+/** The resume offers as the banner gets them: one whose folder no longer exists says so. */
+export function resumeOffers({ resume, registry }: Services): Promise<FlightRecord[]> {
+  return Promise.all(
+    resume
+      .pending()
+      .map(async (r) => ((await registry.isDirectory(r.cwd)) ? r : { ...r, folderGone: true })),
+  );
+}
+
+/** Resume: previous flights waiting to be resumed or dismissed (docs/SPEC.md, Lifecycle). */
+export async function handleResumable(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { resume } = services;
+  const id = decodeURIComponent(match[1] as string);
+  if (match[2] && req.method === 'POST') {
+    const record = resume.pending().find((r) => r.id === id);
+    if (!record) {
+      sendJson(res, 404, { error: `nothing to resume with id ${id}` });
+      return;
+    }
+    if (!(await services.registry.isDirectory(record.cwd))) {
+      sendJson(res, 409, { error: `this flight's folder is gone: ${record.cwd}` });
+      return;
+    }
+    // Take the record only once the flight has started, so a failed start can be retried.
+    try {
+      const flight = await startFlight(
+        services,
+        record.cwd,
+        resumeOptions(record, record.sessionId),
+        {
+          // Resumed or dismissed by another request while the folder was being checked.
+          still: () => {
+            if (!resume.pending().some((r) => r.id === id)) {
+              throw new UnknownFlightError(`nothing to resume with id ${id}`);
+            }
+          },
+          take: () => resume.take(id),
+        },
+      );
+      sendJson(res, 201, flight);
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      sendJson(res, err instanceof UnknownFlightError ? 404 : 400, { error: err.message });
+    }
+    return;
+  }
+  if (!match[2] && req.method === 'DELETE') {
+    await resume.dismiss(id);
+    cleanupEnded(services);
+    sendJson(res, 200, await resumeOffers(services));
+    return;
+  }
+  sendJson(res, 405, { error: 'method not allowed' });
+}
+
+/** One flight: stop it, resume or restart it in place once it has exited, or close (forget) it. */
+export async function handleFlightAction(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { registry } = services;
+  const id = decodeURIComponent(match[1] as string);
+  try {
+    if (req.method === 'DELETE') {
+      registry.remove(id);
+      sendJson(res, 200, {});
+    } else if (match[2] === 'stop') {
+      registry.stop(id);
+      sendJson(res, 200, registry.info(id));
+    } else if (match[2] === 'restart') {
+      // A new conversation with the same settings, for a flight that has none to resume.
+      const old = registry.info(id);
+      if (!old.exit) {
+        sendJson(res, 409, { error: 'only an exited flight can start again' });
+        return;
+      }
+      if (old.worktreeRemoved) {
+        sendJson(res, 409, { error: worktreeGone(old) });
+        return;
+      }
+      const next = await startFlight(services, old.cwd, restartOptions(old), {
+        // Throws (a 404) when another request has already started it again, and (a 409) when
+        // its worktree was removed while its folder was checked.
+        still: () => stillStartable(registry, id),
+        take: () => registry.remove(id),
+      });
+      sendJson(res, 201, next);
+    } else {
+      const old = registry.info(id);
+      const session = SessionId.safeParse(old.sessionId);
+      if (!old.exit || !old.hasConversation || !session.success) {
+        sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
+        return;
+      }
+      if (old.worktreeRemoved) {
+        sendJson(res, 409, { error: worktreeGone(old) });
+        return;
+      }
+      const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), {
+        still: () => stillStartable(registry, id),
+        take: () => registry.remove(id),
+      });
+      sendJson(res, 201, next);
+    }
+  } catch (err) {
+    if (!(err instanceof FlightError)) throw err;
+    sendJson(res, err instanceof UnknownFlightError ? 404 : 409, { error: err.message });
+  }
+}
+
+/** Start a flight, in a launch worktree made for it when the request asks for one. */
+export async function handleCreateFlight(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  services: Services,
+): Promise<void> {
+  const { settings, worktrees } = services;
+  const body = await readJson(req, res, CreateFlightRequest);
+  if (!body) return;
+  try {
+    const { cwd, worktree: spec, ...options } = body;
+    if (!spec) {
+      sendJson(res, 201, await startFlight(services, cwd, options));
+      return;
+    }
+    const { worktreeRoot } = await settings.get();
+    const made = await worktrees.ensure(cwd, options.name ?? spec.branch, spec, worktreeRoot);
+    // So Settings still lists it once nothing else points at the repo.
+    await services.worktreeRepos
+      .add(made.worktree.repo)
+      .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+    try {
+      const flight = await startFlight(services, made.cwd, { ...options, worktree: made.worktree });
+      sendJson(res, 201, flight);
+    } catch (err) {
+      // No flight owns a worktree made for a flight that did not start, so take it back out.
+      // The branch stays: the daemon's only git writes are worktree add and remove.
+      if (made.created) {
+        await worktrees
+          .remove(made.worktree, false)
+          .catch((e: unknown) => console.error('daemon: could not remove worktree:', e));
+      }
+      throw err;
+    }
+  } catch (err) {
+    if (!(err instanceof FlightError || err instanceof RequestError)) throw err;
+    sendJson(res, 400, { error: err.message });
+  }
+}
+
+/** Routes with a flight or offer id in their path. */
+export const FLIGHT_ROUTES: Route[] = [
+  { pattern: /^\/resumable\/([^/]+)(\/resume)?$/, takes: () => true, handle: handleResumable },
+  {
+    pattern: /^\/flights\/([^/]+)(?:\/(stop|resume|restart))?$/,
+    takes: (method, match) => (method === 'POST' ? !!match[2] : method === 'DELETE' && !match[2]),
+    handle: handleFlightAction,
+  },
+];
+
+/** Fixed paths for flights. */
+export const FLIGHT_PATHS: Record<string, FixedRoute> = {
+  '/flights': {
+    GET: ({ res, services }) => sendJson(res, 200, services.registry.list()),
+    POST: ({ req, res, services }) => handleCreateFlight(req, res, services),
+  },
+  '/prompt': {
+    // One follow-up prompt for several flights; only idle and done ones get it.
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, PromptFlightsRequest);
+      if (!body) return;
+      sendJson(
+        res,
+        200,
+        services.registry.promptFlights(
+          body.flightIds,
+          body.prompt,
+        ) satisfies PromptFlightsResponse,
+      );
+    },
+  },
+  '/resumable': {
+    GET: async ({ res, services }) => sendJson(res, 200, await resumeOffers(services)),
+    DELETE: async ({ res, services }) => {
+      await services.resume.dismiss();
+      cleanupEnded(services);
+      sendJson(res, 200, []);
+    },
+  },
+  '/search': {
+    // Which flight printed that (#331): read-only, over the daemon's own copy of every terminal.
+    GET: ({ res, services, searchParams }) => {
+      const q = searchParams.get('q') ?? '';
+      if (q.length < SEARCH_QUERY.min || q.length > SEARCH_QUERY.max) {
+        sendJson(res, 400, {
+          error: `search for ${SEARCH_QUERY.min} to ${SEARCH_QUERY.max} characters`,
+        });
+        return;
+      }
+      sendJson(res, 200, services.registry.search(q) satisfies SearchHits);
+    },
+  },
+  '/recent': {
+    GET: async ({ res, services }) => sendJson(res, 200, await services.recent.list()),
+    // Only one folder at a time; the list is otherwise built from flights started.
+    DELETE: async ({ res, services, searchParams }) => {
+      const folder = searchParams.get('path');
+      if (!folder) {
+        sendJson(res, 400, { error: 'path is required' });
+        return;
+      }
+      await services.recent.remove(folder);
+      sendJson(res, 200, await services.recent.list());
+    },
+  },
+};

@@ -4,6 +4,7 @@
 // are never read.
 import { execFile } from 'node:child_process';
 import { SIGN_IN_UNKNOWN, SignInState } from '@fd/shared';
+import type { FlightRegistry } from './flights.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 
 /** The fixed arguments of the status query. */
@@ -127,4 +128,32 @@ export class SignInWatch {
     timer.unref?.();
     return () => clearInterval(timer);
   }
+}
+
+/**
+ * Every window hears of a sign-in change; and the sign-in is read again when the sign-in flight
+ * ends, or a turn fails for want of one.
+ */
+export function wireSignIn(registry: FlightRegistry, watch: SignInWatch): void {
+  watch.onChange((state) => registry.announce({ type: 'sign-in', state }));
+  const ended = new Set<string>();
+  const signedOut = new Set<string>();
+  registry.onChange(() => {
+    let changed = false;
+    const ids = new Set<string>();
+    for (const f of registry.list()) {
+      ids.add(f.id);
+      if (f.signIn && f.exit && !ended.has(f.id)) {
+        ended.add(f.id);
+        changed = true;
+      }
+      if (f.signedOut && !signedOut.has(f.id)) {
+        signedOut.add(f.id);
+        changed = true;
+      } else if (!f.signedOut) signedOut.delete(f.id);
+    }
+    for (const id of ended) if (!ids.has(id)) ended.delete(id);
+    for (const id of signedOut) if (!ids.has(id)) signedOut.delete(id);
+    if (changed) void watch.check();
+  });
 }

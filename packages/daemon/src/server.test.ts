@@ -18,13 +18,14 @@ import { ErrorLog } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
 import { GitService, type RunGit } from './git.js';
+import { hookEventInHead } from './http-body.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
 import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog } from './resume.js';
-import { createDaemonServer, FIXED_ROUTE_METHODS, hookEventInHead } from './server.js';
+import { createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 

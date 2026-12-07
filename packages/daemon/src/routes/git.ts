@@ -1,0 +1,317 @@
+// Git and Files views, launch worktrees, and clones.
+import type http from 'node:http';
+import {
+  type BranchList,
+  CloneRequest,
+  type CloneStatus,
+  DiffSpec,
+  type FlightWorktree,
+  type GitHubRepoList,
+  type LaunchWorktree,
+  RemoveWorktreeRequest,
+  SaveFileRequest,
+  type WorktreeChanges,
+} from '@fd/shared';
+import { RequestError } from '../git.js';
+import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
+import { GIT_CONCURRENCY, insidePath, mapLimit } from '../worktrees.js';
+import { flightOr404 } from './flights.js';
+import type { Call, DaemonServices, FixedRoute, Route } from './types.js';
+
+/**
+ * Remove a flight's worktree once it has exited. Without ?force=1, a worktree with uncommitted
+ * changes is kept and the answer says how many (docs/SPEC.md, Launches).
+ */
+export async function handleWorktree(
+  { res, services, searchParams }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  const info = flightOr404(res, services.registry, id);
+  if (!info) return;
+  if (!info.worktree) {
+    sendJson(res, 404, { error: 'this flight has no worktree' });
+    return;
+  }
+  if (!info.exit) {
+    sendJson(res, 409, { error: 'the flight is still running' });
+    return;
+  }
+  await removeWorktree(res, services, info.worktree, searchParams.get('force') === '1');
+}
+
+/** A clone's progress, or cancelling it (#102). */
+export async function handleCloneJob(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const id = decodeURIComponent(match[1] as string);
+  const status =
+    req.method === 'DELETE' ? await services.clones.cancel(id) : services.clones.status(id);
+  if (status) sendJson(res, 200, status satisfies CloneStatus);
+  else sendJson(res, 404, { error: `no clone with id ${id}` });
+}
+
+/**
+ * Files view: one folder, one file's text, or every file's name, under a flight's root
+ * (docs/SPEC.md, Files view).
+ */
+export async function handleFiles(
+  { req, res, services, searchParams }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { registry, files } = services;
+  const saving = match[2] === 'file' && req.method === 'PUT';
+  const flight = flightOr404(res, registry, decodeURIComponent(match[1] as string));
+  if (!flight) return;
+  // As for the Git view: its folder is gone, or is a later launch's new worktree at the same path.
+  if (flight.worktreeRemoved) {
+    sendJson(res, 404, { error: "this flight's worktree was removed" });
+    return;
+  }
+  const { cwd } = flight;
+  const rel = searchParams.get('path') ?? '';
+  try {
+    if (saving) {
+      // A saved file can be up to 2 MB of text, more than other requests carry.
+      const body = await readJson(req, res, SaveFileRequest, MAX_SAVE_BODY);
+      if (!body) return;
+      const saved = await files.write(cwd, rel, body.text, body.baseHash);
+      sendJson(res, 'conflict' in saved ? 409 : 200, saved);
+      return;
+    }
+    sendJson(
+      res,
+      200,
+      match[2] === 'filenames'
+        ? await files.names(cwd)
+        : match[2] === 'files'
+          ? await files.list(cwd, rel)
+          : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
+    );
+  } catch (err) {
+    if (!(err instanceof RequestError)) throw err;
+    sendJson(res, 400, { error: err.message });
+  }
+}
+
+/**
+ * Launch worktrees still on disk (docs/SPEC.md, Launches), including ones left by closed flights,
+ * found through the repos the daemon knows: live flights, resume offers, saved launches, and the
+ * repos it made launch worktrees in.
+ */
+export async function launchWorktrees(services: DaemonServices): Promise<LaunchWorktree[]> {
+  // A full git status in each, so a few at a time.
+  return mapLimit(await listLaunchWorktrees(services), GIT_CONCURRENCY, async (w) => ({
+    ...w,
+    changes: await services.worktrees.changes(w).catch(() => null),
+  }));
+}
+
+/** launchWorktrees without the uncommitted change counts, which cost a git status in each one. */
+export async function listLaunchWorktrees(
+  services: DaemonServices,
+): Promise<Omit<LaunchWorktree, 'changes'>[]> {
+  const { registry, resume, launches, settings, worktrees, worktreeRepos } = services;
+  const live = registry.list();
+  const mark = worktreeRepos.mark();
+  const remembered = await worktreeRepos.get().catch((e: unknown) => {
+    console.error('daemon: could not read worktree repos:', e);
+    return null;
+  });
+  const folders = [
+    ...live.flatMap((f) => [f.cwd, ...(f.worktree ? [f.worktree.repo] : [])]),
+    ...resume.pending().flatMap((r) => [r.cwd, ...(r.worktree ? [r.worktree.repo] : [])]),
+    ...(await launches.get()).launches.flatMap((l) =>
+      l.flights.filter((t) => t.worktree).map((t) => t.repoPath),
+    ),
+    ...(remembered ?? []),
+  ];
+  const listed = await worktrees.list(folders, (await settings.get()).worktreeRoot);
+  // Forget repos that are gone or have no launch worktrees left. Not when the file could not be
+  // read, since a later save must not overwrite it.
+  if (remembered) {
+    await worktreeRepos
+      .prune(
+        listed.map((w) => w.repo),
+        mark,
+      )
+      .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+  }
+  return listed.map((w) => ({
+    ...w,
+    inUse: live.some((f) => f.exit === null && insidePath(f.cwd, w.path)),
+  }));
+}
+
+/**
+ * Remove a worktree from launchWorktrees. Without `force`, one with uncommitted changes is kept
+ * and the answer says how many, as for a flight's worktree. The branch is always kept.
+ */
+export async function removeLaunchWorktree(
+  res: http.ServerResponse,
+  services: DaemonServices,
+  body: RemoveWorktreeRequest,
+): Promise<void> {
+  // Only the target's changes are counted, in removeWorktree.
+  const target = (await listLaunchWorktrees(services)).find(
+    (w) => w.repo === body.repo && w.path === body.path,
+  );
+  if (!target) {
+    sendJson(res, 404, { error: `not a launch worktree: ${body.path}` });
+    return;
+  }
+  await removeWorktree(res, services, target, body.force ?? false);
+}
+
+/**
+ * Remove a worktree, for a flight's Remove worktree and for Settings. Refused while a running
+ * flight is in it (launching again reuses a worktree, and a plain flight can be started in one).
+ * Without `force`, one with uncommitted changes is kept and the answer says how many. Every flight
+ * that had it is cleared, since several exited flights can share one. The branch is always kept.
+ */
+export async function removeWorktree(
+  res: http.ServerResponse,
+  services: DaemonServices,
+  target: Pick<FlightWorktree, 'repo' | 'path'>,
+  force: boolean,
+): Promise<void> {
+  const { registry, worktrees } = services;
+  const within = (p: string | undefined) => p !== undefined && insidePath(p, target.path);
+  const running = registry
+    .list()
+    .find((f) => f.exit === null && (within(f.cwd) || within(f.worktree?.path)));
+  if (running) {
+    sendJson(res, 409, {
+      error: `${running.name ?? 'a running flight'} is running in this worktree`,
+    });
+    return;
+  }
+  try {
+    const changes = force ? 0 : await worktrees.changes(target);
+    if (changes > 0) {
+      sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
+      return;
+    }
+    await worktrees.remove(target, force);
+  } catch (err) {
+    if (!(err instanceof RequestError)) throw err;
+    sendJson(res, 400, { error: err.message });
+    return;
+  }
+  for (const f of registry.list()) {
+    if (within(f.worktree?.path)) registry.clearWorktree(f.id);
+  }
+  sendJson(res, 200, {});
+}
+
+/** Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel). */
+export async function handleGit(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const { registry, git } = services;
+  const [, rawId, sub, sha] = match;
+  const flight = flightOr404(res, registry, decodeURIComponent(rawId as string));
+  if (!flight) return;
+  const { cwd } = flight;
+  // Its worktree is gone, so any repo found from its folder now (one left behind, inside another
+  // repo) is not the flight's.
+  if (flight.worktreeRemoved) {
+    if (!sub && req.method === 'GET') sendJson(res, 200, null);
+    else sendJson(res, 404, { error: "this flight's worktree was removed" });
+    return;
+  }
+  try {
+    if (!sub && req.method === 'GET') {
+      sendJson(res, 200, await git.summary(cwd, flight.worktree?.base));
+      return;
+    }
+    const root = await git.cachedRoot(cwd);
+    if (!root) {
+      sendJson(res, 404, { error: 'not a git repository' });
+      return;
+    }
+    if (sub === '/diff' && req.method === 'POST') {
+      const spec = await readJson(req, res, DiffSpec);
+      if (spec) sendJson(res, 200, await git.diff(root, spec));
+      return;
+    }
+    if (sub === '/pr' && req.method === 'GET') {
+      sendJson(res, 200, await git.pr(root));
+      return;
+    }
+    if (sha && req.method === 'GET') {
+      sendJson(res, 200, await git.commitFiles(root, decodeURIComponent(sha)));
+      return;
+    }
+    sendJson(res, 405, { error: 'method not allowed' });
+  } catch (err) {
+    if (!(err instanceof RequestError)) throw err;
+    sendJson(res, 400, { error: err.message });
+  }
+}
+
+/** Routes with a flight or clone id in their path. */
+export const GIT_ROUTES: Route[] = [
+  {
+    pattern: /^\/flights\/([^/]+)\/worktree$/,
+    takes: (method) => method === 'DELETE',
+    handle: handleWorktree,
+  },
+  {
+    pattern: /^\/clone\/([^/]+)$/,
+    takes: (method) => method === 'GET' || method === 'DELETE',
+    handle: handleCloneJob,
+  },
+  {
+    pattern: /^\/flights\/([^/]+)\/git(\/diff|\/pr|\/commits\/([^/]+)\/files)?$/,
+    takes: () => true,
+    handle: handleGit,
+  },
+  {
+    pattern: /^\/flights\/([^/]+)\/(files|file|filenames)$/,
+    takes: (method, match) => method === 'GET' || (method === 'PUT' && match[2] === 'file'),
+    handle: handleFiles,
+  },
+];
+
+/** Fixed paths for git, worktrees, and clones. */
+export const GIT_PATHS: Record<string, FixedRoute> = {
+  '/git/branches': {
+    // A launch worktree's Branch and From suggestions (#246): one read-only for-each-ref.
+    GET: async ({ res, services, searchParams }) => {
+      const asked = searchParams.get('repo') ?? '';
+      sendJson(res, 200, {
+        branches: asked ? await services.git.branches(asked) : [],
+      } satisfies BranchList);
+    },
+  },
+  '/clone': {
+    // A clone into a new folder (#102): checked again here, whatever the page checked.
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, CloneRequest);
+      if (body === null) return;
+      try {
+        sendJson(res, 202, (await services.clones.start(body)) satisfies CloneStatus);
+      } catch (err) {
+        if (!(err instanceof RequestError)) throw err;
+        sendJson(res, 400, { error: err.message });
+      }
+    },
+  },
+  '/github/repos': {
+    GET: async ({ res, services }) =>
+      sendJson(res, 200, (await services.githubRepos()) satisfies GitHubRepoList),
+  },
+  '/worktrees': {
+    GET: async ({ res, services }) => sendJson(res, 200, await launchWorktrees(services)),
+  },
+  '/worktrees/remove': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, RemoveWorktreeRequest);
+      if (!body) return;
+      await removeLaunchWorktree(res, services, body);
+    },
+  },
+};

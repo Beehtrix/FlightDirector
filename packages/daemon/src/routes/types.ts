@@ -1,0 +1,68 @@
+// What every route handler gets: the daemon's services and the request.
+import type http from 'node:http';
+import type { GitHubRepoList, Preflight } from '@fd/shared';
+import type { CloneService } from '../clone.js';
+import type { DiagnosticsSource } from '../diagnostics.js';
+import type { FileService } from '../files.js';
+import type { GitService } from '../git.js';
+import type { LaunchStore, LayoutStore } from '../layouts.js';
+import type { MissionBase, MissionServices } from '../mission-services.js';
+import type { SignInWatch } from '../sign-in.js';
+import type { WorktreeRepoStore } from '../worktrees.js';
+
+/** What the daemon's API serves, created once in main.ts. */
+export interface DaemonServices extends MissionBase {
+  /** The mission objects main.ts built (and disposes); built from the rest when omitted. */
+  mission?: MissionServices;
+  layouts: LayoutStore;
+  git: GitService;
+  files: FileService;
+  launches: LaunchStore;
+  worktreeRepos: WorktreeRepoStore;
+  /** Conflict checks, run again after a merge so the board shows it as merged. */
+  conflictWatch?: { schedule(constellationId: string): void };
+  /** The programs not found when the daemon started; none when omitted. */
+  preflight?: Preflight;
+  /** Clones into new folders (#102); a real one that adds to Recent when omitted. */
+  clones?: CloneService;
+  /** The user's GitHub repositories for Clone; gh when omitted. */
+  githubRepos?: () => Promise<GitHubRepoList>;
+  /** What the diagnostics report needs from main.ts; no version, errors, or queries when omitted. */
+  diagnostics?: DiagnosticsSource;
+  /** Claude Code's sign-in (docs/SPEC.md, Signing in); one that never knows when omitted. */
+  signIn?: SignInWatch;
+  /** Where the sign-in flight runs: the app's data folder; the temp folder when omitted. */
+  signInFolder?: string;
+}
+
+/** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
+export type Services = DaemonServices &
+  Omit<MissionServices, 'dispose'> & {
+    clones: CloneService;
+    githubRepos: () => Promise<GitHubRepoList>;
+    signIn: SignInWatch;
+    signInFolder: string;
+    /** The diagnostics report, already redacted. */
+    report: () => Promise<string>;
+  };
+
+/** One HTTP request, as every route handler gets it. */
+export interface Call {
+  req: http.IncomingMessage;
+  res: http.ServerResponse;
+  services: Services;
+  searchParams: URLSearchParams;
+}
+
+/** A route with an id in its path, for requests that carry the app's token. */
+export interface Route {
+  pattern: RegExp;
+  /** Whether this route takes the request; if not, the routes after it are tried. */
+  takes: (method: string | undefined, match: RegExpExecArray) => boolean;
+  handle: (call: Call, match: RegExpExecArray) => Promise<void>;
+}
+
+/** A route with a fixed path: its handler for each method it takes. */
+export type FixedRoute = Partial<Record<string, (call: Call) => Promise<void> | void>>;
+
+export const post = (method: string | undefined) => method === 'POST';

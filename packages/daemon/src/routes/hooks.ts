@@ -1,0 +1,270 @@
+// Hook events and the constellation board (MCP), each sent with a flight's own hook token.
+import type http from 'node:http';
+import { errorText, HookPayload } from '@fd/shared';
+import { tokensMatch } from '../auth.js';
+import { handleMcp } from '../board.js';
+import { callDirectorTool, type DirectorInbox } from '../director.js';
+import type { FlightRegistry } from '../flights.js';
+import {
+  HOOK_HEAD,
+  hookEventInHead,
+  MAX_HOOK_BODY,
+  parseJson,
+  readBody,
+  readBodyOrHead,
+  sendJson,
+} from '../http-body.js';
+import { type MissionService, missionEnded, missionRules } from '../missions.js';
+import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
+import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
+import { ASK_TOOL } from '../status.js';
+import type { Call } from './types.js';
+
+/**
+ * A hook's answer for a mission member (docs/SPEC.md, Flight Director, step 3): a PreToolUse edit
+ * to a file another member owns is refused, logged, and told to the Director. Anything else, or
+ * any failure here, lets the call through: a hook must never break a session.
+ */
+export function missionHookAnswer(
+  services: {
+    registry: FlightRegistry;
+    missions: MissionService;
+    inbox: DirectorInbox;
+    refusals: RefusedEdits;
+  },
+  flightId: string,
+  payload: HookPayload,
+): object {
+  if (payload.hook_event_name !== 'PreToolUse') return {};
+  try {
+    const flights = services.registry.list();
+    const me = flights.find((f) => f.id === flightId);
+    const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
+    // A member edits only in its own worktree: never the mission's repo or another of its flights'.
+    const guarded = mission
+      ? [
+          mission.repo,
+          ...flights
+            .filter((f) => f.id !== flightId && f.constellation?.id === mission.id)
+            .map(flightRoot),
+        ]
+      : [];
+    const refused = me && mission ? refusedEdit(me, payload, mission, guarded) : null;
+    if (!me || !mission || !refused) return {};
+    const who = me.name ?? flightId;
+    const why = refused.owner
+      ? `which ${refused.owner} owns`
+      : 'outside its own worktree (in the repo or another flight of the mission)';
+    // Remembered, so the member is told if set_owner later opens the file to it.
+    if (refused.owner) services.refusals.add(mission.id, who, refused.file);
+    void services.missions.log(mission.id, {
+      kind: 'refused',
+      member: who,
+      text: `Refused an edit to ${refused.file}, ${why}.`,
+    });
+    services.inbox.tell(mission.id, `${who} was refused an edit to ${refused.file}, ${why}.`);
+    return denyAnswer(refused.reason);
+  } catch (err) {
+    console.error('daemon: ownership check failed (the edit goes ahead):', err);
+    return {};
+  }
+}
+
+/**
+ * A flight's PermissionRequest (docs/SPEC.md, Hook wiring, and Flight Director, step 4): held
+ * open while the user answers on its card, then answered with their decision, or with none
+ * (Claude Code's own prompt decides) if the request ends another way. A mission flight's card is
+ * under its mission, with the mission's rules and log; any other flight's is on its own row.
+ */
+export async function answerPermission(
+  services: {
+    registry: FlightRegistry;
+    missions: MissionService;
+    permissions: PermissionDesk;
+    inbox: DirectorInbox;
+  },
+  flightId: string,
+  payload: HookPayload,
+  res: http.ServerResponse,
+): Promise<void> {
+  const me = services.registry.list().find((f) => f.id === flightId);
+  const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
+  // A question to the user is not a permission: it is answered in the tile, so no card. Nor does
+  // a flight that has exited get one: a hook that arrives late has no prompt left to answer.
+  if (!me || me.exit || payload.tool_name === ASK_TOOL) {
+    sendJson(res, 200, {});
+    return;
+  }
+  const asked = services.permissions.ask(
+    mission?.id ?? null,
+    me,
+    payload,
+    mission ? missionRules(mission) : [],
+  );
+  if (mission) {
+    const { tool, summary } = permissionSummary(payload);
+    const who = me.name ?? flightId;
+    void services.missions.log(mission.id, {
+      kind: 'permission',
+      member: who,
+      text: asked.auto
+        ? `Allowed by your earlier choice: ${tool} ${summary}`
+        : `Asks to use ${tool}: ${summary}`,
+    });
+    if (!asked.auto && me.role !== 'director') {
+      services.inbox.tell(
+        mission.id,
+        `${who} is waiting for the user to allow ${tool}: ${summary}. They answer on the card in the app; tell them what it is for.`,
+      );
+    }
+  }
+  // Claude Code gave up waiting (its tile was answered, or it timed out): the card goes too.
+  const id = asked.id;
+  res.on('close', () => {
+    if (id && !res.writableEnded) services.permissions.drop(id);
+  });
+  const answer = await asked.answer;
+  // Decided in the app (a card's Allow or Deny, or an earlier "Allow like this"): the call no
+  // longer waits on the user, though its PostToolUse comes only once the tool has run, and never
+  // for a denied call. With no decision the tile's prompt is still open, so it goes on waiting.
+  if (Object.keys(answer).length > 0) services.registry.permissionAnswered(flightId, payload);
+  sendJson(res, 200, answer);
+}
+
+/**
+ * A flight's later hooks show a held permission was answered in its tile: its tool ran (that
+ * call's card), or its turn ended or a new one began (all its cards).
+ */
+export function settlePermissions(
+  desk: PermissionDesk,
+  flightId: string,
+  payload: HookPayload,
+): void {
+  const event = payload.hook_event_name;
+  if (event === 'PostToolUse' && payload.tool_name) {
+    desk.clear(flightId, {
+      tool: payload.tool_name,
+      input: payload.tool_input as Record<string, unknown> | undefined,
+    });
+  } else if (event === 'Stop' || event === 'UserPromptSubmit' || event === 'SessionEnd') {
+    desk.clear(flightId);
+  }
+}
+
+/**
+ * Claude Code hook events for one flight, sent with that flight's own hook token (its FD_TOKEN),
+ * which opens nothing else. Always 200 for a valid payload, so a hook never reports an error the
+ * user has to read.
+ */
+export async function handleHook(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+  token: string,
+  presented: string | null,
+): Promise<void> {
+  const { registry } = services;
+  const id = decodeURIComponent(match[1] as string);
+  if (!registry.hookTokenMatches(id, presented) && !tokensMatch(token, presented)) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return;
+  }
+  const { text: raw, head } = await readBodyOrHead(req, MAX_HOOK_BODY, HOOK_HEAD);
+  // Even an oversized post gets 200, so the hook never reports an error in the session. Its
+  // event still counts (a Stop still makes the flight done), read from the start of the post;
+  // the rest is dropped, so it raises no permission card and refuses no edit.
+  if (raw === null) {
+    const event = HookPayload.safeParse({ hook_event_name: hookEventInHead(head) });
+    if (event.success) {
+      registry.hook(id, event.data);
+      settlePermissions(services.permissions, id, event.data);
+    }
+    sendJson(res, 200, {});
+    return;
+  }
+  const body = parseJson(res, raw, HookPayload);
+  if (!body) return;
+  registry.hook(id, body);
+  if (body.hook_event_name === 'PermissionRequest') {
+    await answerPermission(services, id, body, res);
+    return;
+  }
+  settlePermissions(services.permissions, id, body);
+  sendJson(res, 200, missionHookAnswer(services, id, body));
+}
+
+/**
+ * The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
+ * that flight's own hook token only, so every answer is about that member's constellation.
+ */
+export async function handleBoard(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+  presented: string | null,
+): Promise<void> {
+  const { registry } = services;
+  const id = decodeURIComponent(match[1] as string);
+  if (!registry.hookTokenMatches(id, presented)) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return;
+  }
+  const me = registry.list().find((f) => f.id === id);
+  if (!me?.constellation) {
+    sendJson(res, 404, { error: 'not a constellation member' });
+    return;
+  }
+  // The token is in the environment of everything the flight ran, and a program can outlive
+  // it. Once the flight has ended (Stop, a crash, the mission's cleanup) nothing speaks for it:
+  // an ended Director must not go on starting or steering members.
+  if (me.exit) {
+    sendJson(res, 409, { error: 'this flight has ended' });
+    return;
+  }
+  // No server-to-client stream: everything is a plain JSON answer to a POST.
+  if (req.method !== 'POST') {
+    res.writeHead(405, { Allow: 'POST' }).end();
+    return;
+  }
+  const raw = await readBody(req, MAX_HOOK_BODY);
+  let message: unknown;
+  try {
+    message = raw === null ? undefined : JSON.parse(raw);
+  } catch {
+    message = undefined;
+  }
+  if (message === undefined) {
+    sendJson(res, 400, {
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32700, message: 'Parse error' },
+    });
+    return;
+  }
+  // A member's note is typed to its mission's Director, which does not poll the board.
+  const mission = services.missions.get(me.constellation.id);
+  const missionId = mission && !missionEnded(mission) && me.role !== 'director' ? mission.id : null;
+  const answer = await handleMcp(message, {
+    me,
+    flights: registry.list(),
+    notes: services.notes,
+    now: Date.now(),
+    ...(missionId ? { tellDirector: (text: string) => services.inbox.tell(missionId, text) } : {}),
+    // A mission's Director also runs its crew (docs/SPEC.md, Flight Director, step 2).
+    ...(me.role === 'director'
+      ? {
+          // A tool that throws is that call's error, which the Director can read and act on.
+          // An HTTP 500 would look to it like the whole board had broken.
+          director: async (tool: string, args: Record<string, unknown>) => {
+            try {
+              return await callDirectorTool(services.director, me, tool, args);
+            } catch (err) {
+              console.error(`daemon: the Director's ${tool} failed:`, err);
+              const why = errorText(err);
+              return { text: `${tool} failed: ${why}`, isError: true };
+            }
+          },
+        }
+      : {}),
+  });
+  if (answer === null) res.writeHead(202).end();
+  else sendJson(res, 200, answer);
+}

@@ -16,6 +16,7 @@ import { GitService, runGit } from './git.js';
 import { GitWatch, gitIgnoresWith, wireGitWatch } from './git-watch.js';
 import { LandingWatch, wireLandingWatch } from './landing-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
+import { createMissionServices } from './mission-services.js';
 import { MissionService } from './missions.js';
 import { PermissionDesk } from './permissions.js';
 import { listenLocal } from './port.js';
@@ -113,6 +114,17 @@ const signIn = new SignInWatch(() =>
     : readAuthStatus(signInFolder),
 );
 signIn.start();
+const worktrees = new WorktreeService(git);
+// The mission objects, built once here so Quit can dispose them (#303).
+const mission = createMissionServices({
+  registry,
+  resume,
+  recent,
+  worktrees,
+  settings,
+  missions,
+  permissions,
+});
 const server = createDaemonServer(token, {
   registry,
   layouts,
@@ -121,12 +133,11 @@ const server = createDaemonServer(token, {
   settings,
   files: new FileService(git),
   launches,
-  worktrees: new WorktreeService(git),
+  worktrees,
   worktreeRepos,
   recent,
   conflictWatch,
-  missions,
-  permissions,
+  mission,
   preflight,
   signIn,
   signInFolder,
@@ -160,6 +171,7 @@ wireStop(
   () => {
     conflictWatch.dispose();
     permissions.dispose();
+    mission.dispose();
     landingWatch.dispose();
     return shutdownDaemon(resume, registry, server, [
       layouts,
