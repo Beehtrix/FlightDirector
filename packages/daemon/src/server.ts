@@ -39,6 +39,7 @@ import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import {
   abandonMission,
+  CrewState,
   callDirectorTool,
   DirectorInbox,
   type DirectorServices,
@@ -266,6 +267,7 @@ function directorServices(
     notes: NoteBoard;
     refusals: RefusedEdits;
     reports: MemberReports;
+    crew: CrewState;
   },
 ): DirectorServices {
   const { registry, recent } = services;
@@ -280,6 +282,7 @@ function directorServices(
     notes: services.notes,
     refusals: services.refusals,
     reports: services.reports,
+    crew: services.crew,
     resumable: () => services.resume.pending(),
     create: async (cwd, options) => {
       await registry.requireFolder(cwd);
@@ -317,7 +320,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     }),
   );
   const refusals = new RefusedEdits();
-  const stores = { outbox, refusals, reports };
+  const stores = { outbox, refusals, reports, crew: new CrewState() };
   const { cleanup } = wireMissionCleanup(directorServices({ ...services, ...stores }));
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
     appVersion: null,
@@ -507,6 +510,7 @@ type Services = DaemonServices & {
   outbox: MemberOutbox;
   refusals: RefusedEdits;
   reports: MemberReports;
+  crew: CrewState;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
   /** The diagnostics report, already redacted. */

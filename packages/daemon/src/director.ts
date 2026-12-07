@@ -172,6 +172,61 @@ export interface DirectorServices {
   reports: MemberReports;
   /** Previous flights still offered for resume (ResumeLog.pending). */
   resumable: () => readonly FlightRecord[];
+  /** What the Director tools keep between calls, per server (#328). */
+  crew: CrewState;
+}
+
+/** What the Director tools keep between calls, for the missions one server knows. */
+export class CrewState {
+  /** Members being started, by mission: their flights do not exist yet. */
+  readonly starting = new Map<string, Set<string>>();
+  /** The newest note each mission's crew_status has listed, so the next lists only newer ones. */
+  readonly notesSeen = new Map<string, number>();
+
+  /** Drop what is kept for missions `known` no longer has (forgotten ones). */
+  forgetGone(known: (missionId: string) => boolean): void {
+    for (const id of this.notesSeen.keys()) if (!known(id)) this.notesSeen.delete(id);
+  }
+}
+
+/**
+ * Types `text` into a flight as one prompt, if it can take one now: running, idle or done, with
+ * no prompt of its own waiting to be taken, and no draft of the user's (pasting now would send
+ * their half-written prompt along). Whether it was typed.
+ */
+function typeInto(registry: FlightRegistry, f: FlightInfo, text: string): boolean {
+  if (!live(f) || f.promptPending || !PROMPTABLE.includes(f.status)) return false;
+  if (registry.hasDraft(f.id)) return false;
+  return registry.promptFlights([f.id], text).sent.length > 0;
+}
+
+/**
+ * One try-again timer: `schedule` runs `run` once after `ms` unless it is already waiting.
+ * Unref'd, so a retry never keeps the daemon from exiting.
+ */
+class RetryTimer {
+  readonly #ms: number;
+  readonly #run: () => void;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(ms: number, run: () => void) {
+    this.#ms = ms;
+    this.#run = run;
+  }
+
+  schedule(): void {
+    if (this.#timer !== undefined) return;
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      this.#run();
+    }, this.#ms);
+    this.#timer.unref();
+  }
+
+  dispose(): void {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+  }
 }
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -197,11 +252,10 @@ export class DirectorInbox {
   readonly #registry: FlightRegistry;
   readonly #missions: MissionService;
   readonly #queued = new Map<string, string[]>();
-  readonly #retryMs: number;
-  #retry: ReturnType<typeof setTimeout> | undefined;
+  readonly #retry: RetryTimer;
 
   constructor(registry: FlightRegistry, missions: MissionService, retryMs = 1000) {
-    this.#retryMs = retryMs;
+    this.#retry = new RetryTimer(retryMs, () => this.flush());
     this.#registry = registry;
     this.#missions = missions;
     registry.onChange(() => this.flush());
@@ -231,29 +285,20 @@ export class DirectorInbox {
       const { director } = missionFlights(missionId, flights);
       if (!director || !live(director) || director.promptPending) continue;
       if (!PROMPTABLE.includes(director.status)) continue;
-      const text = notes.map(directorLine).join('\n');
-      // Pasting now would send the user's half-written prompt along with the note.
-      const sent = this.#registry.hasDraft(director.id)
-        ? []
-        : this.#registry.promptFlights([director.id], text).sent;
-      if (sent.length > 0) {
+      if (typeInto(this.#registry, director, notes.map(directorLine).join('\n'))) {
         this.#queued.delete(missionId);
-      } else if (this.#retry === undefined) {
+      } else {
         // Not sent although idle or done: the user is writing to it, or a prompt was typed a
         // moment ago and Claude has not taken it yet. No change in the flight list may follow,
         // so try again shortly.
-        this.#retry = setTimeout(() => {
-          this.#retry = undefined;
-          this.flush();
-        }, this.#retryMs);
+        this.#retry.schedule();
       }
     }
   }
 
   /** Stop retrying (daemon shutdown, tests). */
   dispose(): void {
-    clearTimeout(this.#retry);
-    this.#retry = undefined;
+    this.#retry.dispose();
   }
 }
 
@@ -273,8 +318,7 @@ export class MemberOutbox {
   readonly #missions: MissionService;
   readonly #inbox: DirectorInbox;
   readonly #held = new Map<string, { text: string; waiting: ((typed: boolean) => void)[] }>();
-  readonly #retryMs: number;
-  #retry: ReturnType<typeof setTimeout> | undefined;
+  readonly #retry: RetryTimer;
 
   constructor(
     registry: FlightRegistry,
@@ -285,20 +329,26 @@ export class MemberOutbox {
     this.#registry = registry;
     this.#missions = missions;
     this.#inbox = inbox;
-    this.#retryMs = retryMs;
+    // Try again, then let go of whoever still waits on a note that could not be typed.
+    this.#retry = new RetryTimer(retryMs, () => {
+      this.flush();
+      for (const note of this.#held.values()) {
+        for (const then of note.waiting.splice(0)) then(false);
+      }
+    });
     registry.onChange(() => this.flush());
   }
 
   /** Type `text` into a member now if it can take a prompt, otherwise hold it for its turn's end. */
   send(member: FlightInfo, text: string): MemberSend {
     const held = this.#held.get(member.id);
-    if (!held && this.#type(member, text)) return 'sent';
+    if (!held && typeInto(this.#registry, member, text)) return 'sent';
     const joined = held ? `${held.text}\n\n${text}` : text;
     if (joined.length > MAX_HELD_NOTE) return 'full';
     this.#held.set(member.id, { text: joined, waiting: held?.waiting ?? [] });
     // Idle or done, yet not typed (the user is writing to it, or a prompt was typed a moment
     // ago): no change in the flight list may follow, so try again shortly.
-    if (PROMPTABLE.includes(member.status)) this.#later();
+    if (PROMPTABLE.includes(member.status)) this.#retry.schedule();
     return held ? 'joined' : 'held';
   }
 
@@ -319,7 +369,7 @@ export class MemberOutbox {
       return;
     }
     held.waiting.push(then);
-    this.#later();
+    this.#retry.schedule();
   }
 
   flush(): void {
@@ -340,8 +390,8 @@ export class MemberOutbox {
         continue;
       }
       if (!PROMPTABLE.includes(f.status) || f.promptPending) continue;
-      if (!this.#type(f, note.text)) {
-        this.#later();
+      if (!typeInto(this.#registry, f, note.text)) {
+        this.#retry.schedule();
         continue;
       }
       this.#held.delete(flightId);
@@ -356,29 +406,7 @@ export class MemberOutbox {
 
   /** Stop retrying (daemon shutdown, tests). */
   dispose(): void {
-    clearTimeout(this.#retry);
-    this.#retry = undefined;
-  }
-
-  /** Types a prompt into a member that can take one now; false when it cannot. */
-  #type(f: FlightInfo, text: string): boolean {
-    if (!live(f) || f.promptPending || !PROMPTABLE.includes(f.status)) return false;
-    // Pasting now would send the user's half-written prompt along with this one.
-    if (this.#registry.hasDraft(f.id)) return false;
-    return this.#registry.promptFlights([f.id], text).sent.length > 0;
-  }
-
-  /** Try again shortly, then let go of whoever still waits on a note that could not be typed. */
-  #later(): void {
-    if (this.#retry !== undefined) return;
-    this.#retry = setTimeout(() => {
-      this.#retry = undefined;
-      this.flush();
-      for (const note of this.#held.values()) {
-        for (const then of note.waiting.splice(0)) then(false);
-      }
-    }, this.#retryMs);
-    this.#retry.unref();
+    this.#retry.dispose();
   }
 }
 
@@ -399,9 +427,6 @@ function memberFlight(mission: MissionRecord, flights: readonly FlightInfo[], na
   const { members } = missionFlights(mission.id, flights);
   return members.filter((m) => sameName(flightName(m), name)).find(live) ?? null;
 }
-
-/** Members being started, by mission: their flights do not exist yet. */
-const starting = new Map<string, Set<string>>();
 
 /** start_member, once its checks have passed: the member's worktree, then its flight. */
 async function startMember(
@@ -541,7 +566,7 @@ export async function callDirectorTool(
       // Members being started count too: a model often sends several start_member calls at once,
       // and each waits on git before its flight exists.
       const key = member.name.toLowerCase();
-      const pending = starting.get(mission.id) ?? new Set<string>();
+      const pending = s.crew.starting.get(mission.id) ?? new Set<string>();
       if (memberFlight(mission, flights, member.name) || pending.has(key)) {
         return error(`${member.name} is already running.`);
       }
@@ -552,12 +577,12 @@ export async function callDirectorTool(
           `${running} members are running, the most this mission allows. Stop one first.`,
         );
       }
-      starting.set(mission.id, pending.add(key));
+      s.crew.starting.set(mission.id, pending.add(key));
       try {
         return await startMember(s, mission, member);
       } finally {
         pending.delete(key);
-        if (pending.size === 0) starting.delete(mission.id);
+        if (pending.size === 0) s.crew.starting.delete(mission.id);
       }
     }
 
@@ -727,9 +752,6 @@ export async function callDirectorTool(
   }
 }
 
-/** The newest note each mission's crew_status has listed, so the next call lists only newer ones. */
-const notesSeen = new Map<string, number>();
-
 /**
  * crew_status: every plan member, running or not, with what git and the hooks know about it,
  * and the notes posted since the last call.
@@ -742,9 +764,10 @@ async function crewStatus(
 ) {
   const { members } = missionFlights(mission.id, flights);
   // Read before git is asked anything, so two calls at once never list a note twice.
-  const posted = s.notes.read(mission.id, notesSeen.get(mission.id) ?? 0);
+  s.crew.forgetGone((id) => s.missions.get(id) !== undefined);
+  const posted = s.notes.read(mission.id, s.crew.notesSeen.get(mission.id) ?? 0);
   const newest = posted.at(-1);
-  if (newest) notesSeen.set(mission.id, newest.id);
+  if (newest) s.crew.notesSeen.set(mission.id, newest.id);
   const overlaps = constellationOverlaps(flights);
   const landing = landingBranch(mission.name);
   const nameOf = (id: string | null) =>

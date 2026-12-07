@@ -6,6 +6,7 @@ import { AFTER_LANDING, type FlightInfo, type HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NoteBoard } from './board.js';
 import {
+  CrewState,
   callDirectorTool,
   DirectorInbox,
   type DirectorServices,
@@ -142,6 +143,7 @@ async function setup(name: string, cap = 2) {
     refusals,
     reports,
     resumable: () => [],
+    crew: new CrewState(),
   };
   const { mission, director } = await startMission(
     { ...s, git: gitService, worktreeRepos: new WorktreeRepoStore(null) },
