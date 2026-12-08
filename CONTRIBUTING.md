@@ -43,7 +43,7 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 
 ## Dependencies
 
-There is no Dependabot while the repository is private, so `pnpm update-app` checks before each release: it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached:
+Dependabot opens weekly update pull requests (`.github/dependabot.yml`) and alerts on new advisories. `pnpm update-app` also checks before each release: it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached:
 
 | Advisory            | Package                        | Why it is accepted                                    |
 | ------------------- | ------------------------------ | ----------------------------------------------------- |
