@@ -70,10 +70,9 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 
 ## CI
 
-- No GitHub Actions while the repo is private. Do not add `.github/workflows/`.
-- CI is local: `pnpm verify` runs lint, the privacy check (no real email address or home folder in a tracked file, `scripts/privacy-check.mjs`), typecheck, tests, and build in that order and fails on the first error.
+- `pnpm verify` runs lint, the privacy check (no real email address or home folder in a tracked file, `scripts/privacy-check.mjs`), typecheck, tests, and build in that order and fails on the first error.
 - A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
-- When the repo goes public, port `pnpm verify` to a GitHub Actions workflow on `windows-latest`.
+- GitHub Actions runs the same `pnpm verify` on `windows-latest` for every push to `main` and every pull request (`.github/workflows/ci.yml`, read-only, actions pinned to commit SHAs). Keep any workflow to fixed steps with the least permissions it needs, and pin new actions by SHA.
 
 ## Brand
 
