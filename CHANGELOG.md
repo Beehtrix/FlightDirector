@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Start a flight from a GitHub issue**: a launch row on a repo with open issues has an **Issue** picker. The issue you pick becomes that flight's first prompt, and its worktree branch is `issue-<number>`. It reads the list with the GitHub CLI and is hidden without it (#332).
+
 ## 1.7.9 (2026-12-07)
 
 ### Added

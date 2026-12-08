@@ -4,6 +4,7 @@ import {
   argsFor,
   branchFor,
   flagValue,
+  fromIssue,
   launchTip,
   losesTypedText,
   notStartedNote,
@@ -77,6 +78,15 @@ describe('launch form helpers', () => {
     expect(branchFor('...')).toBe('flight/work');
     expect(uniqueName('api', ['API', 'api 2'])).toBe('api 3');
     expect(uniqueName('web', ['api'])).toBe('web');
+  });
+
+  it('sets a row to work on a GitHub issue: its own prompt and an issue branch (#332)', () => {
+    expect(fromIssue({ number: 332, title: 'Start a flight from a GitHub issue' })).toEqual({
+      prompt:
+        'Work on GitHub issue #332: Start a flight from a GitHub issue\nRead it first with gh issue view 332 --comments.',
+      branch: 'issue-332',
+      draft: undefined,
+    });
   });
 
   it('turns the shared options into allowlisted flags and back', () => {

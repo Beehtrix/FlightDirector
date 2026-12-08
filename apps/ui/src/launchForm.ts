@@ -25,6 +25,21 @@ export interface Row {
   draft?: string;
 }
 
+/**
+ * A row set to work on one GitHub issue (#332): its own first prompt names the issue, and its
+ * worktree branch (used once Worktree is ticked) is `issue-<n>`.
+ */
+export function fromIssue(issue: {
+  number: number;
+  title: string;
+}): Pick<Row, 'prompt' | 'branch' | 'draft'> {
+  return {
+    prompt: `Work on GitHub issue #${issue.number}: ${issue.title}\nRead it first with gh issue view ${issue.number} --comments.`,
+    branch: `issue-${issue.number}`,
+    draft: undefined,
+  };
+}
+
 /** Switch a row's own prompt on or off, keeping its text either way. */
 export function toggleOwnPrompt(row: Row): Pick<Row, 'prompt' | 'draft'> {
   return row.prompt === null

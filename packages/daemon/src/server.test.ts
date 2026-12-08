@@ -173,6 +173,7 @@ beforeEach(async () => {
     missions,
     ownershipGit: (cwd, args) => memberGit(cwd, args),
     preflight: { missing: ['gh'] },
+    issues: async (root) => [{ number: 3, title: `in ${path.basename(root)}` }],
     signIn: new SignInWatch(async () => {
       signInReads++;
       return signInState;
@@ -1424,6 +1425,14 @@ describe('PR API', () => {
     const res = await call('GET', `/flights/${id}/git/pr`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(PR);
+  });
+});
+
+describe('issues API', () => {
+  it("returns the open issues at a folder's repo root, and none without a folder", async () => {
+    const res = await call('GET', `/git/issues?repo=${encodeURIComponent(previous.cwd)}`);
+    expect(await res.json()).toEqual({ issues: [{ number: 3, title: 'in repo' }] });
+    expect(await (await call('GET', '/git/issues')).json()).toEqual({ issues: [] });
   });
 });
 

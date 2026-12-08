@@ -7,6 +7,7 @@ import {
   DiffSpec,
   type FlightWorktree,
   type GitHubRepoList,
+  type IssueList,
   type LaunchWorktree,
   RemoveWorktreeRequest,
   SaveFileRequest,
@@ -268,6 +269,14 @@ export const GIT_PATHS: Record<string, FixedRoute> = {
       sendJson(res, 200, {
         branches: asked ? await services.git.branches(asked) : [],
       } satisfies BranchList);
+    },
+  },
+  '/git/issues': {
+    // A launch row's Issue picker (#332): one read-only `gh issue list` at the repo's root.
+    GET: async ({ res, services, searchParams }) => {
+      const asked = searchParams.get('repo') ?? '';
+      const root = asked ? await services.git.root(asked) : null;
+      sendJson(res, 200, { issues: root ? await services.issues(root) : [] } satisfies IssueList);
     },
   },
   '/clone': {

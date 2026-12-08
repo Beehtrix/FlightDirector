@@ -386,6 +386,20 @@ export const BranchList = z.object({
 });
 export type BranchList = z.infer<typeof BranchList>;
 
+/** How many issues one answer of `GET /git/issues` carries. */
+export const MAX_ISSUES = 50;
+
+/**
+ * A repo's open GitHub issues, newest first, for a launch row's Issue picker (#332). Empty
+ * outside a repo, or when gh is missing, not signed in, or offline.
+ */
+export const IssueList = z.object({
+  issues: z
+    .array(z.object({ number: z.number().int().positive(), title: z.string().max(1000) }))
+    .max(MAX_ISSUES),
+});
+export type IssueList = z.infer<typeof IssueList>;
+
 /**
  * Approving a plan (the plan card's Approve): the plan the user read, so a plan the Director
  * replaced in the meantime is never approved unseen.

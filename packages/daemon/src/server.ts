@@ -8,6 +8,7 @@ import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import { RequestError } from './errors.js';
 import { CORS, sendJson } from './http-body.js';
+import { readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
@@ -27,6 +28,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     ...mission,
     clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
     githubRepos: given.githubRepos ?? readGitHubRepos,
+    issues: given.issues ?? readIssues,
     signIn: given.signIn ?? new SignInWatch(async () => SIGN_IN_UNKNOWN),
     signInFolder: given.signInFolder ?? os.tmpdir(),
   };

@@ -161,6 +161,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     and keeps the branch.
                   </li>
                   <li>
+                    On a repo with open GitHub issues (and the GitHub CLI signed in), a launch row
+                    has an <strong>Issue</strong> picker: the issue you pick becomes that flight's
+                    first prompt, and its worktree branch is <code>issue-&lt;number&gt;</code>.
+                  </li>
+                  <li>
                     <strong>Recent</strong> in the sidebar lists the folders you used last; click
                     one to start a flight there.
                   </li>

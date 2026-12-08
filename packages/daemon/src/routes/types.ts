@@ -1,6 +1,6 @@
 // What every route handler gets: the daemon's services and the request.
 import type http from 'node:http';
-import type { GitHubRepoList, Preflight } from '@fd/shared';
+import type { GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource } from '../diagnostics.js';
 import type { FileService } from '../files.js';
@@ -27,6 +27,8 @@ export interface DaemonServices extends MissionBase {
   clones?: CloneService;
   /** The user's GitHub repositories for Clone; gh when omitted. */
   githubRepos?: () => Promise<GitHubRepoList>;
+  /** A repo root's open GitHub issues for Launch's Issue picker (#332); gh when omitted. */
+  issues?: (root: string) => Promise<IssueList['issues']>;
   /** What the diagnostics report needs from main.ts; no version, errors, or queries when omitted. */
   diagnostics?: DiagnosticsSource;
   /** Claude Code's sign-in (docs/SPEC.md, Signing in); one that never knows when omitted. */
@@ -40,6 +42,7 @@ export type Services = DaemonServices &
   Omit<MissionServices, 'dispose'> & {
     clones: CloneService;
     githubRepos: () => Promise<GitHubRepoList>;
+    issues: (root: string) => Promise<IssueList['issues']>;
     signIn: SignInWatch;
     signInFolder: string;
     /** The diagnostics report, already redacted. */

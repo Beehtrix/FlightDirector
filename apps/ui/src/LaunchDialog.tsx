@@ -3,6 +3,7 @@ import {
   errorText,
   FLIGHT_COLORS,
   type FlightInfo,
+  type IssueList,
   type LaunchesState,
   SavedLaunch,
   type Settings,
@@ -14,6 +15,7 @@ import { useDialogFocus } from './dialogFocus';
 import type { HelpTopic } from './HelpDialog';
 import {
   branchFor,
+  fromIssue,
   launchTip,
   losesTypedText,
   MODES,
@@ -91,6 +93,19 @@ export function LaunchDialog({
       launches
         .branches(r.repoPath)
         .then((names) => setBranches((old) => ({ ...old, [r.repoPath]: names })))
+        .catch(() => {});
+    }
+  }, [rows, launches]);
+  // Each row's repo's open GitHub issues, for its Issue picker (#332); none without gh.
+  const [issues, setIssues] = useState<Record<string, IssueList['issues']>>({});
+  const askedIssues = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of rows) {
+      if (askedIssues.current.has(r.repoPath)) continue;
+      askedIssues.current.add(r.repoPath);
+      launches
+        .issues(r.repoPath)
+        .then((list) => setIssues((old) => ({ ...old, [r.repoPath]: list })))
         .catch(() => {});
     }
   }, [rows, launches]);
@@ -559,6 +574,27 @@ export function LaunchDialog({
                   >
                     Prompt
                   </button>
+                  {(issues[r.repoPath] ?? []).length > 0 && (
+                    <select
+                      className="launch-issue"
+                      value=""
+                      aria-label={`Work on an issue in ${r.name}`}
+                      title="Pick an open GitHub issue: it becomes this flight's first prompt, and its worktree branch is issue-<number>"
+                      onChange={(e) => {
+                        const issue = issues[r.repoPath]?.find(
+                          (i) => String(i.number) === e.target.value,
+                        );
+                        if (issue) update(r.key, fromIssue(issue));
+                      }}
+                    >
+                      <option value="">Issue...</option>
+                      {(issues[r.repoPath] ?? []).map((i) => (
+                        <option key={i.number} value={i.number}>
+                          #{i.number} {i.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <button
                     type="button"
                     className="remove"

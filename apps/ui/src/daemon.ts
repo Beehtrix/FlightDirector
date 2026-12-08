@@ -22,6 +22,7 @@ import {
   type FlightTemplate,
   GitHubRepoList,
   GitSummaryResponse,
+  IssueList,
   LaunchesState,
   LaunchWorktree,
   LayoutsState,
@@ -204,6 +205,8 @@ export interface LaunchApi {
   missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
   /** A repo's branch names, for a worktree's Branch and From suggestions (#246). */
   branches(repo: string): Promise<string[]>;
+  /** A repo's open GitHub issues, for a launch row's Issue picker (#332); none without gh. */
+  issues(repo: string): Promise<IssueList['issues']>;
   /** Start cloning a repository into a new folder (#102). */
   clone(request: CloneRequest): Promise<CloneStatus>;
   /** A clone's progress. */
@@ -279,6 +282,9 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     branches: async (repo) =>
       BranchList.parse(await request(conn, 'GET', `/git/branches?repo=${encodeURIComponent(repo)}`))
         .branches,
+    issues: async (repo) =>
+      IssueList.parse(await request(conn, 'GET', `/git/issues?repo=${encodeURIComponent(repo)}`))
+        .issues,
     clone: async (body) => CloneStatus.parse(await request(conn, 'POST', '/clone', body)),
     cloneStatus: async (id) =>
       CloneStatus.parse(await request(conn, 'GET', `/clone/${encodeURIComponent(id)}`)),
