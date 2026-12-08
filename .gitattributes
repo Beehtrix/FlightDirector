@@ -1,3 +1,6 @@
+# Text files are LF in every checkout, as Biome expects, whatever core.autocrlf says (GitHub's
+# Windows runners and many Windows installs set it to true). Binary files are left alone.
+* text=auto eol=lf
 *.cmd text eol=crlf
 # Git runs the hooks with sh, which needs LF even where core.autocrlf checks files out as CRLF.
 .githooks/* text eol=lf
