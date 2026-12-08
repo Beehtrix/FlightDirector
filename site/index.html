@@ -19,180 +19,268 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <a class="skip" href="#content">Skip to content</a>
     <header class="top">
-      <a class="brand" href="./">
-        <img src="brand/mark.svg" alt="" width="40" height="21" />
-        <span class="wordmark">FLIGHT DIRECTOR</span>
-      </a>
-      <nav aria-label="Sections">
-        <a href="#missions">Missions</a>
-        <a href="#flights">Flights</a>
-        <a href="#install">Install</a>
-        <a href="https://github.com/TMHSDigital/FlightDirector">GitHub</a>
-      </nav>
+      <div class="top-inner">
+        <a class="brand" href="./">
+          <img src="brand/mark.svg" alt="" width="40" height="21" />
+          <span class="wordmark">FLIGHT DIRECTOR</span>
+        </a>
+        <nav aria-label="Sections">
+          <a href="#missions">Missions</a>
+          <a href="#flights">Flights</a>
+          <a href="#security">Security</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/TMHSDigital/FlightDirector">GitHub</a>
+        </nav>
+        <a class="button small primary" href="https://github.com/TMHSDigital/FlightDirector/releases/latest"
+          >Download</a
+        >
+      </div>
     </header>
 
-    <main>
+    <main id="content">
       <section class="hero">
-        <h1>
-          Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight
-          Director and let it run a crew of them for you.
-        </h1>
+        <p class="eyebrow">For Claude Code on Windows</p>
+        <h1>Run many Claude Code sessions side by side, or hand a goal to a Flight Director.</h1>
         <p class="lead">
-          One board for every session. It shows what each one is doing and tells you the moment
-          one needs you.
+          One board shows what every session is doing and tells you the moment one needs you. Or
+          say what you want done, approve the plan, and let a crew of sessions land it on your branch.
         </p>
         <p class="actions">
           <a class="button primary" href="https://github.com/TMHSDigital/FlightDirector/releases/latest"
             >Download for Windows</a
           >
-          <a class="button" href="#install">Requirements</a>
+          <a class="button" href="images/trailer.mp4">Watch the trailer</a>
         </p>
-        <figure class="shot">
-          <img
-            src="images/mission.gif"
-            width="1280"
-            height="800"
-            alt="A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main."
-          />
-          <figcaption>
-            One goal in, tested work on your branch out. Demo projects, with a stand-in for Claude so
-            the wait is short.
-            <a href="images/trailer.mp4">Watch the full trailer</a> (about a minute).
-          </figcaption>
-        </figure>
+        <p class="fineprint">Windows 10 and 11. Free. Needs Claude Code and Git for Windows.</p>
       </section>
 
-      <section id="why" class="band">
-        <h2>Why</h2>
+      <div class="window hero-shot">
+        <div class="window-bar" aria-hidden="true">
+          <img src="brand/mark.svg" alt="" width="24" height="13" />
+          <span>FlightDirector</span>
+        </div>
+        <img
+          src="images/mission.gif"
+          width="880"
+          height="566"
+          alt="A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main."
+        />
+      </div>
+      <p class="caption">A whole mission in under a minute. Demo projects, with a stand-in for Claude so the wait is short.</p>
+
+      <section class="statement">
         <p>
-          Running eight Claude Code sessions today means eight windows, and most of your time goes
-          on finding the one that stopped to ask. FlightDirector puts them on one board. Each
-          session is a <strong>flight</strong>: the real <code>claude</code> CLI in its own folder,
-          with your slash commands, skills, sign-in, and permission modes.
+          Eight sessions today means eight windows, and most of your time goes on finding the one
+          that stopped to ask. FlightDirector puts them on one board. Each session is a
+          <strong>flight</strong>: the real <code>claude</code> CLI in its own folder, with your
+          slash commands, skills, sign-in, and permission modes.
         </p>
       </section>
 
-      <section id="missions">
-        <h2>Missions: hand over a goal</h2>
-        <ol class="steps">
-          <li>
-            <h3>Say what you want</h3>
-            <p>Pick a repo and write the goal, or start from a template.</p>
-          </li>
-          <li>
-            <h3>Approve the plan</h3>
+      <section id="missions" class="section">
+        <p class="eyebrow">Missions</p>
+        <h2>Hand over a goal. Get tested work back.</h2>
+
+        <div class="row">
+          <div class="row-text">
+            <span class="step">01</span>
+            <h3>Approve the plan you read</h3>
             <p>
-              The Flight Director proposes a crew, each member with its task and the files it owns.
-              Nothing starts until you approve.
+              Pick a repo and write a goal, or start from a template. The Flight Director reads the
+              repo and proposes a crew: each member with its task and the files it owns. Nothing
+              starts until you approve, and only the plan you read is approved.
             </p>
-          </li>
-          <li>
-            <h3>It lands</h3>
-            <p>
-              Members work in their own worktrees. You answer their permissions. The Director merges,
-              runs the tests, and moves your branch forward, fast-forward only and never pushed.
-            </p>
-          </li>
-        </ol>
-        <div class="pair">
-          <figure>
+          </div>
+          <figure class="window">
             <img
               src="images/mission-plan.png"
               loading="lazy"
               alt="The plan card: three members, each with its task and the files it owns, and Approve and Change buttons"
             />
-            <figcaption>The plan. Approve it, or tell the Director what to change.</figcaption>
           </figure>
-          <figure>
+        </div>
+
+        <div class="row flip">
+          <div class="row-text">
+            <span class="step">02</span>
+            <h3>Answer only what needs you</h3>
+            <p>
+              Each member works in its own git worktree on its own branch, and cannot edit a file
+              another member owns. When one needs a permission, a card shows the whole command. Only
+              you can answer; no agent can.
+            </p>
+          </div>
+          <figure class="window">
             <img
               src="images/mission-permission.png"
               loading="lazy"
-              alt="A permission card: a member wants to run npm install, with Allow, Allow like this, and Deny"
+              alt="A permission card: a member wants to run npm install, with Allow, Allow like this, and Deny, while its tile shows Claude's own prompt"
             />
-            <figcaption>A permission. Only you can answer; no agent can.</figcaption>
+          </figure>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <span class="step">03</span>
+            <h3>It lands on your branch</h3>
+            <p>
+              The Director merges the crew's work, runs the tests, and moves your branch forward:
+              fast-forward only, never pushed. Then it removes the crew's worktrees and branches. The
+              mission view keeps a log of every step.
+            </p>
+          </div>
+          <figure class="window">
+            <img
+              src="images/mission-view.png"
+              loading="lazy"
+              alt="The mission view after landing: the goal, the crew with each member's task and files, and the log, newest first"
+            />
           </figure>
         </div>
       </section>
 
-      <section id="flights">
-        <h2>Flights: your own sessions side by side</h2>
-        <figure class="shot">
+      <section id="flights" class="section">
+        <p class="eyebrow">Flights</p>
+        <h2>Your own sessions, on one board.</h2>
+        <div class="window wide">
           <img
             src="images/board.png"
             loading="lazy"
             alt="The board: four flights in tiles. One needs you, shown in red with its permission card at the top of the flight list; the other three are working."
           />
-        </figure>
-        <ul class="features">
-          <li><strong>One board.</strong> 1, 2, 4, or 8 tiles, or your own layout. Pop one out to another monitor.</li>
-          <li><strong>You know who needs you.</strong> A flight that asks turns red and raises a toast. One hotkey jumps to it from any app.</li>
-          <li><strong>A day's work in one click.</strong> Saved launches start several flights, each with its own folder, prompt, and git worktree.</li>
-          <li><strong>Review without an IDE.</strong> Files with git colors, a simple editor, and a read-only Git view with diffs and pull request checks.</li>
-          <li><strong>Close the window, keep the work.</strong> Flights run on in the tray. Quit offers to resume each one next time.</li>
+        </div>
+        <ul class="grid">
+          <li>
+            <h3>You know who needs you</h3>
+            <p>A flight that asks turns red and raises a toast. One hotkey jumps to it from any app.</p>
+          </li>
+          <li>
+            <h3>Tiles your way</h3>
+            <p>1, 2, 4, or 8 tiles, or your own layout. Drag, split, tab, or pop one out to another monitor.</p>
+          </li>
+          <li>
+            <h3>A day's work in one click</h3>
+            <p>Saved launches start several flights, each with its own folder, prompt, and worktree.</p>
+          </li>
+          <li>
+            <h3>Start from an issue</h3>
+            <p>Pick an open GitHub issue on a launch row: it becomes the first prompt and the branch name.</p>
+          </li>
+          <li>
+            <h3>Review without an IDE</h3>
+            <p>Files with git colors, a simple editor, and a read-only Git view with diffs and pull request checks.</p>
+          </li>
+          <li>
+            <h3>Close the window, keep the work</h3>
+            <p>Flights run on in the tray. Quit offers to resume each one next time.</p>
+          </li>
         </ul>
       </section>
 
-      <section id="install" class="band">
-        <h2>Install</h2>
-        <div class="columns">
-          <div>
-            <h3>You need</h3>
-            <ul>
-              <li>Windows 10 or 11</li>
-              <li>
-                <a href="https://docs.anthropic.com/en/docs/claude-code">Claude Code</a>, signed in,
-                with <code>claude</code> on your PATH
-              </li>
-              <li><a href="https://git-scm.com/download/win">Git for Windows</a></li>
-            </ul>
-          </div>
-          <div>
-            <h3>Then</h3>
-            <ol>
-              <li>
-                Download <code>FlightDirector Setup &lt;version&gt;.exe</code> from the
-                <a href="https://github.com/TMHSDigital/FlightDirector/releases/latest">latest release</a>.
-              </li>
-              <li>
-                Run it. It installs for your user only, with no admin rights. The installer is not
-                code-signed, so Windows SmartScreen may warn: choose <strong>More info</strong>, then
-                <strong>Run anyway</strong>.
-              </li>
-              <li>
-                Click <strong>Mission</strong>, pick a repo, write a goal, and
-                <strong>Start mission</strong>. Or click <strong>+ Flight</strong> and pick a folder.
-              </li>
-            </ol>
-          </div>
-        </div>
+      <section id="security" class="section">
+        <p class="eyebrow">Security</p>
+        <h2>What it will and will not do is fixed, and short.</h2>
+        <ul class="grid trust">
+          <li>
+            <h3>Local only</h3>
+            <p>The app listens on 127.0.0.1, with a random token for each run that is never written to disk.</p>
+          </li>
+          <li>
+            <h3>Only you approve</h3>
+            <p>A plan and every permission are answered by you, in the app. No agent can approve either.</p>
+          </li>
+          <li>
+            <h3>Never a push</h3>
+            <p>Its git writes are worktrees, a clone you ask for, and a fast-forward of your branch for a mission you approved.</p>
+          </li>
+          <li>
+            <h3>Your settings stay yours</h3>
+            <p>Your Claude Code settings are never touched. No telemetry.</p>
+          </li>
+        </ul>
       </section>
 
-      <section id="licence">
-        <h2>Licence and support</h2>
-        <p>
-          FlightDirector is source-available under the PolyForm Strict License 1.0.0, with added
-          permissions: use it as a tool for any purpose, commercial work included. You may not share
-          builds or changed versions. What you make with it is yours.
-          <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/LICENSE.md">Read the licence</a>.
+      <section id="install" class="section">
+        <p class="eyebrow">Install</p>
+        <h2>Up and running in a minute.</h2>
+        <ol class="grid install">
+          <li>
+            <span class="step">01</span>
+            <h3>Have the basics</h3>
+            <p>
+              Windows 10 or 11,
+              <a href="https://docs.anthropic.com/en/docs/claude-code">Claude Code</a> signed in with
+              <code>claude</code> on your PATH, and
+              <a href="https://git-scm.com/download/win">Git for Windows</a>.
+            </p>
+          </li>
+          <li>
+            <span class="step">02</span>
+            <h3>Run the installer</h3>
+            <p>
+              From the
+              <a href="https://github.com/TMHSDigital/FlightDirector/releases/latest">latest release</a>.
+              It installs for your user, no admin rights. It is not code-signed, so if SmartScreen
+              warns, choose <strong>More info</strong>, then <strong>Run anyway</strong>.
+            </p>
+          </li>
+          <li>
+            <span class="step">03</span>
+            <h3>Start a mission</h3>
+            <p>
+              Click <strong>Mission</strong>, pick a repo, write a goal, and approve the plan. Or click
+              <strong>+ Flight</strong> and pick a folder.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="cta">
+        <h2>Put every session on one board.</h2>
+        <p class="actions">
+          <a class="button primary" href="https://github.com/TMHSDigital/FlightDirector/releases/latest"
+            >Download for Windows</a
+          >
+          <a class="button" href="https://github.com/TMHSDigital/FlightDirector">View on GitHub</a>
         </p>
-        <p>
-          It is free, funded by donations:
+        <p class="fineprint">
+          Free to use as a tool, commercial work included. Funded by donations:
           <a href="https://github.com/sponsors/TMHSDigital">GitHub Sponsors</a> or
           <a href="https://buymeacoffee.com/tmhospitalj">Buy Me a Coffee</a>.
         </p>
-        <ul class="links">
-          <li><a href="https://github.com/TMHSDigital/FlightDirector#readme">Guide</a></li>
-          <li><a href="https://github.com/TMHSDigital/FlightDirector/blob/main/CHANGELOG.md">Changelog</a></li>
-          <li><a href="https://github.com/TMHSDigital/FlightDirector/blob/main/SUPPORT.md">Support</a></li>
-          <li><a href="https://github.com/TMHSDigital/FlightDirector/blob/main/SECURITY.md">Security</a></li>
-        </ul>
       </section>
     </main>
 
     <footer>
-      <img src="brand/mark.svg" alt="" width="32" height="17" />
-      <span>FlightDirector</span>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="brand/mark.svg" alt="" width="40" height="21" />
+          <span class="wordmark">FLIGHT DIRECTOR</span>
+        </div>
+        <nav aria-label="Product">
+          <h2>Product</h2>
+          <a href="https://github.com/TMHSDigital/FlightDirector/releases/latest">Download</a>
+          <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/TMHSDigital/FlightDirector#readme">Guide</a>
+        </nav>
+        <nav aria-label="Help">
+          <h2>Help</h2>
+          <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/SUPPORT.md">Support</a>
+          <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/SECURITY.md">Security</a>
+          <a href="https://github.com/TMHSDigital/FlightDirector/discussions">Discussions</a>
+        </nav>
+        <nav aria-label="Legal">
+          <h2>Legal</h2>
+          <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/LICENSE.md">Licence</a>
+          <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/CONTRIBUTING.md">Contributing</a>
+        </nav>
+      </div>
+      <p class="footer-note">
+        Source-available under the PolyForm Strict License 1.0.0, with added permissions for use as a
+        tool. Not affiliated with Anthropic.
+      </p>
     </footer>
   </body>
 </html>
