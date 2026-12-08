@@ -179,7 +179,7 @@ export interface Release {
 export function updateChecker(deps: {
   /** The newest release, or null when there is none. */
   latest: () => Promise<Release | null>;
-  /** What to say when looking failed (gh missing, not signed in). */
+  /** What to say when looking failed (offline, GitHub limiting requests). */
   problem: (err: unknown) => string;
   /** Told every status a check makes, for the board. */
   publish: (status: UpdateStatus) => void;

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { app, type BrowserWindow, ipcMain } from 'electron';
 import { fromWindow } from './checks.js';
-import { downloadInstaller, ghProblem, latestRelease, runGh, UPDATE_REPO } from './github.js';
+import { downloadInstaller, latestRelease, releaseProblem, UPDATE_REPO } from './github.js';
 import {
   installRefusal,
   installSteps,
@@ -27,8 +27,8 @@ export function startUpdates(
   quit: () => void,
 ): void {
   const checker = updateChecker({
-    latest: () => latestRelease(runGh),
-    problem: ghProblem,
+    latest: () => latestRelease(fetch),
+    problem: releaseProblem,
     publish: (status) => {
       if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);
     },
@@ -62,7 +62,7 @@ export function startUpdates(
     // A fresh look at the newest release, so what is installed is what it says now; and the
     // download is of the release that check found (#298).
     const steps = installSteps(checker, (release) =>
-      downloadInstaller(runGh, release.tag, release.manifest, app.getPath('temp')),
+      downloadInstaller(fetch, release.tag, release.manifest, app.getPath('temp')),
     );
     return installUpdate({
       check: steps.check,

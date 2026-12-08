@@ -101,7 +101,7 @@ FlightDirector is free to use as a tool, commercial work included; see [Licence]
 - Windows 10 or 11
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed, with `claude` on your `PATH`. Sign it in once, in a terminal or with **Sign in to Claude Code** in the app; a quiet line at the foot of the flight list says how long the sign-in is good for.
 - [Git for Windows](https://git-scm.com/download/win). Claude Code on Windows needs it already; FlightDirector uses its `git` for the git panel and its `curl` for one hook.
-- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section and, for now, for in-app updates.
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in, for the git panel's pull request section, the Issue picker in Launch, and your repositories in Clone. Updates do not need it.
 
 To run from source you also need:
 
@@ -134,7 +134,7 @@ From a clone, build the installer with `pnpm package`, then run `release\dist\Fl
 <details>
 <summary><b>Update the installed app</b></summary>
 
-The installed app updates itself from this repo's GitHub Releases. It reads them with the GitHub CLI and your own sign-in, so `gh` must be installed and signed in (`gh auth login`) on the PC; the app holds no token. It looks at start, every hour, and when you choose **Check now** in Settings, and a newer release shows as **Update ready** at the bottom of the sidebar. **Restart to update** downloads that release's installer into a new private folder in temp, checks its size and SHA-512 against the release's `update.json`, quits (running flights are offered for resume), installs silently, and reopens.
+The installed app updates itself from this repo's GitHub Releases. It reads them over plain HTTPS from GitHub, with no account, sign-in, or token. It looks at start, every hour, and when you choose **Check now** in Settings, and a newer release shows as **Update ready** at the bottom of the sidebar. **Restart to update** downloads that release's installer into a new private folder in temp, checks its size and SHA-512 against the release's `update.json`, quits (running flights are offered for resume), installs silently, and reopens.
 
 To cut a release: move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2`, tags it `v0.1.2`, and builds the installer. Push with `git push --follow-tags`, then run `pnpm publish-release`: it creates the GitHub release with that version's changelog section and attaches the installer and `update.json`, which is what installed apps update from.
 
@@ -160,7 +160,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 - Its only file writes and deletes are: the Files view editor's saves (an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read); a clone's new folder, deleted again if that clone fails or you stop it (it did not exist before); a forgotten mission's own log; and the folder of a mission worktree git has already removed but could not delete (only inside that repo's worktree folder, no longer listed by git, with no `.git` in it).
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
-- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links and the one fixed donation link, and installs an update only from this repo's newest GitHub release, downloaded with fixed `gh` commands and your own sign-in into a new private folder in temp, after checking the installer's size and SHA-512 against that release's `update.json`. The app's windows get only the browser permissions they use (the clipboard, for copy and paste); camera, microphone, location, notifications, and the rest are refused.
+- The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links and the one fixed donation link, and installs an update only from this repo's newest GitHub release, downloaded over https from GitHub's own hosts into a new private folder in temp, after checking the installer's size and SHA-512 against that release's `update.json`. The app's windows get only the browser permissions they use (the clipboard, for copy and paste); camera, microphone, location, notifications, and the rest are refused.
 - No telemetry.
 
 </details>

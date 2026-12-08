@@ -1,7 +1,7 @@
-// Updates come from this repo's GitHub Releases (docs/SPEC.md, Updates). The repo is private, so
-// they are read with the GitHub CLI and the user's own `gh auth login`: the app holds no token.
-// Once the repo is public this becomes plain HTTPS downloads (#13); only this file changes.
-import { execFile } from 'node:child_process';
+// Updates come from this repo's GitHub Releases (docs/SPEC.md, Updates), read over plain HTTPS
+// from GitHub's public API and release downloads (#13): no account, no token, no gh. Requests go
+// only to GitHub's own hosts, and a redirect anywhere else is refused.
+import { createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdateManifest } from '@fd/shared';
@@ -13,71 +13,114 @@ export const UPDATE_REPO = 'TMHSDigital/FlightDirector';
 /** A release tag the app takes updates from: v and a version, as `pnpm update-app` tags it. */
 const TAG = /^v\d+\.\d+\.\d+$/;
 
-/** Runs gh with an argument array (never a shell), resolving to its standard output. */
-export type RunGh = (args: readonly string[]) => Promise<string>;
+/** An installer's asset name as GitHub keeps it (spaces become dots): plain characters only. */
+const ASSET = /^[\w.-]+\.exe$/i;
 
-export const runGh: RunGh = (args) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      'gh',
-      [...args],
-      // An installer is about 100 MB: give its download time, and keep gh's output small.
-      { windowsHide: true, timeout: 600_000, maxBuffer: 4 * 1024 * 1024 },
-      (err, stdout, stderr) => {
-        if (err) reject(Object.assign(err, { stderr: String(stderr) }));
-        else resolve(String(stdout));
-      },
-    );
-  });
+/** The hosts a request or a redirect may go to: the API, release pages, and their asset storage. */
+const HOSTS = new Set([
+  'api.github.com',
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
 
-/** What to tell the user when gh failed: not installed, not signed in, or what it said. */
-export function ghProblem(err: unknown): string {
-  const e = err as { code?: unknown; stderr?: unknown; message?: unknown };
-  if (e?.code === 'ENOENT') {
-    return 'Updates come from GitHub Releases through the GitHub CLI (gh), which was not found. Install it, sign in with gh auth login, then Check now.';
+/** update.json is a few hundred bytes; anything far larger is not one. */
+const MAX_MANIFEST_BYTES = 64 * 1024;
+
+/** The fetch the app uses; tests pass their own. */
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** A failed request, with the status GitHub answered (none when it was never reached). */
+export class ReleaseError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
   }
-  const said = String(e?.stderr || e?.message || err).trim();
-  if (/auth login|not logged in|authentication/i.test(said)) {
-    return 'The GitHub CLI is not signed in. Run gh auth login, then Check now.';
-  }
-  const line = said.split(/\r?\n/).find((l) => l.trim() !== '') ?? said;
-  return `Could not read GitHub Releases: ${line.slice(0, 200)}`;
 }
 
 /**
+ * GET `url`, following redirects (at most 5) only to GitHub's hosts over https, and resolve to
+ * the final successful response. Throws a ReleaseError for any other host or a failed answer.
+ */
+export async function getFromGitHub(
+  fetch: Fetch,
+  url: string,
+  accept: string,
+  timeoutMs: number,
+): Promise<Response> {
+  let next = url;
+  for (let hop = 0; hop <= 5; hop++) {
+    const target = new URL(next);
+    if (target.protocol !== 'https:' || !HOSTS.has(target.hostname)) {
+      throw new ReleaseError(`Refused to download from ${target.hostname}.`);
+    }
+    const res = await fetch(target.href, {
+      redirect: 'manual',
+      headers: { Accept: accept, 'User-Agent': 'FlightDirector' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location) throw new ReleaseError('GitHub sent a redirect with no address.');
+      next = new URL(location, target).href;
+      continue;
+    }
+    if (!res.ok) throw new ReleaseError(`GitHub answered ${res.status}.`, res.status);
+    return res;
+  }
+  throw new ReleaseError('Too many redirects.');
+}
+
+/** What to tell the user when looking for or downloading an update failed. */
+export function releaseProblem(err: unknown): string {
+  if (err instanceof ReleaseError) {
+    if (err.status === 403 || err.status === 429) {
+      return 'GitHub is limiting requests from this network for now. Try Check now again in an hour.';
+    }
+    return `Could not read GitHub Releases: ${err.message}`;
+  }
+  return 'Could not reach GitHub. Check the connection, then Check now.';
+}
+
+const API = `https://api.github.com/repos/${UPDATE_REPO}/releases`;
+const DOWNLOAD = `https://github.com/${UPDATE_REPO}/releases/download`;
+const JSON_TYPE = 'application/vnd.github+json';
+
+/**
  * The newest release and its update.json, or null when its tag is not vX.Y.Z or its update.json
- * is missing a field, is not one, or names another version than the tag. Throws what gh threw.
+ * is missing, too large, not one, or names another version than the tag. Throws what the request
+ * threw.
  */
 export async function latestRelease(
-  run: RunGh,
+  fetch: Fetch,
 ): Promise<{ tag: string; manifest: UpdateManifest } | null> {
-  const view = JSON.parse(
-    await run(['release', 'view', '--repo', UPDATE_REPO, '--json', 'tagName']),
-  ) as { tagName?: unknown };
-  const tag = view.tagName;
+  const release = (await (
+    await getFromGitHub(fetch, `${API}/latest`, JSON_TYPE, 30_000)
+  ).json()) as { tag_name?: unknown };
+  const tag = release.tag_name;
   if (typeof tag !== 'string' || !TAG.test(tag)) return null;
-  const json = await run([
-    'release',
-    'download',
-    tag,
-    '--repo',
-    UPDATE_REPO,
-    '--pattern',
-    'update.json',
-    '--output',
-    '-',
-  ]);
-  const manifest = parseManifest(json);
+  const res = await getFromGitHub(
+    fetch,
+    `${DOWNLOAD}/${tag}/update.json`,
+    'application/octet-stream',
+    30_000,
+  );
+  const text = await res.text();
+  if (text.length > MAX_MANIFEST_BYTES) return null;
+  const manifest = parseManifest(text);
   return manifest && `v${manifest.version}` === tag ? { tag, manifest } : null;
 }
 
 /**
  * Download a release's installer into a new folder of its own under `tempRoot` (named so the next
- * start clears it) and check it against the release's update.json. A download that fails or does
- * not match is removed. Never anything but this repo's release `tag`.
+ * start clears it) and check it against the release's update.json. The release must have exactly
+ * one installer, and a download larger than update.json says is stopped. A download that fails or
+ * does not match is removed. Never anything but this repo's release `tag`.
  */
 export async function downloadInstaller(
-  run: RunGh,
+  fetch: Fetch,
   tag: string,
   manifest: UpdateManifest,
   tempRoot: string,
@@ -86,21 +129,55 @@ export async function downloadInstaller(
   const dir = await mkdtemp(path.join(tempRoot, COPY_PREFIX));
   let result: { exe: string } | { error: string };
   try {
-    await run([
-      'release',
-      'download',
-      tag,
-      '--repo',
-      UPDATE_REPO,
-      '--pattern',
-      '*.exe',
-      '--dir',
-      dir,
-    ]);
-    result = await verifyDownloaded(dir, manifest);
+    const release = (await (
+      await getFromGitHub(fetch, `${API}/tags/${tag}`, JSON_TYPE, 30_000)
+    ).json()) as { assets?: { name?: unknown }[] };
+    const installers = (release.assets ?? [])
+      .map((a) => a.name)
+      .filter((n): n is string => typeof n === 'string' && n.toLowerCase().endsWith('.exe'));
+    const [name] = installers;
+    if (installers.length !== 1 || !name || !ASSET.test(name)) {
+      result = { error: 'The release does not have exactly one installer.' };
+    } else {
+      const res = await getFromGitHub(
+        fetch,
+        `${DOWNLOAD}/${tag}/${encodeURIComponent(name)}`,
+        'application/octet-stream',
+        600_000,
+      );
+      const written = await saveAtMost(res, path.join(dir, name), manifest.size);
+      result = written
+        ? await verifyDownloaded(dir, manifest)
+        : { error: 'The installer is larger than its update.json says.' };
+    }
   } catch (err) {
-    result = { error: `Could not download the installer. ${ghProblem(err)}` };
+    result = { error: `Could not download the installer. ${releaseProblem(err)}` };
   }
   if ('error' in result) await rm(dir, { recursive: true, force: true }).catch(() => {});
   return result;
+}
+
+/** Write a response body to `file`, stopping (false) once it passes `limit` bytes. */
+async function saveAtMost(res: Response, file: string, limit: number): Promise<boolean> {
+  const out = createWriteStream(file, { flags: 'wx' });
+  const closed = new Promise<void>((resolve, reject) => {
+    out.once('close', resolve);
+    out.once('error', reject);
+  });
+  let total = 0;
+  let within = true;
+  try {
+    for await (const chunk of res.body ?? []) {
+      total += chunk.byteLength;
+      if (total > limit) {
+        within = false;
+        break;
+      }
+      if (!out.write(chunk)) await new Promise<void>((r) => out.once('drain', () => r()));
+    }
+  } finally {
+    out.end();
+    await closed;
+  }
+  return within;
 }

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Updates no longer need the GitHub CLI.** The repository is public, so the installed app reads releases and downloads its installer over plain HTTPS from GitHub, with no account or sign-in. Every check stays: one installer in a new private folder, its size and SHA-512 matching the release's `update.json`, and redirects followed only to GitHub's own hosts (#13).
+
 ## 1.8.0 (2026-12-07)
 
 ### Added

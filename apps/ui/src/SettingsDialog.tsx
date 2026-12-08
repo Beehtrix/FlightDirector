@@ -428,9 +428,7 @@ export function SettingsDialog({
               ) : (
                 <p className="muted">{update?.error ?? 'Up to date.'}</p>
               )}
-              <p className="muted source">
-                From {update?.source ?? 'GitHub Releases'}, through the GitHub CLI (gh).
-              </p>
+              <p className="muted source">From {update?.source ?? 'GitHub Releases'}.</p>
               <div className="row">
                 <button
                   type="button"
