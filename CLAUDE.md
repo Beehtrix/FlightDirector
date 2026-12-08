@@ -38,7 +38,7 @@ pnpm coverage        # vitest with v8 coverage: a summary, and an HTML report in
 pnpm lint            # biome check
 pnpm format          # biome check --write
 pnpm typecheck       # tsc --noEmit in every workspace
-pnpm verify          # lint + typecheck + test + build, run before every commit
+pnpm verify          # lint + privacy check + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
 pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS), with LICENSE.md and THIRD-PARTY-NOTICES.txt (scripts/notices.mjs; stops on a dependency licence it does not allow); slow, not part of verify
 pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z, package
@@ -70,7 +70,7 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 ## CI
 
 - No GitHub Actions while the repo is private. Do not add `.github/workflows/`.
-- CI is local: `pnpm verify` runs lint, typecheck, tests, and build in that order and fails on the first error.
+- CI is local: `pnpm verify` runs lint, the privacy check (no real email address or home folder in a tracked file, `scripts/privacy-check.mjs`), typecheck, tests, and build in that order and fails on the first error.
 - A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
 - When the repo goes public, port `pnpm verify` to a GitHub Actions workflow on `windows-latest`.
 

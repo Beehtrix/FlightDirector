@@ -55,7 +55,7 @@ Take the fixed versions when Monaco and electron-builder ship them, and remove t
 
 ## Pull requests
 
-- Run `pnpm verify` (lint, typecheck, tests, and build) and make sure it passes.
+- Run `pnpm verify` (lint, a check for personal details, typecheck, tests, and build; examples use `example.com` addresses and the fictional user Jane) and make sure it passes.
 - One logical change per pull request, with a conventional commit subject (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
 - Add user-facing changes to `CHANGELOG.md` under **Unreleased**.
 - Say what you changed, why, and how you checked it. For a change you can see, add a before and after screenshot that shows nothing private.
