@@ -41,6 +41,18 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 - Prefer small pure functions in the daemon, with unit tests. Tests must never need a real `claude` or `gh`: inject a fake terminal, as `packages/daemon/src/flights.test.ts` does.
 - UI text and docs are plain and direct, with no emojis and no em dashes, and use the spec's words: flight, launch, board, Houston, mission, member.
 
+## Dependencies
+
+There is no Dependabot while the repository is private, so `pnpm update-app` checks before each release: it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached:
+
+| Advisory            | Package                        | Why it is accepted                                    |
+| ------------------- | ------------------------------ | ----------------------------------------------------- |
+| GHSA-hrxw-jjj6-2g2j | dompurify (in monaco-editor)   | Needs `SAFE_FOR_TEMPLATES`, which Monaco never sets   |
+| GHSA-qm7q-q8h9-jg8q | dompurify (in monaco-editor)   | Needs `SAFE_FOR_TEMPLATES`, which Monaco never sets   |
+| GHSA-c6wh-w8c3-cv3g | glob (in electron-builder)     | Build time only, on the repo's own paths              |
+
+Take the fixed versions when Monaco and electron-builder ship them, and remove the entries then.
+
 ## Pull requests
 
 - Run `pnpm verify` (lint, typecheck, tests, and build) and make sure it passes.
