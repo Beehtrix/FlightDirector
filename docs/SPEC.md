@@ -479,9 +479,26 @@ The Director gets the members' four board tools plus its own, on the same MCP se
 
 Tooltips on each new control, the guide's topics (a new **Missions** topic replaces Constellations), Settings where a default belongs (member cap, mission permission mode), README, CHANGELOG, this spec, and CLAUDE.md, checked in the built app with the fake `claude` (which learns the new tools) before it is committed.
 
+## Phone access over Tailscale (proposed, #275)
+
+Proposed design, to be agreed before any code. Goal: use FlightDirector from a phone, over your own tailnet, as you would at the PC. The rest of this spec stays true: the daemon binds `127.0.0.1` only, and the per-run token never leaves the PC.
+
+- **Off by default.** Settings, Phone, **Turn on phone access** starts a second listener, the phone listener, also on `127.0.0.1`, on its own port. Turning it off closes it and every phone connection.
+- **How the phone reaches it:** Tailscale Serve, which gives the phone HTTPS with a real certificate on the tailnet name while the daemon still never listens on another interface. Settings, Phone offers two ways to set it up, the user's choice: **Set up for me**, where Electron main runs the fixed `tailscale serve --bg --https=8443 http://127.0.0.1:<port>` (an argument array, `tailscale.exe` found on PATH or in its install folder, no shell) and, when phone access is turned off, the fixed `tailscale serve --https=8443 off`; or **I will run it**, which shows the same command with **Copy**. Settings reads `tailscale serve status --json` (read-only) to say whether Serve points at the phone listener. FlightDirector runs no other `tailscale` command, never Funnel, and changes no other tailnet setting.
+- **Tailnet only.** Serve adds `Tailscale-User-Login` to requests from the tailnet; Funnel (the public internet) does not. The phone listener refuses a request without it, and one whose login is not the one the user confirmed when pairing, so a Funnel left on by mistake reaches nothing.
+- **Pairing.** **Pair a phone** shows a QR code holding the phone page's URL and a one-time pairing code (128 bits, good for 5 minutes and one use, and 5 wrong tries cancel it). The phone trades it for its own device token (256 bits), kept in the phone browser's storage. The daemon keeps only a SHA-256 of each device token, in `devices.json` in app data, with the device's name, the tailnet login, when it was paired, and when it was last seen. The token is never logged or shown again.
+- **Revoking.** Settings lists paired phones, each with **Remove**, which forgets its token and closes its connections at once. Turning phone access off keeps the pairings; **Remove all** drops them.
+- **What a phone may do.** Everything the app's page can do through the daemon's API: the board and missions, terminals (watch and type), permission cards (Allow, Deny, and a mission's "Allow like this"), starting from Recent folders and saved launches, stopping and closing flights, approving a mission's plan, and Files and Git. What only Electron main does stays on the PC: folder pickers, toasts, opening folders or VS Code, hotkeys, quitting, and updates. A paired phone is therefore as powerful as sitting at the PC, so a lost phone must be removed at once (see Revoking). The phone listener serves the same routes as the app's API except the ones above, from an explicit list of allowed routes, so a route added later is not reachable from a phone until it is added to that list.
+- **Who answers.** An answer from a paired phone is the user's own answer through the app's routes, as the rule on permissions requires; no flight, MCP tool, or flight token can reach the phone listener. The daemon logs what each phone does that changes something (device name, action, flight) in `daemon.log`, never what it types into a terminal.
+- **The phone page** is the app's own UI build, served by the phone listener (no Node, no Electron: the preload's actions are missing and their buttons hidden), with the same strict content security policy, laid out for a narrow screen: the flight list first, one terminal at a time.
+- **Lock screen and notifications:** none in the first version. A later Web Push would say only "A flight needs you", with no flight name, folder, or message.
+- **Limits:** at most 5 paired phones; the phone listener answers at most a few requests a second per device; a phone connection that sends anything else is closed.
+- **When agreed,** `CLAUDE.md`'s architecture rules gain the phone listener, its route table, and the pairing rules, in the same change as the code.
+
+Open question: whether a phone should confirm itself again (a PIN, say) after some hours, since it holds full control.
+
 ## Later (not in scope)
 
-- Phone/remote client over Tailscale.
 - Optional Agent SDK flights with a unified approval queue.
 
 ## Verified in M0
