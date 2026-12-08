@@ -8,7 +8,7 @@
 
 *One goal in, tested work on your branch out. You approve the plan and answer the permissions; the Flight Director does the rest. (Demo projects, with a stand-in for Claude so the wait is short.) The [full trailer](docs/images/trailer.mp4) runs the mission, then the flights tour, in about a minute.*
 
-> Windows 10 and 11. The project is private for now. The newest version is on the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest), and what changed in each one is in the [changelog](CHANGELOG.md).
+> Windows 10 and 11. The newest version is on the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest), and what changed in each one is in the [changelog](CHANGELOG.md).
 
 ## Why
 
@@ -375,7 +375,7 @@ FlightDirector is free and funded by donations. If it saves you time, you can su
 
 ## Contributing
 
-The project is private and developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change. [`CONTRIBUTING.md`](CONTRIBUTING.md) is the short version for outside contributors, and everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+The project is developed directly on `main` with small conventional commits (`feat:`, `fix:`, `docs:`, and so on). Every commit must pass `pnpm verify`, and the pre-push hook enforces it. User-facing changes get a line under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md). Read [`CLAUDE.md`](CLAUDE.md) for the architecture rules and conventions, and [`docs/SPEC.md`](docs/SPEC.md) before any non-trivial change. [`CONTRIBUTING.md`](CONTRIBUTING.md) is the short version for outside contributors, and everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Stack
 
