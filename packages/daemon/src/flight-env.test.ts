@@ -19,4 +19,14 @@ describe('flightEnv', () => {
       ANTHROPIC_MODEL: 'x',
     });
   });
+
+  it("strips an outer flight's FlightDirector variables, so its hook token never passes on", () => {
+    const env = flightEnv({
+      Path: 'C:\\Windows',
+      FD_TOKEN: 'outer',
+      fd_flight_id: 'f-1',
+      FD_DAEMON_URL: 'u',
+    });
+    expect(env).toEqual({ Path: 'C:\\Windows' });
+  });
 });

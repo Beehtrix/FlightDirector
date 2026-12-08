@@ -1,10 +1,15 @@
 // Variables a running Claude Code session sets for its own children. If FlightDirector is started
 // from inside a Claude Code terminal, these would make every flight think it is a child session
 // (for example, transcript saving turns off). User configuration such as
-// CLAUDE_CODE_GIT_BASH_PATH is kept.
+// CLAUDE_CODE_GIT_BASH_PATH is kept. FlightDirector's own flight variables go too: started from
+// inside a flight, the sign-in tile (which sets none of its own) would otherwise carry that
+// flight's hook token.
 const STRIP = new Set(
   [
     'ELECTRON_RUN_AS_NODE',
+    'FD_TOKEN',
+    'FD_FLIGHT_ID',
+    'FD_DAEMON_URL',
     'CLAUDECODE',
     'CLAUDE_PID',
     'CLAUDE_EFFORT',
