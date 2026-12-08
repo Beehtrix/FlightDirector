@@ -6,8 +6,6 @@ FlightDirector runs coding agents on your machine, so a security problem in it c
 
 Use GitHub's private vulnerability reporting: open the repository's **Security** tab and choose **Report a vulnerability**. Only the maintainers see the report.
 
-Private reporting is turned on when the repository goes public. Until then, open an issue that says only that you have a security report, with no details, and wait to be contacted for a private channel.
-
 Do not post the details of a security problem in a public issue, a discussion, or a pull request.
 
 ## What to include
