@@ -1,0 +1,281 @@
+/* The FlightDirector site, in the Ops Black palette (docs/BRAND.md). Red means "needs you" only,
+   so it never appears here outside the screenshots. */
+:root {
+  --ground: #0a0b0d;
+  --screen: #1b1e22;
+  --bezel: #2c3138;
+  --live: #e9ecef;
+  --text-2: #a9b0b8;
+  --signage: Bahnschrift, "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--live);
+  font:
+    16px / 1.6 "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+
+a {
+  color: var(--live);
+  text-underline-offset: 3px;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 3px;
+}
+
+code {
+  padding: 1px 5px;
+  border: 1px solid var(--bezel);
+  border-radius: 4px;
+  background: var(--screen);
+  font:
+    0.9em "Cascadia Code",
+    Consolas,
+    monospace;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.wordmark {
+  font: 600 15px var(--signage);
+  font-stretch: semi-condensed;
+  letter-spacing: 0.13em;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 14px;
+}
+
+nav a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--live);
+}
+
+main section {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 24px;
+}
+
+main section.band {
+  max-width: none;
+  border-block: 1px solid var(--bezel);
+  background: var(--screen);
+}
+
+main section.band > * {
+  max-width: 1072px;
+  margin-inline: auto;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--signage);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+h1 {
+  max-width: 900px;
+  margin: 24px 0 16px;
+  font-size: clamp(28px, 4.4vw, 46px);
+}
+
+h2 {
+  margin: 0 0 20px;
+  font-size: clamp(22px, 3vw, 30px);
+}
+
+h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.lead {
+  max-width: 680px;
+  color: var(--text-2);
+  font-size: 18px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 28px 0 36px;
+}
+
+.button {
+  display: inline-block;
+  padding: 10px 20px;
+  border: 1px solid var(--bezel);
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover {
+  border-color: var(--live);
+}
+
+.button.primary {
+  border-color: var(--live);
+  background: var(--live);
+  color: var(--ground);
+}
+
+.button.primary:hover {
+  background: #ffffff;
+}
+
+figure {
+  margin: 0;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--bezel);
+  border-radius: 8px;
+  background: var(--screen);
+}
+
+figcaption {
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px;
+  margin: 0 0 36px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  padding: 20px;
+  border: 1px solid var(--bezel);
+  border-radius: 8px;
+  background: var(--screen);
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font: 600 14px var(--signage);
+  letter-spacing: 0.13em;
+}
+
+.steps p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 24px;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px 32px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.features li {
+  color: var(--text-2);
+}
+
+.features strong {
+  color: var(--live);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 32px;
+}
+
+.columns ul,
+.columns ol {
+  padding-left: 20px;
+}
+
+.columns li {
+  margin-bottom: 8px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 0;
+  list-style: none;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 24px 48px;
+  border-top: 1px solid var(--bezel);
+  color: var(--text-2);
+  font-size: 14px;
+}

@@ -47,6 +47,7 @@ pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icon
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
 pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector
 pnpm demo:drive      # the scripted tour over the DevTools port (mission, then flights); starts its own instance if pnpm demo is not running
+pnpm site            # preview the website in site/ at http://127.0.0.1:4321 (images and brand served from docs/); keep it in step with the README
 pnpm demo:shots      # retake the README screenshots in docs/images from a fresh demo instance; look at each before committing
 gitleaks git --log-opts=--all  # optional secret scan of all history (and gitleaks dir . for the tree), from the repo root; .gitleaks.toml allowlists only the test fixtures; expect no findings
 pnpm e2e             # smoke test of the built app with the stand-in claude: two flights reach done, one through needs-you; Windows only, not part of verify
