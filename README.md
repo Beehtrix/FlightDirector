@@ -2,7 +2,7 @@
 
 <p align="center">Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight Director and let it run a crew of them for you.</p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#security-model">Security</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a></p>
+<p align="center"><a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="#quick-start">Quick start</a> · <a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#security-model">Security</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a></p>
 
 ![A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main.](docs/images/mission.gif)
 
