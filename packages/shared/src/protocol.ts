@@ -227,9 +227,20 @@ export const ASSISTANT_NAME = 'Assistant';
  * "The Assistant asks" (docs/SPEC.md, Assistant): something the Assistant may not do by itself,
  * put to the user as a card with what it wants to do and why. Only the user answers.
  */
+/** How many lines of facts a card carries, and how long one is. */
+export const MAX_ASK_DETAILS = 12;
+export const MAX_ASK_DETAIL = 400;
+
 export const AssistantAsk = z.object({
   id: z.string().min(1).max(64),
+  /** What it wants to do. For an action of the app's, written by the daemon from the request. */
   what: z.string().max(300),
+  /**
+   * The facts of the request, written by the daemon, never by the Assistant: why it needs the
+   * user, then each thing it would start or remove with what matters most first.
+   */
+  details: z.array(z.string().max(MAX_ASK_DETAIL)).max(MAX_ASK_DETAILS).optional(),
+  /** The Assistant's own reason, in its words. */
   why: z.string().max(1000),
   askedAt: z.number(),
 });

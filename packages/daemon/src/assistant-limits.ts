@@ -4,8 +4,8 @@
 // Pure, so each limit has a test that fails if it is removed.
 import path from 'node:path';
 import type { FlightStatus, PERMISSION_MODES } from '@fd/shared';
-import { PROMPTABLE } from './flights.js';
-import { samePath } from './path-list.js';
+import { cleanPrompt, PROMPTABLE } from './flights.js';
+import { isInside, samePath } from './path-list.js';
 
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
@@ -31,21 +31,47 @@ export function modeNeedsUser(
   return userDefault === undefined || MODE_RANK[mode] > MODE_RANK[userDefault];
 }
 
+/** A path cut in the middle to fit a card, keeping its start (the drive or share) and its end. */
+export function shortPath(p: string, max = 80): string {
+  if (p.length <= max) return p;
+  const head = Math.ceil((max - 3) / 2);
+  return `${p.slice(0, head)}...${p.slice(p.length - (max - 3 - head))}`;
+}
+
+/** A path without the `\\?\` or `\\.\` prefix Windows also takes, which names the same folder. */
+export function plainPath(p: string): string {
+  return p.replace(/^[\\/]{2}[?.][\\/](?:UNC[\\/])?/i, (prefix) =>
+    /UNC/i.test(prefix) ? '\\\\' : '',
+  );
+}
+
 /**
  * Why a folder needs the user, or null: a whole drive (`C:\`), a whole share (`\\host\share`),
- * the filesystem root, or the user's home folder itself. A flight there could reach everything
- * the user has. Folders inside the home folder are where repos live, and are fine.
+ * the filesystem root, an administrative share (`\\host\C$`), or the user's home folder or a
+ * folder that holds it (`C:\Users`). A flight there could reach everything the user has. Folders
+ * inside the home folder are where repos live, and are fine.
+ *
+ * Both paths should be real paths (short names, links, and junctions resolved): the caller
+ * resolves them, since that reads the disk and this stays pure.
  */
 export function riskyFolder(folder: string, home: string): string | null {
+  const shown = shortPath(folder);
+  const plain = plainPath(folder.trim());
   // A bare drive letter means that drive's current folder to Windows; here it means the drive.
-  if (/^[A-Za-z]:$/.test(folder.trim())) return `${folder} is a whole drive`;
-  const resolved = path.resolve(folder);
-  if (samePath(resolved, path.parse(resolved).root)) {
-    return `${folder} is a whole drive`;
+  if (/^[A-Za-z]:$/.test(plain)) return `${shown} is a whole drive`;
+  const resolved = path.resolve(plain);
+  if (samePath(resolved, path.parse(resolved).root)) return `${shown} is a whole drive`;
+  if (/^[\\/]{2}[^\\/]+[\\/][^\\/]*\$(?:[\\/]|$)/.test(resolved)) {
+    return `${shown} is on an administrative share, which reaches a whole drive`;
   }
-  if (samePath(resolved, home)) return `${folder} is your home folder`;
+  const realHome = path.resolve(plainPath(home));
+  if (samePath(resolved, realHome)) return `${shown} is your home folder`;
+  if (isInside(realHome, resolved)) return `${shown} holds your home folder`;
   return null;
 }
+
+/** How many flights may be running before another start by the Assistant asks the user. */
+export const MAX_UNASKED_FLIGHTS = 12;
 
 /** Why a flight the Assistant wants to start needs the user; empty when it is within its limits. */
 export function launchNeedsUser(
@@ -100,9 +126,23 @@ export function promptRefusal(text: string, status: FlightStatus, exited: boolea
       ? 'that flight is waiting on the user (a permission or a question), and only they answer it'
       : `that flight is ${status}; a prompt can be typed once it is idle or done`;
   }
-  const first = text.trimStart()[0];
-  if (first === '/' || first === '!' || first === '#') {
+  const first = commandStart(text);
+  if (first) {
     return `a prompt may not start with ${first}: Claude Code would read it as a command, not as a prompt`;
   }
   return null;
+}
+
+/**
+ * The character that would make Claude Code read this text as something other than a prompt, or
+ * null: `/` (a command), `!` (a shell command), `#` (a memory note). Looked for in the text as it
+ * will be typed (control characters are dropped on the way), past any space, including the ones
+ * that do not show.
+ */
+export function commandStart(text: string): '/' | '!' | '#' | null {
+  const first = cleanPrompt(text).replace(
+    /^[\s\u0085\u180e\u200b-\u200f\u2028-\u202f\u2060-\u2064\ufeff]+/,
+    '',
+  )[0];
+  return first === '/' || first === '!' || first === '#' ? first : null;
 }

@@ -1,4 +1,5 @@
 // Hook events and the constellation board (MCP), each sent with a flight's own hook token.
+import { realpath } from 'node:fs/promises';
 import type http from 'node:http';
 import os from 'node:os';
 import { errorText, HookPayload } from '@fd/shared';
@@ -241,7 +242,9 @@ function assistantActs(services: Services): AssistantActServices {
     flights: () => registry.list(),
     settings: () => services.settings.get(),
     home: os.homedir(),
-    ask: (what, why) => services.asks.ask(what, why),
+    // The disk's own name for a folder; one that cannot be read is checked as it was written.
+    realPath: (folder) => realpath(folder).catch(() => folder),
+    ask: (what, why, details) => services.asks.ask(what, why, details),
     log: (entry) => services.assistantLog.add(entry),
     startFlight: (body) => createFlight(services, body),
     startMission: (body) =>

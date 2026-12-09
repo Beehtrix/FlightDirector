@@ -98,13 +98,23 @@ describe('AssistantRow', () => {
   });
 
   it('shows what it asks under its row, as needing you, and takes the answer', async () => {
-    const ask = { id: 'a1', what: 'Close the flight api', why: 'It finished.', askedAt: 0 };
+    const ask = {
+      id: 'a1',
+      what: 'Start 1 flight',
+      details: ['It asks because C:\\ is a whole drive.', 'Flight 1: mode auto, in C:\\'],
+      why: 'It finished.',
+      askedAt: 0,
+    };
     const { host, on, button } = show('running', { asks: [ask] });
     expect(host.querySelector('.assistant-open .status-dot')?.className).toContain('needs-you');
     expect(host.querySelector('.assistant-open')?.textContent).toContain('asks you');
     const card = host.querySelector('.assistant-asks') as HTMLElement;
-    expect(card.textContent).toContain('Close the flight api');
-    expect(card.textContent).toContain('It finished.');
+    expect(card.textContent).toContain('Start 1 flight');
+    // What FlightDirector wrote about the request comes before the Assistant's own words.
+    const text = card.textContent ?? '';
+    expect(text.indexOf('Flight 1: mode auto, in C:\\')).toBeGreaterThan(-1);
+    expect(text.indexOf('Flight 1: mode auto')).toBeLessThan(text.indexOf('The Assistant says:'));
+    expect(text).toContain('It finished.');
     click(button('Deny') as HTMLElement);
     expect(on.answerAsk).toHaveBeenCalledWith('a1', false);
   });

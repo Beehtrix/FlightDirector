@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commandStart,
   launchNeedsUser,
   missionNeedsUser,
   modeNeedsUser,
   promptRefusal,
   riskyFolder,
+  shortPath,
 } from './assistant-limits.js';
 
 const HOME = 'C:\\Users\\Jane Doe';
@@ -38,6 +40,13 @@ describe('the Assistant limits', () => {
         '\\\\server\\share\\',
         HOME,
         'c:\\users\\jane doe\\',
+        // The same folders by the names Windows also takes, and the folders that hold them.
+        '\\\\?\\C:\\Users\\Jane Doe',
+        '\\\\.\\C:\\',
+        '\\\\?\\UNC\\server\\share',
+        'C:\\Users',
+        '\\\\localhost\\C$\\Users\\Jane Doe\\work',
+        '\\\\server\\d$',
         'C:/Users/Jane Doe',
         'C:\\Users\\Jane Doe\\work\\..',
       ]) {
@@ -97,10 +106,26 @@ describe('the Assistant limits', () => {
       '!rm -rf x',
       ' !dir',
       '#remember',
+      // Characters that are dropped as the text is typed, or do not show, hide nothing.
+      '\u0001/permissions',
+      '\u001b!del x',
+      '\u0000#note',
+      '\u200b/clear',
+      '\ufeff \u0007\u00a0!dir',
     ]) {
       expect([text, promptRefusal(text, 'idle', false) !== null]).toEqual([text, true]);
     }
     // Only the first character decides what Claude Code makes of it.
     expect(promptRefusal('Look at src/app.ts and fix #12!', 'idle', false)).toBeNull();
+    expect(commandStart('\u0001 /x')).toBe('/');
+    expect(commandStart('plain')).toBeNull();
+  });
+
+  it('cuts a long path in the middle, keeping where it starts and ends', () => {
+    const long = `C:\\${'a'.repeat(200)}\\repo`;
+    expect(shortPath(long)).toHaveLength(80);
+    expect(shortPath(long).startsWith('C:\\aaa')).toBe(true);
+    expect(shortPath(long).endsWith('\\repo')).toBe(true);
+    expect(shortPath('D:\\repos\\api')).toBe('D:\\repos\\api');
   });
 });

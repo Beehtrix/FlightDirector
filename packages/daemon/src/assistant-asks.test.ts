@@ -4,7 +4,7 @@ import path from 'node:path';
 import { MAX_ASSISTANT_ASKS } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssistantAsks } from './assistant-asks.js';
-import { AssistantLog, MAX_ASSISTANT_LOG_BYTES, oldLog } from './assistant-log.js';
+import { AssistantLog, MAX_ASSISTANT_LOG_BYTES, MAX_LOG_TEXT, oldLog } from './assistant-log.js';
 
 afterEach(() => vi.useRealTimers());
 
@@ -51,6 +51,13 @@ describe('AssistantAsks', () => {
     void asks.ask('x'.repeat(400), 'y'.repeat(1200));
     expect(asks.cards()[0]?.what).toHaveLength(300);
     expect(asks.cards()[0]?.why).toHaveLength(1000);
+    expect(asks.cards()[0]?.details).toBeUndefined();
+    asks.dispose();
+    void asks.ask('Start 1 flight', 'why', ['It asks because C:\\ is a whole drive.', 'Flight 1']);
+    expect(asks.cards()[0]?.details).toEqual([
+      'It asks because C:\\ is a whole drive.',
+      'Flight 1',
+    ]);
     asks.dispose();
   });
 });
@@ -98,7 +105,10 @@ describe('AssistantLog', () => {
   it('keeps lines in memory without a file, and never throws', async () => {
     const log = new AssistantLog(null, () => 1);
     await log.add({ tool: 't', text: 'x'.repeat(5000) });
-    expect(log.memory()[0]?.text).toHaveLength(4000);
+    await log.add({ tool: 't', text: 'x'.repeat(30_000) });
+    // A prompt is kept whole: the longest one is 20,000 characters.
+    expect(log.memory()[0]?.text).toHaveLength(5000);
+    expect(log.memory()[1]?.text).toHaveLength(MAX_LOG_TEXT);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     // A folder where the file should be: the write fails, and add still resolves.
     dir = await mkdtemp(path.join(os.tmpdir(), 'fd assistant log '));

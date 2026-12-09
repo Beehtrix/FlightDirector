@@ -13,6 +13,7 @@ import {
   callAssistantAct,
 } from './assistant-acts.js';
 import type { AskOutcome } from './assistant-asks.js';
+import { MAX_UNASKED_FLIGHTS } from './assistant-limits.js';
 import { ASSISTANT_INPUTS } from './assistant-tools.js';
 import { FlightError } from './flights.js';
 
@@ -46,10 +47,17 @@ const WORKTREE = { repo: REPO, path: 'D:\\repos\\.flights\\api\\fix', branch: 'f
 
 /** Services that record what was done, with a user who answers every card as `answer` says. */
 function setup(
-  at: { flights?: FlightInfo[]; settings?: Settings; answer?: AskOutcome; fail?: Error } = {},
+  at: {
+    flights?: FlightInfo[];
+    settings?: Settings;
+    answer?: AskOutcome;
+    fail?: Error;
+    /** What the disk calls a folder, when that is not how it was written. */
+    real?: Record<string, string>;
+  } = {},
 ) {
   const done = {
-    asked: [] as { what: string; why: string }[],
+    asked: [] as { what: string; why: string; details: readonly string[] }[],
     log: [] as { tool: string; text: string; outcome?: string }[],
     started: [] as CreateFlightRequest[],
     missions: [] as CreateMissionRequest[],
@@ -63,8 +71,9 @@ function setup(
     flights: () => flights,
     settings: async () => at.settings ?? {},
     home: HOME,
-    ask: async (what, why) => {
-      done.asked.push({ what, why });
+    realPath: async (folder) => at.real?.[folder] ?? folder,
+    ask: async (what, why, details = []) => {
+      done.asked.push({ what, why, details });
       return at.answer ?? 'allow';
     },
     log: async (entry) => void done.log.push(entry),
@@ -154,15 +163,118 @@ describe('the Assistant act tools', () => {
         expect([answer, out.isError]).toEqual([answer, true]);
         expect(no.done.started).toEqual([]);
         expect(no.done.asked).toHaveLength(1);
-        expect(no.done.asked[0]?.why).toMatch(why);
+        expect(no.done.asked[0]?.details[0]).toMatch(why);
+        expect(no.done.asked[0]?.why).toBe('The user asked.');
         expect(no.done.log.at(-1)?.outcome).toBe(answer);
       }
       const yes = setup({ answer: 'allow' });
       expect((await yes.run('start_launch', launch(r))).isError).toBeUndefined();
       expect(yes.done.started).toHaveLength(1);
-      expect(yes.done.asked[0]?.what).toMatch(/^Start /);
+      expect(yes.done.asked[0]?.what).toBe('Start 1 flight');
     },
   );
+
+  it.runIf(process.platform === 'win32')(
+    'shows on the card what would start, the risky part first, in its own words',
+    async () => {
+      // A long harmless first row cannot push the risky one out of sight, nor can a long reason.
+      const { done, run } = setup({ answer: 'deny' });
+      await run('start_launch', {
+        flights: [
+          row({ folder: `D:\\${'a'.repeat(900)}`, prompt: 'x'.repeat(5000) }),
+          row({ folder: 'C:\\', mode: 'auto', prompt: 'Delete everything.', addDirs: [HOME] }),
+        ],
+        why: 'y'.repeat(1000),
+      });
+      const [card] = done.asked;
+      expect(card?.what).toBe('Start 2 flights');
+      expect(card?.details[0]).toMatch(
+        /^It asks because .*permission mode auto.*whole drive.*home folder/,
+      );
+      expect(card?.details[2]).toMatch(
+        /^Flight 2: mode auto, in C:\\, also reaching C:\\Users\\Jane Doe/,
+      );
+      expect(card?.details[2]).toContain('prompt: Delete everything.');
+      expect(card?.details.every((line) => line.length <= 400)).toBe(true);
+      // More than a card holds is refused, never cut.
+      const many = setup();
+      const big = row({
+        folder: 'C:\\',
+        addDirs: Array.from({ length: 8 }, (_, i) => `D:\\${'b'.repeat(60)}${i}`),
+        model: 'm'.repeat(100),
+        name: 'n'.repeat(80),
+        worktree: { branch: 'w'.repeat(150), base: 'v'.repeat(150) },
+      });
+      const out = await many.run('start_launch', launch(big));
+      expect(out.isError).toBe(true);
+      expect(out.text).toMatch(/too much to show/);
+      expect(many.done.asked).toEqual([]);
+      expect(many.done.started).toEqual([]);
+    },
+  );
+
+  it.runIf(process.platform === 'win32')(
+    'checks the folder the disk has, not only how it was written',
+    async () => {
+      // A short name, a link, or a junction that is really the home folder or a drive.
+      const real = {
+        'C:\\Users\\JANEDO~1': HOME,
+        'D:\\link': 'C:\\',
+        'D:\\repos\\up': 'C:\\Users',
+      };
+      for (const folder of Object.keys(real)) {
+        const no = setup({ answer: 'deny', real });
+        const out = await no.run('start_launch', launch(row({ folder })));
+        expect([folder, out.isError]).toEqual([folder, true]);
+        expect(no.done.asked).toHaveLength(1);
+        expect(no.done.started).toEqual([]);
+        const mission = setup({ answer: 'deny', real });
+        await mission.run('start_mission', { repo: folder, goal: 'g', why: 'w' });
+        expect(mission.done.asked).toHaveLength(1);
+      }
+      // And the home folder itself may have another real name.
+      const moved = setup({ answer: 'deny', real: { [HOME]: 'E:\\Profiles\\Jane' } });
+      await moved.run('start_launch', launch(row({ folder: 'E:\\Profiles\\Jane' })));
+      expect(moved.done.asked).toHaveLength(1);
+    },
+  );
+
+  it('never starts a flight whose first prompt Claude Code would read as a command', async () => {
+    const { done, run } = setup();
+    for (const prompt of ['!del /q *', ' /permissions', '\u0001#note', '\u200b!x']) {
+      const out = await run('start_launch', launch(row({ prompt })));
+      expect([prompt, out.isError]).toEqual([prompt, true]);
+    }
+    expect(done.started).toEqual([]);
+    expect(done.asked).toEqual([]);
+    expect(done.log.every((l) => l.outcome?.startsWith('refused'))).toBe(true);
+  });
+
+  it('asks before starting more flights than the user could keep an eye on', async () => {
+    const running = Array.from({ length: MAX_UNASKED_FLIGHTS }, (_, i) => flight(`f${i}`));
+    const full = setup({ flights: [ME, ...running], answer: 'deny' });
+    expect((await full.run('start_launch', launch(row()))).isError).toBe(true);
+    expect(full.done.asked[0]?.details[0]).toMatch(/running flights to 13/);
+    // Exited flights, its own, and the sign-in flight are not counted.
+    const room = setup({
+      flights: [ME, ...running.slice(1), flight('old', EXITED), flight('login', { signIn: true })],
+    });
+    expect((await room.run('start_launch', launch(row()))).isError).toBeUndefined();
+    expect(room.done.asked).toEqual([]);
+  });
+
+  it('writes to the log when the app itself fails', async () => {
+    const { done, run, services } = setup();
+    services.startFlight = async () => {
+      throw new Error('disk full');
+    };
+    await expect(run('start_launch', launch(row()))).rejects.toThrow('disk full');
+    expect(done.log.at(-1)).toEqual({
+      tool: 'start_launch',
+      text: 'start_launch did not finish',
+      outcome: 'failed: disk full',
+    });
+  });
 
   it('refuses a launch the app itself would refuse, before any card', async () => {
     const { done, run } = setup();
@@ -302,7 +414,7 @@ describe('the Assistant act tools', () => {
       expect((await no.run('close_flight', { flight: 'old', why: 'Done.' })).isError).toBe(true);
       expect(no.done.closed).toEqual([]);
       expect(no.done.asked).toEqual([
-        { what: 'Close the flight old (take it off the list)', why: 'Done.' },
+        { what: 'Close the flight old (take it off the list)', why: 'Done.', details: [] },
       ]);
     }
     const yes = setup({ flights });
@@ -351,7 +463,16 @@ describe('the Assistant act tools', () => {
 
   it('asks the user and gives back their answer', async () => {
     const ask = { what: 'Approve the plan of Refunds', why: 'It looks right.' };
-    expect((await setup().run('ask_user', ask)).text).toBe('The user allowed it.');
+    const asked = setup();
+    expect((await asked.run('ask_user', ask)).text).toBe('The user allowed it.');
+    // Its own words are shown as its own, under a heading that promises nothing.
+    expect(asked.done.asked).toEqual([
+      {
+        what: 'Answer a question from the Assistant (the card itself does nothing)',
+        why: 'Approve the plan of Refunds It looks right.',
+        details: [],
+      },
+    ]);
     for (const [answer, says] of [
       ['deny', /said no/],
       ['timeout', /has not answered/],

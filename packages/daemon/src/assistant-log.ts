@@ -5,13 +5,19 @@ import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
+/**
+ * The longest line: a prompt the Assistant typed is kept whole (20,000 characters at most), with
+ * room for what it was typed to.
+ */
+export const MAX_LOG_TEXT = 24_000;
+
 export const AssistantLogEntry = z.object({
   at: z.number(),
   by: z.literal('Assistant'),
   /** The tool it used: start_launch, prompt_flight, and so on. */
   tool: z.string().max(64),
   /** What it did, in words, with the text it sent. */
-  text: z.string().max(4000),
+  text: z.string().max(MAX_LOG_TEXT),
   /** How it ended when that is not plain from the text: refused, denied, failed. */
   outcome: z.string().max(200).optional(),
 });
@@ -40,7 +46,7 @@ export class AssistantLog {
       at: this.#now(),
       by: 'Assistant',
       tool: entry.tool.slice(0, 64),
-      text: entry.text.slice(0, 4000),
+      text: entry.text.slice(0, MAX_LOG_TEXT),
       ...(entry.outcome ? { outcome: entry.outcome.slice(0, 200) } : {}),
     });
     const file = this.#file;

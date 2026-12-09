@@ -47,7 +47,17 @@ function AskItem({
         <strong>The Assistant asks</strong>
       </div>
       <p className="assistant-ask-what">{ask.what}</p>
-      <p className="permission-why">{ask.why}</p>
+      {/* The facts of the request, written by FlightDirector, before the Assistant's own words. */}
+      {ask.details && ask.details.length > 0 && (
+        <ul className="assistant-ask-details">
+          {ask.details.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      <p className="permission-why">
+        <span className="assistant-ask-says">The Assistant says:</span> {ask.why}
+      </p>
       <div className="row">
         <button
           type="button"

@@ -181,11 +181,17 @@ export interface CreateOptions {
  * or send keys of its own.
  */
 export function promptPaste(prompt: string): string {
-  const clean = prompt
-    .replace(/\r\n?/g, '\n')
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
-  return `\u001b[200~${clean}\u001b[201~`;
+  return `\u001b[200~${cleanPrompt(prompt)}\u001b[201~`;
+}
+
+/** A prompt as it is typed: line ends as newlines, and no control character but newline and tab. */
+export function cleanPrompt(prompt: string): string {
+  return (
+    prompt
+      .replace(/\r\n?/g, '\n')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+  );
 }
 
 /** How long after the paste the daemon presses Enter, so Claude has taken the paste in. */

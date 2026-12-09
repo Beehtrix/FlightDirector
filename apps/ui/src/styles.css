@@ -4705,3 +4705,15 @@ body,
   border-color: var(--control-border-hover);
   color: var(--text);
 }
+
+.assistant-ask-details {
+  margin: 4px 0;
+  padding-left: 16px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-ask-says {
+  color: var(--text-3);
+}

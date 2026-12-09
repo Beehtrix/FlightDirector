@@ -2,7 +2,13 @@
 // to the user as a card, with what it wants to do and why, and held until they answer. Only the
 // user answers, through the app's own routes: nothing here is reachable from an MCP tool.
 import { randomUUID } from 'node:crypto';
-import { type AssistantAsk, MAX_ASSISTANT_ASKS, PERMISSION_HOLD_MS } from '@fd/shared';
+import {
+  type AssistantAsk,
+  MAX_ASK_DETAIL,
+  MAX_ASK_DETAILS,
+  MAX_ASSISTANT_ASKS,
+  PERMISSION_HOLD_MS,
+} from '@fd/shared';
 
 /**
  * How a card ended: the user allowed or denied it; nobody answered in time; or it was never
@@ -41,12 +47,17 @@ export class AssistantAsks {
   }
 
   /** Put a card to the user and wait for how it ends. Text past the card's size is cut. */
-  ask(what: string, why: string): Promise<AskOutcome> {
+  ask(what: string, why: string, details: readonly string[] = []): Promise<AskOutcome> {
     if (this.#pending.size >= MAX_ASSISTANT_ASKS) return Promise.resolve('gone');
     const id = randomUUID();
     const card: AssistantAsk = {
       id,
       what: what.slice(0, 300),
+      ...(details.length > 0
+        ? {
+            details: details.slice(0, MAX_ASK_DETAILS).map((line) => line.slice(0, MAX_ASK_DETAIL)),
+          }
+        : {}),
       why: why.slice(0, 1000),
       askedAt: this.#now(),
     };
