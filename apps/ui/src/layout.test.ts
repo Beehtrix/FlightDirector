@@ -11,9 +11,11 @@ import {
   presetPlacements,
   presetShape,
   railOrder,
+  SECTION_MIN,
   SIDE_PANEL_MIN,
   SIDEBAR_MIN,
   scrollEdges,
+  sectionHeight,
   sidebarMax,
   sidebarWidth,
   sidePanelMax,
@@ -79,6 +81,18 @@ const flight = (id: string, exited = false): FlightInfo => ({
   crashSeen: false,
   hooksMissing: false,
   promptPending: false,
+});
+
+describe('sectionHeight', () => {
+  it('keeps a height that fits, as a whole number of pixels', () => {
+    expect(sectionHeight(200.4, 1000)).toBe(200);
+  });
+
+  it('stays between the minimum and 80% of the window', () => {
+    expect(sectionHeight(10, 1000)).toBe(SECTION_MIN);
+    expect(sectionHeight(5000, 1000)).toBe(800);
+    expect(sectionHeight(5000, 40)).toBe(SECTION_MIN);
+  });
 });
 
 describe('sidebarWidth', () => {

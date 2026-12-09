@@ -13,6 +13,7 @@ import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
+import { Resizable } from './SectionResize';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { relativeTime, useNow } from './time';
@@ -86,7 +87,12 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
   };
 
   return (
-    <section className="assistant-list" aria-label={ASSISTANT_NAME} data-assistant-protected>
+    <section
+      className="assistant-list"
+      aria-label={ASSISTANT_NAME}
+      data-level={assistant.full ? 'full' : 'limited'}
+      data-assistant-protected
+    >
       <div className="assistant-list-head">
         {running ? (
           <button
@@ -174,12 +180,14 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
       )}
       {running && (flight.status === 'done' || flight.status === 'idle') && (
         // Its whole reply, as it wrote it: the answer is read here, without its tile.
-        <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
-          {flight.turnError ??
-            flight.reply ??
-            flight.summary ??
-            'Ask it what needs you, or what your flights did.'}
-        </p>
+        <Resizable section="listReply" label="Height of the Assistant's reply">
+          <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
+            {flight.turnError ??
+              flight.reply ??
+              flight.summary ??
+              'Ask it what needs you, or what your flights did.'}
+          </p>
+        </Resizable>
       )}
       {running && flight.status === 'working' && (
         <p className="assistant-reply working">Working on it...</p>

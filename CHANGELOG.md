@@ -2,6 +2,16 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## 1.12.0 (2026-12-09)
+
+### Added
+
+- **Drag to resize more of the app.** A divider under the sidebar's sections (Saved launches, Recent, Mission history) sets how much room they take from the flights. In the list view, one under the Assistant's reply sets its height, and in the Git panel, Changes and Commits each have one. Double-click a divider to reset it. The sizes are remembered.
+
+### Changed
+
+- **The Assistant's tab and its block in the list view match its panel**: its name set like the wordmark, and in Full an amber line across the top of the tab, an amber mark, and a solid amber Full tag.
+
 ## 1.11.0 (2026-12-09)
 
 ### Added

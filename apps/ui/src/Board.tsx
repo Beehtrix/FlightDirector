@@ -12,6 +12,7 @@ import {
   type QuickAction,
   quickActions,
   resolveHotkeys,
+  type SectionKey,
   type Settings,
   type SidebarState,
 } from '@fd/shared';
@@ -117,6 +118,7 @@ import { restoreBoard, saveLayout } from './restore';
 import { onBoardOnly, popOut, revealFlight } from './reveal';
 import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
+import { SaveSectionSizeContext, SectionResize, useSectionSize } from './SectionResize';
 import { SettingsDialog, type SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
@@ -179,6 +181,12 @@ export function Board({
   // Save the layouts with this part changed (#304).
   const patchLayouts = (patch: Partial<LayoutsState>) =>
     saveLayouts({ ...useBoard.getState().layouts, ...patch });
+  // A section's height, set by dragging the divider under it; null gives it its own again.
+  const saveSectionSize = (key: SectionKey, size: number | null) => {
+    const { [key]: _old, ...rest } = useBoard.getState().layouts.sectionSizes ?? {};
+    patchLayouts({ sectionSizes: size === null ? rest : { ...rest, [key]: size } });
+  };
+  const sections = useSectionSize<HTMLDivElement>('sidebarSections', saveSectionSize);
   // The Assistant is not one of the user's flights: it has a pinned row of its own, and the list
   // and everything that acts on several flights leave it out (docs/SPEC.md, Assistant).
   const everyFlight = useBoard((s) => s.flights);
@@ -923,403 +931,415 @@ export function Board({
 
   return (
     <ClientContext.Provider value={client}>
-      <GitContext.Provider value={git}>
-        <BoardHiddenContext.Provider value={boardHidden}>
-          <OpenFileContext.Provider value={onOpenFile}>
-            <MissionContext.Provider value={missionActions}>
-              <RowHandlersContext.Provider value={rowHandlers}>
-                {/* While a flight's row is dragged, every tile is marked as a place to drop it. */}
-                <div className={`board ${reorder.dragged === null ? '' : 'dragging-flight'}`}>
-                  {sidebar.collapsed && (
-                    <aside className="flight-rail" aria-label="Flights">
-                      <button
-                        type="button"
-                        className="sidebar-collapse"
-                        ref={sidebarToggleRef}
-                        aria-label="Show the flight list"
-                        title={`Show the flight list (${hotkeys.sidebar})`}
-                        onClick={() => toggleSidebar(true)}
-                      >
-                        &raquo;
-                      </button>
-                      <FlightRail
-                        flights={listOrder(flights, flightOrder)}
-                        onShow={(flight) => {
-                          setListView(false);
-                          revealFlight(api, flight);
-                        }}
-                        // What the Assistant asks waits on the user too.
-                        permissions={permissions.length + assistantAsks.length}
-                        onShowList={() => toggleSidebar(true)}
-                        assistant={
-                          assistantOn && assistant && !assistant.exit
-                            ? {
-                                status: assistant.status,
-                                asking: assistantAsks.length > 0,
-                                onShow: goToAssistant,
-                              }
-                            : undefined
-                        }
-                      />
-                    </aside>
-                  )}
-                  {/* Collapsed, the list is only hidden, so a rename or an open section is kept. */}
-                  <aside
-                    className="flight-list"
-                    aria-label="Flight list"
-                    hidden={sidebar.collapsed}
-                    style={{ width: sidebarDrag ?? sidebarFitted }}
-                  >
-                    <SidebarResize
-                      width={sidebarDrag ?? sidebarFitted}
-                      dragging={sidebarDrag !== null}
-                      onDrag={setSidebarDrag}
-                      onChange={(width) => setSidebar({ ...sidebar, width })}
-                    />
-                    <SidebarTop
-                      onLaunch={openLaunch}
-                      onAddFlight={onAddFlight}
-                      collapseRef={sidebarToggleRef}
-                      onCollapse={() => toggleSidebar(true)}
-                      addError={addError}
-                    />
-                    <AssistantRow
-                      state={assistantState}
-                      flight={assistant}
-                      cards={assistantCards}
-                      asks={assistantAsks}
-                      full={assistantFull}
-                      onAnswerAsk={actions.answerAssistantAsk}
-                      shown={assistant !== null && api?.activePanel?.id === assistant.id}
-                      hotkey={hotkeys.assistant}
-                      onShow={goToAssistant}
-                      onStart={startAssistant}
-                      onStop={stopAssistant}
-                      onPopOut={popOutAssistant}
-                      onSignIn={() => useBoard.getState().openSignIn()}
-                      onAnswer={actions.answerFlightPermission}
-                    />
-                    <SidebarPermissions
-                      cards={flightCards}
-                      inTile={inTile}
-                      onAnswer={actions.answerFlightPermission}
-                      onShow={missionActions.showFlight}
-                    />
-                    {/* Saved launches, Recent, and Mission history share what the flights leave. */}
-                    <SidebarScroll className="sidebar-sections">
-                      <SavedLaunches
-                        launches={launches}
-                        reload={launchOpen}
-                        open={savedLaunchesOpen}
-                        onToggle={() => patchLayouts({ savedLaunchesOpen: !savedLaunchesOpen })}
-                        onLaunched={onLaunched}
-                      />
-                      <RecentFolders
-                        launches={launches}
-                        reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
-                        open={recentOpen}
-                        onToggle={() => patchLayouts({ recentOpen: !recentOpen })}
-                        onStarted={onFlightStarted}
-                        onLaunchIn={(folder) => {
-                          setLaunchFolder(folder);
-                          openLaunch('flights');
-                        }}
-                      />
-                      <MissionHistory
-                        missions={pastMissions(missions, flights)}
-                        open={missionHistoryOpen}
-                        onToggle={() => patchLayouts({ missionHistoryOpen: !missionHistoryOpen })}
-                        onOpen={openMissionView}
-                      />
-                    </SidebarScroll>
-                    {/* The flights scroll by themselves, so they always have room. */}
-                    <SidebarScroll className="sidebar-flights">
-                      <FlightListHead
-                        flights={flights}
-                        choice={listChoice}
-                        onSort={(flightSort) => patchLayouts({ flightSort })}
-                        onStatus={setStatusFilter}
-                        onQuery={setFlightQuery}
-                      />
-                      {/* While the pointer is over the list, no change of status moves a row. */}
-                      <ul
-                        className="flights"
-                        ref={listKeys.list}
-                        onPointerEnter={() => setPointerInList(true)}
-                        onPointerLeave={() => setPointerInList(false)}
-                        onKeyDown={(e) => {
-                          // Ctrl+Z in the list takes back a Close while its Undo line shows.
-                          const typing = e.target instanceof HTMLInputElement;
-                          if (undo && !typing && e.ctrlKey && !e.shiftKey && e.key === 'z') {
-                            e.preventDefault();
-                            undoClose();
-                            return;
-                          }
-                          // Esc clears the selection, once nothing on the row has taken it.
-                          if (e.key === 'Escape' && !typing && chosen.length > 0) {
-                            e.preventDefault();
-                            clearSelection();
-                            return;
-                          }
-                          // Alt+Up and Alt+Down move the row; the plain arrows move focus.
-                          if (!reorder.onKeyDown(e)) listKeys.onKeyDown(e);
-                        }}
-                        onDragOver={reorder.onDragOver}
-                        onDragLeave={reorder.onDragLeave}
-                        onDrop={reorder.onDrop}
-                        onFocus={listKeys.onFocus}
-                        onBlur={listKeys.onBlur}
-                      >
-                        {listing.entries.map((entry) => {
-                          if (!entry.group) return flightRow(entry.flight);
-                          const { constellation, base, flights: members } = entry.group;
-                          const collapsed = missionGroup(constellation.id) === 'collapsed';
-                          return (
-                            <li key={constellation.id} className="constellation">
-                              <ConstellationHead
-                                onAnswerPermission={actions.answerPermission}
-                                onOpenMission={openMissionView}
-                                constellation={constellation}
-                                base={base}
-                                members={members}
-                                overlaps={overlaps}
-                                collapsed={collapsed}
-                                onToggleCollapsed={
-                                  listFiltered ? null : () => toggleMission(constellation.id)
+      <SaveSectionSizeContext.Provider value={saveSectionSize}>
+        <GitContext.Provider value={git}>
+          <BoardHiddenContext.Provider value={boardHidden}>
+            <OpenFileContext.Provider value={onOpenFile}>
+              <MissionContext.Provider value={missionActions}>
+                <RowHandlersContext.Provider value={rowHandlers}>
+                  {/* While a flight's row is dragged, every tile is marked as a place to drop it. */}
+                  <div className={`board ${reorder.dragged === null ? '' : 'dragging-flight'}`}>
+                    {sidebar.collapsed && (
+                      <aside className="flight-rail" aria-label="Flights">
+                        <button
+                          type="button"
+                          className="sidebar-collapse"
+                          ref={sidebarToggleRef}
+                          aria-label="Show the flight list"
+                          title={`Show the flight list (${hotkeys.sidebar})`}
+                          onClick={() => toggleSidebar(true)}
+                        >
+                          &raquo;
+                        </button>
+                        <FlightRail
+                          flights={listOrder(flights, flightOrder)}
+                          onShow={(flight) => {
+                            setListView(false);
+                            revealFlight(api, flight);
+                          }}
+                          // What the Assistant asks waits on the user too.
+                          permissions={permissions.length + assistantAsks.length}
+                          onShowList={() => toggleSidebar(true)}
+                          assistant={
+                            assistantOn && assistant && !assistant.exit
+                              ? {
+                                  status: assistant.status,
+                                  asking: assistantAsks.length > 0,
+                                  onShow: goToAssistant,
                                 }
-                                onCloseMission={closeMission}
-                                onError={setListError}
-                                tabStop={listKeys.tabStop === missionRowKey(constellation.id)}
-                              />
-                              {!collapsed && <ul>{entry.shown.map(flightRow)}</ul>}
+                              : undefined
+                          }
+                        />
+                      </aside>
+                    )}
+                    {/* Collapsed, the list is only hidden, so a rename or an open section is kept. */}
+                    <aside
+                      className="flight-list"
+                      aria-label="Flight list"
+                      hidden={sidebar.collapsed}
+                      style={{ width: sidebarDrag ?? sidebarFitted }}
+                    >
+                      <SidebarResize
+                        width={sidebarDrag ?? sidebarFitted}
+                        dragging={sidebarDrag !== null}
+                        onDrag={setSidebarDrag}
+                        onChange={(width) => setSidebar({ ...sidebar, width })}
+                      />
+                      <SidebarTop
+                        onLaunch={openLaunch}
+                        onAddFlight={onAddFlight}
+                        collapseRef={sidebarToggleRef}
+                        onCollapse={() => toggleSidebar(true)}
+                        addError={addError}
+                      />
+                      <AssistantRow
+                        state={assistantState}
+                        flight={assistant}
+                        cards={assistantCards}
+                        asks={assistantAsks}
+                        full={assistantFull}
+                        onAnswerAsk={actions.answerAssistantAsk}
+                        shown={assistant !== null && api?.activePanel?.id === assistant.id}
+                        hotkey={hotkeys.assistant}
+                        onShow={goToAssistant}
+                        onStart={startAssistant}
+                        onStop={stopAssistant}
+                        onPopOut={popOutAssistant}
+                        onSignIn={() => useBoard.getState().openSignIn()}
+                        onAnswer={actions.answerFlightPermission}
+                      />
+                      <SidebarPermissions
+                        cards={flightCards}
+                        inTile={inTile}
+                        onAnswer={actions.answerFlightPermission}
+                        onShow={missionActions.showFlight}
+                      />
+                      {/* Saved launches, Recent, and Mission history share what the flights leave. */}
+                      <SidebarScroll
+                        className={`sidebar-sections${sections.size !== null ? ' sized' : ''}`}
+                        outerRef={sections.target}
+                        style={sections.size !== null ? { height: sections.size } : undefined}
+                      >
+                        <SavedLaunches
+                          launches={launches}
+                          reload={launchOpen}
+                          open={savedLaunchesOpen}
+                          onToggle={() => patchLayouts({ savedLaunchesOpen: !savedLaunchesOpen })}
+                          onLaunched={onLaunched}
+                        />
+                        <RecentFolders
+                          launches={launches}
+                          reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
+                          open={recentOpen}
+                          onToggle={() => patchLayouts({ recentOpen: !recentOpen })}
+                          onStarted={onFlightStarted}
+                          onLaunchIn={(folder) => {
+                            setLaunchFolder(folder);
+                            openLaunch('flights');
+                          }}
+                        />
+                        <MissionHistory
+                          missions={pastMissions(missions, flights)}
+                          open={missionHistoryOpen}
+                          onToggle={() => patchLayouts({ missionHistoryOpen: !missionHistoryOpen })}
+                          onOpen={openMissionView}
+                        />
+                      </SidebarScroll>
+                      <SectionResize
+                        label="Height of the sections above the flights"
+                        {...sections.divider}
+                      />
+                      {/* The flights scroll by themselves, so they always have room. */}
+                      <SidebarScroll className="sidebar-flights">
+                        <FlightListHead
+                          flights={flights}
+                          choice={listChoice}
+                          onSort={(flightSort) => patchLayouts({ flightSort })}
+                          onStatus={setStatusFilter}
+                          onQuery={setFlightQuery}
+                        />
+                        {/* While the pointer is over the list, no change of status moves a row. */}
+                        <ul
+                          className="flights"
+                          ref={listKeys.list}
+                          onPointerEnter={() => setPointerInList(true)}
+                          onPointerLeave={() => setPointerInList(false)}
+                          onKeyDown={(e) => {
+                            // Ctrl+Z in the list takes back a Close while its Undo line shows.
+                            const typing = e.target instanceof HTMLInputElement;
+                            if (undo && !typing && e.ctrlKey && !e.shiftKey && e.key === 'z') {
+                              e.preventDefault();
+                              undoClose();
+                              return;
+                            }
+                            // Esc clears the selection, once nothing on the row has taken it.
+                            if (e.key === 'Escape' && !typing && chosen.length > 0) {
+                              e.preventDefault();
+                              clearSelection();
+                              return;
+                            }
+                            // Alt+Up and Alt+Down move the row; the plain arrows move focus.
+                            if (!reorder.onKeyDown(e)) listKeys.onKeyDown(e);
+                          }}
+                          onDragOver={reorder.onDragOver}
+                          onDragLeave={reorder.onDragLeave}
+                          onDrop={reorder.onDrop}
+                          onFocus={listKeys.onFocus}
+                          onBlur={listKeys.onBlur}
+                        >
+                          {listing.entries.map((entry) => {
+                            if (!entry.group) return flightRow(entry.flight);
+                            const { constellation, base, flights: members } = entry.group;
+                            const collapsed = missionGroup(constellation.id) === 'collapsed';
+                            return (
+                              <li key={constellation.id} className="constellation">
+                                <ConstellationHead
+                                  onAnswerPermission={actions.answerPermission}
+                                  onOpenMission={openMissionView}
+                                  constellation={constellation}
+                                  base={base}
+                                  members={members}
+                                  overlaps={overlaps}
+                                  collapsed={collapsed}
+                                  onToggleCollapsed={
+                                    listFiltered ? null : () => toggleMission(constellation.id)
+                                  }
+                                  onCloseMission={closeMission}
+                                  onError={setListError}
+                                  tabStop={listKeys.tabStop === missionRowKey(constellation.id)}
+                                />
+                                {!collapsed && <ul>{entry.shown.map(flightRow)}</ul>}
+                              </li>
+                            );
+                          })}
+                          {listing.ended.length > 0 && (
+                            <li className="ended-group">
+                              <button
+                                type="button"
+                                className="control-label section-toggle"
+                                data-row={listFiltered ? undefined : ENDED_ROW}
+                                tabIndex={listKeys.tabStop === ENDED_ROW ? 0 : -1}
+                                aria-expanded={endedOpen || listFiltered}
+                                disabled={listFiltered}
+                                title={
+                                  listFiltered
+                                    ? 'Open while the list is filtered'
+                                    : endedOpen
+                                      ? 'Hide the flights that have ended'
+                                      : 'Show the flights that have ended'
+                                }
+                                onClick={() => patchLayouts({ endedOpen: !endedOpen })}
+                              >
+                                Ended <span className="count">{listing.ended.length}</span>
+                              </button>
+                              {(endedOpen || listFiltered) && (
+                                <ul>{listing.ended.map(flightRow)}</ul>
+                              )}
                             </li>
-                          );
-                        })}
-                        {listing.ended.length > 0 && (
-                          <li className="ended-group">
+                          )}
+                        </ul>
+                        {listFiltered && listing.entries.length + listing.ended.length === 0 && (
+                          <p className="flights-none">
+                            No flight matches.
                             <button
                               type="button"
-                              className="control-label section-toggle"
-                              data-row={listFiltered ? undefined : ENDED_ROW}
-                              tabIndex={listKeys.tabStop === ENDED_ROW ? 0 : -1}
-                              aria-expanded={endedOpen || listFiltered}
-                              disabled={listFiltered}
-                              title={
-                                listFiltered
-                                  ? 'Open while the list is filtered'
-                                  : endedOpen
-                                    ? 'Hide the flights that have ended'
-                                    : 'Show the flights that have ended'
-                              }
-                              onClick={() => patchLayouts({ endedOpen: !endedOpen })}
+                              className="sidebar-link"
+                              onClick={() => {
+                                setStatusFilter(null);
+                                setFlightQuery('');
+                              }}
                             >
-                              Ended <span className="count">{listing.ended.length}</span>
+                              Show all
                             </button>
-                            {(endedOpen || listFiltered) && <ul>{listing.ended.map(flightRow)}</ul>}
-                          </li>
+                          </p>
                         )}
-                      </ul>
-                      {listFiltered && listing.entries.length + listing.ended.length === 0 && (
-                        <p className="flights-none">
-                          No flight matches.
-                          <button
-                            type="button"
-                            className="sidebar-link"
-                            onClick={() => {
-                              setStatusFilter(null);
-                              setFlightQuery('');
-                            }}
-                          >
-                            Show all
-                          </button>
-                        </p>
-                      )}
-                    </SidebarScroll>
-                    <ListClear
-                      exited={exited}
-                      finished={finishedFlights}
-                      missions={missions}
-                      asking={askingFinished}
-                      onAsk={setAskingFinished}
-                      onClearExited={clearExited}
-                      onClearFinished={stopAndClose}
-                    />
-                    <BulkBar
-                      selected={chosen}
-                      isPopped={(id) => poppedOut.includes(id)}
-                      onRun={runBulk}
-                      onPrompt={actions.prompt}
-                      onClear={clearSelection}
-                    />
-                    <ListFoot
-                      undo={undo}
-                      onUndo={undoClose}
-                      onExpire={flushClose}
-                      error={listError}
-                      onDismissError={() => setListError(null)}
-                    />
-                    <SidebarFoot
-                      api={api}
-                      listView={listView}
-                      onListView={() => setListView((v) => !v)}
-                      currentPreset={currentPreset}
-                      onPreset={preset}
-                      side={side}
-                      saveLayouts={saveLayouts}
-                      onSettings={setSettingsOpen}
-                      onHelp={() => setHelp({})}
-                    />
-                  </aside>
-                  <div className="main">
-                    <BoardNotices
-                      onReconnect={onReconnect}
-                      onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
-                      onSettings={() => setSettingsOpen('assistant')}
-                      onAssistantLevel={setAssistantLevel}
-                    />
-                    <ResumeBanner
-                      onResumeAll={resumeAll}
-                      onResume={resumeOne}
-                      onDismiss={resume.dismiss}
-                      onDismissOne={resume.dismissOne}
-                    />
-                    {listView && (
-                      <ListView
-                        api={api}
-                        client={client}
-                        onPrompt={actions.prompt}
-                        assistant={{
-                          state: assistantState,
-                          flight: assistant,
-                          asks: assistantAsks,
-                          cards: assistantCards,
-                          full: assistantFull,
-                          onShow: goToAssistant,
-                          onStart: startAssistant,
-                          onStop: stopAssistant,
-                          onPopOut: popOutAssistant,
-                          onSignIn: () => useBoard.getState().openSignIn(),
-                          onAsk: async (text) => {
-                            const helper = assistantOf(useBoard.getState().flights);
-                            if (!helper || helper.exit) return false;
-                            return (await actions.prompt([helper.id], text)).sent.length > 0;
-                          },
-                          fill: fillQuick,
-                          onAnswerAsk: actions.answerAssistantAsk,
-                          onAnswerCard: actions.answerFlightPermission,
-                        }}
-                        onOpen={(flight) => {
-                          setListView(false);
-                          revealFlight(api, flight);
-                        }}
+                      </SidebarScroll>
+                      <ListClear
+                        exited={exited}
+                        finished={finishedFlights}
+                        missions={missions}
+                        asking={askingFinished}
+                        onAsk={setAskingFinished}
+                        onClearExited={clearExited}
+                        onClearFinished={stopAndClose}
                       />
-                    )}
-                    <StartContext.Provider
-                      value={{
-                        addFlight: () => void onAddFlight(),
-                        launch: () => openLaunch('flights'),
-                        mission: () => openLaunch('mission'),
-                      }}
-                    >
-                      <PromptContext.Provider value={actions.prompt}>
-                        <TilesCoveredContext.Provider value={listView}>
-                          {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
-                          <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
-                            <DockviewReact
-                              theme={TILE_THEME}
-                              components={components}
-                              defaultTabComponent={FlightTab}
-                              rightHeaderActionsComponent={TileStatus}
-                              watermarkComponent={Watermark}
-                              onReady={onReady}
-                              onDidDrop={onDidDrop}
-                            />
-                          </div>
-                        </TilesCoveredContext.Provider>
-                      </PromptContext.Provider>
-                    </StartContext.Provider>
-                    {placing && api && !listView && (
-                      <TilePicker
+                      <BulkBar
+                        selected={chosen}
+                        isPopped={(id) => poppedOut.includes(id)}
+                        onRun={runBulk}
+                        onPrompt={actions.prompt}
+                        onClear={clearSelection}
+                      />
+                      <ListFoot
+                        undo={undo}
+                        onUndo={undoClose}
+                        onExpire={flushClose}
+                        error={listError}
+                        onDismissError={() => setListError(null)}
+                      />
+                      <SidebarFoot
                         api={api}
-                        flight={placing}
-                        onPick={(group) => {
-                          placeFlight(api, placing, group);
-                          setPlacing(null);
+                        listView={listView}
+                        onListView={() => setListView((v) => !v)}
+                        currentPreset={currentPreset}
+                        onPreset={preset}
+                        side={side}
+                        saveLayouts={saveLayouts}
+                        onSettings={setSettingsOpen}
+                        onHelp={() => setHelp({})}
+                      />
+                    </aside>
+                    <div className="main">
+                      <BoardNotices
+                        onReconnect={onReconnect}
+                        onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
+                        onSettings={() => setSettingsOpen('assistant')}
+                        onAssistantLevel={setAssistantLevel}
+                      />
+                      <ResumeBanner
+                        onResumeAll={resumeAll}
+                        onResume={resumeOne}
+                        onDismiss={resume.dismiss}
+                        onDismissOne={resume.dismissOne}
+                      />
+                      {listView && (
+                        <ListView
+                          api={api}
+                          client={client}
+                          onPrompt={actions.prompt}
+                          assistant={{
+                            state: assistantState,
+                            flight: assistant,
+                            asks: assistantAsks,
+                            cards: assistantCards,
+                            full: assistantFull,
+                            onShow: goToAssistant,
+                            onStart: startAssistant,
+                            onStop: stopAssistant,
+                            onPopOut: popOutAssistant,
+                            onSignIn: () => useBoard.getState().openSignIn(),
+                            onAsk: async (text) => {
+                              const helper = assistantOf(useBoard.getState().flights);
+                              if (!helper || helper.exit) return false;
+                              return (await actions.prompt([helper.id], text)).sent.length > 0;
+                            },
+                            fill: fillQuick,
+                            onAnswerAsk: actions.answerAssistantAsk,
+                            onAnswerCard: actions.answerFlightPermission,
+                          }}
+                          onOpen={(flight) => {
+                            setListView(false);
+                            revealFlight(api, flight);
+                          }}
+                        />
+                      )}
+                      <StartContext.Provider
+                        value={{
+                          addFlight: () => void onAddFlight(),
+                          launch: () => openLaunch('flights'),
+                          mission: () => openLaunch('mission'),
                         }}
-                        onCancel={() => setPlacing(null)}
+                      >
+                        <PromptContext.Provider value={actions.prompt}>
+                          <TilesCoveredContext.Provider value={listView}>
+                            {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
+                            <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
+                              <DockviewReact
+                                theme={TILE_THEME}
+                                components={components}
+                                defaultTabComponent={FlightTab}
+                                rightHeaderActionsComponent={TileStatus}
+                                watermarkComponent={Watermark}
+                                onReady={onReady}
+                                onDidDrop={onDidDrop}
+                              />
+                            </div>
+                          </TilesCoveredContext.Provider>
+                        </PromptContext.Provider>
+                      </StartContext.Provider>
+                      {placing && api && !listView && (
+                        <TilePicker
+                          api={api}
+                          flight={placing}
+                          onPick={(group) => {
+                            placeFlight(api, placing, group);
+                            setPlacing(null);
+                          }}
+                          onCancel={() => setPlacing(null)}
+                        />
+                      )}
+                    </div>
+                    {side.shown && (
+                      <SidePanel
+                        state={side.state}
+                        onChange={side.setState}
+                        flightId={side.flightId}
+                        pinned={side.pinned}
+                        onPin={side.pin}
+                        git={git}
+                        onOpenDiff={onOpenDiff}
+                        onReview={(flightId, which) => {
+                          const f = flights.find((x) => x.id === flightId);
+                          if (api && f) {
+                            openReview(
+                              api,
+                              flightId,
+                              which,
+                              `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
+                            );
+                          }
+                        }}
+                        onOpenFile={onOpenFile}
                       />
                     )}
                   </div>
-                  {side.shown && (
-                    <SidePanel
-                      state={side.state}
-                      onChange={side.setState}
-                      flightId={side.flightId}
-                      pinned={side.pinned}
-                      onPin={side.pin}
-                      git={git}
-                      onOpenDiff={onOpenDiff}
-                      onReview={(flightId, which) => {
-                        const f = flights.find((x) => x.id === flightId);
-                        if (api && f) {
-                          openReview(
-                            api,
-                            flightId,
-                            which,
-                            `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
-                          );
-                        }
+                  {launchOpen && (
+                    <LaunchDialog
+                      onSaveSettings={saveSettings}
+                      onHelp={(topic) => setHelp({ topic })}
+                      launches={launches}
+                      initialFolder={launchFolder}
+                      initialKind={launchKind}
+                      onLaunched={onLaunched}
+                      onClose={() => {
+                        setLaunchOpen(false);
+                        setLaunchFolder(null);
                       }}
-                      onOpenFile={onOpenFile}
                     />
                   )}
-                </div>
-                {launchOpen && (
-                  <LaunchDialog
-                    onSaveSettings={saveSettings}
-                    onHelp={(topic) => setHelp({ topic })}
-                    launches={launches}
-                    initialFolder={launchFolder}
-                    initialKind={launchKind}
-                    onLaunched={onLaunched}
-                    onClose={() => {
-                      setLaunchOpen(false);
-                      setLaunchFolder(null);
-                    }}
-                  />
-                )}
-                {settingsOpen !== null && (
-                  <SettingsDialog
-                    launches={launches}
-                    initialPage={settingsOpen}
-                    onSaveSettings={saveSettings}
-                    readAssistantLog={actions.assistantLog}
-                    onAssistantLevel={setAssistantLevel}
-                    onClose={() => setSettingsOpen(null)}
-                    onHelp={() => {
-                      setSettingsOpen(null);
-                      setHelp({});
-                    }}
-                  />
-                )}
-                {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
-                {switcherOpen && (
-                  <Switcher
-                    commands={paletteCommands()}
-                    onClose={() => setSwitcherOpen(false)}
-                    onPick={(flight) => revealFlight(api, flight)}
-                    onSearch={actions.search}
-                    onFind={(flight, query) => {
-                      revealFlight(api, flight);
-                      useBoard.setState({ findRequest: { flightId: flight.id, query } });
-                    }}
-                  />
-                )}
-              </RowHandlersContext.Provider>
-            </MissionContext.Provider>
-          </OpenFileContext.Provider>
-        </BoardHiddenContext.Provider>
-      </GitContext.Provider>
+                  {settingsOpen !== null && (
+                    <SettingsDialog
+                      launches={launches}
+                      initialPage={settingsOpen}
+                      onSaveSettings={saveSettings}
+                      readAssistantLog={actions.assistantLog}
+                      onAssistantLevel={setAssistantLevel}
+                      onClose={() => setSettingsOpen(null)}
+                      onHelp={() => {
+                        setSettingsOpen(null);
+                        setHelp({});
+                      }}
+                    />
+                  )}
+                  {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
+                  {switcherOpen && (
+                    <Switcher
+                      commands={paletteCommands()}
+                      onClose={() => setSwitcherOpen(false)}
+                      onPick={(flight) => revealFlight(api, flight)}
+                      onSearch={actions.search}
+                      onFind={(flight, query) => {
+                        revealFlight(api, flight);
+                        useBoard.setState({ findRequest: { flightId: flight.id, query } });
+                      }}
+                    />
+                  )}
+                </RowHandlersContext.Provider>
+              </MissionContext.Provider>
+            </OpenFileContext.Provider>
+          </BoardHiddenContext.Provider>
+        </GitContext.Provider>
+      </SaveSectionSizeContext.Provider>
     </ClientContext.Provider>
   );
 }

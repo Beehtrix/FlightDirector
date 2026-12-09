@@ -28,7 +28,7 @@ describe('protected controls', () => {
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
     [
       'AssistantListPanel.tsx',
-      /<section className="assistant-list"/,
+      /<section\s+className="assistant-list"/,
       'the Assistant in the list view',
     ],
     [

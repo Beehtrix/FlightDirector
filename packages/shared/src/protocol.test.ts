@@ -169,6 +169,23 @@ describe('flight list push', () => {
   });
 });
 
+describe('LayoutsState sectionSizes', () => {
+  const withSizes = (sectionSizes: unknown) =>
+    LayoutsState.safeParse({ last: null, saved: [], sectionSizes }).success;
+
+  it('takes a height for some of the known sections, or none', () => {
+    expect(withSizes({})).toBe(true);
+    expect(withSizes({ gitChanges: 200, sidebarSections: 120 })).toBe(true);
+  });
+
+  it('refuses a section it does not know and a height out of range', () => {
+    expect(withSizes({ somewhere: 200 })).toBe(false);
+    expect(withSizes({ gitChanges: 10 })).toBe(false);
+    expect(withSizes({ gitChanges: 120.5 })).toBe(false);
+    expect(withSizes({ gitChanges: 99999 })).toBe(false);
+  });
+});
+
 describe('LayoutsState', () => {
   const layout = { grid: {}, panels: {} };
 

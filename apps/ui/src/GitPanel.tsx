@@ -8,6 +8,7 @@ import {
 } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { useLiveTick } from './liveTick';
+import { Resizable } from './SectionResize';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 
@@ -119,37 +120,39 @@ export function GitPanel({
         <summary title="Uncommitted changes, staged and not. Click a file for its diff.">
           Changes <span className="count">{totals.staged + totals.unstaged}</span>
         </summary>
-        {status.staged.length === 0 && status.unstaged.length === 0 && (
-          <p className="git-note">No changes.</p>
-        )}
-        {onReview && status.staged.length + status.unstaged.length > 0 && (
-          <button
-            type="button"
-            className="link-button review-all"
-            title="Every changed file's diff in one tab, to read top to bottom"
-            onClick={() => onReview(flightId, 'changes')}
-          >
-            Review all
-          </button>
-        )}
-        {status.staged.length > 0 && (
-          <FileList
-            title="Staged"
-            files={status.staged}
-            total={totals.staged}
-            onOpen={(f) =>
-              open({ kind: 'staged', path: f.path, origPath: f.origPath }, f, 'staged')
-            }
-          />
-        )}
-        {status.unstaged.length > 0 && (
-          <FileList
-            title="Not staged"
-            files={status.unstaged}
-            total={totals.unstaged}
-            onOpen={(f) => open({ kind: 'unstaged', path: f.path }, f, 'working tree')}
-          />
-        )}
+        <Resizable section="gitChanges" label="Height of Changes">
+          {status.staged.length === 0 && status.unstaged.length === 0 && (
+            <p className="git-note">No changes.</p>
+          )}
+          {onReview && status.staged.length + status.unstaged.length > 0 && (
+            <button
+              type="button"
+              className="link-button review-all"
+              title="Every changed file's diff in one tab, to read top to bottom"
+              onClick={() => onReview(flightId, 'changes')}
+            >
+              Review all
+            </button>
+          )}
+          {status.staged.length > 0 && (
+            <FileList
+              title="Staged"
+              files={status.staged}
+              total={totals.staged}
+              onOpen={(f) =>
+                open({ kind: 'staged', path: f.path, origPath: f.origPath }, f, 'staged')
+              }
+            />
+          )}
+          {status.unstaged.length > 0 && (
+            <FileList
+              title="Not staged"
+              files={status.unstaged}
+              total={totals.unstaged}
+              onOpen={(f) => open({ kind: 'unstaged', path: f.path }, f, 'working tree')}
+            />
+          )}
+        </Resizable>
       </details>
 
       <PrSection flightId={flightId} git={git} branch={status.branch} />
@@ -191,18 +194,20 @@ export function GitPanel({
             {ahead && base ? `${commits.length} not on ${base}` : 'recent'}
           </span>
         </summary>
-        {commits.length === 0 && <p className="git-note">No commits yet.</p>}
-        <ul className="git-commits">
-          {commits.map((c) => (
-            <CommitRow
-              key={c.sha}
-              flightId={flightId}
-              git={git}
-              commit={c}
-              onOpenDiff={onOpenDiff}
-            />
-          ))}
-        </ul>
+        <Resizable section="gitCommits" label="Height of Commits">
+          {commits.length === 0 && <p className="git-note">No commits yet.</p>}
+          <ul className="git-commits">
+            {commits.map((c) => (
+              <CommitRow
+                key={c.sha}
+                flightId={flightId}
+                git={git}
+                commit={c}
+                onOpenDiff={onOpenDiff}
+              />
+            ))}
+          </ul>
+        </Resizable>
       </details>
     </div>
   );

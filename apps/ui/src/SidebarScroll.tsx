@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { scrollEdges } from './layout';
 
 /**
@@ -8,9 +8,14 @@ import { scrollEdges } from './layout';
 export function SidebarScroll({
   children,
   className,
+  style,
+  outerRef,
 }: {
   children: ReactNode;
   className?: string;
+  /** A height the user dragged this part to (SectionResize), and the element it measures. */
+  style?: CSSProperties | undefined;
+  outerRef?: Ref<HTMLDivElement>;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -37,6 +42,8 @@ export function SidebarScroll({
 
   return (
     <div
+      ref={outerRef}
+      style={style}
       className={`sidebar-middle${className ? ` ${className}` : ''}${edges.above ? ' more-above' : ''}${edges.below ? ' more-below' : ''}`}
     >
       <div className="sidebar-scroll" ref={scroller}>

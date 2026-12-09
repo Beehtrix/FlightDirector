@@ -1113,6 +1113,14 @@ export type SidebarState = z.infer<typeof SidebarState>;
 export const FlightSort = z.enum(['start', 'status']);
 export type FlightSort = z.infer<typeof FlightSort>;
 
+/**
+ * The sections whose height the user sets by dragging the divider under them: the sidebar's
+ * sections above its flights, the Assistant's reply in the list view, and the git panel's
+ * Changes and Commits.
+ */
+export const SECTION_KEYS = ['sidebarSections', 'listReply', 'gitChanges', 'gitCommits'] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+
 /** The most saved layouts layouts.json holds. */
 export const MAX_SAVED_LAYOUTS = 50;
 /** What must differ between saved layouts' names: the names themselves, case included. */
@@ -1158,6 +1166,10 @@ export const LayoutsState = z.object({
   endedOpen: z.boolean().optional(),
   /** The user has dismissed the board's note that the Assistant is on. */
   assistantNoted: z.boolean().optional(),
+  /** Heights the user dragged sections to, in pixels; a section not listed takes its own. */
+  sectionSizes: z
+    .partialRecord(z.enum(SECTION_KEYS), z.number().int().min(40).max(4000))
+    .optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(MAX_SAVED_LAYOUTS)

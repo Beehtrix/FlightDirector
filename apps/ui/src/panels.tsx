@@ -168,6 +168,9 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
   const role = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role);
   const director = role === 'director';
+  const assistant = role === 'assistant';
+  // Its tab says Full as its panel above the flight list does: the level the daemon holds.
+  const full = useBoard((s) => assistant && s.assistantLevel.level === 'full');
   const label = useBoard((s) => {
     const flight = s.flights.find((f) => f.id === flightId);
     return flight ? flightLabel(flight) : undefined;
@@ -193,14 +196,23 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   return (
     <div
       ref={root}
-      className={`fd-tab ${color ? 'accented' : ''} ${director ? 'director' : ''}`}
+      className={`fd-tab ${color ? 'accented' : ''} ${director ? 'director' : ''} ${assistant ? 'assistant' : ''}`}
+      data-level={assistant ? (full ? 'full' : 'limited') : undefined}
       // The Assistant's own tab, like its tile, is not its to use (window control).
       {...(role === 'assistant' ? { 'data-assistant-protected': '' } : {})}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
       {status && <StatusDot status={status} />}
       {director && <DirectorMark title={DIRECTOR_TITLE} />}
-      {role === 'assistant' && <AssistantMark title={ASSISTANT_TITLE} />}
+      {assistant && <AssistantMark title={ASSISTANT_TITLE} />}
+      {full && (
+        <span
+          className="assistant-tab-full"
+          title="Full: the Assistant acts as you, without asking. Turn it off in Settings, Assistant."
+        >
+          Full
+        </span>
+      )}
       {unsaved && <span className="unsaved-dot" title="Unsaved changes" />}
       <DockviewDefaultTab {...props} {...(unsaved ? { closeActionOverride: close } : {})} />
     </div>
