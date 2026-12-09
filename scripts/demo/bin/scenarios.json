@@ -276,5 +276,30 @@
         { "name": "docs", "task": "Document refunds in docs/.", "owns": ["docs/**"] }
       ]
     }
+  },
+  "load": {
+    "steps": [
+      { "think": "Reading the code...", "ms": 800 },
+      { "tool": "Read", "target": "src/part-1.ts", "detail": "Read 41 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 2", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-3.ts", "detail": "Read 43 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 4", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-5.ts", "detail": "Read 45 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 6", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-7.ts", "detail": "Read 47 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 8", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-9.ts", "detail": "Read 49 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 10", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-11.ts", "detail": "Read 51 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 12", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-13.ts", "detail": "Read 53 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 14", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-15.ts", "detail": "Read 55 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 16", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-17.ts", "detail": "Read 57 lines", "ms": 1000 },
+      { "tool": "Bash", "target": "npm test -- part 18", "detail": "All passed", "ms": 1000 },
+      { "tool": "Read", "target": "src/part-19.ts", "detail": "Read 59 lines", "ms": 1000 }
+    ],
+    "summary": "Load test run finished."
   }
 }
