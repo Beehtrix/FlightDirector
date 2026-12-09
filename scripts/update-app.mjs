@@ -6,9 +6,11 @@
 // 2. pnpm verify, then pnpm audit: stop on an advisory not accepted in audit-check.mjs (#320).
 //    pnpm outdated -r is listed too, for the next round of updates; it does not stop a release.
 // 3. Set apps/desktop's version, commit it ("chore(release): x.y.z"), and tag the commit vx.y.z.
-//    Neither is pushed; push with git push --follow-tags.
-// 4. pnpm package. Then push (git push --follow-tags) and run pnpm publish-release: the GitHub
-//    release, with the installer and update.json, is where the installed app updates from.
+//    Neither is pushed.
+// 4. Push with git push --follow-tags. The tag starts the Release workflow, which builds the
+//    installer and update.json on GitHub's Windows runner, attests their provenance, and publishes
+//    the GitHub release the installed app updates from. Nothing is packaged here, so a local build
+//    can never replace the attested files.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -101,7 +103,6 @@ git('commit', '-q', '-m', `chore(release): ${pkg.version}`);
 git('tag', '-a', tag, '-m', `FlightDirector ${pkg.version}`);
 console.log(`Committed chore(release): ${pkg.version} and tagged ${tag} (not pushed)`);
 
-pnpm('package');
 console.log(
-  `\nFlightDirector ${pkg.version} is built. Push it (git push --follow-tags), then run pnpm publish-release: installed apps update from the GitHub release.`,
+  `\nPush it with git push --follow-tags. The Release workflow then builds, attests, and publishes ${tag}: installed apps update from that GitHub release.`,
 );

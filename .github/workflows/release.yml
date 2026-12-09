@@ -1,0 +1,72 @@
+# Builds and publishes a release when pnpm update-app's tag (vX.Y.Z) is pushed: the installer and
+# update.json are built here, on GitHub's Windows runner, from the tagged commit, with a signed
+# build provenance attestation, then attached to the vX.Y.Z GitHub release that installed apps
+# update from. Run by hand, it builds and attests only, and keeps the files as a workflow artifact.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # create the release and upload its files
+      id-token: write # sign the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Enable pnpm (the version pinned in package.json)
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Check the tag names this version
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match apps/desktop version $version."
+          }
+      - name: Verify
+        run: pnpm verify
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+      - name: Build the installer and update.json
+        run: pnpm package
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/dist/*.exe
+            release/dist/update.json
+      - name: Publish the GitHub release
+        if: github.event_name == 'push'
+        run: pnpm publish-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Keep the build (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: |
+            release/dist/*.exe
+            release/dist/update.json
+          retention-days: 7

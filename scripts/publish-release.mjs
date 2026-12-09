@@ -52,7 +52,11 @@ const notes = path.join(root, 'release', `notes-${version}.md`);
 // The installer is unsigned (#12), so every release says what Windows will show.
 const smartScreen =
   "The installer is not code-signed, so Windows SmartScreen may say it protected your PC the first time you run it. Choose **More info**, then **Run anyway**. Updates from inside the app check each installer against this release's `update.json` (size and SHA-512) before running it.";
-writeFileSync(notes, `${section}\n\n---\n\n${smartScreen}\n`);
+// Built by the Release workflow, the files carry a signed build provenance attestation.
+const provenance = process.env.GITHUB_ACTIONS
+  ? `\n\nThis installer was built by this repository's Release workflow from the ${tag} commit. To check it, download it and run \`gh attestation verify "FlightDirector.Setup.${version}.exe" --repo TMHSDigital/FlightDirector\`.`
+  : '';
+writeFileSync(notes, `${section}\n\n---\n\n${smartScreen}${provenance}\n`);
 
 const exists =
   run('gh', ['release', 'view', tag, '--json', 'tagName'], { quiet: true }).status === 0;

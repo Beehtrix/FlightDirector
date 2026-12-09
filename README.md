@@ -136,7 +136,7 @@ From a clone, build the installer with `pnpm package`, then run `release\dist\Fl
 
 The installed app updates itself from this repo's GitHub Releases. It reads them over plain HTTPS from GitHub, with no account, sign-in, or token. It looks at start, every hour, and when you choose **Check now** in Settings, and a newer release shows as **Update ready** at the bottom of the sidebar. **Restart to update** downloads that release's installer into a new private folder in temp, checks its size and SHA-512 against the release's `update.json`, quits (running flights are offered for resume), installs silently, and reopens.
 
-To cut a release: move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2`, tags it `v0.1.2`, and builds the installer. Push with `git push --follow-tags`, then run `pnpm publish-release`: it creates the GitHub release with that version's changelog section and attaches the installer and `update.json`, which is what installed apps update from.
+To cut a release: move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2`, and tags it `v0.1.2`. Push with `git push --follow-tags`: the tag starts the **Release** workflow, which builds the installer and `update.json` on GitHub's Windows runner from the tagged commit, attests their build provenance, and creates the GitHub release with that version's changelog section and both files attached, which is what installed apps update from. Anyone can check an installer with `gh attestation verify <file> --repo TMHSDigital/FlightDirector`.
 
 </details>
 
@@ -283,8 +283,8 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. |
 | `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
-| `pnpm update-app [x.y.z]` | Verify, bump the patch version (or set the higher version given), commit and tag it, and package. Push with `git push --follow-tags`. |
-| `pnpm publish-release` | Create the version's GitHub release from its changelog section, with the installer and `update.json` attached; installed apps update from it. |
+| `pnpm update-app [x.y.z]` | Verify, bump the patch version (or set the higher version given), and commit and tag it. `git push --follow-tags` then starts the Release workflow. |
+| `pnpm publish-release` | Create the version's GitHub release from its changelog section, with the installer and `update.json` attached. The Release workflow runs it; by hand only if the workflow cannot. |
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
 | `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
@@ -355,7 +355,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | M5 | Lifecycle | Done | Close vs Quit, daemon supervisor, resume after Quit, a crash, or a reboot. |
 | | Pop-out windows | Done | A tile in its own window on another monitor, sharing the same daemon. |
 | | Installer | Done | `FlightDirector Setup.exe` (NSIS) with a Start menu entry; no repo, Node, or pnpm needed. |
-| | In-app updates | Done | Installed apps update from GitHub Releases (`pnpm update-app`, then `pnpm publish-release`). |
+| | In-app updates | Done | Installed apps update from GitHub Releases (`pnpm update-app`, then a push; the Release workflow builds and publishes). |
 | | Files view | Done | The focused flight's folder as a tree with git colors; files open in a simple editor. |
 | | Extras | Done | Flight switcher, list view, per-flight mute, stop/resume/close single flights, rebindable hotkeys, tray counts. |
 | | More extras | Done | Saved launch buttons, rename, Start again, one prompt to several flights, find in a tile, terminal font size, branch changes, Go to file, crash toasts, hooks-missing warning, worktree list in Settings, daemon log. |

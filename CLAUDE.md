@@ -41,8 +41,8 @@ pnpm typecheck       # tsc --noEmit in every workspace
 pnpm verify          # lint + privacy check + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
 pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS), with LICENSE.md and THIRD-PARTY-NOTICES.txt (scripts/notices.mjs; stops on a dependency licence it does not allow); slow, not part of verify
-pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z, package
-pnpm publish-release # after git push --follow-tags: create the vX.Y.Z GitHub release from its CHANGELOG.md section, with the installer and update.json attached; installed apps update from it
+pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z; the push starts the Release workflow
+pnpm publish-release # run by the Release workflow (by hand only if it cannot): create the vX.Y.Z GitHub release from its CHANGELOG.md section, with the installer and update.json attached; installed apps update from it
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
 pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector
@@ -66,7 +66,7 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
 - Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
-- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. After the push, run `pnpm publish-release`, which creates it with that version's `CHANGELOG.md` section as notes.
+- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`, which builds both on GitHub's Windows runner, attests their build provenance, and runs `pnpm publish-release`. Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
 
 ## CI
 
