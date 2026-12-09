@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { errorText, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AssistantService, AssistantStore } from './assistant.js';
+import { AssistantAsks } from './assistant-asks.js';
+import { AssistantLog } from './assistant-log.js';
 import { requestToken, tokensMatch } from './auth.js';
 import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
@@ -14,7 +16,7 @@ import { readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
-import { APP_PATHS } from './routes/app.js';
+import { APP_PATHS, APP_ROUTES } from './routes/app.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
 import { GIT_PATHS, GIT_ROUTES } from './routes/git.js';
 import { handleBoard, handleHook } from './routes/hooks.js';
@@ -43,6 +45,8 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
         store: new AssistantStore(null),
         folder: path.join(os.tmpdir(), 'FlightDirector', 'assistant'),
       }),
+    asks: given.asks ?? new AssistantAsks(),
+    assistantLog: given.assistantLog ?? new AssistantLog(null),
   };
   wireSignIn(services.registry, services.signIn);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
@@ -121,6 +125,19 @@ function wirePushes(services: Services): void {
   registry.onChange(() => {
     for (const f of registry.list()) if (f.exit) services.permissions.clear(f.id);
   });
+  // What the Assistant asks reaches every window, and goes when its flight has ended or left.
+  let lastAsks = '[]';
+  services.asks.onChange(() => {
+    const asks = services.asks.cards();
+    const json = JSON.stringify(asks);
+    if (json === lastAsks) return;
+    lastAsks = json;
+    registry.announce({ type: 'assistant-asks', asks });
+  });
+  registry.onChange(() => {
+    const assistant = registry.list().find((f) => f.role === 'assistant');
+    if ((!assistant || assistant.exit) && services.asks.cards().length > 0) services.asks.clear();
+  });
   // Board notes reach the user too, not only the members.
   notes.onPost((constellationId, list) =>
     registry.announce({ type: 'board-notes', constellationId, notes: list }),
@@ -132,7 +149,7 @@ function wirePushes(services: Services): void {
  * Routes with an id in their path, tried in order: the first that takes the request answers it.
  * A path that fits two patterns must have the narrower one first.
  */
-const ROUTES: Route[] = [...MISSION_ROUTES, ...GIT_ROUTES, ...FLIGHT_ROUTES];
+const ROUTES: Route[] = [...MISSION_ROUTES, ...GIT_ROUTES, ...FLIGHT_ROUTES, ...APP_ROUTES];
 
 /**
  * The routes with a fixed path, by path and then method. A path here asked with another method is

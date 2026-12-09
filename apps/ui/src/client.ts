@@ -1,4 +1,5 @@
 import {
+  type AssistantAsk,
   type BoardNote,
   type ClientMessage,
   type FlightId,
@@ -40,6 +41,8 @@ export interface ClientEvents {
   /** A new line in a mission's log. */
   onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
   onSignIn?: (state: SignInState) => void;
+  /** What the Assistant is asking the user to allow, whenever that changes. */
+  onAssistantAsks?: (asks: AssistantAsk[]) => void;
   /**
    * An `error` message: the answer to a bad request from this window, or the daemon saying it hit
    * an unexpected error and carried on. Always written to the console as well.
@@ -137,6 +140,7 @@ export class DaemonClient {
       else if (msg.type === 'permissions') events.onPermissions?.(msg.permissions);
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
       else if (msg.type === 'sign-in') events.onSignIn?.(msg.state);
+      else if (msg.type === 'assistant-asks') events.onAssistantAsks?.(msg.asks);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
         events.onError?.(msg.message, msg.stray === true);

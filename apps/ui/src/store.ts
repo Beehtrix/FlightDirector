@@ -1,4 +1,5 @@
 import type {
+  AssistantAsk,
   BoardNote,
   FlightInfo,
   FlightRecord,
@@ -70,6 +71,8 @@ interface BoardState extends CloseState {
   missingTools: ToolName[];
   /** Claude Code's sign-in as the daemon last read it (docs/SPEC.md, Signing in). */
   signIn: SignInState;
+  /** What the Assistant is asking the user to allow (docs/SPEC.md, Assistant). */
+  assistantAsks: AssistantAsk[];
   /** Open the sign-in flight in a tile (a new one, or the one running); the board sets it. */
   openSignIn: () => void;
 }
@@ -102,6 +105,7 @@ export const useBoard = create<BoardState>()(() => ({
   daemonError: null,
   missingTools: [],
   signIn: SIGN_IN_UNKNOWN,
+  assistantAsks: [],
   openSignIn: () => {},
 }));
 

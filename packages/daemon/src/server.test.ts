@@ -15,6 +15,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { AssistantService, AssistantStore } from './assistant.js';
+import { AssistantAsks } from './assistant-asks.js';
+import { AssistantLog } from './assistant-log.js';
 import { ASSISTANT_TOOLS } from './assistant-tools.js';
 import { BOARD_TOOLS } from './board.js';
 import { ErrorLog } from './diagnostics.js';
@@ -129,6 +131,9 @@ function killablePty() {
 let ptys: ReturnType<typeof killablePty>[];
 
 let missions: MissionService;
+/** What the Assistant asks the user, and what it has done (#393). */
+let asks: AssistantAsks;
+let assistantLog: AssistantLog;
 /** What `claude auth status` answers, and how often it was asked (#335). */
 let signInState: SignInState;
 let signInReads: number;
@@ -163,6 +168,8 @@ beforeEach(async () => {
   await writeFile(flightsFile, JSON.stringify([previous]));
   const resume = await ResumeLog.open(flightsFile);
   const settings = new SettingsStore(null);
+  asks = new AssistantAsks();
+  assistantLog = new AssistantLog(null);
   const signIn = new SignInWatch(async () => {
     signInReads++;
     return signInState;
@@ -191,6 +198,8 @@ beforeEach(async () => {
       store: new AssistantStore(null),
       folder: path.join(dataDir, 'assistant'),
     }),
+    asks,
+    assistantLog,
     diagnostics: {
       appVersion: '1.5.3',
       errors: errorLog,
@@ -294,6 +303,54 @@ describe('the Assistant flight (#392)', () => {
     expect((await refused.json()).error).toMatch(/turned off in Settings/);
     expect((await call('PUT', '/settings', {})).status).toBe(200);
     await vi.waitFor(() => expect(assistants()).toHaveLength(1));
+  });
+});
+
+describe('Assistant asks (#393)', () => {
+  it('are answered only by the user, through the app, once', async () => {
+    const flight = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(flight.id) as string;
+    const asked = asks.ask('Close the flight api', 'It finished.');
+    const [card] = await (await call('GET', '/assistant/asks')).json();
+    expect(card).toMatchObject({ what: 'Close the flight api', why: 'It finished.' });
+    const answer = `/assistant/asks/${card.id}`;
+    // The Assistant's own token opens its hooks and its tools, never this.
+    expect((await call('POST', answer, { allow: true }, own)).status).toBe(401);
+    expect((await call('GET', '/assistant/asks', undefined, own)).status).toBe(401);
+    expect(asks.cards()).toHaveLength(1);
+    expect((await call('POST', answer, { allow: 'yes' })).status).toBe(400);
+    expect((await call('POST', answer, { allow: true })).status).toBe(200);
+    expect(await asked).toBe('allow');
+    expect((await call('POST', answer, { allow: false })).status).toBe(404);
+    expect(await (await call('GET', '/assistant/asks')).json()).toEqual([]);
+  });
+
+  it('go when the flight that asked has ended', async () => {
+    const flight = await (await call('POST', '/assistant/start')).json();
+    const asked = asks.ask('Remove a worktree', 'It is merged.');
+    const [card] = asks.cards();
+    ptys.at(-1)?.kill();
+    await vi.waitFor(() => expect(registry.info(flight.id).exit).not.toBeNull());
+    expect(await asked).toBe('gone');
+    expect((await call('POST', `/assistant/asks/${card?.id}`, { allow: true })).status).toBe(404);
+  });
+
+  it('reach a window as it connects and as they change', async () => {
+    await call('POST', '/assistant/start');
+    void asks.ask('Close the flight api', 'It finished.');
+    const socket = await openSocket();
+    socket.send({ type: 'subscribe-flights' });
+    const latest = () =>
+      socket
+        .queued()
+        .filter((m) => m.type === 'assistant-asks')
+        .at(-1);
+    await vi.waitFor(() =>
+      expect(latest()?.asks.map((a) => a.what)).toEqual(['Close the flight api']),
+    );
+    asks.answer(asks.cards()[0]?.id as string, false);
+    await vi.waitFor(() => expect(latest()?.asks).toEqual([]));
+    socket.ws.close();
   });
 });
 
@@ -2167,6 +2224,8 @@ describe('websocket', () => {
     expect(await socket.next()).toEqual({ type: 'permissions', permissions: [] });
     // And Claude Code's sign-in as last read (#335).
     expect(await socket.next()).toEqual({ type: 'sign-in', state: SIGN_IN_UNKNOWN });
+    // And what the Assistant is asking (#393).
+    expect(await socket.next()).toEqual({ type: 'assistant-asks', asks: [] });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -2188,7 +2247,7 @@ describe('websocket', () => {
     };
     expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
     let msg = await socket.next();
-    while (['flights', 'missions', 'permissions', 'sign-in'].includes(msg.type)) {
+    while (['flights', 'missions', 'permissions', 'sign-in', 'assistant-asks'].includes(msg.type)) {
       msg = await socket.next();
     }
     expect(msg).toMatchObject({

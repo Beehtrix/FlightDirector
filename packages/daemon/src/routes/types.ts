@@ -2,6 +2,8 @@
 import type http from 'node:http';
 import type { GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { AssistantService } from '../assistant.js';
+import type { AssistantAsks } from '../assistant-asks.js';
+import type { AssistantLog } from '../assistant-log.js';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource } from '../diagnostics.js';
 import type { FileService } from '../files.js';
@@ -38,6 +40,10 @@ export interface DaemonServices extends MissionBase {
   signInFolder?: string;
   /** The Assistant flight (assistant.ts); one kept in memory, in the temp folder, when omitted. */
   assistant?: AssistantService;
+  /** What the Assistant asks the user to allow (assistant-asks.ts); a fresh desk when omitted. */
+  asks?: AssistantAsks;
+  /** The Assistant log (assistant-log.ts); kept in memory when omitted. */
+  assistantLog?: AssistantLog;
 }
 
 /** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
@@ -49,6 +55,8 @@ export type Services = DaemonServices &
     signIn: SignInWatch;
     signInFolder: string;
     assistant: AssistantService;
+    asks: AssistantAsks;
+    assistantLog: AssistantLog;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };

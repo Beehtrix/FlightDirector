@@ -1,0 +1,87 @@
+// "The Assistant asks" (docs/SPEC.md, Assistant): what the Assistant may not do by itself is put
+// to the user as a card, with what it wants to do and why, and held until they answer. Only the
+// user answers, through the app's own routes: nothing here is reachable from an MCP tool.
+import { randomUUID } from 'node:crypto';
+import { type AssistantAsk, MAX_ASSISTANT_ASKS, PERMISSION_HOLD_MS } from '@fd/shared';
+
+/**
+ * How a card ended: the user allowed or denied it; nobody answered in time; or it was never
+ * shown or went away unanswered (too many waiting already, the Assistant's flight ended, Quit).
+ */
+export type AskOutcome = 'allow' | 'deny' | 'timeout' | 'gone';
+
+/** How long a card waits for the user, as a permission card does. */
+export const ASK_HOLD_MS = PERMISSION_HOLD_MS;
+
+interface Pending {
+  card: AssistantAsk;
+  settle: (outcome: AskOutcome) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+export class AssistantAsks {
+  readonly #pending = new Map<string, Pending>();
+  readonly #listeners = new Set<() => void>();
+  readonly #now: () => number;
+  readonly #holdMs: number;
+
+  constructor(now: () => number = Date.now, holdMs = ASK_HOLD_MS) {
+    this.#now = now;
+    this.#holdMs = holdMs;
+  }
+
+  /** Called whenever the waiting cards change. */
+  onChange(listener: () => void): void {
+    this.#listeners.add(listener);
+  }
+
+  /** The cards waiting on the user, oldest first. */
+  cards(): AssistantAsk[] {
+    return [...this.#pending.values()].map((p) => p.card);
+  }
+
+  /** Put a card to the user and wait for how it ends. Text past the card's size is cut. */
+  ask(what: string, why: string): Promise<AskOutcome> {
+    if (this.#pending.size >= MAX_ASSISTANT_ASKS) return Promise.resolve('gone');
+    const id = randomUUID();
+    const card: AssistantAsk = {
+      id,
+      what: what.slice(0, 300),
+      why: why.slice(0, 1000),
+      askedAt: this.#now(),
+    };
+    return new Promise((settle) => {
+      const timer = setTimeout(() => this.#settle(id, 'timeout'), this.#holdMs);
+      this.#pending.set(id, { card, settle, timer });
+      this.#changed();
+    });
+  }
+
+  /** The user's answer; false when no such card waits (answered already, timed out, gone). */
+  answer(id: string, allow: boolean): boolean {
+    return this.#settle(id, allow ? 'allow' : 'deny');
+  }
+
+  /** The Assistant's flight ended, or Quit: nothing it asked can be acted on any more. */
+  clear(): void {
+    for (const id of [...this.#pending.keys()]) this.#settle(id, 'gone');
+  }
+
+  dispose(): void {
+    this.clear();
+  }
+
+  #settle(id: string, outcome: AskOutcome): boolean {
+    const pending = this.#pending.get(id);
+    if (!pending) return false;
+    this.#pending.delete(id);
+    clearTimeout(pending.timer);
+    pending.settle(outcome);
+    this.#changed();
+    return true;
+  }
+
+  #changed(): void {
+    for (const listener of this.#listeners) listener();
+  }
+}

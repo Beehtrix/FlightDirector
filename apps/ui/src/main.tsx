@@ -197,6 +197,7 @@ function App() {
                 : {},
             ),
           onSignIn: (signIn) => useBoard.setState({ signIn }),
+          onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
           // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
           onError: (message, stray) =>
             useBoard.setState((s) => ({

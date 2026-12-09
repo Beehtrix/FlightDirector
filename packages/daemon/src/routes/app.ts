@@ -1,5 +1,6 @@
 // The app's own state: settings, launches, layouts, the preflight, sign-in, and diagnostics.
 import {
+  AssistantAnswer,
   type Diagnostics,
   LaunchesState,
   LayoutsState,
@@ -8,7 +9,30 @@ import {
 } from '@fd/shared';
 import { FlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
-import type { FixedRoute } from './types.js';
+import { type Call, type FixedRoute, post, type Route } from './types.js';
+
+/**
+ * The user's answer to an "Assistant asks" card (docs/SPEC.md, Assistant). Behind the app's own
+ * token like every route here: no flight's token, the Assistant's included, reaches it.
+ */
+async function handleAssistantAsk(
+  { req, res, services }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const body = await readJson(req, res, AssistantAnswer);
+  if (!body) return;
+  const id = decodeURIComponent(match[1] as string);
+  if (!services.asks.answer(id, body.allow)) {
+    sendJson(res, 404, { error: 'that card is no longer waiting' });
+    return;
+  }
+  sendJson(res, 200, {});
+}
+
+/** Routes with an id in their path, for the app's own state. */
+export const APP_ROUTES: Route[] = [
+  { pattern: /^\/assistant\/asks\/([^/]+)$/, takes: post, handle: handleAssistantAsk },
+];
 
 /** Fixed paths for the app's own state. */
 export const APP_PATHS: Record<string, FixedRoute> = {
@@ -25,6 +49,9 @@ export const APP_PATHS: Record<string, FixedRoute> = {
         .catch((err: unknown) => console.error('daemon: the Assistant did not follow:', err));
       sendJson(res, 200, body);
     },
+  },
+  '/assistant/asks': {
+    GET: ({ res, services }) => sendJson(res, 200, services.asks.cards()),
   },
   '/assistant/start': {
     // Start Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place.

@@ -2,6 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { type DaemonReady, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AssistantService, AssistantStore } from './assistant.js';
+import { AssistantAsks } from './assistant-asks.js';
+import { AssistantLog } from './assistant-log.js';
 import { generateToken } from './auth.js';
 import {
   branchStartWith,
@@ -125,6 +127,8 @@ const assistant = new AssistantService({
   claudeMissing: preflight.missing.includes('claude'),
   canStart: () => daemonUrl !== '',
 });
+// What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
+const asks = new AssistantAsks();
 const worktrees = new WorktreeService(git);
 // The mission objects, built once here so Quit can dispose them (#303).
 const mission = createMissionServices({
@@ -153,6 +157,8 @@ const server = createDaemonServer(token, {
   signIn,
   signInFolder,
   assistant,
+  asks,
+  assistantLog: new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null),
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
     appVersion: process.env.FD_APP_VERSION ?? null,
@@ -188,6 +194,7 @@ wireStop(
   () => {
     conflictWatch.dispose();
     assistant.dispose();
+    asks.dispose();
     permissions.dispose();
     mission.dispose();
     landingWatch.dispose();

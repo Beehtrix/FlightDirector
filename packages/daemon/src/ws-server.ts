@@ -102,6 +102,7 @@ export function attachWebSocket(server: http.Server, token: string, services: Se
             sub.send({ type: 'missions', missions: missionList(services) });
             sub.send({ type: 'permissions', permissions: services.permissions.flightCards() });
             sub.send({ type: 'sign-in', state: services.signIn.state() });
+            sub.send({ type: 'assistant-asks', asks: services.asks.cards() });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
