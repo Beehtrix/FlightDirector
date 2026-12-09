@@ -95,6 +95,15 @@ describe('FlightRegistry', () => {
     expect(registry.list()).toEqual([info]);
   });
 
+  it('gives the last lines of a flight that have text, oldest first', async () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    ptys[0]?.emitData('one\r\n\r\ntwo\r\nthree\r\n\r\n');
+    await vi.waitFor(() => expect(registry.tail(id, 10)).toEqual(['one', 'two', 'three']));
+    expect(registry.tail(id, 2)).toEqual(['two', 'three']);
+    expect(() => registry.tail('nope', 2)).toThrow(FlightError);
+  });
+
   it('refuses claude flags outside the allowlist on every start, including resume', () => {
     const { registry, spawned } = setup();
     const sid = 'deadbeef-0000-4000-8000-000000000001';

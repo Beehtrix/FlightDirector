@@ -14,6 +14,8 @@ import {
 } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
+import { ASSISTANT_TOOLS } from './assistant-tools.js';
+import { BOARD_TOOLS } from './board.js';
 import { ErrorLog } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
@@ -1287,6 +1289,48 @@ describe('hooks API', () => {
     const { result } = await res.json();
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/propose_plan failed: unknown mission/);
+  });
+
+  it('serves the Assistant its own tools, and only the Assistant', async () => {
+    const assistant = registry.create(previous.cwd, { role: 'assistant', name: 'Assistant' });
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+    const member = registry.create(previous.cwd, { constellation, task: 'Add refunds.' });
+    const own = hookTokens.get(assistant.id) as string;
+    const theirs = hookTokens.get(member.id) as string;
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    const status = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'app_status' } };
+    const names = async (res: Response) =>
+      ((await res.json()).result.tools as { name: string }[]).map((t) => t.name);
+
+    const mine = await call('POST', `/mcp/${assistant.id}`, list, own);
+    expect(mine.status).toBe(200);
+    expect(await names(mine)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    const init = { jsonrpc: '2.0', id: 3, method: 'initialize', params: {} };
+    const hello = await (await call('POST', `/mcp/${assistant.id}`, init, own)).json();
+    expect(hello.result.instructions).toMatch(/Assistant of FlightDirector/);
+    const answer = await (await call('POST', `/mcp/${assistant.id}`, status, own)).json();
+    const seen = JSON.parse(answer.result.content[0].text);
+    expect(seen.flights.map((f: { id: string }) => f.id)).toEqual([member.id]);
+    // A board tool is not one of the Assistant's.
+    const board = { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'post_note' } };
+    const refused = await (await call('POST', `/mcp/${assistant.id}`, board, own)).json();
+    expect(refused.result.isError).toBe(true);
+
+    // The daemon's API token and another flight's token open nothing of the Assistant's.
+    expect((await call('POST', `/mcp/${assistant.id}`, list)).status).toBe(401);
+    expect((await call('POST', `/mcp/${assistant.id}`, list, theirs)).status).toBe(401);
+    // A member gets the plain board: no Assistant tool listed, and none answered.
+    expect(await names(await call('POST', `/mcp/${member.id}`, list, theirs))).toEqual(
+      BOARD_TOOLS.map((t) => t.name),
+    );
+    const tried = await (await call('POST', `/mcp/${member.id}`, status, theirs)).json();
+    expect(tried.result).toMatchObject({ isError: true });
+    expect(tried.result.content[0].text).toBe('Unknown tool: app_status');
+
+    // Once it has ended, nothing speaks for it.
+    ptys[0]?.kill();
+    await vi.waitFor(() => expect(registry.info(assistant.id).exit).not.toBeNull());
+    expect((await call('POST', `/mcp/${assistant.id}`, list, own)).status).toBe(409);
   });
 
   it('serves the constellation board only to a member, with its own hook token', async () => {

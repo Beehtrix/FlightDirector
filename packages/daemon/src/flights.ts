@@ -662,6 +662,20 @@ export class FlightRegistry {
     return hits;
   }
 
+  /**
+   * The last `lines` lines of a flight's screen and scrollback that have text, oldest first, for
+   * the Assistant's flight_detail. Throws for an unknown flight.
+   */
+  tail(flightId: string, lines: number): string[] {
+    const buffer = this.#get(flightId).term.buffer.active;
+    const out: string[] = [];
+    for (let i = buffer.length - 1; i >= 0 && out.length < lines; i--) {
+      const text = buffer.getLine(i)?.translateToString(true) ?? '';
+      if (text.trim()) out.push(text);
+    }
+    return out.reverse();
+  }
+
   attach(flightId: string, sub: Subscriber): void {
     const flight = this.#get(flightId);
     sub.send({

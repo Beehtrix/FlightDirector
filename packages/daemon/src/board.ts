@@ -213,11 +213,18 @@ const rpcError = (id: unknown, code: number, message: string) => ({
   error: { code, message },
 });
 
+/** What one MCP endpoint serves: its instructions, its tools, and how a tool call is answered. */
+export interface McpServer {
+  instructions: string;
+  tools: readonly object[];
+  call: (tool: string, args: Json) => Promise<{ text: string; isError?: boolean }>;
+}
+
 /**
- * Answer one JSON-RPC message from a member, or null for a notification (which gets 202 and no
- * body). Batches are refused, as MCP over HTTP no longer allows them.
+ * Answer one JSON-RPC message for an MCP endpoint, or null for a notification (which gets 202 and
+ * no body). Batches are refused, as MCP over HTTP no longer allows them.
  */
-export async function handleMcp(message: unknown, ctx: Context): Promise<Json | null> {
+export async function serveMcp(message: unknown, server: McpServer): Promise<Json | null> {
   if (typeof message !== 'object' || message === null || Array.isArray(message)) {
     return rpcError(null, -32600, 'Invalid request');
   }
@@ -238,28 +245,19 @@ export async function handleMcp(message: unknown, ctx: Context): Promise<Json | 
             : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'flightdirector', version: '1' },
-        instructions:
-          ctx.me.role === 'director'
-            ? 'You are the Flight Director of a FlightDirector mission. Plan with propose_plan, wait for the user to approve it, start members with start_member, follow them with crew_status, and land the merged, tested result with land. When you need a decision from the user, ask with the AskUserQuestion tool, never with a list of questions in text.'
-            : 'You are one of several agents working on this repo at once (a FlightDirector constellation). Use what_is_everyone_doing before editing shared files, and post_note to tell the others about changes that affect them.',
+        instructions: server.instructions,
       });
     }
     case 'ping':
       return result({});
     case 'tools/list':
-      return result({
-        tools: ctx.me.role === 'director' && ctx.director ? [...TOOLS, ...DIRECTOR_TOOLS] : TOOLS,
-      });
+      return result({ tools: server.tools });
     case 'tools/call': {
       const tool = typeof params.name === 'string' ? params.name : '';
       const args = (
         typeof params.arguments === 'object' && params.arguments !== null ? params.arguments : {}
       ) as Json;
-      const out = DIRECTOR_TOOL_NAMES.has(tool)
-        ? ctx.me.role === 'director' && ctx.director
-          ? await ctx.director(tool, args)
-          : { text: "Only the mission's Flight Director can use this tool.", isError: true }
-        : callTool(tool, args, ctx);
+      const out = await server.call(tool, args);
       return result({
         content: [{ type: 'text', text: out.text }],
         ...(out.isError ? { isError: true } : {}),
@@ -268,4 +266,21 @@ export async function handleMcp(message: unknown, ctx: Context): Promise<Json | 
     default:
       return rpcError(id, -32601, `Method not found: ${method}`);
   }
+}
+
+/** Answer one JSON-RPC message from a constellation member (see serveMcp). */
+export function handleMcp(message: unknown, ctx: Context): Promise<Json | null> {
+  const director = ctx.me.role === 'director' ? ctx.director : undefined;
+  return serveMcp(message, {
+    instructions: director
+      ? 'You are the Flight Director of a FlightDirector mission. Plan with propose_plan, wait for the user to approve it, start members with start_member, follow them with crew_status, and land the merged, tested result with land. When you need a decision from the user, ask with the AskUserQuestion tool, never with a list of questions in text.'
+      : 'You are one of several agents working on this repo at once (a FlightDirector constellation). Use what_is_everyone_doing before editing shared files, and post_note to tell the others about changes that affect them.',
+    tools: director ? [...TOOLS, ...DIRECTOR_TOOLS] : TOOLS,
+    call: async (tool, args) =>
+      DIRECTOR_TOOL_NAMES.has(tool)
+        ? director
+          ? director(tool, args)
+          : { text: "Only the mission's Flight Director can use this tool.", isError: true }
+        : callTool(tool, args, ctx),
+  });
 }

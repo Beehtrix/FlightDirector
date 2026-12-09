@@ -1,8 +1,14 @@
 // Hook events and the constellation board (MCP), each sent with a flight's own hook token.
 import type http from 'node:http';
 import { errorText, HookPayload } from '@fd/shared';
+import {
+  ASSISTANT_INSTRUCTIONS,
+  ASSISTANT_TOOLS,
+  type AssistantToolServices,
+  callAssistantTool,
+} from '../assistant-tools.js';
 import { tokensMatch } from '../auth.js';
-import { handleMcp } from '../board.js';
+import { handleMcp, serveMcp } from '../board.js';
 import { callDirectorTool, type DirectorInbox } from '../director.js';
 import type { FlightRegistry } from '../flights.js';
 import {
@@ -14,11 +20,12 @@ import {
   readBodyOrHead,
   sendJson,
 } from '../http-body.js';
+import { missionList } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
-import type { Call } from './types.js';
+import type { Call, Services } from './types.js';
 
 /**
  * A hook's answer for a mission member (docs/SPEC.md, Flight Director, step 3): a PreToolUse edit
@@ -192,6 +199,22 @@ export async function handleHook(
   sendJson(res, 200, missionHookAnswer(services, id, body));
 }
 
+/** What the Assistant's tools read from (assistant-tools.ts), over the daemon's services. */
+function assistantTools(services: Services): AssistantToolServices {
+  return {
+    flights: () => services.registry.list(),
+    tail: (flightId, lines) => services.registry.tail(flightId, lines),
+    missions: () => missionList(services),
+    flightCards: () => services.permissions.flightCards(),
+    settings: () => services.settings.get(),
+    launches: () => services.launches.get(),
+    gitRoot: (cwd) => services.git.root(cwd),
+    gitSummary: (cwd, base) => services.git.summary(cwd, base),
+    issues: services.issues,
+    signIn: () => services.signIn.state(),
+  };
+}
+
 /**
  * The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
  * that flight's own hook token only, so every answer is about that member's constellation.
@@ -208,7 +231,9 @@ export async function handleBoard(
     return;
   }
   const me = registry.list().find((f) => f.id === id);
-  if (!me?.constellation) {
+  // The Assistant has its own tools here; every other flight needs a constellation.
+  const assistant = me?.role === 'assistant';
+  if (!me || (!assistant && !me.constellation)) {
     sendJson(res, 404, { error: 'not a constellation member' });
     return;
   }
@@ -237,6 +262,24 @@ export async function handleBoard(
       id: null,
       error: { code: -32700, message: 'Parse error' },
     });
+    return;
+  }
+  if (assistant || !me.constellation) {
+    const answer = await serveMcp(message, {
+      instructions: ASSISTANT_INSTRUCTIONS,
+      tools: ASSISTANT_TOOLS,
+      // A tool that throws is that call's error, which the Assistant can read and act on.
+      call: async (tool, args) => {
+        try {
+          return await callAssistantTool(assistantTools(services), me, tool, args);
+        } catch (err) {
+          console.error(`daemon: the Assistant's ${tool} failed:`, err);
+          return { text: `${tool} failed: ${errorText(err)}`, isError: true };
+        }
+      },
+    });
+    if (answer === null) res.writeHead(202).end();
+    else sendJson(res, 200, answer);
     return;
   }
   // A member's note is typed to its mission's Director, which does not poll the board.
