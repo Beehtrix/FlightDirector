@@ -2,12 +2,13 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
-## Unreleased
+## 1.10.1 (2026-12-09)
 
 ### Added
 
 - **The Assistant in the list view.** It sits above the table with its status and its whole last reply, a box to ask it something without leaving the list, its quick actions, and what it asks of you. The table's ticks and prompt stay for your own flights (#391).
 - **More the Assistant can do.** It can start an exited flight again, resume a flight from the last run, rename a flight, ask a Director to change its plan, find which flight printed something, and read a mission's log. It can unmute a flight in either level; muting, which hides a flight's alerts from you, needs Full (#391).
+- The Assistant can clone a repository and send a stuck flight's first prompt, each after you allow it on a card, and its tile can be popped out into its own window from its row, the list view, or the palette (#391).
 
 ## 1.10.0 (2026-12-09)
 
