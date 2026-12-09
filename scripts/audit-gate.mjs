@@ -20,7 +20,11 @@ try {
 }
 if (open.length > 0) {
   console.error('pnpm audit found advisories not checked yet:');
-  for (const a of open) console.error(`  ${a.severity} ${a.id} ${a.module}: ${a.title}`);
+  for (const a of open) {
+    console.error(`  ${a.severity} ${a.id} ${a.module}: ${a.title}`);
+    // An accepted id still listed here was found on a path it was not checked on (#367).
+    for (const p of a.paths ?? []) console.error(`    on ${p}`);
+  }
   console.error(
     'Update the dependency, or once it is shown unreachable, accept it in scripts/audit-check.mjs and CONTRIBUTING.md.',
   );
