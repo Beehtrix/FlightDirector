@@ -6,7 +6,8 @@ import {
   type PromptFlightsResponse,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { withoutAssistant } from './assistant';
 import type { DaemonClient } from './client';
 import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
 import { FlightRowActions, MERGED_NOTE } from './FlightRow';
@@ -185,7 +186,9 @@ export function ListView({
   onOpen: (flight: FlightInfo) => void;
   onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
 }) {
-  const flights = useBoard((s) => s.flights);
+  // The Assistant has its own row in the sidebar; this view is for the user's flights.
+  const everyFlight = useBoard((s) => s.flights);
+  const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const hasEditor = useHasEditor();
   const rows = rankFlights(flights, '');
   // The same constellation warnings as the sidebar rows, so a merge here is never blind.

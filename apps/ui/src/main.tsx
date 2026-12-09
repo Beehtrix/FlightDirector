@@ -2,6 +2,7 @@ import '@xterm/xterm/css/xterm.css';
 import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
 import {
+  assistantEnabled,
   errorText,
   type FlightInfo,
   GLOBAL_ACTIONS,
@@ -91,7 +92,13 @@ function App() {
       const applyGlobal = async (s: Settings) => {
         const hotkeys = resolveHotkeys(s);
         const failed = await window.fd.setGlobalHotkeys(
-          Object.fromEntries(GLOBAL_ACTIONS.map((a) => [a, hotkeys[a]])),
+          Object.fromEntries(
+            GLOBAL_ACTIONS.map((a) => [
+              a,
+              // While the Assistant is off its key is not taken from other apps.
+              a === 'assistant' && !assistantEnabled(s) ? '' : hotkeys[a],
+            ]),
+          ),
         );
         const unavailable = Array.isArray(failed)
           ? failed.filter((a): a is HotkeyAction => HotkeyAction.safeParse(a).success)

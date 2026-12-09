@@ -34,6 +34,7 @@ export const HELP_TOPICS = [
   { id: 'statuses', label: 'Status dots' },
   { id: 'starting', label: 'Starting flights' },
   { id: 'missions', label: 'Missions' },
+  { id: 'assistant', label: 'Assistant' },
   { id: 'rows', label: 'Flight actions' },
   { id: 'tiles', label: 'Tiles' },
   { id: 'files-git', label: 'Files and Git' },
@@ -216,6 +217,32 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   with the defaults and the instructions every Director gets.{' '}
                   <strong>Save mission</strong> puts one under <strong>Saved launches</strong>, and{' '}
                   <strong>Mission history</strong> opens past missions read-only.
+                </p>
+              </Topic>
+
+              <Topic id="assistant" title="The Assistant: an agent you can ask">
+                <p>
+                  The <strong>Assistant</strong> is one more Claude Code session, pinned at the top
+                  of the flight list. It starts with the app and keeps its conversation from one run
+                  to the next. Click its row, or press its hotkey from any app, to show its tile,
+                  then ask in plain words: what needs you, what each flight did today, how a mission
+                  is going, which issues a repo has open.
+                </p>
+                <p>
+                  It reads the app through tools FlightDirector gives it (flights and their output,
+                  missions, permission cards, settings, saved launches, a repo's open issues). For
+                  now it cannot act: it starts and stops nothing and answers no permission, so it
+                  tells you where to click instead. It runs in its own folder in the app's data, not
+                  in one of your repos, and Claude Code asks whether to trust that folder the first
+                  time.
+                </p>
+                <p>
+                  A finished reply raises no toast and is not counted in the tray; when the
+                  Assistant itself needs you, it shows red like any flight, and its permission cards
+                  sit under its row. It is left out of Clear finished, Clear exited, the selection
+                  bar, and the list view. If it exits, its row offers{' '}
+                  <strong>Start Assistant</strong>. Turn it off in <strong>Settings</strong>, under{' '}
+                  <strong>Assistant</strong>.
                 </p>
               </Topic>
 

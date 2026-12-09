@@ -52,6 +52,11 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:next-flight', handler);
     return () => ipcRenderer.off('fd:next-flight', handler);
   },
+  onAssistant: (listener: () => void): (() => void) => {
+    const handler = () => listener();
+    ipcRenderer.on('fd:assistant', handler);
+    return () => ipcRenderer.off('fd:assistant', handler);
+  },
   onFlushCloses: (listener: () => Promise<void>): (() => void) => {
     const handler = () => {
       void listener()

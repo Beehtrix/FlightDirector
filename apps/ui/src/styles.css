@@ -4555,3 +4555,102 @@ body,
   display: flex;
   gap: 6px;
 }
+
+/* The Assistant (docs/SPEC.md, Assistant): its row is pinned above the flight list and does not
+   scroll with it; its mark is neutral (red is only for needs you). */
+.assistant-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-2);
+}
+
+.fd-tab .assistant-mark {
+  margin: 0 4px 0 0;
+}
+
+.assistant-row {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.assistant-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+}
+
+.assistant-open,
+.assistant-idle {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 7px 0 7px 14px;
+  border: none;
+  border-left: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.assistant-open {
+  cursor: pointer;
+}
+
+.assistant-open:hover {
+  background: var(--surface-2);
+}
+
+.assistant-open.shown {
+  border-left-color: var(--fd-select);
+}
+
+.assistant-open .row-top,
+.assistant-idle .row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.assistant-row .name {
+  color: var(--text);
+}
+
+.assistant-row .status-text,
+.assistant-row .detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant-action {
+  flex: none;
+  height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.assistant-action:hover {
+  border-color: var(--control-border-hover);
+  color: var(--text);
+}
+
+.board-assistant-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -119,6 +119,8 @@ export interface FlightActions {
   search(query: string): Promise<SearchHit[]>;
   /** The sign-in flight (docs/SPEC.md, Signing in): the one running, or a new one. */
   signIn(): Promise<FlightInfo>;
+  /** Start the Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place. */
+  startAssistant(): Promise<FlightInfo>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -132,6 +134,7 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
+    startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
     // Sent after its time for Undo, which may be as the page goes: keepalive lets it finish then.
     close: async (id) => {
       await request(conn, 'DELETE', path(id), undefined, [], true);

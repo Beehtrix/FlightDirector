@@ -8,6 +8,7 @@ import {
 } from 'dockview-react';
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
+import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import { unseen } from './attention';
 import {
   BoardHiddenContext,
@@ -153,7 +154,8 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
-  const director = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role === 'director');
+  const role = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role);
+  const director = role === 'director';
   const label = useBoard((s) => {
     const flight = s.flights.find((f) => f.id === flightId);
     return flight ? flightLabel(flight) : undefined;
@@ -184,6 +186,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
     >
       {status && <StatusDot status={status} />}
       {director && <DirectorMark title={DIRECTOR_TITLE} />}
+      {role === 'assistant' && <AssistantMark title={ASSISTANT_TITLE} />}
       {unsaved && <span className="unsaved-dot" title="Unsaved changes" />}
       <DockviewDefaultTab {...props} {...(unsaved ? { closeActionOverride: close } : {})} />
     </div>

@@ -8,6 +8,7 @@ import {
   signInLevel,
   timeLeft,
 } from '@fd/shared';
+import { isAssistant } from './assistant';
 import { flightLabel } from './layout';
 
 /**
@@ -21,7 +22,8 @@ export function unseen(flight: FlightInfo): boolean {
 /** What "next flight" visits, most urgent first: blocked, then finished runs, then crashes. */
 const VISIT: readonly ((f: FlightInfo) => boolean)[] = [
   (f) => f.status === 'needs-you',
-  (f) => f.status === 'done',
+  // The Assistant is done after every reply: that is not news to go and look at.
+  (f) => f.status === 'done' && !isAssistant(f),
   (f) => f.status === 'error' && !f.crashSeen,
 ];
 
@@ -56,7 +58,9 @@ export function houstonState(
 ): HoustonState {
   // The sign-in flight is not one of the user's: its end is no news.
   const own = flights.filter((f) => !f.signIn);
-  const active = own.filter((f) => f.exit === null).length;
+  // Nor is the Assistant: it is not counted, and its finished reply raises nothing. When it
+  // needs the user or crashes, it says so like any flight.
+  const active = own.filter((f) => f.exit === null && !isAssistant(f)).length;
   return {
     blocked: own
       .filter((f) => f.status === 'needs-you' && !f.muted)
@@ -65,7 +69,7 @@ export function houstonState(
       .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)
       .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),
     done: own
-      .filter((f) => f.status === 'done' && !f.muted)
+      .filter((f) => f.status === 'done' && !f.muted && !isAssistant(f))
       .map((f) => ({
         id: f.id,
         name: flightLabel(f),

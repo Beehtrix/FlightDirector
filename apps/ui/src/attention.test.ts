@@ -54,6 +54,19 @@ describe('nextFlight', () => {
     expect(nextFlight(noNeeds, 'done-old')?.id).toBe('done-new');
   });
 
+  it('visits the Assistant when it needs the user, never for a finished reply', () => {
+    const replied = { ...flight('helper', 'done', 1), role: 'assistant' as const };
+    expect(nextFlight([replied], null)).toBeNull();
+    expect(nextFlight([replied, flight('done', 'done', 9)], null)?.id).toBe('done');
+    const asking = { ...replied, status: 'needs-you' as const };
+    expect(nextFlight([asking], null)?.id).toBe('helper');
+    const state = houstonState([replied, asking, flight('own', 'done', 2)]);
+    // A reply is no news, and the Assistant is not one of the flights Houston counts.
+    expect(state.done.map((f) => f.id)).toEqual(['own']);
+    expect(state.blocked.map((f) => f.id)).toEqual(['helper']);
+    expect(state.active).toBe(1);
+  });
+
   it('never visits idle, working, or exited flights', () => {
     const quiet = [flight('a', 'idle', 1), flight('b', 'working', 2), flight('c', 'exited', 3)];
     expect(nextFlight(quiet, null)).toBeNull();

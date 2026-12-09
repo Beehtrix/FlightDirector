@@ -1,4 +1,5 @@
 import {
+  assistantEnabled,
   CHANGELOG_URL,
   DEFAULT_MEMBER_CAP,
   DONATE_URL,
@@ -41,6 +42,7 @@ const SETTINGS_SECTIONS = [
   { id: 'hotkeys', label: 'Hotkeys' },
   { id: 'worktrees', label: 'Worktrees' },
   { id: 'missions', label: 'Missions' },
+  { id: 'assistant', label: 'Assistant' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs' },
@@ -390,6 +392,28 @@ export function SettingsDialog({
                 </label>
               </div>
               <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
+            </section>
+
+            <section id="settings-assistant" role="tabpanel" hidden={page !== 'assistant'}>
+              <h3>Assistant</h3>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={assistantEnabled(settings)}
+                  onChange={(e) => {
+                    const { assistant: _old, ...rest } = settings;
+                    void save(e.target.checked ? rest : { ...rest, assistant: { enabled: false } });
+                  }}
+                />
+                Run the Assistant
+              </label>
+              <p className="muted">
+                The Assistant is one more Claude Code session, pinned at the top of the flight list,
+                that you can ask about everything running in FlightDirector: what needs you, what
+                each flight did, how a mission is going. It starts with the app and keeps its
+                conversation. It can read the app but not act in it. It uses no tokens while it
+                waits for you. Turning it off stops it and takes its row away.
+              </p>
             </section>
 
             <section id="settings-claude" role="tabpanel" hidden={page !== 'claude'}>

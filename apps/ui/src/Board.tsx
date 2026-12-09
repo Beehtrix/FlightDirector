@@ -1,4 +1,5 @@
 import {
+  assistantEnabled,
   constellationOverlaps,
   type DiffSpec,
   errorText,
@@ -19,6 +20,8 @@ import {
   themeDark,
 } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AssistantRow } from './AssistantRow';
+import { assistantOf, assistantRowState, withoutAssistant } from './assistant';
 import { BoardNotices } from './BoardNotices';
 import { BulkBar } from './BulkBar';
 import {
@@ -161,7 +164,13 @@ export function Board({
   // Save the layouts with this part changed (#304).
   const patchLayouts = (patch: Partial<LayoutsState>) =>
     saveLayouts({ ...useBoard.getState().layouts, ...patch });
-  const flights = useBoard((s) => s.flights);
+  // The Assistant is not one of the user's flights: it has a pinned row of its own, and the list
+  // and everything that acts on several flights leave it out (docs/SPEC.md, Assistant).
+  const everyFlight = useBoard((s) => s.flights);
+  const assistant = assistantOf(everyFlight);
+  const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
+  const assistantOn = useBoard((s) => assistantEnabled(s.settings));
+  const signedOut = useBoard((s) => s.signIn.known && !s.signIn.loggedIn);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
   const _update = useBoard((s) => s.update);
@@ -172,7 +181,7 @@ export function Board({
   const missions = useBoard((s) => s.missions);
   const permissions = useBoard((s) => s.permissions);
   const expiredPermissions = useBoard((s) => s.expiredPermissions);
-  const inTile = waitingInTile(expiredPermissions, flights);
+  const inTile = waitingInTile(expiredPermissions, everyFlight);
   const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
   // The flight list's sort is remembered; its filters last until they are cleared (#203).
   const flightSort = useBoard((s) => s.layouts.flightSort ?? 'start');
@@ -265,7 +274,7 @@ export function Board({
 
   usePopoutSync();
   useUpdateStatusSync();
-  useHoustonSync(flights);
+  useHoustonSync(everyFlight);
   useUnsavedSync();
   useFlightJumps(api);
 
@@ -324,7 +333,7 @@ export function Board({
   // A preset shows tiles, so it leaves the list view (#253).
   const preset = (p: Preset) => {
     if (!api || !confirmUnsaved('Change the layout')) return;
-    applyPreset(api, p, onBoardOnly(useBoard.getState().flights));
+    applyPreset(api, p, onBoardOnly(withoutAssistant(useBoard.getState().flights)));
     setListView(false);
   };
   // The preset the board is laid out as now, marked in the Layout control; none for a custom one.
@@ -548,6 +557,36 @@ export function Board({
     });
   }, [actions]);
 
+  // The Assistant (docs/SPEC.md, Assistant): its row, its hotkey, and the palette all go to its
+  // tile, starting it first when it has exited or not started yet.
+  const startAssistant = () => {
+    actions.startAssistant().then(
+      (flight) => {
+        setListView(false);
+        revealFlight(latestMission.current.api, flight);
+      },
+      (err: unknown) => setListError(`Could not start the Assistant: ${errorText(err)}`),
+    );
+  };
+  const goToAssistant = () => {
+    const state = useBoard.getState();
+    if (!assistantEnabled(state.settings)) return;
+    const flight = assistantOf(state.flights);
+    if (flight && !flight.exit) {
+      setListView(false);
+      revealFlight(api, flight);
+    } else if (!flight && state.signIn.known && !state.signIn.loggedIn) state.openSignIn();
+    else startAssistant();
+  };
+  const latestAssistant = useRef(goToAssistant);
+  latestAssistant.current = goToAssistant;
+  // Its hotkey is global: Electron main shows the window and tells the page.
+  useEffect(() => window.fd.onAssistant(() => latestAssistant.current()), []);
+  const assistantCards = assistant ? permissions.filter((c) => c.flightId === assistant.id) : [];
+  const flightCards = assistant
+    ? permissions.filter((c) => c.flightId !== assistant.id)
+    : permissions;
+
   // Close with Undo and Stop and close (useCloseWithUndo.ts, #207, #247).
   const { closeAll, undoClose, flushClose, stopAndClose } = useCloseWithUndo({
     api,
@@ -657,6 +696,16 @@ export function Board({
       const run = appActions[id];
       return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
     }),
+    ...(assistantOn
+      ? [
+          {
+            id: 'app:assistant',
+            label: 'Go to the Assistant',
+            hotkey: hotkeys.assistant,
+            run: goToAssistant,
+          },
+        ]
+      : []),
     { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen('notifications') },
     { id: 'app:hotkeys', label: 'Change hotkeys', run: () => setSettingsOpen('hotkeys') },
     ...(finishedFlights.length > 0
@@ -738,7 +787,7 @@ export function Board({
     }
     const known = new Set(useBoard.getState().flights.map((f) => f.id));
     const all = onBoardOnly([
-      ...useBoard.getState().flights,
+      ...withoutAssistant(useBoard.getState().flights),
       ...created.filter((f) => !known.has(f.id)),
     ]);
     if (built.current && !confirmUnsaved('Change the layout'))
@@ -817,8 +866,31 @@ export function Board({
                       onCollapse={() => toggleSidebar(true)}
                       addError={addError}
                     />
+                    <AssistantRow
+                      state={assistantRowState({
+                        enabled: assistantOn,
+                        flight: assistant,
+                        signedOut,
+                      })}
+                      flight={assistant}
+                      cards={assistantCards}
+                      shown={assistant !== null && api?.activePanel?.id === assistant.id}
+                      hotkey={hotkeys.assistant}
+                      onShow={goToAssistant}
+                      onStart={startAssistant}
+                      onStop={() => {
+                        if (!assistant) return;
+                        actions
+                          .stop(assistant.id)
+                          .catch((err: unknown) =>
+                            setListError(`Could not stop the Assistant: ${errorText(err)}`),
+                          );
+                      }}
+                      onSignIn={() => useBoard.getState().openSignIn()}
+                      onAnswer={actions.answerFlightPermission}
+                    />
                     <SidebarPermissions
-                      cards={permissions}
+                      cards={flightCards}
                       inTile={inTile}
                       onAnswer={actions.answerFlightPermission}
                       onShow={missionActions.showFlight}
@@ -989,7 +1061,11 @@ export function Board({
                     />
                   </aside>
                   <div className="main">
-                    <BoardNotices onReconnect={onReconnect} />
+                    <BoardNotices
+                      onReconnect={onReconnect}
+                      onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
+                      onSettings={() => setSettingsOpen('assistant')}
+                    />
                     <ResumeBanner
                       onResumeAll={resumeAll}
                       onResume={resumeOne}
