@@ -4575,16 +4575,47 @@ body,
   margin: 0 4px 0 0;
 }
 
+/* The Assistant's panel: a raised piece of the frame above the flight list, not a row in it. */
 .assistant-row {
   flex: none;
-  border-bottom: 1px solid var(--line);
+  margin: 8px 8px 6px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.assistant-row[data-shown] {
+  border-color: var(--fd-select-quiet);
+}
+
+/* Full: the rim and a strip across the top, in amber. Never red, which is only "needs you". */
+.assistant-row[data-level="full"] {
+  border-color: var(--amber);
+}
+
+.assistant-row[data-level="full"][data-shown] {
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+.assistant-full-strip {
+  padding: 2px 10px 1px;
+  background: var(--amber);
+  color: #0a0b0d;
+  font-family: var(--fd-wordmark);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: default;
 }
 
 .assistant-line {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding-right: 10px;
+  gap: 2px;
+  padding-right: 6px;
 }
 
 .assistant-open,
@@ -4592,10 +4623,10 @@ body,
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  padding: 7px 0 7px 14px;
+  padding: 8px 4px 8px 10px;
   border: none;
-  border-left: 2px solid transparent;
   background: none;
   color: inherit;
   font: inherit;
@@ -4606,35 +4637,59 @@ body,
   cursor: pointer;
 }
 
-.assistant-open:hover {
-  background: var(--surface-2);
-}
-
-.assistant-open.shown {
-  border-left-color: var(--fd-select);
+.assistant-open:hover .name {
+  color: #fff;
 }
 
 .assistant-open .row-top,
 .assistant-idle .row-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
   white-space: nowrap;
+}
+
+.assistant-row .assistant-mark {
+  color: var(--text);
+}
+
+.assistant-row .assistant-mark svg {
+  width: 14px;
+  height: auto;
+}
+
+.assistant-row[data-level="full"] .assistant-mark {
+  color: var(--amber);
 }
 
 .assistant-row .name {
   color: var(--text);
+  font-family: var(--fd-wordmark);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
-.assistant-row .status-text,
 .assistant-row .detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
   color: var(--text-3);
   font-size: 11px;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.assistant-row .detail-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assistant-row .detail .status-dot {
+  margin-right: 0;
 }
 
 .assistant-action {
@@ -4652,6 +4707,26 @@ body,
 
 .assistant-action:hover {
   border-color: var(--control-border-hover);
+  color: var(--text);
+}
+
+.assistant-action:not(.icon) {
+  margin-right: 4px;
+}
+
+.assistant-action.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  padding: 0;
+  border-color: transparent;
+  color: var(--text-3);
+}
+
+.assistant-action.icon:hover {
+  border-color: transparent;
+  background: rgb(255 255 255 / 8%);
   color: var(--text);
 }
 

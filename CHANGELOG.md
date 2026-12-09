@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Changed
+
+- **The Assistant's row is a panel of its own** above the flight list, so it no longer looks like one more flight: its name is set like the wordmark, its status sits under it, and Pop out and Stop are icon buttons. While its level is Full, the panel has an amber rim and a strip across the top that says so. This also fixes the Full mark sitting under the Pop out button in a narrow list.
+
 ## 1.10.2 (2026-12-09)
 
 ### Fixed

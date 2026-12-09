@@ -19,7 +19,7 @@ describe('protected controls', () => {
   it.each([
     [
       'AssistantRow.tsx',
-      /<section className="assistant-row"/,
+      /<section\s+className="assistant-row"/,
       "the Assistant's row, cards, and asks",
     ],
     ['panels.tsx', /<div className="assistant-tile"/, "the Assistant's tile and its terminal"],

@@ -184,15 +184,24 @@ describe('AssistantRow', () => {
     expect(find(row())).toBeUndefined();
   });
 
-  it('says on its row when its level is Full', () => {
-    expect(show('running').host.querySelector('.assistant-full-mark')).toBeNull();
+  it('says across its panel when its level is Full, running or not', () => {
+    const limited = show('running').host;
+    expect(limited.querySelector('.assistant-full-strip')).toBeNull();
+    expect(limited.querySelector('.assistant-row')?.getAttribute('data-level')).toBe('limited');
     for (const state of ['running', 'stopped'] as const) {
       const flightAt = state === 'stopped' ? flight({ exit: { exitCode: 0 } }) : flight();
-      const mark = show(state, { full: true, flight: flightAt }).host.querySelector(
-        '.assistant-full-mark',
-      );
-      expect(mark?.textContent).toBe('Full');
+      const { host } = show(state, { full: true, flight: flightAt });
+      expect(host.querySelector('.assistant-full-strip')?.textContent).toBe('Full · acts as you');
+      expect(host.querySelector('.assistant-row')?.getAttribute('data-level')).toBe('full');
     }
+  });
+
+  it('keeps its name and its buttons on one line, and its status under them', () => {
+    const { host } = show('running', { full: true });
+    const top = host.querySelector('.assistant-open .row-top') as HTMLElement;
+    expect(top.textContent).toBe('AssistantAssistant');
+    expect(host.querySelector('.assistant-open .detail .status-dot')).not.toBeNull();
+    expect(host.querySelector('.assistant-open .detail')?.textContent).toContain('idle');
   });
 
   it('keeps its own permission cards under its row', () => {

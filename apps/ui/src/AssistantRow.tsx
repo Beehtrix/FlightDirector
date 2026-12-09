@@ -13,21 +13,52 @@ import { rowDetail, rowStatus } from './rowText';
 import { StatusDot } from './StatusDot';
 import { useNow } from './time';
 
-/** Shown on its row while its level is Full, in the board's amber: a caution, not "needs you". */
-function FullMark() {
+/**
+ * Across the top of its panel while its level is Full, in the board's amber: a caution, not
+ * "needs you". The panel's rim turns amber with it.
+ */
+function FullStrip() {
   return (
-    <span
-      className="assistant-full-mark"
+    <div
+      className="assistant-full-strip"
       title="Full: the Assistant acts as you, without asking. Turn it off in Settings, Assistant."
     >
-      Full
-    </span>
+      Full · acts as you
+    </div>
+  );
+}
+
+function PopOutIcon() {
+  return (
+    <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+      <path
+        d="M5 2.5H2.5v7h7V7"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7 2h3v3M10 2 6 6"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="7" height="7" rx="1.2" fill="currentColor" />
+    </svg>
   );
 }
 
 /**
- * The Assistant's row, pinned above the flight list (docs/SPEC.md, Assistant). While it runs,
- * the row shows its tile on a click and offers Stop; once it has exited, or before it has
+ * The Assistant's panel, pinned above the flight list (docs/SPEC.md, Assistant): a raised piece
+ * of the app's frame, not a flight's row. While it runs, it shows its tile on a click and offers
+ * Stop; once it has exited, or before it has
  * started, it offers Start Assistant; and when it has not started because Claude Code is signed
  * out, the sign-in. Its own permission cards sit under it. Nothing while the Assistant is off.
  */
@@ -73,7 +104,14 @@ export function AssistantRow({
   const running = state === 'running' && flight !== null;
   const detail = running ? rowDetail(flight) : null;
   return (
-    <section className="assistant-row" aria-label={ASSISTANT_NAME} data-assistant-protected>
+    <section
+      className="assistant-row"
+      aria-label={ASSISTANT_NAME}
+      data-level={full ? 'full' : 'limited'}
+      data-shown={running && shown ? '' : undefined}
+      data-assistant-protected
+    >
+      {full && <FullStrip />}
       <div className="assistant-line">
         {running ? (
           <button
@@ -84,17 +122,18 @@ export function AssistantRow({
             onClick={onShow}
           >
             <span className="row-top">
-              <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
-              {full && <FullMark />}
             </span>
-            {/* Under its name: beside the buttons the row has no room for it. */}
+            {/* Under its name, with its dot: the top line is the name's and the buttons'. */}
             <span className="detail">
-              <span className="status-text">
-                {asks.length > 0 ? 'asks you' : rowStatus(flight, now)}
+              <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
+              <span className="detail-text">
+                <span className="status-text">
+                  {asks.length > 0 ? 'asks you' : rowStatus(flight, now)}
+                </span>
+                {detail && ` · ${detail}`}
               </span>
-              {detail && ` · ${detail}`}
             </span>
           </button>
         ) : (
@@ -102,37 +141,40 @@ export function AssistantRow({
             <span className="row-top">
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
-              {full && <FullMark />}
             </span>
-            {/* Under its name: the row is too narrow for both beside the button. */}
+            {/* Under its name: the panel is too narrow for both beside the button. */}
             <span className="detail">
-              {state === 'signedOut'
-                ? 'Sign in to Claude Code to start it'
-                : state === 'stopped'
-                  ? 'Stopped'
-                  : 'Not started'}
+              <span className="detail-text">
+                {state === 'signedOut'
+                  ? 'Sign in to Claude Code to start it'
+                  : state === 'stopped'
+                    ? 'Stopped'
+                    : 'Not started'}
+              </span>
             </span>
           </span>
         )}
         {running && onPopOut && (
           <button
             type="button"
-            className="assistant-action"
+            className="assistant-action icon"
             aria-label="Pop out the Assistant"
             title="Open the Assistant in its own window"
             onClick={onPopOut}
           >
-            Pop out
+            <PopOutIcon />
+            <span className="sr-only">Pop out</span>
           </button>
         )}
         {running ? (
           <button
             type="button"
-            className="assistant-action"
+            className="assistant-action icon"
             title="Stop the Assistant. Start Assistant brings it back with its conversation."
             onClick={onStop}
           >
-            Stop
+            <StopIcon />
+            <span className="sr-only">Stop</span>
           </button>
         ) : state === 'signedOut' ? (
           <button
