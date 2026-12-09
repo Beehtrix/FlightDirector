@@ -67,7 +67,7 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
 - Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
-- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`, which builds both on GitHub's Windows runner, attests their build provenance, and runs `pnpm publish-release`. Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
+- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`: a `build` job with a read-only token builds both on GitHub's Windows runner, then an `attest-and-publish` job that installs nothing attests their build provenance and runs `pnpm publish-release` (as `node scripts/publish-release.mjs`). Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
 
 ## CI
 
