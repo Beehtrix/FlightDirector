@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **The Assistant.** One more Claude Code session, pinned at the top of the flight list and on by default, that you can ask about everything running in FlightDirector: what needs you, what each flight did, how a mission is going, which issues a repo has open. It starts with the app, keeps its conversation from one run to the next, and uses no tokens while it waits. `Ctrl+Alt+F11` goes to it from any app. In this first stage it reads the app through its own tools and cannot act in it. A finished reply raises no toast, and it is left out of Clear finished, Clear exited, the selection bar, and the list view. Turn it off in Settings, Assistant (#392, part of #391).
+
 ### Changed
 
 - **Releases are built with a read-only token.** The Release workflow builds and tests the installer in a job that cannot write to the repository, then attests and publishes it in a second job that installs nothing (#366, thanks to @Slayerp1).

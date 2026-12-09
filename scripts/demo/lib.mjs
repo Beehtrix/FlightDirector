@@ -78,9 +78,10 @@ function writeAll(dir, files) {
 /**
  * Makes a fresh temp folder with the demo repos (`repos`, each with two commits on main) and an
  * app data folder (`data`) holding Recent and one saved launch. The folder is under the OS temp
- * folder, or under FD_DEMO_TMP when set (a short path reads better in a recording).
+ * folder, or under FD_DEMO_TMP when set (a short path reads better in a recording). The
+ * Assistant is turned off in its settings unless `assistant` is set.
  */
-export function createDemo({ launches = morning } = {}) {
+export function createDemo({ launches = morning, assistant = false } = {}) {
   const root = mkdtempSync(path.join(process.env.FD_DEMO_TMP ?? os.tmpdir(), 'fd-demo-'));
   const repos = path.join(root, 'repos');
   const data = path.join(root, 'data');
@@ -102,6 +103,9 @@ export function createDemo({ launches = morning } = {}) {
     writeFileSync(path.join(data, file), `${JSON.stringify(value, null, 2)}\n`);
   json('recent.json', [repo('storefront-web'), repo('orders-api')]);
   json('launches.json', { launches: launches(repo) });
+  // The Assistant would start with the app (docs/SPEC.md, Assistant). The tour, the screenshots,
+  // the smoke test, and the load test are about the user's flights, so it is off unless asked for.
+  if (!assistant) json('settings.json', { assistant: { enabled: false } });
   return { root, repos, data };
 }
 

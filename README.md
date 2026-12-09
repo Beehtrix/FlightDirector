@@ -44,6 +44,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 - **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch.
 - **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs, commits, and pull request checks.
 - **Close the window, keep the work.** Flights keep running in the tray. Quit stops them cleanly and offers to resume each one next time.
+- **Ask the Assistant.** One more Claude Code session, pinned at the top of the flight list and on by default, that you can ask about everything running: what needs you, what each flight did, how a mission is going. `Ctrl+Alt+F11` goes to it from any app. For now it reads the app and cannot act in it. Turn it off in Settings.
 - **Sign in without a terminal.** A quiet line at the foot of the flight list says how long Claude Code's sign-in is good for, turns amber the day before it ends, and opens Claude Code's own sign-in in a tile when clicked. The app never sees a token.
 
 <details>
@@ -194,6 +195,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. Type `>` first for a command: an app action (with its hotkey) or a flight's own, such as "Stop: api". Type `?` first to search every flight's terminal text: pick a line to open that flight with Find on it. |
 | `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
+| `Ctrl+Alt+F11` (from any app) | Go to the Assistant: show its tile, starting it first if it has stopped. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
 | `Ctrl+Alt+S` | Collapse the flight list to a narrow rail of status dots (flights that need you first; click a dot to go to that flight), or show it again. Drag the list's right edge to resize it. |
 | `Ctrl+Alt+J` | Move focus to the flight list. There, Up and Down move between flights (Home and End to the ends), Enter shows the flight, Left and Right collapse and expand a mission or the Ended group, `F2` renames, `Delete` closes a flight that has ended, and the Menu key opens the flight's menu. Space selects the flight, to act on several together. Tab passes the whole list in one step. |
@@ -304,14 +306,15 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | --- | --- |
 | `layouts.json` | The last board, saved layouts, the side panel's width and view, and the flight list's width, sort, dragged order, and whether it is collapsed. |
 | `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
-| `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, your goal templates (and the built-in ones you hid), your instructions for every Director, and, if you chose one, the folder for launch worktrees. |
+| `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, your goal templates (and the built-in ones you hid), your instructions for every Director, whether the Assistant runs, and, if you chose one, the folder for launch worktrees. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `recent.json` | The last 10 folders flights were started in, newest first, for **Recent** in the sidebar. |
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
 | `missions.json` | Each mission: its goal, base branch, options, plan, approval, and who owns which file. The newest 100 ended missions are kept. |
 | `missions\` | One log per mission (`<mission id>.jsonl`): every step from start to landing and cleanup. Kept after the mission ends. |
+| `assistant.json`, `assistant\` | The Assistant's last Claude session, so it keeps its conversation, and the folder it runs in. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
-| `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights one MCP config naming the board. Neither holds a token. Removed when the flight exits. |
+| `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights and the Assistant one MCP config naming the daemon's MCP server. Neither holds a token. Removed when the flight exits. |
 | `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
 
 A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten, and what is still valid in it (settings, launches, layouts, resume offers) is kept. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
