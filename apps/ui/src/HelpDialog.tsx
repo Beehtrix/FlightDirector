@@ -274,8 +274,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 <p>
                   A finished reply raises no toast and is not counted in the tray; when the
                   Assistant itself needs you, it shows red like any flight, and its permission cards
-                  sit under its row. It is left out of Clear finished, Clear exited, the selection
-                  bar, and the list view. If it exits, its row offers{' '}
+                  sit under its row. In the list view it is above the table, with its last reply and
+                  a box to ask it something there. It is left out of Clear finished, Clear exited,
+                  the selection bar, and the list view's ticks. If it exits, its row offers{' '}
                   <strong>Start Assistant</strong>. Turn it off in <strong>Settings</strong>, under{' '}
                   <strong>Assistant</strong>.
                 </p>

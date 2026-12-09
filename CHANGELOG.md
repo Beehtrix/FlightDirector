@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **The Assistant in the list view.** It sits above the table with its status and its whole last reply, a box to ask it something without leaving the list, its quick actions, and what it asks of you. The table's ticks and prompt stay for your own flights (#391).
+
 ## 1.10.0 (2026-12-09)
 
 The Assistant: an agent built into FlightDirector that you talk to, and that runs the app for you within limits you can see.

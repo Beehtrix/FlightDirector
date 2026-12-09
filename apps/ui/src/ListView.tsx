@@ -7,6 +7,7 @@ import {
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useEffect, useMemo, useState } from 'react';
+import { type AssistantInList, AssistantListPanel } from './AssistantListPanel';
 import { withoutAssistant } from './assistant';
 import type { DaemonClient } from './client';
 import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
@@ -180,13 +181,17 @@ export function ListView({
   client,
   onOpen,
   onPrompt,
+  assistant,
 }: {
   api: DockviewApi | null;
   client: DaemonClient;
   onOpen: (flight: FlightInfo) => void;
   onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
+  /** The Assistant, shown above the table with a box to ask it something. */
+  assistant: AssistantInList;
 }) {
-  // The Assistant has its own row in the sidebar; this view is for the user's flights.
+  // The Assistant is above the table (AssistantListPanel); the table, its ticks, and its prompt
+  // are for the user's flights.
   const everyFlight = useBoard((s) => s.flights);
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const hasEditor = useHasEditor();
@@ -203,10 +208,13 @@ export function ListView({
 
   if (rows.length === 0) {
     return (
-      <p className="empty">
-        No flights yet. Click + Flight to start one in a folder, Launch for several, or Mission to
-        have a Flight Director plan and run a crew.
-      </p>
+      <div className="list-view">
+        <AssistantListPanel assistant={assistant} />
+        <p className="empty">
+          No flights yet. Click + Flight to start one in a folder, Launch for several, or Mission to
+          have a Flight Director plan and run a crew.
+        </p>
+      </div>
     );
   }
   // Ticks on flights that have since exited or closed are dropped.
@@ -222,6 +230,7 @@ export function ListView({
 
   return (
     <div className="list-view">
+      <AssistantListPanel assistant={assistant} />
       <PromptBox flightIds={selected} which="ticked" onPrompt={onPrompt} />
       <table>
         <thead>

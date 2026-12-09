@@ -617,6 +617,14 @@ export function Board({
   useEffect(() => window.fd.onAssistant(() => latestAssistant.current()), []);
   // A quick action (docs/SPEC.md, Assistant): its prompt is typed to the Assistant, and sent
   // unless it ends with "..." for the user to finish.
+  /** A quick action's prompt, with the flight the user was last in for {flight} and {repo}. */
+  const fillQuick = (action: QuickAction) => {
+    const last = useBoard.getState().flights.find((f) => f.id === lastFlight.current && !f.exit);
+    return fillQuickAction(action.prompt, {
+      flight: last ? flightLabel(last) : undefined,
+      repo: last ? (last.worktree?.repo ?? last.cwd) : undefined,
+    });
+  };
   const runQuickAction = (action: QuickAction) => {
     const state = useBoard.getState();
     const helper = assistantOf(state.flights);
@@ -624,11 +632,7 @@ export function Board({
       setListError('Start the Assistant first: its row is at the top of the flight list.');
       return;
     }
-    const last = state.flights.find((f) => f.id === lastFlight.current && !f.exit);
-    const filled = fillQuickAction(action.prompt, {
-      flight: last ? flightLabel(last) : undefined,
-      repo: last ? (last.worktree?.repo ?? last.cwd) : undefined,
-    });
+    const filled = fillQuick(action);
     if (!filled) {
       setListError(`"${action.name}" works from a flight: click one of your flights first.`);
       return;
@@ -649,6 +653,13 @@ export function Board({
       },
       (err: unknown) => setListError(`Could not reach the Assistant: ${errorText(err)}`),
     );
+  };
+  const assistantState = assistantRowState({ enabled: assistantOn, flight: assistant, signedOut });
+  const stopAssistant = () => {
+    if (!assistant) return;
+    actions
+      .stop(assistant.id)
+      .catch((err: unknown) => setListError(`Could not stop the Assistant: ${errorText(err)}`));
   };
   const latestQuick = useRef(runQuickAction);
   latestQuick.current = runQuickAction;
@@ -965,11 +976,7 @@ export function Board({
                       addError={addError}
                     />
                     <AssistantRow
-                      state={assistantRowState({
-                        enabled: assistantOn,
-                        flight: assistant,
-                        signedOut,
-                      })}
+                      state={assistantState}
                       flight={assistant}
                       cards={assistantCards}
                       asks={assistantAsks}
@@ -979,14 +986,7 @@ export function Board({
                       hotkey={hotkeys.assistant}
                       onShow={goToAssistant}
                       onStart={startAssistant}
-                      onStop={() => {
-                        if (!assistant) return;
-                        actions
-                          .stop(assistant.id)
-                          .catch((err: unknown) =>
-                            setListError(`Could not stop the Assistant: ${errorText(err)}`),
-                          );
-                      }}
+                      onStop={stopAssistant}
                       onSignIn={() => useBoard.getState().openSignIn()}
                       onAnswer={actions.answerFlightPermission}
                     />
@@ -1179,6 +1179,25 @@ export function Board({
                         api={api}
                         client={client}
                         onPrompt={actions.prompt}
+                        assistant={{
+                          state: assistantState,
+                          flight: assistant,
+                          asks: assistantAsks,
+                          cards: assistantCards,
+                          full: assistantFull,
+                          onShow: goToAssistant,
+                          onStart: startAssistant,
+                          onStop: stopAssistant,
+                          onSignIn: () => useBoard.getState().openSignIn(),
+                          onAsk: async (text) => {
+                            const helper = assistantOf(useBoard.getState().flights);
+                            if (!helper || helper.exit) return false;
+                            return (await actions.prompt([helper.id], text)).sent.length > 0;
+                          },
+                          fill: fillQuick,
+                          onAnswerAsk: actions.answerAssistantAsk,
+                          onAnswerCard: actions.answerFlightPermission,
+                        }}
                         onOpen={(flight) => {
                           setListView(false);
                           revealFlight(api, flight);

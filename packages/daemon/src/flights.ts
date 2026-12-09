@@ -13,6 +13,7 @@ import {
   type FlightStatus,
   type FlightWorktree,
   type HookPayload,
+  MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
   type SearchHit,
   type ServerMessage,
@@ -491,6 +492,20 @@ export class FlightRegistry {
         : event === 'UserPromptSubmit'
           ? undefined
           : flight.info.summary;
+    // The Assistant's reply is kept whole (to a cap): the list view shows its answer in place.
+    if (flight.info.role === 'assistant') {
+      const reply =
+        event === 'Stop' || event === 'StopFailure'
+          ? (payload.last_assistant_message ?? '').trim().slice(0, MAX_ASSISTANT_REPLY) || undefined
+          : event === 'UserPromptSubmit'
+            ? undefined
+            : flight.info.reply;
+      if (reply !== flight.info.reply) {
+        if (reply === undefined) delete flight.info.reply;
+        else flight.info.reply = reply;
+        changed = true;
+      }
+    }
     // A turn that ended on an API error says why, until the next prompt or a turn that finishes.
     const turnError =
       event === 'StopFailure'

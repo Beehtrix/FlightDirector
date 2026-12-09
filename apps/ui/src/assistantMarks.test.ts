@@ -27,6 +27,11 @@ describe('protected controls', () => {
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
     [
+      'AssistantListPanel.tsx',
+      /<section className="assistant-list"/,
+      'the Assistant in the list view',
+    ],
+    [
       'Sidebar.tsx',
       /<button\s+type="button"\s+className="rail-flight rail-assistant"/,
       "the Assistant's dot on the rail",

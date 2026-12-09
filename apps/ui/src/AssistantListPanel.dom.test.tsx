@@ -1,0 +1,158 @@
+// @vitest-environment jsdom
+import type { FlightInfo } from '@fd/shared';
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { type AssistantInList, AssistantListPanel } from './AssistantListPanel';
+import { click, render } from './testDom';
+
+const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
+  id: 'helper',
+  cwd: 'C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector\\assistant',
+  args: [],
+  pid: 1,
+  exit: null,
+  status: 'idle',
+  statusSince: 0,
+  sessionId: null,
+  hasConversation: false,
+  muted: false,
+  notice: null,
+  name: 'Assistant',
+  color: '#9aa3ad',
+  worktree: null,
+  stopped: false,
+  crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
+  role: 'assistant',
+  summary: 'Two flights need you.',
+  ...over,
+});
+
+function show(over: Partial<AssistantInList> = {}) {
+  const assistant: AssistantInList = {
+    state: 'running',
+    flight: flight(),
+    asks: [],
+    cards: [],
+    full: false,
+    onShow: vi.fn(),
+    onStart: vi.fn(),
+    onStop: vi.fn(),
+    onSignIn: vi.fn(),
+    onAsk: vi.fn(async () => true),
+    fill: vi.fn((action) => ({ text: action.prompt, send: !action.prompt.endsWith('...') })),
+    onAnswerAsk: vi.fn(async () => {}),
+    onAnswerCard: vi.fn(async () => {}),
+    ...over,
+  };
+  const view = render(<AssistantListPanel assistant={assistant} />);
+  const button = (text: string) =>
+    [...view.host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  const input = () => view.host.querySelector('.assistant-ask input') as HTMLInputElement;
+  /** Type into the box as React sees it. */
+  const type = (text: string) =>
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      set?.call(input(), text);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  return { ...view, assistant, button, input, type };
+}
+
+describe('the Assistant in the list view', () => {
+  it('shows nothing while the Assistant is off', () => {
+    expect(show({ state: 'off' }).host.querySelector('.assistant-list')).toBeNull();
+  });
+
+  it('says what it is doing and the start of its last reply, and opens its tile', () => {
+    const { host, assistant, button } = show();
+    const panel = host.querySelector('.assistant-list') as HTMLElement;
+    expect(panel.textContent).toContain('Assistant');
+    expect(panel.textContent).toContain('idle');
+    expect(panel.textContent).toContain('Two flights need you.');
+    // Its whole reply when the daemon kept one, not only its first line.
+    const whole = show({ flight: flight({ reply: 'Two flights need you.\n- api\n- web' }) });
+    expect(whole.host.querySelector('.assistant-reply')?.textContent).toBe(
+      'Two flights need you.\n- api\n- web',
+    );
+    click(button('Open') as HTMLElement);
+    expect(assistant.onShow).toHaveBeenCalledTimes(1);
+    click(button('Stop') as HTMLElement);
+    expect(assistant.onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks it something from the list, and clears the box once it was taken', async () => {
+    const { assistant, button, input, type } = show();
+    expect((button('Ask') as HTMLButtonElement).disabled).toBe(true);
+    type('  What needs me?  ');
+    await act(async () => {
+      (button('Ask') as HTMLElement).click();
+    });
+    expect(assistant.onAsk).toHaveBeenCalledExactlyOnceWith('What needs me?');
+    expect(input().value).toBe('');
+  });
+
+  it('keeps what was typed and says so when the Assistant is busy', async () => {
+    const { host, button, input, type } = show({ onAsk: vi.fn(async () => false) });
+    type('Summarize today');
+    await act(async () => {
+      (button('Ask') as HTMLElement).click();
+    });
+    expect(input().value).toBe('Summarize today');
+    expect(host.querySelector('.error')?.textContent).toMatch(/busy/);
+  });
+
+  it('sends a quick action at once, and puts one that ends with ... in the box to finish', async () => {
+    const { assistant, button, input } = show();
+    await act(async () => {
+      (button('What needs me?') as HTMLElement).click();
+    });
+    expect(assistant.onAsk).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(assistant.onAsk).mock.calls[0]?.[0]).toMatch(/^What needs me right now\?/);
+    await act(async () => {
+      (button('Plan a mission for...') as HTMLElement).click();
+    });
+    expect(assistant.onAsk).toHaveBeenCalledTimes(1);
+    expect(input().value).toMatch(/^Start a mission in /);
+  });
+
+  it('says when a quick action needs a flight to work from', async () => {
+    const { host, assistant, button } = show({ fill: vi.fn(() => null) });
+    await act(async () => {
+      (button('Plan a mission for...') as HTMLElement).click();
+    });
+    expect(assistant.onAsk).not.toHaveBeenCalled();
+    expect(host.querySelector('.error')?.textContent).toMatch(/works from a flight/);
+  });
+
+  it('offers Start Assistant or the sign-in when it is not running, and no box to ask in', () => {
+    const stopped = show({ state: 'stopped', flight: flight({ exit: { exitCode: 0 } }) });
+    click(stopped.button('Start Assistant') as HTMLElement);
+    expect(stopped.assistant.onStart).toHaveBeenCalledTimes(1);
+    expect(stopped.host.querySelector('.assistant-ask')).toBeNull();
+    const out = show({ state: 'signedOut', flight: null });
+    click(out.button('Sign in') as HTMLElement);
+    expect(out.assistant.onSignIn).toHaveBeenCalledTimes(1);
+    expect(out.host.textContent).toContain('Sign in to Claude Code to start it');
+  });
+
+  it('shows what it asks, as needing you, and its level when Full', () => {
+    const ask = { id: 'a1', what: 'Close the flight api', why: 'It finished.', askedAt: 0 };
+    const { host, assistant, button } = show({ asks: [ask], full: true });
+    expect(host.querySelector('.list-name .status-dot')?.className).toContain('needs-you');
+    expect(host.querySelector('.assistant-full-mark')?.textContent).toBe('Full');
+    expect(host.textContent).toContain('asks you');
+    click(button('Allow') as HTMLElement);
+    expect(assistant.onAnswerAsk).toHaveBeenCalledWith('a1', true);
+  });
+
+  it("is all the user's alone: window control refuses every control in it", () => {
+    const { host } = show();
+    const controls = [...host.querySelectorAll('button, input')];
+    expect(controls.length).toBeGreaterThan(5);
+    for (const el of controls) {
+      expect(el.closest('[data-assistant-protected]')).not.toBeNull();
+    }
+  });
+});

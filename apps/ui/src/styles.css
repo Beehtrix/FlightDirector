@@ -4772,3 +4772,84 @@ body,
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
 }
+
+/* The Assistant at the top of the list view: above the table, with a box to ask it something. */
+.assistant-list {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.assistant-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.assistant-list-head .list-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.assistant-list-status {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.assistant-list-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.assistant-list .notice {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Its reply, whole, as it wrote it; a long one scrolls in place. */
+.assistant-reply {
+  max-height: 14em;
+  margin: 8px 0 0;
+  overflow: auto;
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.assistant-reply.working {
+  color: var(--text-3);
+}
+
+.assistant-reply.turn-error {
+  color: var(--amber);
+}
+
+.assistant-ask {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.assistant-ask input {
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-list .quick-actions {
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.assistant-list .assistant-asks {
+  padding: 8px 0 0;
+}

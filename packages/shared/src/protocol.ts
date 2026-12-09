@@ -220,6 +220,9 @@ export const MemberTask = z.string().trim().min(1).max(4000);
 export const FlightRole = z.enum(['director', 'assistant']);
 export type FlightRole = z.infer<typeof FlightRole>;
 
+/** How much of the Assistant's last reply its flight carries. */
+export const MAX_ASSISTANT_REPLY = 8000;
+
 /** The Assistant flight's name, on its row and its tile. */
 export const ASSISTANT_NAME = 'Assistant';
 
@@ -634,6 +637,11 @@ export const FlightInfo = z.object({
   sessionStartMissing: z.boolean().optional(),
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
+  /**
+   * For the Assistant only: its whole last reply (up to MAX_ASSISTANT_REPLY characters), so the
+   * list view can show an answer without its tile. Gone once a new prompt is sent.
+   */
+  reply: z.string().max(MAX_ASSISTANT_REPLY).optional(),
   /**
    * Why the last turn ended on an API error (a usage limit, billing, an outage) instead of
    * finishing; gone once a new prompt is sent or a turn finishes (#300).

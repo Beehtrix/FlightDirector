@@ -95,6 +95,23 @@ describe('FlightRegistry', () => {
     expect(registry.list()).toEqual([info]);
   });
 
+  it("keeps the Assistant's whole last reply, and only the Assistant's", () => {
+    const { registry } = setup();
+    const helper = registry.create(CWD, { role: 'assistant', name: 'Assistant' });
+    const other = registry.create(CWD);
+    const message = `Two flights need you.\n\n- api waits on a permission.\n- web finished.\n${'x'.repeat(9000)}`;
+    for (const { id } of [helper, other]) {
+      registry.hook(id, { hook_event_name: 'Stop', last_assistant_message: message });
+    }
+    expect(registry.info(helper.id).summary).toBe('Two flights need you.');
+    expect(registry.info(helper.id).reply).toHaveLength(8000);
+    expect(registry.info(helper.id).reply?.startsWith('Two flights need you.\n\n- api')).toBe(true);
+    expect(registry.info(other.id).reply).toBeUndefined();
+    // A new prompt clears it, as it clears the summary.
+    registry.hook(helper.id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(helper.id).reply).toBeUndefined();
+  });
+
   it('gives the last lines of a flight that have text, oldest first', async () => {
     const { registry, ptys } = setup();
     const { id } = registry.create(CWD);

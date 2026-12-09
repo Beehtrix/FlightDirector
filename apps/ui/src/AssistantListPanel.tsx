@@ -1,0 +1,230 @@
+import {
+  ASSISTANT_NAME,
+  type AssistantAsk,
+  errorText,
+  type FlightInfo,
+  type PermissionAnswer,
+  type PermissionCard,
+  type QuickAction,
+  quickActions,
+} from '@fd/shared';
+import { useState } from 'react';
+import { AssistantAsks } from './AssistantAsks';
+import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
+import type { AssistantRowState } from './assistant';
+import { PermissionCards } from './PermissionCards';
+import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { useBoard } from './store';
+import { relativeTime, useNow } from './time';
+
+/** What the list view needs of the Assistant; the board gives it. */
+export interface AssistantInList {
+  state: AssistantRowState;
+  flight: FlightInfo | null;
+  asks: readonly AssistantAsk[];
+  /** The permission cards its own flight waits on. */
+  cards: readonly PermissionCard[];
+  /** Its level is Full. */
+  full: boolean;
+  /** Show its tile (leaves the list view). */
+  onShow: () => void;
+  onStart: () => void;
+  onStop: () => void;
+  onSignIn: () => void;
+  /** Type a prompt to it and send it; false when it was not taken (it is busy). */
+  onAsk: (text: string) => Promise<boolean>;
+  /** A quick action's prompt with its placeholders filled, or null when it needs a flight. */
+  fill: (action: QuickAction) => { text: string; send: boolean } | null;
+  onAnswerAsk: (askId: string, allow: boolean) => Promise<void>;
+  onAnswerCard: (cardId: string, answer: PermissionAnswer) => Promise<void>;
+}
+
+/**
+ * The Assistant at the top of the list view (docs/SPEC.md, Assistant): what it is doing, the
+ * start of its last reply, a box to ask it something without leaving the list, its quick actions,
+ * and what it asks of the user. It is above the table, not a row of it: the table's ticks and
+ * prompt are for the user's flights. All of it is the user's alone (window control refuses it),
+ * since typing here is talking to the Assistant.
+ */
+export function AssistantListPanel({ assistant }: { assistant: AssistantInList }) {
+  const { state, flight, asks, cards } = assistant;
+  const now = useNow(30_000);
+  const settings = useBoard((s) => s.settings);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (state === 'off') return null;
+  const running = state === 'running' && flight !== null;
+  const asking = asks.length > 0;
+
+  const ask = async (prompt: string) => {
+    const wanted = prompt.trim();
+    if (!wanted || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (await assistant.onAsk(wanted)) setText('');
+      else setError('The Assistant is busy. Ask again once it is idle.');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const quick = (action: QuickAction) => {
+    const filled = assistant.fill(action);
+    if (!filled) {
+      setError(`"${action.name}" works from a flight: open one of your flights first.`);
+      return;
+    }
+    setError(null);
+    // One that ends with "..." is yours to finish here; the others are asked at once.
+    if (filled.send) void ask(filled.text);
+    else setText(filled.text);
+  };
+
+  return (
+    <section className="assistant-list" aria-label={ASSISTANT_NAME} data-assistant-protected>
+      <div className="assistant-list-head">
+        {running ? (
+          <button
+            type="button"
+            className="list-name"
+            title="Show the Assistant's tile, with its whole conversation"
+            onClick={assistant.onShow}
+          >
+            <StatusDot status={asking ? 'needs-you' : flight.status} />
+            <AssistantMark title={ASSISTANT_TITLE} />
+            {ASSISTANT_NAME}
+          </button>
+        ) : (
+          <span className="list-name">
+            <AssistantMark title={ASSISTANT_TITLE} />
+            {ASSISTANT_NAME}
+          </span>
+        )}
+        {assistant.full && (
+          <span
+            className="assistant-full-mark"
+            title="Full: the Assistant acts as you, without asking. Turn it off in Settings, Assistant."
+          >
+            Full
+          </span>
+        )}
+        <span className="assistant-list-status">
+          {running
+            ? `${asking ? 'asks you' : STATUS_LABEL[flight.status]}, ${relativeTime(flight.statusSince, now)}`
+            : state === 'signedOut'
+              ? 'Sign in to Claude Code to start it'
+              : state === 'stopped'
+                ? 'Stopped'
+                : 'Not started'}
+        </span>
+        <span className="assistant-list-actions">
+          {running ? (
+            <>
+              <button
+                type="button"
+                title="Show its tile, with its whole conversation"
+                onClick={assistant.onShow}
+              >
+                Open
+              </button>
+              <button
+                type="button"
+                title="Stop the Assistant. Start Assistant brings it back with its conversation."
+                onClick={assistant.onStop}
+              >
+                Stop
+              </button>
+            </>
+          ) : state === 'signedOut' ? (
+            <button
+              type="button"
+              title="Sign in to Claude Code in a tile running its own sign-in (claude auth login)"
+              onClick={assistant.onSignIn}
+            >
+              Sign in
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              title="Start the Assistant again, with its last conversation when it has one"
+              onClick={assistant.onStart}
+            >
+              Start Assistant
+            </button>
+          )}
+        </span>
+      </div>
+      {running && flight.status === 'needs-you' && flight.notice && (
+        <p className="notice">{flight.notice}</p>
+      )}
+      {running && (flight.status === 'done' || flight.status === 'idle') && (
+        // Its whole reply, as it wrote it: the answer is read here, without its tile.
+        <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
+          {flight.turnError ??
+            flight.reply ??
+            flight.summary ??
+            'Ask it what needs you, or what your flights did.'}
+        </p>
+      )}
+      {running && flight.status === 'working' && (
+        <p className="assistant-reply working">Working on it...</p>
+      )}
+      {running && (
+        <>
+          <form
+            className="assistant-ask"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask(text);
+            }}
+          >
+            <input
+              value={text}
+              maxLength={20_000}
+              aria-label="Ask the Assistant"
+              placeholder="Ask the Assistant: what needs me? start a flight on issue 12 in..."
+              onChange={(e) => setText(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || text.trim() === ''}
+              title="Type this to the Assistant. Its answer starts here; Open shows all of it."
+            >
+              Ask
+            </button>
+          </form>
+          <div
+            className="quick-actions"
+            role="toolbar"
+            aria-label="Quick actions for the Assistant"
+          >
+            {quickActions(settings).map((action) => (
+              <button
+                key={action.id ?? `own:${action.name}`}
+                type="button"
+                title={action.prompt}
+                disabled={busy}
+                onClick={() => quick(action)}
+              >
+                {action.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+      <AssistantAsks asks={asks} onAnswer={assistant.onAnswerAsk} />
+      <PermissionCards
+        name={ASSISTANT_NAME}
+        cards={cards}
+        onAnswer={assistant.onAnswerCard}
+        onShow={assistant.onShow}
+      />
+    </section>
+  );
+}
