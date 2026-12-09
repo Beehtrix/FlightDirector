@@ -37,7 +37,7 @@ import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
 import { saveSettings } from './app.js';
-import { createFlight, startFlight } from './flights.js';
+import { createFlight, resumeOffer, startExitedAgain, startFlight } from './flights.js';
 import { takeWorktreeOut } from './git.js';
 import { answerMissionCard, approvePlan } from './missions.js';
 import type { Call, Services } from './types.js';
@@ -333,6 +333,24 @@ function assistantActs(services: Services): AssistantActServices {
     close: (flightId) => registry.remove(flightId),
     removeWorktree: (target) => takeWorktreeOut(services, target, false),
     window: (tool, args) => services.window.request(tool, args),
+    startAgain: (flightId) => startExitedAgain(services, flightId),
+    previous: () => services.resume.pending(),
+    resumePrevious: (id) => resumeOffer(services, id),
+    rename: (flightId, name) => registry.setName(flightId, name),
+    mute: (flightId, muted) => registry.setMuted(flightId, muted),
+    // As the app's own "Ask for changes", with the mission's log saying who asked.
+    changePlan: async (missionId, changes) => {
+      await services.missions.log(missionId, {
+        kind: 'plan',
+        text: `The Assistant (for you) asked for changes: ${changes}`,
+      });
+      services.inbox.tell(
+        missionId,
+        `The user wants changes to the plan (asked through the Assistant): ${changes}\nPropose the changed plan with propose_plan.`,
+      );
+    },
+    search: (query) => registry.search(query),
+    missionLog: (missionId) => services.missions.readLog(missionId),
   };
 }
 

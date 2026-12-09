@@ -57,6 +57,52 @@ export function stillStartable(registry: FlightRegistry, id: string): void {
   if (info.worktreeRemoved) throw new FlightError(worktreeGone(info));
 }
 
+/**
+ * Start an exited flight again as its row does, for the Assistant's resume_flight: with its
+ * conversation when it has one (Resume), else a new one with the same settings (Start again).
+ * The old row is replaced. Throws a FlightError when it cannot.
+ */
+export async function startExitedAgain(
+  services: Pick<Services, 'registry' | 'recent'>,
+  id: string,
+): Promise<FlightInfo> {
+  const { registry } = services;
+  const old = registry.info(id);
+  if (!old.exit) throw new FlightError('only an exited flight can start again');
+  if (old.worktreeRemoved) throw new FlightError(worktreeGone(old));
+  const session = SessionId.safeParse(old.sessionId);
+  const options =
+    old.hasConversation && session.success ? resumeOptions(old, session.data) : restartOptions(old);
+  return startFlight(services, old.cwd, options, {
+    still: () => stillStartable(registry, id),
+    take: () => registry.remove(id),
+  });
+}
+
+/**
+ * Resume one of the previous run's flights (an offer of the resume banner), for the Assistant's
+ * resume_previous. Throws a FlightError when the offer is gone or its folder is.
+ */
+export async function resumeOffer(
+  services: Pick<Services, 'registry' | 'recent' | 'resume'>,
+  id: string,
+): Promise<FlightInfo> {
+  const { resume, registry } = services;
+  const record = resume.pending().find((r) => r.id === id);
+  if (!record) throw new UnknownFlightError(`nothing to resume with id ${id}`);
+  if (!(await registry.isDirectory(record.cwd))) {
+    throw new FlightError(`this flight's folder is gone: ${record.cwd}`);
+  }
+  return startFlight(services, record.cwd, resumeOptions(record, record.sessionId), {
+    still: () => {
+      if (!resume.pending().some((r) => r.id === id)) {
+        throw new UnknownFlightError(`nothing to resume with id ${id}`);
+      }
+    },
+    take: () => resume.take(id),
+  });
+}
+
 /** Why a flight whose worktree was removed cannot resume or start again. */
 export function worktreeGone(flight: FlightInfo): string {
   return `this flight's worktree was removed: ${flight.cwd}`;

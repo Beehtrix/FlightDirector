@@ -80,6 +80,10 @@ function setup(
     abandoned: [] as string[],
     saved: [] as Settings[],
     window: [] as [string, Record<string, unknown>][],
+    again: [] as string[],
+    renamed: [] as [string, string][],
+    muted: [] as [string, boolean][],
+    changes: [] as [string, string][],
   };
   const world = { level: at.level ?? ('limited' as AssistantLevel), plan: 'Two members.' };
   const flights = at.flights ?? [ME, flight('api')];
@@ -133,6 +137,38 @@ function setup(
     tellDirector: (id, text) => void done.told.push([id, text]),
     abandon: async (id) => void done.abandoned.push(id),
     saveSettings: async (next) => void done.saved.push(next),
+    startAgain: async (id) => {
+      done.again.push(id);
+      return flight(`${id}-again`, { hasConversation: true });
+    },
+    previous: () => [
+      {
+        id: 'p1',
+        cwd: REPO,
+        args: [],
+        sessionId: 'deadbeef-0000-4000-8000-000000000001',
+        savedAt: 5,
+        name: 'old-api',
+      },
+    ],
+    resumePrevious: async (id) => {
+      if (id !== 'p1') throw new FlightError(`nothing to resume with id ${id}`);
+      done.again.push(id);
+      return flight('p1-live', { name: 'old-api' });
+    },
+    rename: (id, name) => void done.renamed.push([id, name]),
+    mute: (id, muted) => void done.muted.push([id, muted]),
+    changePlan: async (id, changes) => void done.changes.push([id, changes]),
+    search: () => [
+      { flightId: 'api', line: 3, text: 'TypeError: x is not a function' },
+      { flightId: 'me', line: 1, text: 'TypeError in my own output' },
+    ],
+    missionLog: async () =>
+      Array.from({ length: 150 }, (_, i) => ({
+        at: i,
+        kind: 'member' as const,
+        text: `step ${i}`,
+      })),
     window: async (tool, args) => {
       done.window.push([tool, args]);
       return tool === 'window_look'
@@ -793,5 +829,103 @@ describe('the Assistant window tools', () => {
       ]);
     }
     expect(t.done.window).toEqual([]);
+  });
+});
+
+describe('the rest of what the app can do', () => {
+  const MISSION = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+  const mission = (more: Partial<MissionInfo> = {}) =>
+    ({
+      id: MISSION,
+      name: 'Refunds',
+      approved: false,
+      plan: { summary: 's', members: [] },
+      landedAt: null,
+      permissions: [],
+      ...more,
+    }) as unknown as MissionInfo;
+
+  it('starts an exited flight again, and resumes one of the last run', async () => {
+    const t = setup({ flights: [ME, flight('api'), flight('old', EXITED)] });
+    expect(JSON.parse((await t.run('resume_flight', { flight: 'old' })).text)).toEqual({
+      id: 'old-again',
+      name: 'old-again',
+      resumed: true,
+    });
+    expect((await t.run('resume_flight', { flight: 'api' })).isError).toBe(true);
+    expect((await t.run('resume_flight', { flight: 'me' })).isError).toBe(true);
+    const previous = JSON.parse((await t.run('list_previous', {})).text).previous;
+    expect(previous).toEqual([
+      { id: 'p1', name: 'old-api', folder: REPO, mission: null, saved: new Date(5).toISOString() },
+    ]);
+    expect((await t.run('resume_previous', { id: 'p1' })).isError).toBeUndefined();
+    const gone = await t.run('resume_previous', { id: 'p2' });
+    expect(gone.isError).toBe(true);
+    expect(gone.text).toMatch(/nothing to resume/);
+    expect(t.done.again).toEqual(['old', 'p1']);
+    expect(t.done.log.map((l) => [l.tool, l.outcome?.split(':')[0]])).toEqual([
+      ['resume_flight', undefined],
+      ['resume_previous', undefined],
+      ['resume_previous', 'failed'],
+    ]);
+  });
+
+  it("renames a flight, but not a mission's, and never itself", async () => {
+    const member = flight('member', { constellation: { id: MISSION, name: 'm' } });
+    const t = setup({ flights: [ME, flight('api'), member] });
+    expect(
+      (await t.run('rename_flight', { flight: 'api', name: 'billing' })).isError,
+    ).toBeUndefined();
+    expect((await t.run('rename_flight', { flight: 'member', name: 'x' })).isError).toBe(true);
+    expect((await t.run('rename_flight', { flight: 'me', name: 'x' })).isError).toBe(true);
+    expect((await t.run('rename_flight', { flight: 'api', name: '' })).text).toMatch(
+      /wrong arguments/,
+    );
+    expect(t.done.renamed).toEqual([['api', 'billing']]);
+  });
+
+  it('unmutes in any level, and mutes only in Full: a muted flight alerts nobody', async () => {
+    const limited = setup();
+    const no = await limited.run('mute_flight', { flight: 'api', muted: true });
+    expect(no.isError).toBe(true);
+    expect(no.text).toMatch(/needs Full/);
+    expect(
+      (await limited.run('mute_flight', { flight: 'api', muted: false })).isError,
+    ).toBeUndefined();
+    expect(limited.done.muted).toEqual([['api', false]]);
+    const full = setup({ level: 'full' });
+    expect((await full.run('mute_flight', { flight: 'api', muted: true })).isError).toBeUndefined();
+    expect(full.done.muted).toEqual([['api', true]]);
+  });
+
+  it("asks a Director to change its plan, while the plan is still the user's to approve", async () => {
+    const t = setup({ missions: [mission()] });
+    expect(
+      (await t.run('change_plan', { mission: MISSION, changes: 'Fewer members.' })).isError,
+    ).toBeUndefined();
+    expect(t.done.changes).toEqual([[MISSION, 'Fewer members.']]);
+    const approved = setup({ missions: [mission({ approved: true })] });
+    expect((await approved.run('change_plan', { mission: MISSION, changes: 'x' })).isError).toBe(
+      true,
+    );
+    const none = setup({ missions: [mission({ plan: null })] });
+    expect((await none.run('change_plan', { mission: MISSION, changes: 'x' })).isError).toBe(true);
+    expect((await t.run('change_plan', { mission: 'nope', changes: 'x' })).isError).toBe(true);
+    expect([approved.done.changes, none.done.changes]).toEqual([[], []]);
+  });
+
+  it("finds which flight printed something, never in its own output, and reads a mission's log", async () => {
+    const t = setup({ missions: [mission()] });
+    expect(JSON.parse((await t.run('search_output', { query: 'TypeError' })).text)).toEqual({
+      hits: [{ flight: 'api', name: 'api', text: 'TypeError: x is not a function' }],
+    });
+    expect((await t.run('search_output', { query: 'x' })).text).toMatch(/wrong arguments/);
+    const log = JSON.parse((await t.run('mission_log', { mission: MISSION })).text);
+    expect(log.mission).toBe('Refunds');
+    expect(log.log).toHaveLength(100);
+    expect(log.log.at(-1)).toMatchObject({ kind: 'member', text: 'step 149' });
+    const few = JSON.parse((await t.run('mission_log', { mission: MISSION, lines: 2 })).text);
+    expect(few.log.map((l: { text: string }) => l.text)).toEqual(['step 148', 'step 149']);
+    expect((await t.run('mission_log', { mission: 'nope' })).isError).toBe(true);
   });
 });

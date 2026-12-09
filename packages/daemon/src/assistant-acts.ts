@@ -14,6 +14,7 @@ import {
   FlightId,
   type FlightInfo,
   FlightName,
+  type FlightRecord,
   type FlightStatus,
   type FlightWorktree,
   MAX_ASK_DETAIL,
@@ -21,9 +22,12 @@ import {
   MAX_MEMBER_CAP,
   MAX_WINDOW_TYPE,
   type MissionInfo,
+  type MissionLogEntry,
   PERMISSION_MODES,
   type PermissionAnswer,
   type PermissionCard,
+  SEARCH_QUERY,
+  type SearchHit,
   type Settings,
   Settings as SettingsSchema,
   WINDOW_INPUTS,
@@ -89,6 +93,20 @@ export const ACT_INPUTS = {
   land_mission: z.object({ mission: z.string().min(1).max(100) }),
   abandon_mission: z.object({ mission: z.string().min(1).max(100), why }),
   set_settings: z.object({ settings: z.record(z.string(), z.unknown()) }),
+  resume_flight: z.object({ flight: FlightId }),
+  list_previous: z.object({}),
+  resume_previous: z.object({ id: FlightId }),
+  rename_flight: z.object({ flight: FlightId, name: FlightName }),
+  mute_flight: z.object({ flight: FlightId, muted: z.boolean() }),
+  change_plan: z.object({
+    mission: z.string().min(1).max(100),
+    changes: z.string().trim().min(1).max(4000),
+  }),
+  search_output: z.object({ query: z.string().min(SEARCH_QUERY.min).max(SEARCH_QUERY.max) }),
+  mission_log: z.object({
+    mission: z.string().min(1).max(100),
+    lines: z.number().int().min(1).max(500).optional(),
+  }),
   window_look: WINDOW_INPUTS.window_look,
   window_click: WINDOW_INPUTS.window_click,
   window_type: WINDOW_INPUTS.window_type,
@@ -221,6 +239,90 @@ export const ACT_TOOLS = [
       type: 'object',
       properties: { flight: { type: 'string' }, why: WHY },
       required: ['flight', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'resume_flight',
+    description:
+      'Start an exited flight again, as its row does: with its conversation when it has one, else a new one with the same folder and settings. flight is an id from app_status.',
+    inputSchema: {
+      type: 'object',
+      properties: { flight: { type: 'string' } },
+      required: ['flight'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_previous',
+    description:
+      'The flights of the last run of FlightDirector that can be resumed (the resume banner): id, name, folder, and when each was saved.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'resume_previous',
+    description: 'Resume one flight of the last run, by its id from list_previous.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'rename_flight',
+    description:
+      "Give a flight its own name, kept when it resumes. Not for a mission's flights, which keep the names their mission knows them by.",
+    inputSchema: {
+      type: 'object',
+      properties: { flight: { type: 'string' }, name: text(80) },
+      required: ['flight', 'name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'mute_flight',
+    description:
+      'Mute or unmute Houston for a flight. Unmuting works always. Muting hides its alerts from the user, so it only works in Full ("act as me").',
+    inputSchema: {
+      type: 'object',
+      properties: { flight: { type: 'string' }, muted: { type: 'boolean' } },
+      required: ['flight', 'muted'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'change_plan',
+    description:
+      'Ask a mission\'s Director to change its proposed plan, as the user\'s "Ask for changes" does. The Director proposes a new plan, which the user still approves.',
+    inputSchema: {
+      type: 'object',
+      properties: { mission: { type: 'string' }, changes: text(4000) },
+      required: ['mission', 'changes'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'search_output',
+    description: `Find which flights printed some text: lines of any flight's terminal that hold query (any case, ${SEARCH_QUERY.min} to ${SEARCH_QUERY.max} characters), newest first, with the flight each is from.`,
+    inputSchema: {
+      type: 'object',
+      properties: { query: text(SEARCH_QUERY.max) },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'mission_log',
+    description:
+      "A mission's log, oldest first: every step from its start to its landing (plans, members started, permissions, refusals, merges). lines is how many of the newest to give (100 by default, at most 500).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mission: { type: 'string' },
+        lines: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['mission'],
       additionalProperties: false,
     },
   },
@@ -399,6 +501,17 @@ export interface AssistantActServices {
   abandon: (missionId: string) => Promise<void>;
   /** Saves settings and tells every window, as the app's own save does. */
   saveSettings: (next: Settings) => Promise<void>;
+  /** Start an exited flight again (Resume, or Start again), as its row does. */
+  startAgain: (flightId: string) => Promise<FlightInfo>;
+  /** The previous run's flights that can be resumed, and resuming one. */
+  previous: () => FlightRecord[];
+  resumePrevious: (id: string) => Promise<FlightInfo>;
+  rename: (flightId: string, name: string) => void;
+  mute: (flightId: string, muted: boolean) => void;
+  /** Tell a mission's Director what to change in its plan, with a line in the mission's log. */
+  changePlan: (missionId: string, changes: string) => Promise<void>;
+  search: (query: string) => SearchHit[];
+  missionLog: (missionId: string) => Promise<MissionLogEntry[]>;
   /**
    * Ask Electron main to look at or use the app's window (window-bridge.ts). Never rejects: a
    * window that is not there, or does not answer, is a failed result.
@@ -899,6 +1012,125 @@ export async function callAssistantAct(
           text: `Changed the settings, for the user: ${clip(JSON.stringify(input.settings), 4000)}`,
         });
         return ok(`Saved: ${keys.join(', ')}.`);
+      }
+      case 'resume_flight': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.resume_flight>;
+        const flight = target(input.flight);
+        if (!flight) return unknown(input.flight);
+        if (!flight.exit) return error(`${label(flight)} is still running.`);
+        try {
+          const next = await s.startAgain(flight.id);
+          await s.log({
+            tool,
+            text: `Started ${label(flight)} again${next.hasConversation ? ', with its conversation' : ''}`,
+          });
+          return ok({ id: next.id, name: label(next), resumed: next.hasConversation });
+        } catch (err) {
+          if (!(err instanceof FlightError)) throw err;
+          await s.log({
+            tool,
+            text: `Start ${label(flight)} again`,
+            outcome: `failed: ${err.message}`,
+          });
+          return error(`${label(flight)} did not start again: ${err.message}`);
+        }
+      }
+      case 'list_previous':
+        return ok({
+          previous: s.previous().map((p) => ({
+            id: p.id,
+            name: p.name ?? p.worktree?.branch ?? null,
+            folder: p.cwd,
+            mission: p.constellation?.name ?? null,
+            saved: new Date(p.savedAt).toISOString(),
+            ...(p.folderGone ? { folderGone: true } : {}),
+          })),
+        });
+      case 'resume_previous': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.resume_previous>;
+        try {
+          const next = await s.resumePrevious(input.id);
+          await s.log({ tool, text: `Resumed ${label(next)} from the last run` });
+          return ok({ id: next.id, name: label(next) });
+        } catch (err) {
+          if (!(err instanceof FlightError)) throw err;
+          await s.log({ tool, text: `Resume ${input.id}`, outcome: `failed: ${err.message}` });
+          return error(`It was not resumed: ${err.message}. list_previous shows what can be.`);
+        }
+      }
+      case 'rename_flight': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.rename_flight>;
+        const flight = target(input.flight);
+        if (!flight) return unknown(input.flight);
+        if (flight.constellation) {
+          return error(`${label(flight)} is in a mission, which knows it by that name.`);
+        }
+        s.rename(flight.id, input.name);
+        await s.log({ tool, text: `Renamed ${label(flight)} to ${input.name}` });
+        return ok(`Renamed to ${input.name}.`);
+      }
+      case 'mute_flight': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.mute_flight>;
+        const flight = target(input.flight);
+        if (!flight) return unknown(input.flight);
+        // A muted flight raises no toast when it needs the user: hiding that is theirs to choose.
+        if (input.muted && !full) {
+          return refused(
+            `Mute ${label(flight)}`,
+            'muting hides a flight\'s alerts from the user, which needs Full ("act as me"). Ask them with ask_user, or tell them to mute it from its row',
+          );
+        }
+        s.mute(flight.id, input.muted);
+        await s.log({ tool, text: `${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}` });
+        return ok(`${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}.`);
+      }
+      case 'change_plan': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.change_plan>;
+        const mission = s.missions().find((m) => m.id === input.mission);
+        if (!mission)
+          return error(`No mission has the id ${input.mission}. app_status lists them.`);
+        if (mission.approved) {
+          return error(
+            `The plan of ${mission.name} is already approved; its members may have started.`,
+          );
+        }
+        if (!mission.plan)
+          return error(`The Director of ${mission.name} has not proposed a plan yet.`);
+        await s.changePlan(mission.id, input.changes);
+        await s.log({
+          tool,
+          text: `Asked the Director of ${mission.name} to change its plan: ${input.changes}`,
+        });
+        return ok(`Asked the Director of ${mission.name} for the changes. It proposes a new plan.`);
+      }
+      case 'search_output': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.search_output>;
+        const flights = s.flights();
+        return ok({
+          hits: s
+            .search(input.query)
+            .filter((h) => h.flightId !== me.id)
+            .map((h) => {
+              const from = flights.find((f) => f.id === h.flightId);
+              return { flight: h.flightId, name: from ? label(from) : null, text: h.text };
+            }),
+        });
+      }
+      case 'mission_log': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.mission_log>;
+        const mission = s.missions().find((m) => m.id === input.mission);
+        if (!mission)
+          return error(`No mission has the id ${input.mission}. app_status lists them.`);
+        const log = await s.missionLog(mission.id);
+        return ok({
+          mission: mission.name,
+          log: log.slice(-(input.lines ?? 100)).map((entry) => ({
+            at: new Date(entry.at).toISOString(),
+            kind: entry.kind,
+            ...(entry.member ? { member: entry.member } : {}),
+            text: entry.text,
+          })),
+        });
       }
       case 'window_look': {
         const out = await s.window('window_look', checked.data as Record<string, unknown>);

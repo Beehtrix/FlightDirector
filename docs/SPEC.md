@@ -513,6 +513,10 @@ The Assistant acts, within limits the daemon checks on every call from the reque
   - `stop_flight`: stops a running flight, which stays resumable.
   - `close_flight`, `remove_worktree`: take an exited flight off the list, and delete the worktree folder of an exited flight in no mission (never forced: one with uncommitted changes is kept). Both always ask the user first.
   - `ask_user`: puts a question to the user as a card and answers allowed, denied, or not answered.
+  - `resume_flight`: starts an exited flight again as its row does (with its conversation when it has one, else a new one with the same settings); `list_previous` and `resume_previous`: the last run's flights, as the resume banner offers them, and resuming one.
+  - `rename_flight`: a flight's own name (never a mission's flights). `mute_flight`: unmuting works in any level; muting hides a flight's alerts from the user, so it is refused in Limited.
+  - `change_plan`: asks a mission's Director for another plan, as the user's "Ask for changes" does, with a line in the mission's log saying the Assistant asked. The new plan is still the user's to approve.
+  - `search_output`: lines of any flight's terminal that hold some text (the switcher's `?` search), never its own. `mission_log`: a mission's log, the newest 100 lines by default.
   It never acts on its own flight or the sign-in flight. There is no tool to forget a mission: the app has no such action.
 - **The limits** (`packages/daemon/src/assistant-limits.ts`, pure, each with a test that fails when it is removed):
   - *Permission mode.* Leaving the mode unset (the user's own default applies) and `plan` are always fine. For a flight, any other mode asks: Settings has no default mode for flights, so one the Assistant names is its own choice. For a mission, a mode is fine when it is no looser than the user's mission default (plan, manual, acceptEdits, auto, in that order), and asks otherwise or when there is no default.

@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - **The Assistant in the list view.** It sits above the table with its status and its whole last reply, a box to ask it something without leaving the list, its quick actions, and what it asks of you. The table's ticks and prompt stay for your own flights (#391).
+- **More the Assistant can do.** It can start an exited flight again, resume a flight from the last run, rename a flight, ask a Director to change its plan, find which flight printed something, and read a mission's log. It can unmute a flight in either level; muting, which hides a flight's alerts from you, needs Full (#391).
 
 ## 1.10.0 (2026-12-09)
 
