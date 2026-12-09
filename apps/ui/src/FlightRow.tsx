@@ -1,4 +1,4 @@
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, usesChrome } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, memo, useContext, useEffect, useRef, useState } from 'react';
 import { RowHandlersContext } from './boardContext';
@@ -243,6 +243,14 @@ export function FlightRow({
           {flight.startedBy === 'assistant' && (
             <span className="started-by" title="The Assistant started this flight for you">
               by Assistant
+            </span>
+          )}
+          {usesChrome(flight.args) && !flight.exit && (
+            <span
+              className="started-by"
+              title="This flight may use your Chrome, through Claude in Chrome"
+            >
+              Chrome
             </span>
           )}
           {detail && (

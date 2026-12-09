@@ -2,6 +2,13 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **Claude in Chrome for flights.** Tick **Claude in Chrome** in the Launch dialog and every flight of that launch may use your own Chrome through the Claude in Chrome extension, with your sign-ins (`claude --chrome`). Saved launches and resumed flights keep it, and such a flight's row says Chrome. Chrome and the extension must be installed and signed in. Not for missions yet.
+- **The Assistant can use Claude in Chrome too**, once you turn on **Let it use Claude in Chrome** in Settings, Assistant (off by default; it applies the next time the Assistant starts). When the Assistant wants to start a flight with Claude in Chrome, it asks you first on a card, unless its level is Full.
+
 ## 1.10.3 (2026-12-09)
 
 ### Changed

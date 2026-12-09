@@ -178,6 +178,8 @@ export const Settings = z.object({
       mode: z.enum(ASSISTANT_LEVELS).optional(),
       permissionMode: z.enum(PERMISSION_MODES).optional(),
       model: z.string().trim().min(1).max(100).optional(),
+      /** Its own session may use Claude in Chrome (`claude --chrome`), from its next start. */
+      chrome: z.boolean().optional(),
       quickActions: z
         .array(
           z.object({

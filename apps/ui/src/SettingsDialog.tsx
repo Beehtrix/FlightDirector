@@ -483,6 +483,18 @@ export function SettingsDialog({
                   />
                 </label>
               </div>
+              <label
+                className="row"
+                title="Lets the Assistant's own Claude Code session use your Chrome through the Claude in Chrome extension, with your sign-ins (claude --chrome). It applies the next time the Assistant starts. Only you can change this."
+              >
+                <input
+                  type="checkbox"
+                  checked={settings.assistant?.chrome === true}
+                  onChange={(e) => saveAssistant({ chrome: e.target.checked || undefined })}
+                  data-assistant-protected
+                />
+                Let it use Claude in Chrome
+              </label>
               <AssistantLevelSettings
                 level={level}
                 onLevel={onAssistantLevel}

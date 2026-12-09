@@ -210,6 +210,11 @@ describe('missions', () => {
       true,
     );
     expect(CreateMissionRequest.safeParse({ repo: 'D:\\shop', goal: ' ' }).success).toBe(false);
+    // Claude in Chrome is for single flights, never a mission's.
+    const withArgs = (args: string[]) =>
+      CreateMissionRequest.safeParse({ repo: 'D:\\shop', goal: 'Add refunds.', args }).success;
+    expect(withArgs(['--model', 'opus'])).toBe(true);
+    expect(withArgs(['--model', 'opus', '--chrome'])).toBe(false);
     expect(CreateMissionRequest.safeParse({ repo: 'D:\\shop', goal: 'x', cap: 13 }).success).toBe(
       false,
     );

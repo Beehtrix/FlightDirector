@@ -1,7 +1,14 @@
 // The Launch dialog's form logic, kept pure so it can be tested (docs/SPEC.md, Launches): rows
 // in the dialog, the options shared by every flight, and how they turn into flight templates and
 // back from a saved launch.
-import { branchSlug, FLIGHT_COLORS, FlightTemplate, type SavedLaunch } from '@fd/shared';
+import {
+  branchSlug,
+  CHROME_FLAG,
+  FLIGHT_COLORS,
+  FlightTemplate,
+  type SavedLaunch,
+  usesChrome,
+} from '@fd/shared';
 
 /** Whether two Windows folder paths are the same folder: any case, either slash, no trailing one. */
 export function samePath(a: string, b: string): boolean {
@@ -67,6 +74,8 @@ export interface Shared {
   model: string;
   /** Extra folders Claude may use (--add-dir), absolute paths. */
   addDirs?: readonly string[];
+  /** Every flight may use Claude in Chrome (--chrome). */
+  chrome?: boolean;
 }
 
 /** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
@@ -91,11 +100,18 @@ export const MODES = [
 ] as const;
 
 /** The shared options as claude flags (all on the daemon's allowlist). */
-export function argsFor(mode: string, model: string, addDirs: readonly string[] = []): string[] {
+export function argsFor(
+  mode: string,
+  model: string,
+  addDirs: readonly string[] = [],
+  chrome = false,
+): string[] {
   return [
     ...(mode ? ['--permission-mode', mode] : []),
     ...(model.trim() ? ['--model', model.trim()] : []),
     ...addDirs.flatMap((dir) => ['--add-dir', dir]),
+    // Last: it is the one flag with no value.
+    ...(chrome ? [CHROME_FLAG] : []),
   ];
 }
 
@@ -145,6 +161,7 @@ export function rowsFromLaunch(
       mode: flagValue(first?.claudeArgs, '--permission-mode'),
       model: flagValue(first?.claudeArgs, '--model'),
       addDirs: flagValues(first?.claudeArgs, '--add-dir'),
+      ...(usesChrome(first?.claudeArgs) ? { chrome: true } : {}),
     },
   };
 }
@@ -153,7 +170,7 @@ export function rowsFromLaunch(
 export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTemplate[] | string {
   const names = rows.map((r) => r.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) return 'Each flight needs its own name.';
-  const args = argsFor(shared.mode, shared.model, shared.addDirs);
+  const args = argsFor(shared.mode, shared.model, shared.addDirs, shared.chrome);
   const out: FlightTemplate[] = [];
   for (const r of rows) {
     const prompt = r.prompt ?? shared.prompt;

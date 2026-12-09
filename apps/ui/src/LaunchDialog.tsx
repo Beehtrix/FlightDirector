@@ -76,6 +76,7 @@ export function LaunchDialog({
   const [mode, setMode] = useState('');
   const [model, setModel] = useState('');
   const [addDirs, setAddDirs] = useState<string[]>([]);
+  const [chrome, setChrome] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -237,6 +238,7 @@ export function LaunchDialog({
     setMode(loaded.shared.mode);
     setModel(loaded.shared.model);
     setAddDirs([...(loaded.shared.addDirs ?? [])]);
+    setChrome(loaded.shared.chrome ?? false);
     setSaveName(launch.name);
   };
 
@@ -255,7 +257,7 @@ export function LaunchDialog({
     setRows((old) => old.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   const templates = (which: readonly Row[]) =>
-    templatesFrom(which, { prompt, mode, model, addDirs });
+    templatesFrom(which, { prompt, mode, model, addDirs, chrome });
 
   // Extra folders every flight may use (--add-dir), picked so the paths are absolute.
   const addExtraFolders = async () => {
@@ -736,6 +738,17 @@ export function LaunchDialog({
                   </button>
                 </div>
               </div>
+              <label
+                className="launch-wt launch-chrome"
+                title="Lets every flight in this launch use your own Chrome through the Claude in Chrome extension, with your sign-ins (claude --chrome). Chrome and the extension must be installed and signed in."
+              >
+                <input
+                  type="checkbox"
+                  checked={chrome}
+                  onChange={(e) => setChrome(e.target.checked)}
+                />
+                <span>Claude in Chrome</span>
+              </label>
             </section>
 
             <section>

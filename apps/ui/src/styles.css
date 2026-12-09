@@ -2736,6 +2736,10 @@ body,
   padding: 3px 0;
 }
 
+.launch-chrome {
+  margin-top: 8px;
+}
+
 .launch-wt {
   display: flex;
   flex: none;

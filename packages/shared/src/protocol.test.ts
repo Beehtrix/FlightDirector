@@ -84,6 +84,17 @@ describe('claudeArgsError', () => {
     expect(claudeArgsError(args)).toMatch(/not allowed/);
   });
 
+  it('takes --chrome as the one flag with no value, once, anywhere', () => {
+    expect(claudeArgsError(['--chrome'])).toBeNull();
+    expect(claudeArgsError(['--permission-mode', 'plan', '--chrome'])).toBeNull();
+    expect(claudeArgsError(['--chrome', '--model', 'opus'])).toBeNull();
+    expect(claudeArgsError(['--chrome', '--chrome'])).toMatch(/twice/);
+    // It never stands in for another flag's value, and nothing rides in behind it.
+    expect(claudeArgsError(['--model', '--chrome'])).toMatch(/needs a value/);
+    expect(claudeArgsError(['--chrome', 'true'])).toMatch(/not allowed/);
+    expect(claudeArgsError(['--chrome', '--mcp-config', 'x'])).toMatch(/not allowed/);
+  });
+
   it('allows only the permission modes the dialogs offer (#172)', () => {
     for (const mode of ['manual', 'acceptEdits', 'auto', 'plan']) {
       expect(claudeArgsError(['--permission-mode', mode])).toBeNull();

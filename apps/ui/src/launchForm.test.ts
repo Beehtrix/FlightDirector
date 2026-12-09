@@ -93,6 +93,14 @@ describe('launch form helpers', () => {
     const args = argsFor('plan', ' opus ');
     expect(args).toEqual(['--permission-mode', 'plan', '--model', 'opus']);
     expect(argsFor('', '  ')).toEqual([]);
+    // Claude in Chrome goes last, since it takes no value, and a saved launch gives it back.
+    const chrome = argsFor('plan', '', ['C:\\x'], true);
+    expect(chrome).toEqual(['--permission-mode', 'plan', '--add-dir', 'C:\\x', '--chrome']);
+    const saved: SavedLaunch = {
+      name: 'web',
+      flights: [{ name: 'a', repoPath: 'C:\\a', claudeArgs: chrome }],
+    };
+    expect(rowsFromLaunch(saved, () => 1).shared.chrome).toBe(true);
     expect(flagValue(args, '--model')).toBe('opus');
     expect(flagValue(undefined, '--model')).toBe('');
   });

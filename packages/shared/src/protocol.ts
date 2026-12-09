@@ -42,10 +42,29 @@ export type FlightId = z.infer<typeof FlightId>;
 // --settings and --resume itself.
 const ALLOWED_CLAUDE_FLAGS = new Set(['--permission-mode', '--model', '--add-dir']);
 
+/**
+ * Claude in Chrome for a flight (`claude --chrome`): it may drive the user's own Chrome through
+ * the Claude in Chrome extension, with their sign-ins. The one allowed flag that takes no value;
+ * the forms write it last. Never for a mission's flights.
+ */
+export const CHROME_FLAG = '--chrome';
+
+/** Whether a flight with these flags may use Claude in Chrome. */
+export const usesChrome = (args: readonly string[] | undefined): boolean =>
+  args?.includes(CHROME_FLAG) ?? false;
+
 /** Why `args` may not be passed to `claude`, or null if every flag is allowlisted. */
 export function claudeArgsError(args: readonly string[]): string | null {
+  let chrome = false;
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i] as string;
+    if (flag === CHROME_FLAG) {
+      if (chrome) return `${CHROME_FLAG} is given twice`;
+      chrome = true;
+      // It takes no value: the next argument is the next flag.
+      i -= 1;
+      continue;
+    }
     if (!ALLOWED_CLAUDE_FLAGS.has(flag)) return `claude argument not allowed: ${flag}`;
     const value = args[i + 1];
     if (value === undefined || value === '' || value.startsWith('-')) {
@@ -451,8 +470,10 @@ export const CreateMissionRequest = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   /** The branch every member starts from and the work lands on; the checked-out one when omitted. */
   base: BranchName.optional(),
-  /** Permission mode and model, for the Director and every member. */
-  args: ClaudeArgs.optional(),
+  /** Permission mode and model, for the Director and every member. Never Claude in Chrome. */
+  args: ClaudeArgs.refine((args) => !usesChrome(args), {
+    message: `${CHROME_FLAG} is not for a mission's flights`,
+  }).optional(),
   cap: z.number().int().min(1).max(MAX_MEMBER_CAP).optional(),
   testCommand: z.string().trim().min(1).max(500).optional(),
   instructions: z.string().trim().min(1).max(4000).optional(),

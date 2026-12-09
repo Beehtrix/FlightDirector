@@ -7,6 +7,7 @@ import {
   ABSOLUTE_PATH,
   type AssistantLevel,
   BranchName,
+  CHROME_FLAG,
   CloneRequest,
   type CloneStatus,
   CreateFlightRequest,
@@ -66,6 +67,7 @@ const LaunchRow = z.object({
   mode: mode.optional(),
   model: model.optional(),
   addDirs: z.array(folder).max(8).optional(),
+  chrome: z.boolean().optional(),
   worktree: z.object({ branch: BranchName, base: BranchName.optional() }).optional(),
 });
 type LaunchRow = z.infer<typeof LaunchRow>;
@@ -155,7 +157,7 @@ export const FULL_TOOLS: ReadonlySet<string> = new Set([
 export const ACT_TOOLS = [
   {
     name: 'start_launch',
-    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), and its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch). Leave mode unset to use the user's own permission mode, or choose plan. Any other mode, a whole drive, or the user's home folder is put to the user as a card first, and starts only if they allow it.`,
+    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), and its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -172,6 +174,7 @@ export const ACT_TOOLS = [
               mode: MODE,
               model: text(100),
               addDirs: { type: 'array', maxItems: 8, items: text(1024) },
+              chrome: { type: 'boolean' },
               worktree: {
                 type: 'object',
                 properties: { branch: text(200), base: text(200) },
@@ -616,6 +619,7 @@ function rowFacts(row: LaunchRow): string {
     row.addDirs?.length
       ? `also reaching ${row.addDirs.map((dir) => shortPath(dir, 40)).join(', ')}`
       : null,
+    row.chrome ? 'with Claude in Chrome' : null,
     row.worktree
       ? `worktree ${row.worktree.branch}${row.worktree.base ? ` from ${row.worktree.base}` : ''}`
       : null,
@@ -628,16 +632,22 @@ function rowFacts(row: LaunchRow): string {
 }
 
 /** Claude's flags for a mode, a model, and extra folders, as the Launch dialog writes them. */
-function claudeArgs(row: { mode?: string; model?: string; addDirs?: readonly string[] }): string[] {
+function claudeArgs(row: {
+  mode?: string;
+  model?: string;
+  addDirs?: readonly string[];
+  chrome?: boolean;
+}): string[] {
   return [
     ...(row.mode ? ['--permission-mode', row.mode] : []),
     ...(row.model ? ['--model', row.model] : []),
     ...(row.addDirs ?? []).flatMap((dir) => ['--add-dir', dir]),
+    ...(row.chrome ? [CHROME_FLAG] : []),
   ];
 }
 
 const describeRow = (row: LaunchRow) =>
-  `${row.name ?? row.worktree?.branch ?? 'a flight'} in ${row.folder}${row.mode ? ` (mode ${row.mode})` : ''}${row.addDirs?.length ? `, with ${row.addDirs.join(', ')}` : ''}`;
+  `${row.name ?? row.worktree?.branch ?? 'a flight'} in ${row.folder}${row.mode ? ` (mode ${row.mode})` : ''}${row.addDirs?.length ? `, with ${row.addDirs.join(', ')}` : ''}${row.chrome ? ', with Claude in Chrome' : ''}`;
 
 /**
  * Run one of the Assistant's act tools for `me`, the Assistant's own flight. A refusal, a card the

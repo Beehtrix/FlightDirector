@@ -70,6 +70,10 @@ describe('the Assistant limits', () => {
       expect(launchNeedsUser(fine, HOME)).toEqual([]);
       expect(launchNeedsUser({ ...fine, mode: 'plan' }, HOME)).toEqual([]);
       expect(launchNeedsUser({ ...fine, mode: 'auto' }, HOME)).toHaveLength(1);
+      expect(launchNeedsUser({ ...fine, chrome: false }, HOME)).toEqual([]);
+      expect(launchNeedsUser({ ...fine, chrome: true }, HOME)).toEqual([
+        'Claude in Chrome lets it use your own Chrome, with your sign-ins',
+      ]);
       expect(launchNeedsUser({ folder: 'C:\\' }, HOME)).toHaveLength(1);
       expect(launchNeedsUser({ folder: HOME }, HOME)).toHaveLength(1);
       expect(launchNeedsUser({ ...fine, addDirs: ['D:\\'] }, HOME)).toHaveLength(1);

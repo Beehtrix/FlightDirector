@@ -87,6 +87,7 @@ export function launchNeedsUser(
     folder: string;
     mode?: PermissionMode | undefined;
     addDirs?: readonly string[] | undefined;
+    chrome?: boolean | undefined;
   },
   home: string,
   appData?: string,
@@ -96,6 +97,9 @@ export function launchNeedsUser(
     reasons.push(
       `the permission mode ${row.mode} lets it do more without asking than your own default`,
     );
+  }
+  if (row.chrome) {
+    reasons.push('Claude in Chrome lets it use your own Chrome, with your sign-ins');
   }
   for (const folder of [row.folder, ...(row.addDirs ?? [])]) {
     const risky = riskyFolder(folder, home, appData);
