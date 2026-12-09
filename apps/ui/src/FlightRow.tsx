@@ -240,6 +240,11 @@ export function FlightRow({
             {rowStatus(flight, now)}
             {flight.muted && !flight.exit ? ' · muted' : ''}
           </span>
+          {flight.startedBy === 'assistant' && (
+            <span className="started-by" title="The Assistant started this flight for you">
+              by Assistant
+            </span>
+          )}
           {detail && (
             <span className={`detail${flight.turnError && !flight.exit ? ' turn-error' : ''}`}>
               {detail}

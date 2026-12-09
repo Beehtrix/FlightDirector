@@ -1,4 +1,5 @@
 import {
+  AssistantLogEntry,
   BranchList,
   type CloneRequest,
   CloneStatus,
@@ -123,6 +124,8 @@ export interface FlightActions {
   startAssistant(): Promise<FlightInfo>;
   /** Answer one of the Assistant's asks. Only the user does this. */
   answerAssistantAsk(askId: string, allow: boolean): Promise<void>;
+  /** The newest lines of the Assistant log, oldest first. */
+  assistantLog(): Promise<AssistantLogEntry[]>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -137,6 +140,8 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
+    assistantLog: async () =>
+      AssistantLogEntry.array().parse(await request(conn, 'GET', '/assistant/log')),
     answerAssistantAsk: async (askId, allow) => {
       await request(conn, 'POST', `/assistant/asks/${encodeURIComponent(askId)}`, { allow });
     },

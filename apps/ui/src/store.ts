@@ -74,6 +74,8 @@ interface BoardState extends CloseState {
   signIn: SignInState;
   /** What the Assistant is asking the user to allow (docs/SPEC.md, Assistant). */
   assistantAsks: AssistantAsk[];
+  /** The Assistant's level was Full when the app started, and the note about it still shows. */
+  fullAtStart: boolean;
   /** Types one of the Assistant's quick actions to it; set by the board. */
   runQuickAction: (action: QuickAction) => void;
   /** Open the sign-in flight in a tile (a new one, or the one running); the board sets it. */
@@ -109,6 +111,7 @@ export const useBoard = create<BoardState>()(() => ({
   missingTools: [],
   signIn: SIGN_IN_UNKNOWN,
   assistantAsks: [],
+  fullAtStart: false,
   runQuickAction: () => {},
   openSignIn: () => {},
 }));

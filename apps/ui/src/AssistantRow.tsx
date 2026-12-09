@@ -13,6 +13,18 @@ import { rowDetail, rowStatus } from './rowText';
 import { StatusDot } from './StatusDot';
 import { useNow } from './time';
 
+/** Shown on its row while its level is Full, in the board's amber: a caution, not "needs you". */
+function FullMark() {
+  return (
+    <span
+      className="assistant-full-mark"
+      title="Full: the Assistant acts as you, without asking. Turn it off in Settings, Assistant."
+    >
+      Full
+    </span>
+  );
+}
+
 /**
  * The Assistant's row, pinned above the flight list (docs/SPEC.md, Assistant). While it runs,
  * the row shows its tile on a click and offers Stop; once it has exited, or before it has
@@ -25,6 +37,7 @@ export function AssistantRow({
   cards,
   asks,
   onAnswerAsk,
+  full,
   shown,
   hotkey,
   onShow,
@@ -40,6 +53,8 @@ export function AssistantRow({
   /** What it is asking the user to allow; while any waits, it shows as needing you. */
   asks: readonly AssistantAsk[];
   onAnswerAsk: (askId: string, allow: boolean) => Promise<void>;
+  /** Its level is Full: it acts as the user, and its row always says so. */
+  full: boolean;
   /** Its tile is the one in front. */
   shown: boolean;
   /** The key that goes to it, for the tooltip. */
@@ -69,6 +84,7 @@ export function AssistantRow({
               <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
+              {full && <FullMark />}
               <span className="status-text">
                 {asks.length > 0 ? 'asks you' : rowStatus(flight, now)}
               </span>
@@ -80,6 +96,7 @@ export function AssistantRow({
             <span className="row-top">
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
+              {full && <FullMark />}
             </span>
             {/* Under its name: the row is too narrow for both beside the button. */}
             <span className="detail">

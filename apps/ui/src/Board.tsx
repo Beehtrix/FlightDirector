@@ -1,5 +1,6 @@
 import {
   assistantEnabled,
+  assistantLevel,
   constellationOverlaps,
   type DiffSpec,
   errorText,
@@ -185,6 +186,7 @@ export function Board({
   const assistant = assistantOf(everyFlight);
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const assistantOn = useBoard((s) => assistantEnabled(s.settings));
+  const assistantFull = useBoard((s) => assistantLevel(s.settings) === 'full');
   const signedOut = useBoard((s) => s.signIn.known && !s.signIn.loggedIn);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
@@ -949,6 +951,7 @@ export function Board({
                       flight={assistant}
                       cards={assistantCards}
                       asks={assistantAsks}
+                      full={assistantFull}
                       onAnswerAsk={actions.answerAssistantAsk}
                       shown={assistant !== null && api?.activePanel?.id === assistant.id}
                       hotkey={hotkeys.assistant}
@@ -1141,6 +1144,18 @@ export function Board({
                       onReconnect={onReconnect}
                       onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
                       onSettings={() => setSettingsOpen('assistant')}
+                      onAssistantLimited={() => {
+                        const { settings } = useBoard.getState();
+                        const { mode: _mode, ...assistantRest } = settings.assistant ?? {};
+                        const { assistant: _old, ...rest } = settings;
+                        void saveSettings(
+                          Object.keys(assistantRest).length
+                            ? { ...rest, assistant: assistantRest }
+                            : rest,
+                        ).catch((err: unknown) =>
+                          setListError(`Could not turn Full off: ${errorText(err)}`),
+                        );
+                      }}
                     />
                     <ResumeBanner
                       onResumeAll={resumeAll}
@@ -1238,6 +1253,7 @@ export function Board({
                     launches={launches}
                     initialPage={settingsOpen}
                     onSaveSettings={saveSettings}
+                    readAssistantLog={actions.assistantLog}
                     onClose={() => setSettingsOpen(null)}
                     onHelp={() => {
                       setSettingsOpen(null);

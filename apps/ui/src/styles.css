@@ -4717,3 +4717,47 @@ body,
 .assistant-ask-says {
   color: var(--text-3);
 }
+
+/* Full: the Assistant acts as the user. Amber, a caution; red stays "needs you". */
+.assistant-full-mark {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--amber);
+  border-radius: 3px;
+  color: var(--amber);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.assistant-full-confirm {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.assistant-full-on {
+  color: var(--amber);
+}
+
+.assistant-log {
+  max-height: 260px;
+  margin: 8px 0;
+  padding-left: 20px;
+  overflow: auto;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-log time,
+.assistant-log-outcome {
+  color: var(--text-3);
+}
+
+.flight-row .started-by {
+  flex: none;
+  color: var(--text-3);
+}

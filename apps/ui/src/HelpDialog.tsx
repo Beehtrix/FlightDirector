@@ -247,6 +247,16 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   log on this machine.
                 </p>
                 <p>
+                  <strong>Full</strong> ("act as me") is a second level you can turn on in{' '}
+                  <strong>Settings</strong>, under <strong>Assistant</strong>, behind a warning. In
+                  Full the Assistant acts with your authority: it answers permission cards (never
+                  its own), approves plans, asks a Director to land, abandons missions, closes
+                  flights, removes worktrees, and changes settings, without asking. It is dangerous,
+                  because anything it reads (an issue, a README, a flight's output) could steer it.
+                  It can never turn Full on itself. While Full is on its row says so, and Settings
+                  shows the log of everything it did.
+                </p>
+                <p>
                   <strong>Quick actions</strong> above its terminal type a saved prompt to it with
                   one click (also in the command palette, as "Assistant: ..."). One that ends with
                   ... is left for you to finish. Add your own and hide the built-in ones in{' '}

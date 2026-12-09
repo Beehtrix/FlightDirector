@@ -3,6 +3,7 @@ import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
 import {
   assistantEnabled,
+  assistantLevel,
   errorText,
   type FlightInfo,
   GLOBAL_ACTIONS,
@@ -79,7 +80,13 @@ function App() {
         ensureDevFlights(conn),
       ]);
       if (cancelled) return;
-      useBoard.setState({ layouts, resumable, settings, disconnected: false });
+      useBoard.setState({
+        layouts,
+        resumable,
+        settings,
+        disconnected: false,
+        fullAtStart: assistantLevel(settings) === 'full',
+      });
       // What the daemon did not find shows in the empty board; the board works without knowing.
       getPreflight(conn).then(
         (preflight) => {

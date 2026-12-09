@@ -246,6 +246,23 @@ export const AssistantAsk = z.object({
 });
 export type AssistantAsk = z.infer<typeof AssistantAsk>;
 
+/**
+ * A line of the Assistant log (docs/SPEC.md, Assistant): one thing it did in the app, or tried.
+ * The longest line holds a whole prompt (20,000 characters at most) with what it was typed to.
+ */
+export const MAX_ASSISTANT_LOG_TEXT = 24_000;
+export const AssistantLogEntry = z.object({
+  at: z.number(),
+  by: z.literal('Assistant'),
+  /** The tool it used: start_launch, prompt_flight, and so on. */
+  tool: z.string().max(64),
+  /** What it did, in words, with the text it sent. */
+  text: z.string().max(MAX_ASSISTANT_LOG_TEXT),
+  /** How it ended when that is not plain from the text: refused, denied, failed. */
+  outcome: z.string().max(200).optional(),
+});
+export type AssistantLogEntry = z.infer<typeof AssistantLogEntry>;
+
 /** How many of its asks wait at once; a further one is refused, not queued. */
 export const MAX_ASSISTANT_ASKS = 20;
 

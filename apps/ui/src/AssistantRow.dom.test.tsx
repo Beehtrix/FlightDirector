@@ -30,7 +30,12 @@ const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
 
 function show(
   state: AssistantRowState,
-  at: { flight?: FlightInfo | null; cards?: PermissionCard[]; asks?: AssistantAsk[] } = {},
+  at: {
+    flight?: FlightInfo | null;
+    cards?: PermissionCard[];
+    asks?: AssistantAsk[];
+    full?: boolean;
+  } = {},
 ) {
   const on = {
     show: vi.fn(),
@@ -45,6 +50,7 @@ function show(
       flight={at.flight === undefined ? flight() : at.flight}
       cards={at.cards ?? []}
       asks={at.asks ?? []}
+      full={at.full ?? false}
       onAnswerAsk={on.answerAsk}
       shown={false}
       hotkey="Ctrl+Alt+F11"
@@ -117,6 +123,17 @@ describe('AssistantRow', () => {
     expect(text).toContain('It finished.');
     click(button('Deny') as HTMLElement);
     expect(on.answerAsk).toHaveBeenCalledWith('a1', false);
+  });
+
+  it('says on its row when its level is Full', () => {
+    expect(show('running').host.querySelector('.assistant-full-mark')).toBeNull();
+    for (const state of ['running', 'stopped'] as const) {
+      const flightAt = state === 'stopped' ? flight({ exit: { exitCode: 0 } }) : flight();
+      const mark = show(state, { full: true, flight: flightAt }).host.querySelector(
+        '.assistant-full-mark',
+      );
+      expect(mark?.textContent).toBe('Full');
+    }
   });
 
   it('keeps its own permission cards under its row', () => {

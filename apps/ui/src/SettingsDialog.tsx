@@ -1,4 +1,5 @@
 import {
+  type AssistantLogEntry,
   assistantEnabled,
   CHANGELOG_URL,
   DEFAULT_MEMBER_CAP,
@@ -17,6 +18,7 @@ import {
 } from '@fd/shared';
 import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
+import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { SUPPORT_URL } from './HelpDialog';
@@ -58,6 +60,7 @@ export function SettingsDialog({
   onClose,
   onHelp,
   onSaveSettings,
+  readAssistantLog,
   initialPage = 'notifications',
 }: {
   launches: LaunchApi;
@@ -67,6 +70,8 @@ export function SettingsDialog({
   /** Open the guide to the whole app (HelpDialog). */
   onHelp: () => void;
   onSaveSettings: (settings: Settings) => Promise<void>;
+  /** The newest lines of the Assistant log, for Settings, Assistant. */
+  readAssistantLog: () => Promise<AssistantLogEntry[]>;
 }) {
   const update = useBoard((s) => s.update);
   const settings = useBoard((s) => s.settings);
@@ -412,10 +417,9 @@ export function SettingsDialog({
                 <input
                   type="checkbox"
                   checked={assistantEnabled(settings)}
-                  onChange={(e) => {
-                    const { assistant: _old, ...rest } = settings;
-                    void save(e.target.checked ? rest : { ...rest, assistant: { enabled: false } });
-                  }}
+                  // Only the switch changes: its level and quick actions stay as they are.
+                  onChange={(e) => saveAssistant({ enabled: e.target.checked ? undefined : false })}
+                  data-assistant-protected
                 />
                 Run the Assistant
               </label>
@@ -431,7 +435,7 @@ export function SettingsDialog({
                 one, and stop flights. A start with a looser permission mode than yours, in a whole
                 drive, or in your home folder, and every close or worktree removal, comes to you
                 first as a card under its row. It cannot answer a permission, approve a plan, or
-                change a setting.
+                change a setting, unless you turn on Full below.
               </p>
               <div className="row mission-defaults">
                 <label title="How much the Assistant's own Claude Code session may do without asking, in its own folder. It applies the next time the Assistant starts. Your usual setting uses your Claude Code settings.">
@@ -463,6 +467,11 @@ export function SettingsDialog({
                   />
                 </label>
               </div>
+              <AssistantLevelSettings
+                settings={settings}
+                onLevel={(level) => saveAssistant({ mode: level === 'full' ? 'full' : undefined })}
+                readLog={readAssistantLog}
+              />
               <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
