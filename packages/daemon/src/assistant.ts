@@ -45,6 +45,11 @@ export interface AssistantDeps {
   folder: string;
   /** The preflight found no `claude`: nothing to start. */
   claudeMissing?: boolean;
+  /**
+   * Whether a flight started now would reach the daemon: false until it listens, since the hook
+   * and tool URLs written for a flight hold the daemon's address. Always when omitted.
+   */
+  canStart?: () => boolean;
   /** For tests: making its folder, and the clock. */
   mkdir?: (folder: string) => Promise<unknown>;
   now?: () => number;
@@ -89,28 +94,35 @@ export class AssistantService {
    * FlightError when the Assistant is off or cannot start.
    */
   start(): Promise<FlightInfo> {
-    this.#starting ??= this.#start().finally(() => {
+    return this.#startOnce(false);
+  }
+
+  #startOnce(fresh: boolean): Promise<FlightInfo> {
+    this.#starting ??= this.#start(fresh).finally(() => {
       this.#starting = null;
     });
     return this.#starting;
   }
 
-  async #start(): Promise<FlightInfo> {
+  /** `fresh`: a new conversation, whatever assistant.json holds. */
+  async #start(fresh: boolean): Promise<FlightInfo> {
     const { registry, folder, store } = this.#deps;
     this.#enabled ??= assistantEnabled(await this.#deps.settings.get());
     await (this.#deps.mkdir ?? ((f: string) => mkdir(f, { recursive: true })))(folder);
     // An assistant.json that cannot be read is no reason not to start: a new conversation then.
-    const { sessionId } = await store.get().catch((err): AssistantRecord => {
-      logged('assistant.json could not be read')(err);
-      return {};
-    });
+    const { sessionId } = fresh
+      ? {}
+      : await store.get().catch((err): AssistantRecord => {
+          logged('assistant.json could not be read')(err);
+          return {};
+        });
     await registry.requireFolder(folder);
     // Checked after the last wait: turned off, or shutting down, meanwhile.
     if (!this.#enabled || this.#disposed) throw new FlightError(ASSISTANT_OFF);
     const old = this.flight();
     if (old && !old.exit) return old;
     if (old) registry.remove(old.id);
-    this.#saved = sessionId ?? null;
+    if (!fresh) this.#saved = sessionId ?? null;
     const flight = registry.create(folder, {
       role: 'assistant',
       name: ASSISTANT_NAME,
@@ -130,6 +142,7 @@ export class AssistantService {
   async autoStart(): Promise<void> {
     try {
       if (this.#autoStarted || this.#deps.claudeMissing || this.#disposed) return;
+      if (this.#deps.canStart && !this.#deps.canStart()) return;
       this.#enabled ??= assistantEnabled(await this.#deps.settings.get());
       if (!this.#enabled || this.#autoStarted || this.flight()) return;
       const signIn = this.#deps.signIn.state();
@@ -190,15 +203,13 @@ export class AssistantService {
       return;
     }
     this.#resumed = null;
-    // It never got going: Claude Code no longer has that conversation. Once, start a new one.
+    // It never got going: most likely Claude Code no longer has that conversation. Once, start a
+    // new one. The record stays until the new conversation replaces it, since the failure may
+    // have been something that passes (a sign-in that ran out), and the next run tries it again.
     const failed =
       !flight.stopped && flight.exit.exitCode !== 0 && this.#now() - at < RESUME_FAIL_MS;
     if (!failed) return;
     registry.remove(flight.id);
-    this.#saved = null;
-    void store
-      .put({})
-      .then(() => this.start())
-      .catch(logged('the Assistant could not start again'));
+    void this.#startOnce(true).catch(logged('the Assistant could not start again'));
   }
 }

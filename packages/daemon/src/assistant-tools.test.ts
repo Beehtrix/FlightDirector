@@ -63,6 +63,7 @@ function services(over: Partial<AssistantToolServices> = {}): AssistantToolServi
     flightCards: () => [],
     settings: async () => ({ toastOnDone: true }),
     launches: async () => ({ launches: [] }),
+    knownFolders: async () => ['C:\\work\\shop'],
     gitRoot: async (cwd) => (cwd.startsWith('C:\\work') ? 'C:\\work\\shop' : null),
     gitSummary: async () => null,
     issues: async () => [{ number: 3, title: 'Refunds fail' }],
@@ -163,8 +164,31 @@ describe('the Assistant tools', () => {
       repo: 'C:\\work\\shop',
       issues: [{ number: 3, title: 'Refunds fail' }],
     });
-    const out = await run('list_issues', { repo: 'D:\\elsewhere' });
+    const s = services({ knownFolders: async () => ['C:\\work\\shop', 'D:\\plain'] });
+    const out = await run('list_issues', { repo: 'D:\\plain' }, s);
     expect(out.isError).toBe(true);
     expect(out.text).toMatch(/not in a git repo/);
+  });
+
+  it('list_issues runs nothing in a folder the app does not already know', async () => {
+    const ran: string[] = [];
+    const s = services({
+      gitRoot: async (cwd) => {
+        ran.push(cwd);
+        return cwd;
+      },
+    });
+    for (const repo of [
+      'D:\\elsewhere',
+      'C:\\work',
+      'C:\\work\\shop-two',
+      '\\\\evil\\share\\repo',
+    ]) {
+      const out = await run('list_issues', { repo }, s);
+      expect([repo, out.isError]).toEqual([repo, true]);
+    }
+    expect(ran).toEqual([]);
+    // A folder inside a known one is that repo's.
+    expect((await run('list_issues', { repo: 'c:\\WORK\\shop\\src' }, s)).isError).toBeUndefined();
   });
 });

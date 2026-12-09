@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 import { badArguments, type ToolResult } from './director.js';
 import { FlightError } from './flights.js';
+import { isInside } from './path-list.js';
 
 /** How many lines of a flight's output flight_detail gives: by default, and at most. */
 export const DETAIL_LINES = { default: 40, max: 200 } as const;
@@ -71,7 +72,7 @@ export const ASSISTANT_TOOLS = [
   {
     name: 'list_issues',
     description:
-      "The open GitHub issues of the repo that holds a folder (number and title), as Launch's Issue picker lists them. repo is an absolute path.",
+      "The open GitHub issues of the repo that holds a folder (number and title), as Launch's Issue picker lists them. repo is the absolute path of a folder FlightDirector already works in: a flight's or mission's, a saved launch's, or one in Recent.",
     inputSchema: {
       type: 'object',
       properties: { repo: { type: 'string', maxLength: 1024 } },
@@ -93,7 +94,12 @@ export const ASSISTANT_INPUTS = {
   get_settings: z.object({}),
   list_launches: z.object({}),
   list_issues: z.object({
-    repo: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
+    repo: z
+      .string()
+      .max(1024)
+      .regex(ABSOLUTE_PATH, 'must be an absolute path')
+      // Never a network path: looking into one signs in to whatever host it names.
+      .refine((p) => !/^[\\/]{2}/.test(p), 'must not be a network path'),
   }),
 } satisfies Record<(typeof ASSISTANT_TOOLS)[number]['name'], z.ZodType>;
 
@@ -111,6 +117,11 @@ export interface AssistantToolServices {
   flightCards: () => PermissionCard[];
   settings: () => Promise<Settings>;
   launches: () => Promise<LaunchesState>;
+  /**
+   * The folders the app already works in: those of its flights and missions, Recent, and the
+   * saved launches. list_issues runs git and gh nowhere else.
+   */
+  knownFolders: () => Promise<string[]>;
   gitRoot: (cwd: string) => Promise<string | null>;
   gitSummary: (cwd: string, base?: string) => Promise<GitSummary | null>;
   issues: (root: string) => Promise<IssueList['issues']>;
@@ -217,6 +228,14 @@ export async function callAssistantTool(
       return ok(await s.launches());
     case 'list_issues': {
       const { repo } = checked.data as z.infer<typeof ASSISTANT_INPUTS.list_issues>;
+      // The model names the folder, and what it read may have told it to: git and gh run only
+      // where the user already has the app working, never on a path of the model's own.
+      const known = (await s.knownFolders()).some((folder) => isInside(repo, folder));
+      if (!known) {
+        return error(
+          `${repo} is not a folder FlightDirector works in. Use the folder of a flight or a mission (app_status), a saved launch (list_launches), or one in Recent.`,
+        );
+      }
       const root = await s.gitRoot(repo);
       if (!root) return error(`${repo} is not in a git repo.`);
       return ok({ repo: root, issues: await s.issues(root) });

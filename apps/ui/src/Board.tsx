@@ -139,6 +139,18 @@ export interface Resume {
   dismissOne(id: string): Promise<void>;
 }
 
+/**
+ * Rebuild the board (a restore, a preset) and put the Assistant's tile back if it had one. The
+ * Assistant is not one of the flights a rebuild places, so the tile the user was talking in
+ * would otherwise go with the old board.
+ */
+function keepAssistantTile(api: DockviewApi, rebuild: () => void): void {
+  const assistant = assistantOf(useBoard.getState().flights);
+  const had = assistant !== null && api.getPanel(assistant.id) !== undefined;
+  rebuild();
+  if (assistant && had && !api.getPanel(assistant.id)) showFlight(api, assistant);
+}
+
 export function Board({
   client,
   saveLayouts,
@@ -322,7 +334,9 @@ export function Board({
     if (!api || flights.length === 0) return;
     const onBoard = onBoardOnly(flights);
     if (!built.current) {
-      restoreBoard(api, onBoard, useBoard.getState().layouts.last, false);
+      keepAssistantTile(api, () =>
+        restoreBoard(api, onBoard, useBoard.getState().layouts.last, false),
+      );
       built.current = true;
     } else {
       fillEmptyTiles(api, unplaced(onBoard, placed.current));
@@ -333,7 +347,9 @@ export function Board({
   // A preset shows tiles, so it leaves the list view (#253).
   const preset = (p: Preset) => {
     if (!api || !confirmUnsaved('Change the layout')) return;
-    applyPreset(api, p, onBoardOnly(withoutAssistant(useBoard.getState().flights)));
+    keepAssistantTile(api, () =>
+      applyPreset(api, p, onBoardOnly(withoutAssistant(useBoard.getState().flights))),
+    );
     setListView(false);
   };
   // The preset the board is laid out as now, marked in the Layout control; none for a custom one.
@@ -792,7 +808,11 @@ export function Board({
     ]);
     if (built.current && !confirmUnsaved('Change the layout'))
       fillEmptyTiles(api, onBoardOnly(created));
-    else restoreBoard(api, all, useBoard.getState().layouts.last, built.current);
+    else {
+      keepAssistantTile(api, () =>
+        restoreBoard(api, all, useBoard.getState().layouts.last, built.current),
+      );
+    }
     built.current = true;
     if (failure) throw failure.reason;
   };

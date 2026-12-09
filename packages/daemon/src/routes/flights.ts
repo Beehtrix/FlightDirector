@@ -144,6 +144,9 @@ export async function handleFlightAction(
     } else if (match[2] === 'stop') {
       registry.stop(id);
       sendJson(res, 200, registry.info(id));
+    } else if (registry.info(id).role === 'assistant') {
+      // Its own service starts it (assistant.ts): it knows the switch and its saved session.
+      sendJson(res, 409, { error: 'the Assistant starts with Start Assistant, on its row' });
     } else if (match[2] === 'restart') {
       // A new conversation with the same settings, for a flight that has none to resume.
       const old = registry.info(id);

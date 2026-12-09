@@ -2,7 +2,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { type Settings, SIGN_IN_UNKNOWN, type SignInState } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { ASSISTANT_OFF, AssistantService, AssistantStore, RESUME_FAIL_MS } from './assistant.js';
+import {
+  ASSISTANT_OFF,
+  type AssistantDeps,
+  AssistantService,
+  AssistantStore,
+  RESUME_FAIL_MS,
+} from './assistant.js';
 import { FlightError, FlightRegistry, type PtyLike, type SpawnOptions } from './flights.js';
 import { SignInWatch } from './sign-in.js';
 
@@ -44,7 +50,7 @@ function setup(
   const signIn = new SignInWatch(async () => signInState);
   const store = new AssistantStore(null);
   const made: string[] = [];
-  const build = () =>
+  const build = (more: Partial<AssistantDeps> = {}) =>
     new AssistantService({
       registry,
       settings: { get: async () => settings },
@@ -54,6 +60,7 @@ function setup(
       claudeMissing: at.claudeMissing,
       mkdir: async (folder) => made.push(folder),
       now: () => clock.now,
+      ...more,
     });
   return {
     clock,
@@ -116,6 +123,18 @@ describe('AssistantService', () => {
     }
   });
 
+  it('waits until the daemon can serve its hooks and tools', async () => {
+    const t = setup();
+    let listening = false;
+    await t.signIn.check();
+    const assistant = t.build({ canStart: () => listening });
+    await assistant.autoStart();
+    expect(t.spawned).toHaveLength(0);
+    listening = true;
+    await assistant.autoStart();
+    expect(t.spawned).toHaveLength(1);
+  });
+
   it('starts when the sign-in is not known, as any flight may', async () => {
     const t = setup({ signIn: SIGN_IN_UNKNOWN });
     await (await t.ready()).autoStart();
@@ -161,7 +180,8 @@ describe('AssistantService', () => {
     t.exits[0]?.(1);
     await vi.waitFor(() => expect(t.spawned).toHaveLength(2));
     expect(t.spawned[1]?.args).toEqual([]);
-    expect(await t.store.get()).toEqual({});
+    // The record is kept until a new conversation replaces it: the failure may pass.
+    expect(await t.store.get()).toEqual({ sessionId: SESSION });
     expect(t.registry.list().map((f) => f.id)).not.toContain(first);
     // The new one failing too is not tried again.
     const second = assistant.flight()?.id as string;

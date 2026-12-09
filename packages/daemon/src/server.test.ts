@@ -274,6 +274,15 @@ describe('the Assistant flight (#392)', () => {
     // It is not one of the flights saved for the resume banner.
     registry.hook(flight.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
     expect(resumableRecords(registry.list(), 1)).toEqual([]);
+    // Once it has exited, only Start Assistant brings it back, never a flight's own routes.
+    ptys.at(-1)?.kill();
+    await vi.waitFor(() => expect(registry.info(flight.id).exit).not.toBeNull());
+    for (const how of ['resume', 'restart']) {
+      const res = await call('POST', `/flights/${flight.id}/${how}`);
+      expect([how, res.status]).toEqual([how, 409]);
+      expect((await res.json()).error).toMatch(/Start Assistant/);
+    }
+    expect(assistants().map((f) => f.id)).toEqual([flight.id]);
   });
 
   it('follows its switch in Settings: off stops it and refuses a start, on starts it', async () => {

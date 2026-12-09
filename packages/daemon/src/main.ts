@@ -123,6 +123,7 @@ const assistant = new AssistantService({
   store: new AssistantStore(dataDir ? path.join(dataDir, 'assistant.json') : null),
   folder: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'assistant'),
   claudeMissing: preflight.missing.includes('claude'),
+  canStart: () => daemonUrl !== '',
 });
 const worktrees = new WorktreeService(git);
 // The mission objects, built once here so Quit can dispose them (#303).

@@ -208,6 +208,16 @@ function assistantTools(services: Services): AssistantToolServices {
     flightCards: () => services.permissions.flightCards(),
     settings: () => services.settings.get(),
     launches: () => services.launches.get(),
+    knownFolders: async () => {
+      const flights = services.registry.list();
+      const launches = await services.launches.get();
+      return [
+        ...flights.flatMap((f) => [f.cwd, ...(f.worktree ? [f.worktree.repo] : [])]),
+        ...services.missions.list().map((m) => m.repo),
+        ...(await services.recent.get()),
+        ...launches.launches.flatMap((l) => l.flights.map((f) => f.repoPath)),
+      ];
+    },
     gitRoot: (cwd) => services.git.root(cwd),
     gitSummary: (cwd, base) => services.git.summary(cwd, base),
     issues: services.issues,
