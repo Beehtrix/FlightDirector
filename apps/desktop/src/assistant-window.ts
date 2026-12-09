@@ -1,0 +1,265 @@
+// Window control for the Assistant (docs/SPEC.md, Assistant), in Electron main: the daemon asks
+// over its own stdio (daemon-process.ts), and this looks at one of the app's own windows or sends
+// it mouse and keyboard input, in-process. The page says what is on screen, what is at a point,
+// what has focus, and whether each is protected (apps/ui/src/assistantDrive.ts); the decisions
+// are made here. Whether the Assistant may send input at all (Full only) is the daemon's to
+// decide before it asks. Kept free of electron so it can be unit tested: main.ts passes the pages.
+import {
+  errorText,
+  WINDOW_FOCUS,
+  WINDOW_INPUTS,
+  WINDOW_KEY_CHARS,
+  WINDOW_KEYS,
+  WINDOW_SPOT,
+  type WindowAnswer,
+  type WindowRequest,
+} from '@fd/shared';
+
+/** One of the app's windows, as far as this needs it. */
+export interface Page {
+  /** A PNG of the page at its own size in CSS pixels, so a point in it is a point in the page. */
+  capture(maxWidth: number): Promise<{ png: Buffer; width: number; height: number; scale: number }>;
+  /** Evaluate an expression in the page and give back its (JSON) value. */
+  ask(expression: string): Promise<unknown>;
+  /** Deliver one input event (Electron's sendInputEvent). */
+  input(event: Record<string, unknown>): void;
+}
+
+/** The widest screenshot sent; a wider window is scaled down to it. */
+export const MAX_SHOT_WIDTH = 1600;
+/** How long the Assistant's window input is refused after the user's own. */
+export const USER_PAUSE_MS = 5000;
+/** How long after its last input the banner stays. */
+export const DRIVING_SHOWN_MS = 4000;
+export interface WindowControlDeps {
+  /** The app's own windows by name: `board`, and each pop-out. */
+  pages: () => Map<string, Page>;
+  /** The update state, for app_update. */
+  update: () => unknown;
+  /** The banner "Assistant is using the app": shown while it drives. */
+  onDriving: (on: boolean) => void;
+  now?: () => number;
+  later?: (fn: () => void, ms: number) => unknown;
+}
+
+export interface WindowControl {
+  /** Answer one request from the daemon. Never throws. */
+  handle(request: WindowRequest): Promise<WindowAnswer>;
+  /** The user used the mouse or keyboard, or pressed Stop: the Assistant's input stands down. */
+  interrupted(): void;
+}
+
+class Refused extends Error {}
+class WrongArguments extends Error {}
+
+/** A request's arguments, checked; a WrongArguments says which one is wrong. */
+function checked<T>(
+  schema: {
+    safeParse(
+      v: unknown,
+    ):
+      | { success: true; data: T }
+      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  },
+  args: unknown,
+): T {
+  const parsed = schema.safeParse(args);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  throw new WrongArguments(
+    `${issue?.path.join('.') || 'the arguments'}: ${issue?.message ?? 'invalid'}`,
+  );
+}
+
+export function createWindowControl(deps: WindowControlDeps): WindowControl {
+  const now = deps.now ?? Date.now;
+  const later = deps.later ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  let pausedUntil = 0;
+  /** Bumped when the user takes over, so an action part way through stops. */
+  let turn = 0;
+  let drivingSeq = 0;
+  /** One request at a time: a click is several steps, and two must not interleave. */
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const driving = () => {
+    const mine = ++drivingSeq;
+    deps.onDriving(true);
+    later(() => {
+      if (mine === drivingSeq) deps.onDriving(false);
+    }, DRIVING_SHOWN_MS);
+  };
+
+  const pageOf = (name: string | undefined): Page => {
+    const pages = deps.pages();
+    const page = pages.get(name ?? 'board');
+    if (!page) {
+      throw new Refused(
+        `there is no window named ${name ?? 'board'}. The windows are: ${[...pages.keys()].join(', ') || 'none'}`,
+      );
+    }
+    return page;
+  };
+
+  /** What every input checks first; throws a Refused. */
+  const mayAct = async (page: Page): Promise<number> => {
+    if (now() < pausedUntil) {
+      throw new Refused('the user is using the app themselves right now. Wait, then look again');
+    }
+    const why = await page.ask('window.__fdAssistant.blocked()');
+    if (typeof why === 'string') throw new Refused(why);
+    return turn;
+  };
+  const stillMine = (started: number) => {
+    if (started !== turn) throw new Refused('the user took over before it was done');
+  };
+
+  async function act(request: WindowRequest): Promise<Omit<WindowAnswer, 'type' | 'id'>> {
+    switch (request.tool) {
+      case 'app_update':
+        return { ok: true, text: JSON.stringify(deps.update() ?? null) };
+      case 'window_look': {
+        const args = checked(WINDOW_INPUTS.window_look, request.args);
+        const page = pageOf(args.window);
+        const [shot, controls] = await Promise.all([
+          page.capture(MAX_SHOT_WIDTH),
+          page.ask('window.__fdAssistant.outline()'),
+        ]);
+        return {
+          ok: true,
+          image: shot.png.toString('base64'),
+          text: JSON.stringify({
+            window: args.window ?? 'board',
+            windows: [...deps.pages().keys()],
+            width: shot.width,
+            height: shot.height,
+            // Past the widest screenshot the picture is smaller than the window: a point read
+            // off the picture is multiplied by this to get a point in the window.
+            ...(shot.scale !== 1 ? { pictureScale: shot.scale } : {}),
+            controls,
+          }),
+        };
+      }
+      case 'window_click': {
+        const args = checked(WINDOW_INPUTS.window_click, request.args);
+        const page = pageOf(args.window);
+        const mine = await mayAct(page);
+        const asked =
+          args.id !== undefined
+            ? await page.ask(`window.__fdAssistant.target(${args.id})`)
+            : await page.ask(`window.__fdAssistant.at(${args.x}, ${args.y})`);
+        if (asked === null) {
+          throw new Refused(`control ${args.id} is no longer there. Look again with window_look`);
+        }
+        const spot = WINDOW_SPOT.parse(asked);
+        // By number or by coordinates, the element the click would land on decides.
+        const landing = WINDOW_SPOT.parse(
+          await page.ask(`window.__fdAssistant.at(${spot.x}, ${spot.y})`),
+        );
+        if (spot.protected || landing.protected) {
+          throw new Refused(
+            `${spot.name || landing.name || 'that control'} is not the Assistant's to use: it belongs to the user alone`,
+          );
+        }
+        stillMine(mine);
+        const clickCount = args.double ? 2 : 1;
+        const base = { x: spot.x, y: spot.y, button: args.button ?? 'left', clickCount };
+        await page.ask(`window.__fdAssistant.expect('mousedown', ${clickCount})`);
+        driving();
+        page.input({ type: 'mouseMove', x: spot.x, y: spot.y });
+        for (let i = 1; i <= clickCount; i++) {
+          page.input({ type: 'mouseDown', ...base, clickCount: i });
+          page.input({ type: 'mouseUp', ...base, clickCount: i });
+        }
+        return {
+          ok: true,
+          text: `Clicked ${spot.name || `(${spot.x}, ${spot.y})`}. Look again to see what changed.`,
+        };
+      }
+      case 'window_type': {
+        const args = checked(WINDOW_INPUTS.window_type, request.args);
+        const page = pageOf(args.window);
+        const mine = await mayAct(page);
+        const focus = WINDOW_FOCUS.parse(await page.ask('window.__fdAssistant.focused()'));
+        if (focus.none) throw new Refused('nothing has the keyboard. Click a field first');
+        if (focus.protected) {
+          throw new Refused(
+            `${focus.name || 'what has the keyboard'} is not the Assistant's to type into`,
+          );
+        }
+        stillMine(mine);
+        // Text only: nothing in it can act as a key.
+        // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
+        const text = args.text.replace(/[\u0000-\u001f\u007f]/g, '');
+        driving();
+        for (const char of text) page.input({ type: 'char', keyCode: char });
+        return {
+          ok: true,
+          text: `Typed ${[...text].length} characters into ${focus.name || 'the focused field'}.`,
+        };
+      }
+      case 'window_key': {
+        const args = checked(WINDOW_INPUTS.window_key, request.args);
+        const page = pageOf(args.window);
+        const mine = await mayAct(page);
+        const focus = WINDOW_FOCUS.parse(await page.ask('window.__fdAssistant.focused()'));
+        if (focus.protected) {
+          throw new Refused(
+            `${focus.name || 'what has the keyboard'} is not the Assistant's to press keys on`,
+          );
+        }
+        // Shift is for Shift+Tab only: with nothing else it cannot make an app hotkey.
+        if (args.shift && args.key !== 'Tab') throw new Refused('Shift goes with Tab only');
+        stillMine(mine);
+        const event = { keyCode: WINDOW_KEYS[args.key], modifiers: args.shift ? ['shift'] : [] };
+        await page.ask("window.__fdAssistant.expect('keydown')");
+        driving();
+        page.input({ type: 'keyDown', ...event });
+        const char = WINDOW_KEY_CHARS[args.key];
+        if (char) page.input({ type: 'char', keyCode: char });
+        page.input({ type: 'keyUp', ...event });
+        return { ok: true, text: `Pressed ${args.shift ? 'Shift+' : ''}${args.key}.` };
+      }
+      case 'window_scroll': {
+        const args = checked(WINDOW_INPUTS.window_scroll, request.args);
+        const page = pageOf(args.window);
+        const mine = await mayAct(page);
+        const spot = WINDOW_SPOT.parse(
+          await page.ask(`window.__fdAssistant.at(${args.x}, ${args.y})`),
+        );
+        if (spot.protected)
+          throw new Refused(`${spot.name || 'that part'} is not the Assistant's to scroll`);
+        stillMine(mine);
+        await page.ask("window.__fdAssistant.expect('wheel')");
+        driving();
+        page.input({ type: 'mouseWheel', x: args.x, y: args.y, deltaX: 0, deltaY: -args.dy });
+        return { ok: true, text: `Scrolled by ${args.dy}.` };
+      }
+    }
+  }
+
+  return {
+    handle(request) {
+      const answer = queue.then(async (): Promise<WindowAnswer> => {
+        try {
+          return { type: 'window-answer', id: request.id, ...(await act(request)) };
+        } catch (err) {
+          const text =
+            err instanceof Refused
+              ? `Not done: ${err.message}.`
+              : err instanceof WrongArguments
+                ? `Wrong arguments: ${err.message}.`
+                : `The window could not do that: ${errorText(err)}`;
+          return { type: 'window-answer', id: request.id, ok: false, text };
+        }
+      });
+      queue = answer;
+      return answer;
+    },
+    interrupted() {
+      turn++;
+      pausedUntil = now() + USER_PAUSE_MS;
+      drivingSeq++;
+      deps.onDriving(false);
+    },
+  };
+}
