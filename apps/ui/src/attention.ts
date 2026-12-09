@@ -1,4 +1,5 @@
 import {
+  type AssistantAsk,
   type FlightId,
   type FlightInfo,
   type HoustonState,
@@ -45,6 +46,10 @@ export function nextFlight(
   return null;
 }
 
+/** The Assistant, running, with a card waiting on the user (docs/SPEC.md, Assistant). */
+const asking = (f: FlightInfo, asks: readonly AssistantAsk[]): boolean =>
+  asks.length > 0 && isAssistant(f) && f.exit === null;
+
 /**
  * What Houston tells Electron main: the flights that need the user, the crashes not yet seen, and
  * the finished runs, each without muted flights, plus how many flights are still running.
@@ -55,6 +60,8 @@ export function houstonState(
   missions: readonly MissionInfo[] = [],
   now = Date.now(),
   signIn: SignInState = SIGN_IN_UNKNOWN,
+  /** What the Assistant is asking the user to allow: while any waits, it needs you. */
+  asks: readonly AssistantAsk[] = [],
 ): HoustonState {
   // The sign-in flight is not one of the user's: its end is no news.
   const own = flights.filter((f) => !f.signIn);
@@ -63,8 +70,12 @@ export function houstonState(
   const active = own.filter((f) => f.exit === null && !isAssistant(f)).length;
   return {
     blocked: own
-      .filter((f) => f.status === 'needs-you' && !f.muted)
-      .map((f) => ({ id: f.id, name: flightLabel(f), notice: f.notice })),
+      .filter((f) => (f.status === 'needs-you' || asking(f, asks)) && !f.muted)
+      .map((f) => ({
+        id: f.id,
+        name: flightLabel(f),
+        notice: asking(f, asks) ? `The Assistant asks: ${asks[0]?.what ?? ''}` : f.notice,
+      })),
     crashed: own
       .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)
       .map((f) => ({ id: f.id, name: flightLabel(f), exitCode: f.exit?.exitCode ?? 0 })),

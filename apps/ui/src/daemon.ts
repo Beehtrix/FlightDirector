@@ -121,6 +121,8 @@ export interface FlightActions {
   signIn(): Promise<FlightInfo>;
   /** Start the Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place. */
   startAssistant(): Promise<FlightInfo>;
+  /** Answer one of the Assistant's asks. Only the user does this. */
+  answerAssistantAsk(askId: string, allow: boolean): Promise<void>;
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -135,6 +137,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
+    answerAssistantAsk: async (askId, allow) => {
+      await request(conn, 'POST', `/assistant/asks/${encodeURIComponent(askId)}`, { allow });
+    },
     // Sent after its time for Undo, which may be as the page goes: keepalive lets it finish then.
     close: async (id) => {
       await request(conn, 'DELETE', path(id), undefined, [], true);

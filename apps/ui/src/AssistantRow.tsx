@@ -1,9 +1,11 @@
 import {
   ASSISTANT_NAME,
+  type AssistantAsk,
   type FlightInfo,
   type PermissionAnswer,
   type PermissionCard,
 } from '@fd/shared';
+import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
@@ -21,6 +23,8 @@ export function AssistantRow({
   state,
   flight,
   cards,
+  asks,
+  onAnswerAsk,
   shown,
   hotkey,
   onShow,
@@ -33,6 +37,9 @@ export function AssistantRow({
   flight: FlightInfo | null;
   /** The permission cards its own flight waits on. */
   cards: readonly PermissionCard[];
+  /** What it is asking the user to allow; while any waits, it shows as needing you. */
+  asks: readonly AssistantAsk[];
+  onAnswerAsk: (askId: string, allow: boolean) => Promise<void>;
   /** Its tile is the one in front. */
   shown: boolean;
   /** The key that goes to it, for the tooltip. */
@@ -59,10 +66,12 @@ export function AssistantRow({
             onClick={onShow}
           >
             <span className="row-top">
-              <StatusDot status={flight.status} />
+              <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
-              <span className="status-text">{rowStatus(flight, now)}</span>
+              <span className="status-text">
+                {asks.length > 0 ? 'asks you' : rowStatus(flight, now)}
+              </span>
             </span>
             {detail && <span className="detail">{detail}</span>}
           </button>
@@ -111,6 +120,7 @@ export function AssistantRow({
           </button>
         )}
       </div>
+      <AssistantAsks asks={asks} onAnswer={onAnswerAsk} />
       <PermissionCards name={ASSISTANT_NAME} cards={cards} onAnswer={onAnswer} onShow={onShow} />
     </section>
   );

@@ -24,12 +24,14 @@ import { HotkeysEditor } from './HotkeysEditor';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
+import { QuickActionsSettings } from './QuickActionsSettings';
 import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
 import { relativeTime } from './time';
 import { confirmRemoveWorktree } from './worktreeRemoval';
 
 type MissionDefaults = NonNullable<Settings['missionDefaults']>;
+type AssistantSettings = NonNullable<Settings['assistant']>;
 
 /**
  * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
@@ -105,6 +107,16 @@ export function SettingsDialog({
   const defaults: MissionDefaults = settings.missionDefaults ?? {};
   const [capText, setCapText] = useState(defaults.cap !== undefined ? String(defaults.cap) : '');
   const [modelText, setModelText] = useState(defaults.model ?? '');
+  const [assistantModel, setAssistantModel] = useState(settings.assistant?.model ?? '');
+  // One of the Assistant's settings changed; unset ones are left out, as the schema wants.
+  const saveAssistant = (change: Partial<AssistantSettings>) => {
+    const next = { ...settings.assistant, ...change };
+    for (const key of Object.keys(next) as (keyof AssistantSettings)[]) {
+      if (next[key] === undefined) delete next[key];
+    }
+    const { assistant: _old, ...rest } = settings;
+    void save(Object.keys(next).length ? { ...rest, assistant: next } : rest);
+  };
   const setMissionDefault = (change: Partial<MissionDefaults>) => {
     const next = { ...defaults, ...change };
     for (const key of Object.keys(next) as (keyof MissionDefaults)[]) {
@@ -411,9 +423,47 @@ export function SettingsDialog({
                 The Assistant is one more Claude Code session, pinned at the top of the flight list,
                 that you can ask about everything running in FlightDirector: what needs you, what
                 each flight did, how a mission is going. It starts with the app and keeps its
-                conversation. It can read the app but not act in it. It uses no tokens while it
-                waits for you. Turning it off stops it and takes its row away.
+                conversation. It uses no tokens while it waits for you. Turning it off stops it and
+                takes its row away.
               </p>
+              <p className="muted">
+                It can start launches and missions, type prompts into flights that are waiting for
+                one, and stop flights. A start with a looser permission mode than yours, in a whole
+                drive, or in your home folder, and every close or worktree removal, comes to you
+                first as a card under its row. It cannot answer a permission, approve a plan, or
+                change a setting.
+              </p>
+              <div className="row mission-defaults">
+                <label title="How much the Assistant's own Claude Code session may do without asking, in its own folder. It applies the next time the Assistant starts. Your usual setting uses your Claude Code settings.">
+                  <span>Its permission mode</span>
+                  <select
+                    value={settings.assistant?.permissionMode ?? ''}
+                    onChange={(e) =>
+                      saveAssistant({
+                        permissionMode: (e.target.value ||
+                          undefined) as AssistantSettings['permissionMode'],
+                      })
+                    }
+                  >
+                    {MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label title="The model the Assistant uses. Empty uses your Claude Code default. It applies the next time the Assistant starts.">
+                  <span>Its model</span>
+                  <input
+                    value={assistantModel}
+                    maxLength={100}
+                    placeholder="Your default"
+                    onChange={(e) => setAssistantModel(e.target.value)}
+                    onBlur={() => saveAssistant({ model: assistantModel.trim() || undefined })}
+                  />
+                </label>
+              </div>
+              <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
             <section id="settings-claude" role="tabpanel" hidden={page !== 'claude'}>

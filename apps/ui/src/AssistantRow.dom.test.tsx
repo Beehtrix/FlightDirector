@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { FlightInfo, PermissionCard } from '@fd/shared';
+import type { AssistantAsk, FlightInfo, PermissionCard } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistantRow } from './AssistantRow';
 import type { AssistantRowState } from './assistant';
@@ -30,14 +30,22 @@ const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
 
 function show(
   state: AssistantRowState,
-  at: { flight?: FlightInfo | null; cards?: PermissionCard[] } = {},
+  at: { flight?: FlightInfo | null; cards?: PermissionCard[]; asks?: AssistantAsk[] } = {},
 ) {
-  const on = { show: vi.fn(), start: vi.fn(), stop: vi.fn(), signIn: vi.fn() };
+  const on = {
+    show: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+    signIn: vi.fn(),
+    answerAsk: vi.fn(async () => {}),
+  };
   const view = render(
     <AssistantRow
       state={state}
       flight={at.flight === undefined ? flight() : at.flight}
       cards={at.cards ?? []}
+      asks={at.asks ?? []}
+      onAnswerAsk={on.answerAsk}
       shown={false}
       hotkey="Ctrl+Alt+F11"
       onShow={on.show}
@@ -87,6 +95,18 @@ describe('AssistantRow', () => {
     click(button('Sign in') as HTMLElement);
     expect(on.signIn).toHaveBeenCalledTimes(1);
     expect(button('Start Assistant')).toBeUndefined();
+  });
+
+  it('shows what it asks under its row, as needing you, and takes the answer', async () => {
+    const ask = { id: 'a1', what: 'Close the flight api', why: 'It finished.', askedAt: 0 };
+    const { host, on, button } = show('running', { asks: [ask] });
+    expect(host.querySelector('.assistant-open .status-dot')?.className).toContain('needs-you');
+    expect(host.querySelector('.assistant-open')?.textContent).toContain('asks you');
+    const card = host.querySelector('.assistant-asks') as HTMLElement;
+    expect(card.textContent).toContain('Close the flight api');
+    expect(card.textContent).toContain('It finished.');
+    click(button('Deny') as HTMLElement);
+    expect(on.answerAsk).toHaveBeenCalledWith('a1', false);
   });
 
   it('keeps its own permission cards under its row', () => {

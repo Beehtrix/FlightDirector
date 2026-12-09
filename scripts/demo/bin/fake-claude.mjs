@@ -307,8 +307,31 @@ async function taskRun(prompt, task) {
   return task.summary;
 }
 
+/**
+ * The Assistant (docs/SPEC.md, Assistant), which runs in the app data's `assistant` folder: it
+ * reads the app with app_status, and when asked to tidy up or close something it asks the user
+ * with a card and says what they answered.
+ */
+async function assistantRun(prompt) {
+  await sleep(400);
+  toolLine('flightdirector', 'app_status');
+  const status = await mcp('app_status');
+  if (status.isError) return `I could not read the app: ${status.text}`;
+  const { flights, missions, cardsWaiting } = JSON.parse(status.text);
+  if (!/tidy|clos/i.test(prompt)) {
+    return `${flights.length} flights and ${missions.length} missions are on the board, and ${cardsWaiting} permission cards wait on you.`;
+  }
+  toolLine('flightdirector', 'ask_user');
+  const answer = await mcp('ask_user', {
+    what: 'Close the flights that have finished',
+    why: 'They are done and only take room in the list.',
+  });
+  return answer.isError ? `Nothing was closed. ${answer.text}` : 'You allowed it.';
+}
+
 async function run(prompt) {
   busy = true;
+  if (path.basename(cwd) === 'assistant') role = 'assistant';
   if (runs === 0 && prompt.startsWith('You are the Flight Director')) role = 'director';
   const member = runs === 0 && /^You are (\S+), a member of a FlightDirector mission/.exec(prompt);
   if (member) scenario = scenarios[member[1]] ?? scenarios.default;
@@ -316,7 +339,9 @@ async function run(prompt) {
   const summary =
     role === 'director'
       ? await directorRun(prompt)
-      : await taskRun(prompt, runs === 1 ? scenario : scenarios.followup);
+      : role === 'assistant'
+        ? await assistantRun(prompt)
+        : await taskRun(prompt, runs === 1 ? scenario : scenarios.followup);
   out(`\r\n${c.green('●')} ${summary}\r\n\r\n`);
   // Ready for input before Stop is posted: the daemon types a waiting note (a plan approved while
   // this turn ran) the moment the turn ends, which is before the hook's answer comes back.

@@ -4,10 +4,13 @@ import {
   type DiffSpec,
   errorText,
   type FlightInfo,
+  fillQuickAction,
   HOTKEY_LABELS,
   type HotkeyAction,
   type LayoutsState,
   type MissionPlan,
+  type QuickAction,
+  quickActions,
   resolveHotkeys,
   type Settings,
   type SidebarState,
@@ -290,6 +293,7 @@ export function Board({
   useUnsavedSync();
   useFlightJumps(api);
 
+  const lastFlight = useRef<string | null>(null);
   const onReady = useCallback(
     (event: DockviewReadyEvent) => {
       event.api.onUnhandledDragOver(acceptsFlight);
@@ -301,6 +305,10 @@ export function Board({
           ? (panel.params as Partial<FlightParams> | undefined)?.flightId
           : null;
         if (flightId) follow(flightId);
+        // The flight the user was last in, for a quick action's {flight} and {repo}.
+        if (flightId && assistantOf(useBoard.getState().flights)?.id !== flightId) {
+          lastFlight.current = flightId;
+        }
       });
       setApi(event.api);
     },
@@ -598,6 +606,47 @@ export function Board({
   latestAssistant.current = goToAssistant;
   // Its hotkey is global: Electron main shows the window and tells the page.
   useEffect(() => window.fd.onAssistant(() => latestAssistant.current()), []);
+  // A quick action (docs/SPEC.md, Assistant): its prompt is typed to the Assistant, and sent
+  // unless it ends with "..." for the user to finish.
+  const runQuickAction = (action: QuickAction) => {
+    const state = useBoard.getState();
+    const helper = assistantOf(state.flights);
+    if (!helper || helper.exit) {
+      setListError('Start the Assistant first: its row is at the top of the flight list.');
+      return;
+    }
+    const last = state.flights.find((f) => f.id === lastFlight.current && !f.exit);
+    const filled = fillQuickAction(action.prompt, {
+      flight: last ? flightLabel(last) : undefined,
+      repo: last ? (last.worktree?.repo ?? last.cwd) : undefined,
+    });
+    if (!filled) {
+      setListError(`"${action.name}" works from a flight: click one of your flights first.`);
+      return;
+    }
+    setListView(false);
+    revealFlight(api, helper);
+    if (!filled.send) {
+      // Typed, not sent: one line, with nothing in it that could act as a key.
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
+      client.input(helper.id, filled.text.replace(/[\u0000-\u001f\u007f]+/g, ' '));
+      return;
+    }
+    actions.prompt([helper.id], filled.text).then(
+      (result) => {
+        if (result.sent.length === 0) {
+          setListError('The Assistant is busy. Try again once it is idle.');
+        }
+      },
+      (err: unknown) => setListError(`Could not reach the Assistant: ${errorText(err)}`),
+    );
+  };
+  const latestQuick = useRef(runQuickAction);
+  latestQuick.current = runQuickAction;
+  useEffect(() => {
+    useBoard.setState({ runQuickAction: (action) => latestQuick.current(action) });
+  }, []);
+  const assistantAsks = useBoard((s) => s.assistantAsks);
   const assistantCards = assistant ? permissions.filter((c) => c.flightId === assistant.id) : [];
   const flightCards = assistant
     ? permissions.filter((c) => c.flightId !== assistant.id)
@@ -720,6 +769,11 @@ export function Board({
             hotkey: hotkeys.assistant,
             run: goToAssistant,
           },
+          ...quickActions(useBoard.getState().settings).map((action) => ({
+            id: `assistant:${action.id ?? `own:${action.name}`}`,
+            label: `Assistant: ${action.name}`,
+            run: () => runQuickAction(action),
+          })),
         ]
       : []),
     { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen('notifications') },
@@ -894,6 +948,8 @@ export function Board({
                       })}
                       flight={assistant}
                       cards={assistantCards}
+                      asks={assistantAsks}
+                      onAnswerAsk={actions.answerAssistantAsk}
                       shown={assistant !== null && api?.activePanel?.id === assistant.id}
                       hotkey={hotkeys.assistant}
                       onShow={goToAssistant}

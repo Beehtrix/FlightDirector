@@ -39,6 +39,7 @@ import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
 import { NewFlightIcon } from './NewFlightIcon';
 import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
+import { QuickActions } from './QuickActions';
 import type { ReviewParams } from './ReviewPanel';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -113,6 +114,9 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const visible = useVisible(api);
   const [active, setActive] = useState(api.isActive);
 
+  const assistantTile = useBoard(
+    (s) => s.flights.find((f) => f.id === params.flightId)?.role === 'assistant',
+  );
   const hasNews = useBoard((s) => {
     const flight = s.flights.find((f) => f.id === params.flightId);
     return flight !== undefined && unseen(flight);
@@ -142,7 +146,15 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   // snapshot when shown again. The list view only covers the tiles: they stay as they are, so
   // coming back from it repaints nothing, and the focused one takes the keyboard again.
   if (!client || !visible || boardHidden) return null;
-  return <Tile client={client} flightId={params.flightId} focused={active && !covered} />;
+  const tile = <Tile client={client} flightId={params.flightId} focused={active && !covered} />;
+  // The Assistant's tile has its quick actions above the terminal.
+  if (!assistantTile) return tile;
+  return (
+    <div className="assistant-tile">
+      <QuickActions />
+      {tile}
+    </div>
+  );
 }
 
 /** dockview's own tab, with the flight's status dot in front. */

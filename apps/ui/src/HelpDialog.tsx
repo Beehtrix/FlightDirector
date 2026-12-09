@@ -230,11 +230,27 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 </p>
                 <p>
                   It reads the app through tools FlightDirector gives it (flights and their output,
-                  missions, permission cards, settings, saved launches, a repo's open issues). For
-                  now it cannot act: it starts and stops nothing and answers no permission, so it
-                  tells you where to click instead. It runs in its own folder in the app's data, not
-                  in one of your repos, and Claude Code asks whether to trust that folder the first
-                  time.
+                  missions, permission cards, settings, saved launches, a repo's open issues), and
+                  acts through them too: it can start launches and missions, type a prompt into a
+                  flight that is idle or done, and stop a flight. It runs in its own folder in the
+                  app's data, not in one of your repos, and Claude Code asks whether to trust that
+                  folder the first time.
+                </p>
+                <p>
+                  Some things it asks you first, with a card under its row that says what it wants
+                  to do and why, with <strong>Allow</strong> and <strong>Deny</strong>: a start with
+                  a looser permission mode than yours, in a whole drive, or in your home folder, and
+                  every close of a flight or removal of a worktree. It never types into a flight
+                  that is waiting on you, and never a command (text that starts with /, !, or #). It
+                  cannot answer a permission card, approve a plan, land a mission, or change a
+                  setting: for those it tells you where to click. Everything it does is kept in a
+                  log on this machine.
+                </p>
+                <p>
+                  <strong>Quick actions</strong> above its terminal type a saved prompt to it with
+                  one click (also in the command palette, as "Assistant: ..."). One that ends with
+                  ... is left for you to finish. Add your own and hide the built-in ones in{' '}
+                  <strong>Settings</strong>, under <strong>Assistant</strong>.
                 </p>
                 <p>
                   A finished reply raises no toast and is not counted in the tray; when the

@@ -67,6 +67,23 @@ describe('nextFlight', () => {
     expect(state.active).toBe(1);
   });
 
+  it('counts the Assistant as needing you while one of its asks waits', () => {
+    const helper = { ...flight('helper', 'working', 1), role: 'assistant' as const };
+    const ask = { id: 'a', what: 'Close the flight api', why: 'Done.', askedAt: 1 };
+    const quiet = houstonState([helper], false, [], 0, SIGN_IN_UNKNOWN, []);
+    expect(quiet.blocked).toEqual([]);
+    const asking = houstonState([helper], false, [], 0, SIGN_IN_UNKNOWN, [ask]);
+    expect(asking.blocked).toEqual([
+      { id: 'helper', name: 'helper', notice: 'The Assistant asks: Close the flight api' },
+    ]);
+    // An ask is the Assistant's alone, and goes with it.
+    const gone = { ...helper, exit: { exitCode: 0 }, status: 'exited' as const };
+    expect(
+      houstonState([gone, flight('own', 'working', 2)], false, [], 0, SIGN_IN_UNKNOWN, [ask])
+        .blocked,
+    ).toEqual([]);
+  });
+
   it('never visits idle, working, or exited flights', () => {
     const quiet = [flight('a', 'idle', 1), flight('b', 'working', 2), flight('c', 'exited', 3)];
     expect(nextFlight(quiet, null)).toBeNull();

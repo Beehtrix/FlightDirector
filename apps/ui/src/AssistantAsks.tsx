@@ -1,0 +1,73 @@
+import { type AssistantAsk, errorText } from '@fd/shared';
+import { useState } from 'react';
+
+/**
+ * "The Assistant asks" cards (docs/SPEC.md, Assistant), under its pinned row: something the
+ * Assistant may not do by itself, with what and why. Only the user answers, here.
+ */
+export function AssistantAsks({
+  asks,
+  onAnswer,
+}: {
+  asks: readonly AssistantAsk[];
+  onAnswer: (askId: string, allow: boolean) => Promise<void>;
+}) {
+  if (asks.length === 0) return null;
+  return (
+    <ul className="permission-cards assistant-asks" aria-label="The Assistant asks">
+      {asks.map((ask) => (
+        <AskItem key={ask.id} ask={ask} onAnswer={(allow) => onAnswer(ask.id, allow)} />
+      ))}
+    </ul>
+  );
+}
+
+function AskItem({
+  ask,
+  onAnswer,
+}: {
+  ask: AssistantAsk;
+  onAnswer: (allow: boolean) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (allow: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onAnswer(allow);
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="permission-card">
+      <div className="permission-who">
+        <strong>The Assistant asks</strong>
+      </div>
+      <p className="assistant-ask-what">{ask.what}</p>
+      <p className="permission-why">{ask.why}</p>
+      <div className="row">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          title="Let the Assistant do this one thing"
+          onClick={() => void send(true)}
+        >
+          Allow
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          title="Refuse. The Assistant is told you said no."
+          onClick={() => void send(false)}
+        >
+          Deny
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </li>
+  );
+}
