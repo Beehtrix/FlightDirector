@@ -43,7 +43,7 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 
 ## Dependencies
 
-Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release: it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached:
+Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release: it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached. Each one is accepted only on the dependency path it was checked on (`apps__ui>monaco-editor>` for DOMPurify, `.>electron-builder>` for glob): the same advisory on any other path stops the release again.
 
 | Advisory            | Package                        | Why it is accepted                                    |
 | ------------------- | ------------------------------ | ----------------------------------------------------- |
