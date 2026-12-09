@@ -110,6 +110,10 @@ export const MAX_TEMPLATE_NAME = 40;
 /** The longest goal a template keeps: a mission's own goal cap. */
 export const MAX_TEMPLATE_GOAL = 8000;
 
+/** The Assistant's levels (docs/SPEC.md, Assistant): what it may do in the app. */
+export const ASSISTANT_LEVELS = ['limited', 'full'] as const;
+export type AssistantLevel = (typeof ASSISTANT_LEVELS)[number];
+
 /** How many quick actions of their own a user keeps for the Assistant, and how long one is. */
 export const MAX_QUICK_ACTIONS = 30;
 export const MAX_QUICK_ACTION_NAME = 40;
@@ -167,6 +171,11 @@ export const Settings = z.object({
   assistant: z
     .object({
       enabled: z.boolean().optional(),
+      /**
+       * How much it may do in the app: `limited` (the default), or `full`, where it acts as the
+       * user. Only the user changes it, in Settings; no tool of the Assistant's can.
+       */
+      mode: z.enum(ASSISTANT_LEVELS).optional(),
       permissionMode: z.enum(PERMISSION_MODES).optional(),
       model: z.string().trim().min(1).max(100).optional(),
       quickActions: z
@@ -183,6 +192,11 @@ export const Settings = z.object({
     .optional(),
 });
 export type Settings = z.infer<typeof Settings>;
+
+/** The Assistant's level as saved: Limited unless the user chose Full. */
+export function assistantLevel(settings: Settings): AssistantLevel {
+  return settings.assistant?.mode === 'full' ? 'full' : 'limited';
+}
 
 /** Whether the Assistant runs: on by default, for new installs and existing users alike. */
 export function assistantEnabled(settings: Settings): boolean {

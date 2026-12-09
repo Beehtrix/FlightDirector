@@ -534,6 +534,8 @@ export const FlightInfo = z.object({
   constellation: ConstellationRef.optional(),
   /** The Flight Director of its constellation's mission, or the Assistant. */
   role: FlightRole.optional(),
+  /** The Assistant started this flight for the user (docs/SPEC.md, Assistant); its row says so. */
+  startedBy: z.literal('assistant').optional(),
   /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
   touched: TouchedFiles.optional(),
   /** A constellation member's task; kept through Resume and Start again. */
@@ -694,6 +696,8 @@ export const FlightRecord = z.object({
   constellation: ConstellationRef.optional(),
   /** The Flight Director of its constellation's mission, or the Assistant. */
   role: FlightRole.optional(),
+  /** The Assistant started this flight for the user (docs/SPEC.md, Assistant); its row says so. */
+  startedBy: z.literal('assistant').optional(),
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
   task: MemberTask.optional(),

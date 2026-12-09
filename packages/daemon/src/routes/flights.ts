@@ -10,7 +10,12 @@ import {
   type SearchHits,
   SessionId,
 } from '@fd/shared';
-import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
+import {
+  type CreateOptions,
+  FlightError,
+  type FlightRegistry,
+  UnknownFlightError,
+} from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
 import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
@@ -196,8 +201,11 @@ export async function handleFlightAction(
 export async function createFlight(
   services: Pick<Services, 'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos'>,
   body: CreateFlightRequest,
+  /** What a request cannot say of itself: that the Assistant started it. */
+  more: Pick<CreateOptions, 'startedBy'> = {},
 ): Promise<FlightInfo> {
-  const { cwd, worktree: spec, ...options } = body;
+  const { cwd, worktree: spec, ...asked } = body;
+  const options = { ...asked, ...more };
   if (!spec) return startFlight(services, cwd, options);
   const { worktreeRoot } = await services.settings.get();
   // A worktree made for a flight that did not start is taken back out; the branch stays.

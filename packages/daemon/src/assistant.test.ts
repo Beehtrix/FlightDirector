@@ -292,6 +292,29 @@ describe('AssistantService', () => {
     expect(t.registry.list().filter((f) => f.role === 'assistant')).toHaveLength(1);
   });
 
+  it('holds its level for the run: from the file once, then only from a save through the app', async () => {
+    const t = setup({ settings: { assistant: { mode: 'full' } } });
+    const assistant = await t.ready();
+    // Not read yet: Limited, never Full by default.
+    expect(assistant.level()).toBe('limited');
+    await assistant.autoStart();
+    expect(assistant.level()).toBe('full');
+    // The user turns it off in the app: at once.
+    await assistant.settingsChanged({});
+    expect(assistant.level()).toBe('limited');
+    // The file says Full again (the Assistant wrote it, say): nothing changes, even across a
+    // restart of its flight.
+    t.setSettings({ assistant: { mode: 'full' } });
+    t.exits[0]?.(0);
+    await exited(t.registry, assistant.flight()?.id as string);
+    await assistant.start();
+    await assistant.autoStart();
+    expect(assistant.level()).toBe('limited');
+    // Only the app's own save turns it on.
+    await assistant.settingsChanged({ assistant: { mode: 'full' } });
+    expect(assistant.level()).toBe('full');
+  });
+
   it('does nothing once the daemon is quitting', async () => {
     const t = setup({ session: SESSION });
     const assistant = await t.ready();

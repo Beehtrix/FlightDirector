@@ -194,6 +194,7 @@ interface StartAgainSource {
   worktree?: FlightWorktree | null;
   constellation?: ConstellationRef;
   role?: FlightRole | undefined;
+  startedBy?: 'assistant' | undefined;
   touched?: string[];
   task?: string;
   signIn?: boolean;
@@ -212,6 +213,7 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     ...(src.worktree ? { worktree: src.worktree } : {}),
     ...(src.constellation ? { constellation: src.constellation } : {}),
     ...(src.role ? { role: src.role } : {}),
+    ...(src.startedBy ? { startedBy: src.startedBy } : {}),
     ...(src.touched?.length ? { touched: src.touched } : {}),
     ...(src.task ? { task: src.task } : {}),
     // Started again, the sign-in flight signs in again.
@@ -253,6 +255,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.worktree ? { worktree: f.worktree } : {}),
       ...(f.constellation ? { constellation: f.constellation } : {}),
       ...(f.role ? { role: f.role } : {}),
+      ...(f.startedBy ? { startedBy: f.startedBy } : {}),
       ...(f.touched?.length ? { touched: f.touched } : {}),
       ...(f.task ? { task: f.task } : {}),
       savedAt: now,

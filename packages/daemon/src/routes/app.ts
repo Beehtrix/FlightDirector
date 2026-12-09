@@ -53,6 +53,10 @@ export const APP_PATHS: Record<string, FixedRoute> = {
   '/assistant/asks': {
     GET: ({ res, services }) => sendJson(res, 200, services.asks.cards()),
   },
+  '/assistant/log': {
+    // What the Assistant did, newest last (docs/SPEC.md, Assistant). The app's token only.
+    GET: async ({ res, services }) => sendJson(res, 200, await services.assistantLog.read()),
+  },
   '/assistant/start': {
     // Start Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place.
     POST: async ({ res, services }) => {

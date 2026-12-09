@@ -1,8 +1,11 @@
 import type {
+  AssistantLevel,
   CreateFlightRequest,
   CreateMissionRequest,
   FlightInfo,
   MissionInfo,
+  PermissionAnswer,
+  PermissionCard,
   Settings,
 } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +14,7 @@ import {
   ACT_TOOLS,
   type AssistantActServices,
   callAssistantAct,
+  FULL_TOOLS,
 } from './assistant-acts.js';
 import type { AskOutcome } from './assistant-asks.js';
 import { MAX_UNASKED_FLIGHTS } from './assistant-limits.js';
@@ -54,6 +58,9 @@ function setup(
     fail?: Error;
     /** What the disk calls a folder, when that is not how it was written. */
     real?: Record<string, string>;
+    level?: AssistantLevel;
+    missions?: MissionInfo[];
+    cards?: PermissionCard[];
   } = {},
 ) {
   const done = {
@@ -65,7 +72,13 @@ function setup(
     stopped: [] as string[],
     closed: [] as string[],
     removed: [] as string[],
+    answered: [] as [string, string | null, PermissionAnswer][],
+    approved: [] as [string, string][],
+    told: [] as [string, string][],
+    abandoned: [] as string[],
+    saved: [] as Settings[],
   };
+  const world = { level: at.level ?? ('limited' as AssistantLevel), plan: 'Two members.' };
   const flights = at.flights ?? [ME, flight('api')];
   const services: AssistantActServices = {
     flights: () => flights,
@@ -96,6 +109,26 @@ function setup(
     },
     stop: (id) => void done.stopped.push(id),
     close: (id) => void done.closed.push(id),
+    level: () => world.level,
+    typeAnyway: (id, text) => {
+      done.typed.push([id, text]);
+      return flights.some((f) => f.id === id && !f.exit);
+    },
+    missions: () => at.missions ?? [],
+    flightCards: () => at.cards ?? [],
+    answerCard: async (id, missionId, answer) => {
+      done.answered.push([id, missionId, answer]);
+      return true;
+    },
+    approvePlan: async (id, summary) => {
+      if (summary !== world.plan)
+        return 'The Director changed the plan. Read the new one, then approve it.';
+      done.approved.push([id, summary]);
+      return null;
+    },
+    tellDirector: (id, text) => void done.told.push([id, text]),
+    abandon: async (id) => void done.abandoned.push(id),
+    saveSettings: async (next) => void done.saved.push(next),
     removeWorktree: async (target) => {
       done.removed.push(target.path);
       return null;
@@ -103,7 +136,7 @@ function setup(
   };
   const run = (tool: string, args: Record<string, unknown>) =>
     callAssistantAct(services, ME, tool, args);
-  return { done, run, services };
+  return { done, run, services, world };
 }
 
 const row = (more: Record<string, unknown> = {}) => ({ folder: REPO, ...more });
@@ -483,6 +516,200 @@ describe('the Assistant act tools', () => {
       expect(out.text).toMatch(says);
     }
     expect((await setup().run('ask_user', { what: '', why: 'x' })).text).toMatch(/wrong arguments/);
-    expect((await setup().run('answer_card', {})).text).toBe('Unknown tool: answer_card');
+    expect((await setup().run('grant_full', {})).text).toBe('Unknown tool: grant_full');
+  });
+
+  describe('the Assistant in Full', () => {
+    const MISSION = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const card = (id: string, flightId: string): PermissionCard => ({
+      id,
+      flightId,
+      member: flightId,
+      tool: 'Bash',
+      summary: 'pnpm test',
+      askedAt: 0,
+    });
+    const mission = (more: Partial<MissionInfo> = {}): MissionInfo =>
+      ({
+        id: MISSION,
+        name: 'Refunds',
+        repo: REPO,
+        phase: 'approval',
+        approved: false,
+        landedAt: null,
+        permissions: [card('m1', 'member')],
+        ...more,
+      }) as MissionInfo;
+    const calls: [string, Record<string, unknown>][] = [
+      ['answer_card', { card: 'f1', decision: 'allow' }],
+      ['approve_plan', { mission: MISSION, summary: 'Two members.' }],
+      ['land_mission', { mission: MISSION }],
+      ['abandon_mission', { mission: MISSION, why: 'Wrong goal.' }],
+      ['set_settings', { settings: { toastOnDone: true } }],
+    ];
+    const world = (level: AssistantLevel, more: Parameters<typeof setup>[0] = {}) =>
+      setup({
+        level,
+        missions: [mission({ approved: true })],
+        cards: [card('f1', 'api'), card('mine', 'me')],
+        ...more,
+      });
+
+    it('has every tool that acts as the user refuse in Limited, and say what to do instead', async () => {
+      expect(calls.map(([tool]) => tool).sort()).toEqual([...FULL_TOOLS].sort());
+      const t = world('limited');
+      for (const [tool, args] of calls) {
+        const out = await t.run(tool, args);
+        expect([tool, out.isError]).toEqual([tool, true]);
+        expect(out.text).toMatch(/needs Full/);
+        expect(out.text).toMatch(/ask_user/);
+      }
+      const { done } = t;
+      expect([done.answered, done.approved, done.told, done.abandoned, done.saved]).toEqual([
+        [],
+        [],
+        [],
+        [],
+        [],
+      ]);
+      expect(done.log.map((l) => l.outcome)).toEqual(Array(5).fill('refused'));
+    });
+
+    it('does each of them in Full, and writes each to the log', async () => {
+      const t = world('full');
+      for (const [tool, args] of calls) {
+        const out = await t.run(tool, args);
+        expect([tool, out.isError, out.text]).toEqual([tool, undefined, out.text]);
+      }
+      expect(t.done.answered).toEqual([['f1', null, { decision: 'allow' }]]);
+      expect(t.done.approved).toEqual([[MISSION, 'Two members.']]);
+      expect(t.done.told[0]?.[0]).toBe(MISSION);
+      expect(t.done.abandoned).toEqual([MISSION]);
+      expect(t.done.saved).toEqual([{ toastOnDone: true }]);
+      expect(t.done.log.map((l) => l.tool)).toEqual(calls.map(([tool]) => tool));
+      expect(t.done.log.every((l) => l.outcome === undefined && /for the user/.test(l.text))).toBe(
+        true,
+      );
+    });
+
+    it('follows the level on the very next call', async () => {
+      const t = world('full');
+      expect((await t.run('land_mission', { mission: MISSION })).isError).toBeUndefined();
+      t.world.level = 'limited';
+      expect((await t.run('land_mission', { mission: MISSION })).isError).toBe(true);
+      expect(t.done.told).toHaveLength(1);
+    });
+
+    it('never answers its own permission card, and answers a mission card as its mission', async () => {
+      const t = world('full');
+      const own = await t.run('answer_card', { card: 'mine', decision: 'allow' });
+      expect(own.isError).toBe(true);
+      expect(own.text).toMatch(/never answers its own/);
+      expect(t.done.answered).toEqual([]);
+      await t.run('answer_card', { card: 'm1', decision: 'allow-mission' });
+      await t.run('answer_card', { card: 'f1', decision: 'deny', reason: 'Not now.' });
+      expect(t.done.answered).toEqual([
+        ['m1', MISSION, { decision: 'allow-mission' }],
+        ['f1', null, { decision: 'deny', reason: 'Not now.' }],
+      ]);
+      // Allow like this is a mission's; and a card that is not there is not answered.
+      expect((await t.run('answer_card', { card: 'f1', decision: 'allow-mission' })).isError).toBe(
+        true,
+      );
+      expect((await t.run('answer_card', { card: 'nope', decision: 'allow' })).isError).toBe(true);
+      expect(t.done.answered).toHaveLength(2);
+    });
+
+    it('approves only the plan it read', async () => {
+      const t = world('full');
+      t.world.plan = 'Three members now.';
+      const out = await t.run('approve_plan', { mission: MISSION, summary: 'Two members.' });
+      expect(out.isError).toBe(true);
+      expect(out.text).toMatch(/changed the plan/);
+      expect(t.done.approved).toEqual([]);
+      expect((await t.run('approve_plan', { mission: 'nope', summary: '' })).isError).toBe(true);
+    });
+
+    it('does not land or abandon a mission that has landed, or land one with no approved plan', async () => {
+      const landed = world('full', { missions: [mission({ approved: true, landedAt: 5 })] });
+      expect((await landed.run('land_mission', { mission: MISSION })).isError).toBe(true);
+      expect((await landed.run('abandon_mission', { mission: MISSION, why: 'w' })).isError).toBe(
+        true,
+      );
+      const early = world('full', { missions: [mission()] });
+      expect((await early.run('land_mission', { mission: MISSION })).isError).toBe(true);
+      expect([landed.done.told, landed.done.abandoned, early.done.told]).toEqual([[], [], []]);
+    });
+
+    it('can never change its own switch, its level, or the hotkeys through set_settings', async () => {
+      const current: Settings = {
+        assistant: { mode: 'full', enabled: true },
+        hotkeys: { quit: 'Ctrl+Shift+Q' },
+        toastOnDone: true,
+      };
+      for (const settings of [
+        { assistant: { mode: 'limited' } },
+        { assistant: null },
+        { assistant: { enabled: false } },
+        { hotkeys: { assistant: 'Ctrl+Alt+F10' } },
+        { hotkeys: null },
+        { toastOnDone: false, assistant: { permissionMode: 'auto' } },
+        { Assistant: { mode: 'full' } },
+        { ' assistant': {} },
+        { HOTKEYS: {} },
+      ]) {
+        const t = world('full', { settings: current });
+        const out = await t.run('set_settings', { settings });
+        expect([settings, out.isError]).toEqual([settings, true]);
+        expect(t.done.saved).toEqual([]);
+      }
+      // What it may change is saved with those two exactly as they were.
+      const t = world('full', { settings: current });
+      await t.run('set_settings', { settings: { toastOnDone: null, terminalFontSize: 16 } });
+      expect(t.done.saved).toEqual([
+        { assistant: current.assistant, hotkeys: current.hotkeys, terminalFontSize: 16 },
+      ]);
+      // A setting that does not exist, or a value that does not fit, saves nothing.
+      for (const settings of [{ nope: 1 }, { terminalFontSize: 500 }, {}]) {
+        const bad = world('full');
+        expect((await bad.run('set_settings', { settings })).isError).toBe(true);
+        expect(bad.done.saved).toEqual([]);
+      }
+    });
+
+    it.runIf(process.platform === 'win32')(
+      'lifts the Limited limits: no card for a start, a close, or a worktree, and any prompt',
+      async () => {
+        const flights = [
+          ME,
+          flight('asks', { status: 'needs-you' }),
+          flight('old', { ...EXITED, worktree: WORKTREE }),
+        ];
+        const t = setup({ level: 'full', flights, answer: 'deny' });
+        const out = await t.run(
+          'start_launch',
+          launch(row({ folder: 'C:\\', mode: 'auto', prompt: '/init' })),
+        );
+        expect(out.isError).toBeUndefined();
+        await t.run('start_mission', { repo: HOME, goal: 'g', mode: 'auto', why: 'w' });
+        expect(
+          (await t.run('prompt_flight', { flight: 'asks', text: '/permissions' })).isError,
+        ).toBeUndefined();
+        expect(
+          (await t.run('remove_worktree', { flight: 'old', why: 'w' })).isError,
+        ).toBeUndefined();
+        expect((await t.run('close_flight', { flight: 'old', why: 'w' })).isError).toBeUndefined();
+        expect(t.done.asked).toEqual([]);
+        expect([t.done.started.length, t.done.missions.length]).toEqual([1, 1]);
+        expect(t.done.typed).toEqual([['asks', '/permissions']]);
+        expect([t.done.removed, t.done.closed]).toEqual([[WORKTREE.path], ['old']]);
+        // What it did not ask for is in the log as not asked.
+        expect(t.done.log.filter((l) => l.text.startsWith('Not asked, in Full')).length).toBe(4);
+        // Never itself or the sign-in flight, in any level; and its own question still asks.
+        expect((await t.run('prompt_flight', { flight: 'me', text: 'hi' })).isError).toBe(true);
+        expect((await t.run('ask_user', { what: 'a', why: 'b' })).isError).toBe(true);
+        expect(t.done.asked).toHaveLength(1);
+      },
+    );
   });
 });

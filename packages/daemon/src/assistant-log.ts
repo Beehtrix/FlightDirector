@@ -4,6 +4,7 @@
 import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { readTail } from './missions.js';
 
 /**
  * The longest line: a prompt the Assistant typed is kept whole (20,000 characters at most), with
@@ -25,6 +26,9 @@ export type AssistantLogEntry = z.infer<typeof AssistantLogEntry>;
 
 /** Past this size the log starts again; the one before it is kept beside it as `.old`. */
 export const MAX_ASSISTANT_LOG_BYTES = 4 * 1024 * 1024;
+/** How many lines one read gives, and how much of the file it looks at. */
+export const MAX_LOG_READ = 200;
+const MAX_LOG_READ_BYTES = 1024 * 1024;
 /** How many lines are kept when there is no file (tests, a daemon without a data folder). */
 const MAX_MEMORY = 2000;
 
@@ -66,6 +70,33 @@ export class AssistantLog {
       })
       .catch((err: unknown) => console.error('daemon: could not write the Assistant log:', err));
     return this.#queue;
+  }
+
+  /**
+   * The newest lines, oldest first: at most `keep`, from at most the last MAX_LOG_READ_BYTES of
+   * the file. A line that is not a log entry is skipped; a log that cannot be read is empty.
+   */
+  async read(keep = MAX_LOG_READ): Promise<AssistantLogEntry[]> {
+    if (!this.#file) return this.#memory.slice(-keep);
+    await this.#queue;
+    const tail = await readTail(this.#file, MAX_LOG_READ_BYTES).catch(() => null);
+    if (!tail) return [];
+    // Cut part way into the file, its first line is only the rest of one.
+    const whole = tail.cut
+      ? tail.text.slice(tail.text.indexOf('\n') + 1 || tail.text.length)
+      : tail.text;
+    return whole
+      .split('\n')
+      .filter(Boolean)
+      .slice(-keep)
+      .flatMap((line) => {
+        try {
+          const parsed = AssistantLogEntry.safeParse(JSON.parse(line));
+          return parsed.success ? [parsed.data] : [];
+        } catch {
+          return [];
+        }
+      });
   }
 
   /** The lines kept in memory, when there is no file. */

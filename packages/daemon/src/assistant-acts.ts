@@ -5,6 +5,7 @@
 // could answer for the user is refused outright. Every action is written to the Assistant log.
 import {
   ABSOLUTE_PATH,
+  type AssistantLevel,
   BranchName,
   CreateFlightRequest,
   CreateMissionRequest,
@@ -20,7 +21,10 @@ import {
   MAX_MEMBER_CAP,
   type MissionInfo,
   PERMISSION_MODES,
+  type PermissionAnswer,
+  type PermissionCard,
   type Settings,
+  Settings as SettingsSchema,
 } from '@fd/shared';
 import { z } from 'zod';
 import type { AskOutcome } from './assistant-asks.js';
@@ -72,6 +76,15 @@ export const ACT_INPUTS = {
   stop_flight: z.object({ flight: FlightId }),
   close_flight: z.object({ flight: FlightId, why }),
   remove_worktree: z.object({ flight: FlightId, why }),
+  answer_card: z.object({
+    card: z.string().min(1).max(64),
+    decision: z.enum(['allow', 'allow-mission', 'deny']),
+    reason: z.string().trim().max(1000).optional(),
+  }),
+  approve_plan: z.object({ mission: z.string().min(1).max(100), summary: z.string().max(4000) }),
+  land_mission: z.object({ mission: z.string().min(1).max(100) }),
+  abandon_mission: z.object({ mission: z.string().min(1).max(100), why }),
+  set_settings: z.object({ settings: z.record(z.string(), z.unknown()) }),
   ask_user: z.object({
     what: z.string().trim().min(1).max(300),
     why: z.string().trim().min(1).max(600),
@@ -84,6 +97,17 @@ const WHY = {
   description: 'Why, in a sentence the user can check. It is shown to them and kept in the log.',
 };
 const MODE = { type: 'string', enum: [...PERMISSION_MODES] };
+
+const FULL_ONLY = 'Only in Full ("act as me"), which the user turns on in Settings.';
+
+/** The tools that act as the user, and so only work in Full. */
+export const FULL_TOOLS: ReadonlySet<string> = new Set([
+  'answer_card',
+  'approve_plan',
+  'land_mission',
+  'abandon_mission',
+  'set_settings',
+]);
 
 /** The act tools, as MCP lists them. */
 export const ACT_TOOLS = [
@@ -198,6 +222,60 @@ export const ACT_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'answer_card',
+    description: `${FULL_ONLY} Answer a permission card for the user: allow or deny the one call, or allow-mission for a mission flight's card (that call and calls like it for the mission). card is an id from list_cards. Never one of your own cards. reason is told to the flight when you deny.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card: { type: 'string' },
+        decision: { type: 'string', enum: ['allow', 'allow-mission', 'deny'] },
+        reason: text(1000),
+      },
+      required: ['card', 'decision'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'approve_plan',
+    description: `${FULL_ONLY} Approve a mission's plan for the user, so its Director can start the members. Pass the plan's summary as mission_detail gave it: a plan the Director has changed since is not approved.`,
+    inputSchema: {
+      type: 'object',
+      properties: { mission: { type: 'string' }, summary: text(4000) },
+      required: ['mission', 'summary'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'land_mission',
+    description: `${FULL_ONLY} Tell a mission's Director that the user wants the work landed now. The Director merges, tests, and lands it, fast-forward only; nothing is pushed.`,
+    inputSchema: {
+      type: 'object',
+      properties: { mission: { type: 'string' } },
+      required: ['mission'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'abandon_mission',
+    description: `${FULL_ONLY} Abandon a mission that has not landed: its flights stop and its clean worktrees and merged branches go. Unmerged work stays on its branch.`,
+    inputSchema: {
+      type: 'object',
+      properties: { mission: { type: 'string' }, why: WHY },
+      required: ['mission', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_settings',
+    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant) and the hotkeys are the user's alone and are refused.`,
+    inputSchema: {
+      type: 'object',
+      properties: { settings: { type: 'object' } },
+      required: ['settings'],
+      additionalProperties: false,
+    },
+  },
 ] as const;
 
 /** What the act tools use: the daemon's own services, each as the app's routes call it. */
@@ -218,11 +296,37 @@ export interface AssistantActServices {
   prompt: (flightId: string, text: string) => { sent: boolean; status: FlightStatus | null };
   stop: (flightId: string) => void;
   close: (flightId: string) => void;
+  /**
+   * What the Assistant may do right now, held by the daemon (assistant.ts): read on every call,
+   * never taken from the call.
+   */
+  level: () => AssistantLevel;
+  /** Type into a running flight whatever its status: only used in Full. */
+  typeAnyway: (flightId: string, text: string) => boolean;
+  missions: () => MissionInfo[];
+  /** The cards of flights in no mission. */
+  flightCards: () => PermissionCard[];
+  /** Answer a card as the app's own route would; false when it no longer waits. */
+  answerCard: (
+    cardId: string,
+    missionId: string | null,
+    answer: PermissionAnswer,
+  ) => Promise<boolean>;
+  /** Approve the plan if its summary is still the one read; null once approved, or why not. */
+  approvePlan: (missionId: string, summary: string) => Promise<string | null>;
+  /** Types a line to a mission's Director, as the app does for the user. */
+  tellDirector: (missionId: string, text: string) => void;
+  abandon: (missionId: string) => Promise<void>;
+  /** Saves settings and tells every window, as the app's own save does. */
+  saveSettings: (next: Settings) => Promise<void>;
   /** Null once the worktree is gone, or why it was kept. */
   removeWorktree: (
     target: Pick<FlightWorktree, 'repo' | 'path'>,
   ) => Promise<{ error: string; changes?: number } | null>;
 }
+
+/** The settings no tool changes: the Assistant's own section and the hotkeys. */
+export const PROTECTED_SETTINGS: readonly string[] = ['assistant', 'hotkeys'];
 
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({
@@ -301,6 +405,14 @@ export async function callAssistantAct(
   const name = tool as keyof typeof ACT_INPUTS;
   const checked = ACT_INPUTS[name].safeParse(args);
   if (!checked.success) return error(badArguments(tool, checked.error));
+  // Read once for this call: turning Full off applies from the next call on.
+  const full = s.level() === 'full';
+  if (FULL_TOOLS.has(tool) && !full) {
+    await s.log({ tool, text: `Tried ${tool} in Limited`, outcome: 'refused' });
+    return error(
+      `Not done: ${tool} needs Full ("act as me"), and the Assistant is in Limited. Only the user changes that, in Settings, Assistant. Ask them with ask_user, or tell them what to click in the app.`,
+    );
+  }
   /** A flight the Assistant may act on: any but its own and the sign-in. */
   const target = (id: string): FlightInfo | null =>
     s.flights().find((f) => f.id === id && f.id !== me.id && !f.signIn) ?? null;
@@ -318,7 +430,17 @@ export async function callAssistantAct(
     what: string,
     reason: string,
     details: readonly string[] = [],
+    /** Asked in Full too: the Assistant's own question. */
+    always = false,
   ): Promise<ToolResult | null> => {
+    // In Full it acts as the user: what Limited would ask is done, and the log says it was not asked.
+    if (full && !always) {
+      await s.log({
+        tool,
+        text: `Not asked, in Full: ${[what, ...details].join(' | ')} (${reason})`,
+      });
+      return null;
+    }
     if (
       what.length > 300 ||
       details.length > MAX_ASK_DETAILS ||
@@ -359,7 +481,7 @@ export async function callAssistantAct(
           if (!body.success) return error(badArguments(tool, body.error));
           // A first prompt is typed like any other: never one Claude Code reads as a command.
           const command = row.prompt ? commandStart(row.prompt) : null;
-          if (command) {
+          if (command && !full) {
             return refused(
               `Start ${describeRow(row)}`,
               `a first prompt may not start with ${command}: Claude Code would read it as a command`,
@@ -380,7 +502,7 @@ export async function callAssistantAct(
           reasons.push(...launchNeedsUser(real, home));
         }
         const running = s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length;
-        if (running + input.flights.length > MAX_UNASKED_FLIGHTS) {
+        if (!full && running + input.flights.length > MAX_UNASKED_FLIGHTS) {
           reasons.push(
             `it would bring the running flights to ${running + input.flights.length}, more than ${MAX_UNASKED_FLIGHTS}`,
           );
@@ -481,6 +603,12 @@ export async function callAssistantAct(
         const flight = target(input.flight);
         if (!flight) return unknown(input.flight);
         const typed = `Type to ${label(flight)}: ${input.text}`;
+        if (full) {
+          // As the user: any running flight, also one that waits on them, and any text.
+          if (!s.typeAnyway(flight.id, input.text)) return refused(typed, 'that flight has ended');
+          await s.log({ tool, text: `Typed to ${label(flight)}, in Full: ${input.text}` });
+          return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
+        }
         const no = promptRefusal(input.text, flight.status, flight.exit !== null);
         if (no) return refused(typed, no);
         const { sent, status } = s.prompt(flight.id, input.text);
@@ -560,12 +688,136 @@ export async function callAssistantAct(
         await s.log({ tool, text: `${what}. ${input.why}` });
         return ok(`Removed the worktree ${folderPath}. The branch ${branch} is still there.`);
       }
+      case 'answer_card': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.answer_card>;
+        const missions = s.missions();
+        const mission = missions.find((m) => m.permissions.some((c) => c.id === input.card));
+        const card =
+          mission?.permissions.find((c) => c.id === input.card) ??
+          s.flightCards().find((c) => c.id === input.card);
+        if (!card)
+          return error(`No card with the id ${input.card} is waiting. list_cards shows them.`);
+        const about = `${card.member}'s ${card.tool} (${clip(card.summary, 300)})`;
+        // Its own prompts are the user's to answer, in either level.
+        if (card.flightId === me.id)
+          return refused(
+            `Answer its own card: ${about}`,
+            'the Assistant never answers its own permission cards',
+          );
+        if (input.decision === 'allow-mission' && !mission) {
+          return error("allow-mission is only for a mission flight's card. Use allow.");
+        }
+        const answered = await s.answerCard(card.id, mission?.id ?? null, {
+          decision: input.decision,
+          ...(input.reason ? { reason: input.reason } : {}),
+        });
+        if (!answered) return error('That card was already answered, or is no longer asked.');
+        const did =
+          input.decision === 'deny'
+            ? `Denied${input.reason ? ` (${input.reason})` : ''}`
+            : input.decision === 'allow-mission'
+              ? 'Allowed, and calls like it for the mission,'
+              : 'Allowed';
+        await s.log({ tool, text: `${did} ${about}, for the user` });
+        return ok(`${did} ${about}.`);
+      }
+      case 'approve_plan': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.approve_plan>;
+        const mission = s.missions().find((m) => m.id === input.mission);
+        if (!mission)
+          return error(`No mission has the id ${input.mission}. app_status lists them.`);
+        const why = await s.approvePlan(mission.id, input.summary);
+        if (why) {
+          await s.log({
+            tool,
+            text: `Approve the plan of ${mission.name}`,
+            outcome: `refused: ${why}`,
+          });
+          return error(`The plan was not approved: ${why}`);
+        }
+        await s.log({
+          tool,
+          text: `Approved the plan of ${mission.name}, for the user: ${input.summary}`,
+        });
+        return ok(`Approved the plan of ${mission.name}. Its Director starts the members.`);
+      }
+      case 'land_mission': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.land_mission>;
+        const mission = s.missions().find((m) => m.id === input.mission);
+        if (!mission)
+          return error(`No mission has the id ${input.mission}. app_status lists them.`);
+        if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
+        if (!mission.approved)
+          return error(`${mission.name} has no approved plan yet, so there is nothing to land.`);
+        s.tellDirector(
+          mission.id,
+          'The user wants the work landed now. When the members are done and the tests pass, land it with land; if it cannot land yet, say why.',
+        );
+        await s.log({ tool, text: `Told the Director of ${mission.name} to land, for the user` });
+        return ok(
+          `Told the Director of ${mission.name} to land. mission_detail shows when it has.`,
+        );
+      }
+      case 'abandon_mission': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.abandon_mission>;
+        const mission = s.missions().find((m) => m.id === input.mission);
+        if (!mission)
+          return error(`No mission has the id ${input.mission}. app_status lists them.`);
+        if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
+        try {
+          await s.abandon(mission.id);
+        } catch (err) {
+          if (!(err instanceof FlightError) && !(err instanceof RequestError)) throw err;
+          await s.log({ tool, text: `Abandon ${mission.name}`, outcome: `failed: ${err.message}` });
+          return error(`${mission.name} was not abandoned: ${err.message}`);
+        }
+        await s.log({
+          tool,
+          text: `Abandoned the mission ${mission.name}, for the user. ${input.why}`,
+        });
+        return ok(`Abandoned ${mission.name}. Unmerged work stays on its branches.`);
+      }
+      case 'set_settings': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.set_settings>;
+        const keys = Object.keys(input.settings);
+        // Its own switch and level, and the keys that reach or stop it, are the user's alone.
+        const own = keys.filter((k) => PROTECTED_SETTINGS.includes(k.trim().toLowerCase()));
+        if (own.length > 0) {
+          return refused(
+            `Change the settings ${keys.join(', ')}`,
+            `the settings ${own.join(' and ')} are the user's alone to change, in Settings`,
+          );
+        }
+        if (keys.length === 0) return error('set_settings needs at least one setting to change.');
+        const current = await s.settings();
+        const merged: Record<string, unknown> = { ...current };
+        for (const key of keys) {
+          if (input.settings[key] === null) delete merged[key];
+          else merged[key] = input.settings[key];
+        }
+        const next = SettingsSchema.strict().safeParse(merged);
+        if (!next.success) return error(badArguments(tool, next.error));
+        // Whatever was sent, those two are written back exactly as they were.
+        const saved = { ...next.data };
+        for (const key of ['assistant', 'hotkeys'] as const) {
+          if (current[key] === undefined) delete saved[key];
+          else Object.assign(saved, { [key]: current[key] });
+        }
+        await s.saveSettings(saved);
+        await s.log({
+          tool,
+          text: `Changed the settings, for the user: ${clip(JSON.stringify(input.settings), 4000)}`,
+        });
+        return ok(`Saved: ${keys.join(', ')}.`);
+      }
       case 'ask_user': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.ask_user>;
         // Nothing is done by this card: its text is all the Assistant's own, and shown as such.
         const stop = await needsUser(
           'Answer a question from the Assistant (the card itself does nothing)',
           `${input.what} ${input.why}`,
+          [],
+          true,
         );
         return stop ?? ok('The user allowed it.');
       }

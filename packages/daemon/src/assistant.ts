@@ -5,7 +5,9 @@
 import { mkdir } from 'node:fs/promises';
 import {
   ASSISTANT_NAME,
+  type AssistantLevel,
   assistantEnabled,
+  assistantLevel,
   type FlightInfo,
   SessionId,
   type Settings,
@@ -64,6 +66,8 @@ export class AssistantService {
   #starting: Promise<FlightInfo> | null = null;
   /** The setting as last seen; null until it has been read. */
   #enabled: boolean | null = null;
+  /** Its level (see level()); null until the settings have been read. */
+  #level: AssistantLevel | null = null;
   /** It has been started by itself this run: once it exits, only the user starts it again. */
   #autoStarted = false;
   /** A flight started with --resume that has not been seen running yet, and when it started. */
@@ -81,6 +85,22 @@ export class AssistantService {
     deps.signIn.onChange((state) => {
       if (state.known && state.loggedIn) void this.autoStart();
     });
+  }
+
+  /**
+   * What the Assistant may do in the app right now. Held here for the run, never read from
+   * settings.json at call time: it is set from the file once, when the daemon first reads it, and
+   * after that only by a settings save through the app (settingsChanged). The Assistant has a
+   * shell and could write the file; that changes nothing while the daemon runs. Limited until
+   * the settings have been read.
+   */
+  level(): AssistantLevel {
+    return this.#level ?? 'limited';
+  }
+
+  /** Where it runs: its own folder in the app's data. */
+  get folder(): string {
+    return this.#deps.folder;
   }
 
   /** The Assistant's flight, running or exited, if there is one. */
@@ -109,6 +129,7 @@ export class AssistantService {
     const { registry, folder, store } = this.#deps;
     const settings = await this.#deps.settings.get();
     this.#enabled ??= assistantEnabled(settings);
+    this.#level ??= assistantLevel(settings);
     // Its own permission mode and model, as chosen in Settings; they apply from this start on.
     const { permissionMode, model } = settings.assistant ?? {};
     const args = [
@@ -151,7 +172,11 @@ export class AssistantService {
     try {
       if (this.#autoStarted || this.#deps.claudeMissing || this.#disposed) return;
       if (this.#deps.canStart && !this.#deps.canStart()) return;
-      this.#enabled ??= assistantEnabled(await this.#deps.settings.get());
+      if (this.#enabled === null || this.#level === null) {
+        const settings = await this.#deps.settings.get();
+        this.#enabled ??= assistantEnabled(settings);
+        this.#level ??= assistantLevel(settings);
+      }
       if (!this.#enabled || this.#autoStarted || this.flight()) return;
       const signIn = this.#deps.signIn.state();
       if (signIn.known && !signIn.loggedIn) return;
@@ -167,6 +192,7 @@ export class AssistantService {
     const on = assistantEnabled(next);
     const was = this.#enabled;
     this.#enabled = on;
+    this.#level = assistantLevel(next);
     if (!on) {
       this.#autoStarted = false;
       const flight = this.flight();

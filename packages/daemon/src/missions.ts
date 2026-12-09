@@ -265,7 +265,7 @@ export function parseLogTail(text: string, cut: boolean, keep = MAX_LOG_READ): M
 }
 
 /** The last `max` bytes of a file as text, and whether that left its start out. */
-async function readTail(file: string, max: number): Promise<{ text: string; cut: boolean }> {
+export async function readTail(file: string, max: number): Promise<{ text: string; cut: boolean }> {
   const handle = await open(file, 'r');
   try {
     const { size } = await handle.stat();

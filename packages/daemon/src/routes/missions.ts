@@ -5,6 +5,7 @@ import {
   type CreateMissionResponse,
   MissionApproveRequest,
   MissionChangeRequest,
+  type MissionPlan,
   PermissionAnswer,
 } from '@fd/shared';
 import { abandonMission } from '../director.js';
@@ -37,6 +38,78 @@ export async function handleCreateMission(
   }
 }
 
+/** Who acted: the user in the app, or the Assistant for them in Full (docs/SPEC.md, Assistant). */
+export type Actor = 'user' | 'assistant';
+const WHO: Record<Actor, string> = { user: 'You', assistant: 'The Assistant (for you)' };
+
+/**
+ * Approve a mission's plan, for the app's Approve and for the Assistant in Full. `sameAsRead`
+ * says whether the plan as it is now is the one that was read: nothing is awaited between that
+ * read and the update, which changes the record before its first await, so the plan compared is
+ * the plan approved. Null once approved, or why not.
+ */
+export async function approvePlan(
+  services: Pick<Services, 'missions' | 'inbox'>,
+  id: string,
+  sameAsRead: (plan: MissionPlan) => boolean,
+  by: Actor,
+): Promise<{ status: number; error: string } | null> {
+  const mission = services.missions.get(id);
+  if (!mission) return { status: 404, error: `no mission with id ${id}` };
+  if (!mission.plan) return { status: 409, error: 'the Director has not proposed a plan yet' };
+  if (!sameAsRead(mission.plan)) {
+    return {
+      status: 409,
+      error: 'The Director changed the plan. Read the new one, then approve it.',
+    };
+  }
+  if (!mission.approved) {
+    await services.missions.update(id, (r) => ({ ...r, approved: true }));
+    await services.missions.log(id, { kind: 'plan', text: `${WHO[by]} approved the plan.` });
+    services.inbox.tell(id, 'The user approved the plan. Start its members with start_member.');
+  }
+  return null;
+}
+
+/**
+ * Answer a mission flight's permission card, for the app's card and for the Assistant in Full.
+ * False when no such card of that mission waits. "Allow like this" is kept in the mission's
+ * record, so a daemon restart does not ask again.
+ */
+export async function answerMissionCard(
+  services: Pick<Services, 'missions' | 'permissions'>,
+  missionId: string,
+  cardId: string,
+  body: PermissionAnswer,
+  by: Actor,
+): Promise<boolean> {
+  // Only a card of this mission: one of a flight in no mission is answered on its own route.
+  const done = services.permissions.cards(missionId).some((c) => c.id === cardId)
+    ? services.permissions.answer(cardId, body)
+    : null;
+  if (!done) return false;
+  const rule = done.rule;
+  if (rule) {
+    await services.missions
+      .update(missionId, (r) =>
+        missionEnded(r) ? r : { ...r, rules: addRule(r.rules ?? [], rule) },
+      )
+      .catch((err: unknown) => console.error('daemon: could not keep a permission rule:', err));
+  }
+  const how =
+    body.decision === 'deny'
+      ? `${WHO[by]} denied${body.reason ? ` (${body.reason})` : ''}`
+      : rule
+        ? `${WHO[by]} allowed this and calls like it for the mission`
+        : `${WHO[by]} allowed`;
+  await services.missions.log(missionId, {
+    kind: 'permission',
+    member: done.card.member,
+    text: `${how}: ${done.card.tool} ${done.card.summary}`,
+  });
+  return true;
+}
+
 /**
  * The plan card: approve the Director's plan, or ask for changes (docs/SPEC.md, Flight Director,
  * step 2). Only the app can approve; no flight token reaches here.
@@ -53,29 +126,16 @@ export async function handlePlan(
   if (match[2] === 'approve') {
     const body = await readJson(req, res, MissionApproveRequest);
     if (!body) return;
-    // Read only now: the Director may have proposed a new plan while the body was arriving.
-    // Nothing is awaited between this read and the update below, which changes the record
-    // before its first await, so the plan compared here is the plan that gets approved.
-    const mission = services.missions.get(id);
-    if (!mission) {
-      sendJson(res, 404, { error: `no mission with id ${id}` });
-      return;
-    }
-    if (!mission.plan) {
-      sendJson(res, 409, { error: 'the Director has not proposed a plan yet' });
-      return;
-    }
     // Only the plan the user read is approved, never one proposed since.
-    if (JSON.stringify(body.plan) !== JSON.stringify(mission.plan)) {
-      sendJson(res, 409, {
-        error: 'The Director changed the plan. Read the new one, then approve it.',
-      });
+    const refused = await approvePlan(
+      services,
+      id,
+      (plan) => JSON.stringify(body.plan) === JSON.stringify(plan),
+      'user',
+    );
+    if (refused) {
+      sendJson(res, refused.status, { error: refused.error });
       return;
-    }
-    if (!mission.approved) {
-      await services.missions.update(id, (r) => ({ ...r, approved: true }));
-      await services.missions.log(id, { kind: 'plan', text: 'You approved the plan.' });
-      services.inbox.tell(id, 'The user approved the plan. Start its members with start_member.');
     }
   } else {
     const body = await readJson(req, res, MissionChangeRequest);
@@ -108,35 +168,10 @@ export async function handlePermission(
   if (!body) return;
   const missionId = decodeURIComponent(match[1] as string);
   const cardId = decodeURIComponent(match[2] as string);
-  // Only a card of this mission: one of a flight in no mission is answered on its own route.
-  const done = services.permissions.cards(missionId).some((c) => c.id === cardId)
-    ? services.permissions.answer(cardId, body)
-    : null;
-  if (!done) {
+  if (!(await answerMissionCard(services, missionId, cardId, body, 'user'))) {
     sendJson(res, 404, { error: GONE_PERMISSION });
     return;
   }
-  // "Allow like this" is kept in the mission's record, so a daemon restart does not ask again.
-  // This route (the app's token only) is the one place a rule is added.
-  const rule = done.rule;
-  if (rule) {
-    await services.missions
-      .update(missionId, (r) =>
-        missionEnded(r) ? r : { ...r, rules: addRule(r.rules ?? [], rule) },
-      )
-      .catch((err: unknown) => console.error('daemon: could not keep a permission rule:', err));
-  }
-  const how =
-    body.decision === 'deny'
-      ? `You denied${body.reason ? ` (${body.reason})` : ''}`
-      : rule
-        ? 'You allowed this and calls like it for the mission'
-        : 'You allowed';
-  await services.missions.log(missionId, {
-    kind: 'permission',
-    member: done.card.member,
-    text: `${how}: ${done.card.tool} ${done.card.summary}`,
-  });
   sendJson(res, 200, {});
 }
 

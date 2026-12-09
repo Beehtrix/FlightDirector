@@ -2,6 +2,7 @@
 import { realpath } from 'node:fs/promises';
 import type http from 'node:http';
 import os from 'node:os';
+import path from 'node:path';
 import { errorText, HookPayload } from '@fd/shared';
 import {
   ACT_INPUTS,
@@ -9,6 +10,7 @@ import {
   type AssistantActServices,
   callAssistantAct,
 } from '../assistant-acts.js';
+import { guardedCall } from '../assistant-guard.js';
 import {
   ASSISTANT_INSTRUCTIONS,
   ASSISTANT_TOOLS,
@@ -17,7 +19,7 @@ import {
 } from '../assistant-tools.js';
 import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
-import { callDirectorTool, type DirectorInbox } from '../director.js';
+import { abandonMission, callDirectorTool, type DirectorInbox } from '../director.js';
 import type { FlightRegistry } from '../flights.js';
 import {
   HOOK_HEAD,
@@ -35,6 +37,7 @@ import { flightRoot, type PermissionDesk, permissionSummary } from '../permissio
 import { ASK_TOOL } from '../status.js';
 import { createFlight, startFlight } from './flights.js';
 import { takeWorktreeOut } from './git.js';
+import { answerMissionCard, approvePlan } from './missions.js';
 import type { Call, Services } from './types.js';
 
 /**
@@ -206,7 +209,40 @@ export async function handleHook(
     return;
   }
   settlePermissions(services.permissions, id, body);
-  sendJson(res, 200, missionHookAnswer(services, id, body));
+  sendJson(
+    res,
+    200,
+    assistantHookAnswer(services, id, body) ?? missionHookAnswer(services, id, body),
+  );
+}
+
+/**
+ * A hook's answer for the Assistant's own flight (assistant-guard.ts): a PreToolUse call that
+ * would reach the app's own files is refused and logged. Null for any other flight or call, and
+ * on any failure here: a hook must never break a session.
+ */
+export function assistantHookAnswer(
+  services: Pick<Services, 'registry' | 'assistant' | 'assistantLog'>,
+  flightId: string,
+  payload: HookPayload,
+): object | null {
+  if (payload.hook_event_name !== 'PreToolUse') return null;
+  try {
+    const me = services.registry.list().find((f) => f.id === flightId);
+    if (me?.role !== 'assistant') return null;
+    const own = services.assistant.folder;
+    const reason = guardedCall(payload, { dataDir: path.dirname(own), own });
+    if (!reason) return null;
+    void services.assistantLog.add({
+      tool: payload.tool_name ?? 'tool',
+      text: "Tried to reach FlightDirector's own files from its own session",
+      outcome: 'refused',
+    });
+    return denyAnswer(reason);
+  } catch (err) {
+    console.error('daemon: the Assistant guard failed (the call goes ahead):', err);
+    return null;
+  }
 }
 
 /** What the Assistant's tools read from (assistant-tools.ts), over the daemon's services. */
@@ -246,7 +282,26 @@ function assistantActs(services: Services): AssistantActServices {
     realPath: (folder) => realpath(folder).catch(() => folder),
     ask: (what, why, details) => services.asks.ask(what, why, details),
     log: (entry) => services.assistantLog.add(entry),
-    startFlight: (body) => createFlight(services, body),
+    // Its row says the Assistant started it.
+    startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),
+    level: () => services.assistant.level(),
+    typeAnyway: (flightId, text) => registry.typePrompt(flightId, text),
+    missions: () => missionList(services),
+    flightCards: () => services.permissions.flightCards(),
+    answerCard: async (cardId, missionId, answer) =>
+      missionId
+        ? answerMissionCard(services, missionId, cardId, answer, 'assistant')
+        : services.permissions.flightCards().some((c) => c.id === cardId) &&
+          services.permissions.answer(cardId, answer) !== null,
+    approvePlan: async (missionId, summary) =>
+      (await approvePlan(services, missionId, (plan) => plan.summary === summary, 'assistant'))
+        ?.error ?? null,
+    tellDirector: (missionId, text) => services.inbox.tell(missionId, text),
+    abandon: (missionId) => abandonMission(services.director, missionId, services.cleanup),
+    saveSettings: async (next) => {
+      await services.settings.put(next);
+      registry.announce({ type: 'settings', settings: next });
+    },
     startMission: (body) =>
       startMission(services, body, (cwd, options) => startFlight(services, cwd, options)),
     prompt: (flightId, text) => {

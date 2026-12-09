@@ -173,6 +173,8 @@ export interface CreateOptions {
   task?: string;
   /** The sign-in flight: `claude auth login`, no hooks; `args` and the prompt must be absent. */
   signIn?: boolean;
+  /** The Assistant started it for the user; kept through Resume and Start again. */
+  startedBy?: 'assistant';
 }
 
 /**
@@ -352,6 +354,7 @@ export class FlightRegistry {
         worktree: options.worktree ?? null,
         ...(options.constellation ? { constellation: options.constellation } : {}),
         ...(options.role ? { role: options.role } : {}),
+        ...(options.startedBy ? { startedBy: options.startedBy } : {}),
         ...(options.touched?.length ? { touched: options.touched } : {}),
         ...(options.task ? { task: options.task } : {}),
         ...(signIn ? { signIn: true as const } : {}),
@@ -591,6 +594,18 @@ export class FlightRegistry {
       }
     }
     return { sent, skipped };
+  }
+
+  /**
+   * Type a prompt into a running flight whatever its status, as one paste and then Enter: only
+   * for the Assistant acting as the user in Full (docs/SPEC.md, Assistant), who may answer a
+   * flight that is waiting. Returns whether the flight was there and running.
+   */
+  typePrompt(flightId: string, prompt: string): boolean {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit) return false;
+    this.#paste(flightId, prompt);
+    return true;
   }
 
   /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */

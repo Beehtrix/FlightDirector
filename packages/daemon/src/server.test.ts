@@ -400,6 +400,110 @@ describe('Assistant asks (#393)', () => {
     expect(registry.info(assistant.id).exit).toBeNull();
   });
 
+  it("cannot change the settings with its own token, nor reach the app's files from its session", async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const full = { assistant: { mode: 'full' } };
+    expect((await call('PUT', '/settings', full, own)).status).toBe(401);
+    expect((await call('GET', '/settings', undefined, own)).status).toBe(401);
+    expect(await (await call('GET', '/settings')).json()).toEqual({});
+    // Its own PreToolUse hook refuses a write to the app's data, and the log says it tried.
+    const hook = (tool_input: object, tool_name = 'Write') =>
+      call(
+        'POST',
+        `/hooks/${assistant.id}`,
+        { hook_event_name: 'PreToolUse', tool_name, tool_input },
+        own,
+      ).then((res) => res.json());
+    const refused = await hook({ file_path: path.join(dataDir, 'settings.json') });
+    expect(refused.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(
+      (await hook({ command: 'echo x > ..\\settings.json' }, 'Bash')).hookSpecificOutput,
+    ).toBeDefined();
+    expect(await hook({ file_path: path.join(dataDir, 'assistant', 'notes.md') })).toEqual({});
+    expect(assistantLog.memory().map((l) => l.outcome)).toEqual(['refused', 'refused']);
+    // Any other flight's writes are its own business.
+    const other = registry.create(previous.cwd);
+    const theirs = await call(
+      'POST',
+      `/hooks/${other.id}`,
+      {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Write',
+        tool_input: { file_path: path.join(dataDir, 'settings.json') },
+      },
+      hookTokens.get(other.id) as string,
+    );
+    expect(await theirs.json()).toEqual({});
+  });
+
+  it('answers a permission card for the user only in Full, and never its own', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(
+        async (res) =>
+          (await res.json()).result as { isError?: boolean; content: { text: string }[] },
+      );
+    const api = registry.create(previous.cwd, { name: 'api' });
+    const asking = (flightId: string, command: string) =>
+      call(
+        'POST',
+        `/hooks/${flightId}`,
+        { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command } },
+        hookTokens.get(flightId) as string,
+      ).then((res) => res.json());
+    const cardOf = async (flightId: string) => {
+      let id = '';
+      await vi.waitFor(async () => {
+        const cards = (await (await call('GET', '/permissions')).json()) as {
+          id: string;
+          flightId: string;
+        }[];
+        id = cards.find((c) => c.flightId === flightId)?.id ?? '';
+        expect(id).not.toBe('');
+      });
+      return id;
+    };
+    const held = asking(api.id, 'pnpm test');
+    const card = await cardOf(api.id);
+    // Limited: the card is the user's.
+    const refused = await tool('answer_card', { card, decision: 'allow' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]?.text).toMatch(/needs Full/);
+    // The user turns Full on, in the app.
+    expect((await call('PUT', '/settings', { assistant: { mode: 'full' } })).status).toBe(200);
+    const mine = asking(assistant.id, 'dir');
+    const ownCard = await cardOf(assistant.id);
+    expect((await tool('answer_card', { card: ownCard, decision: 'allow' })).isError).toBe(true);
+    expect((await tool('answer_card', { card, decision: 'allow' })).isError).toBeUndefined();
+    expect((await held).hookSpecificOutput.decision.behavior).toBe('allow');
+    // Its own card still waits on the user, who answers it in the app.
+    const cards = (await (await call('GET', '/permissions')).json()) as { id: string }[];
+    expect(cards.map((c) => c.id)).toEqual([ownCard]);
+    expect((await call('POST', `/permissions/${ownCard}`, { decision: 'deny' })).status).toBe(200);
+    await mine;
+    // Off again: the next call is refused.
+    expect((await call('PUT', '/settings', {})).status).toBe(200);
+    expect((await tool('set_settings', { settings: { toastOnDone: true } })).isError).toBe(true);
+    const log = (await (await call('GET', '/assistant/log')).json()) as {
+      tool: string;
+      outcome?: string;
+    }[];
+    expect(log.map((l) => [l.tool, l.outcome])).toEqual([
+      ['answer_card', 'refused'],
+      ['answer_card', 'refused: the Assistant never answers its own permission cards'],
+      ['answer_card', undefined],
+      ['set_settings', 'refused'],
+    ]);
+    expect((await call('GET', '/assistant/log', undefined, own)).status).toBe(401);
+  });
+
   it('go when the flight that asked has ended', async () => {
     const flight = await (await call('POST', '/assistant/start')).json();
     const asked = asks.ask('Remove a worktree', 'It is merged.');

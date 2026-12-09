@@ -79,6 +79,8 @@ describe('AssistantLog', () => {
       .trim()
       .split('\n')
       .map((l) => JSON.parse(l));
+    expect(await log.read()).toEqual(lines);
+    expect(await log.read(1)).toEqual(lines.slice(1));
     expect(lines).toEqual([
       { at: 7, by: 'Assistant', tool: 'prompt_flight', text: 'Typed to api: Run the tests.' },
       {
