@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assistantEnabled,
   Binding,
   bindingFromEvent,
   bindingProblem,
@@ -115,5 +116,18 @@ describe('settings and conflicts', () => {
       expect(DEFAULT_HOTKEYS[action]).not.toMatch(/^Ctrl\+Alt\+(?:Shift\+)?[A-Z0-9]$/);
     }
     expect(DEFAULT_HOTKEYS.nextFlight).toBe('Ctrl+Alt+F12');
+  });
+
+  it('reaches the Assistant from any app', () => {
+    expect(GLOBAL_ACTIONS).toContain('assistant');
+    expect(DEFAULT_HOTKEYS.assistant).toBe('Ctrl+Alt+F11');
+  });
+
+  it('runs the Assistant unless it was turned off', () => {
+    expect(assistantEnabled({})).toBe(true);
+    expect(assistantEnabled({ assistant: {} })).toBe(true);
+    expect(assistantEnabled({ assistant: { enabled: true } })).toBe(true);
+    expect(assistantEnabled({ assistant: { enabled: false } })).toBe(false);
+    expect(Settings.safeParse({ assistant: { enabled: 'yes' } }).success).toBe(false);
   });
 });

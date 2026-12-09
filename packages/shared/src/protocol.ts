@@ -213,9 +213,15 @@ export const MemberTask = z.string().trim().min(1).max(4000);
 // Flight Director missions (docs/SPEC.md, Flight Director): one flight, the Director, plans a
 // crew, starts members once the user approves, and lands their work on the base branch.
 
-/** A flight's part in a mission: the Director leads it; members are the rest of its constellation. */
-export const FlightRole = z.enum(['director']);
+/**
+ * A flight's part: a mission's Director leads it (members are the rest of its constellation), and
+ * the Assistant is the one app-wide flight the user talks to (docs/SPEC.md, Assistant).
+ */
+export const FlightRole = z.enum(['director', 'assistant']);
 export type FlightRole = z.infer<typeof FlightRole>;
+
+/** The Assistant flight's name, on its row and its tile. */
+export const ASSISTANT_NAME = 'Assistant';
 
 /** How many members a mission may run, by default and at most. */
 export const DEFAULT_MEMBER_CAP = 6;
@@ -497,7 +503,7 @@ export const FlightInfo = z.object({
   worktreeRemoved: z.boolean().optional(),
   /** The constellation the flight is a member of, if any; kept through Resume and Start again. */
   constellation: ConstellationRef.optional(),
-  /** The Flight Director of its constellation's mission. */
+  /** The Flight Director of its constellation's mission, or the Assistant. */
   role: FlightRole.optional(),
   /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
   touched: TouchedFiles.optional(),
@@ -657,7 +663,7 @@ export const FlightRecord = z.object({
   worktree: FlightWorktree.optional(),
   /** The constellation it belongs to, kept on resume. */
   constellation: ConstellationRef.optional(),
-  /** The Flight Director of its constellation's mission. */
+  /** The Flight Director of its constellation's mission, or the Assistant. */
   role: FlightRole.optional(),
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
@@ -1026,6 +1032,8 @@ export const LayoutsState = z.object({
   flightOrder: z.array(FlightId).max(MAX_FLIGHT_ORDER).optional(),
   /** Whether the sidebar's Ended group is open; missing means open. */
   endedOpen: z.boolean().optional(),
+  /** The user has dismissed the board's note that the Assistant is on. */
+  assistantNoted: z.boolean().optional(),
   saved: z
     .array(z.object({ name: LayoutName, layout: DockLayout }))
     .max(MAX_SAVED_LAYOUTS)

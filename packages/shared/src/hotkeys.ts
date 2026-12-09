@@ -33,6 +33,7 @@ export const HotkeyAction = z.enum([
   'findInTile',
   'launch',
   'mission',
+  'assistant',
   'help',
   'quit',
 ]);
@@ -55,12 +56,13 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   findInTile: "Find in the focused tile's scrollback",
   launch: 'New launch: start flights in several folders',
   mission: 'New mission: a Flight Director plans and runs a crew on one repo',
+  assistant: 'Go to the Assistant (works from any app)',
   help: 'Open the guide: how FlightDirector works',
   quit: 'Quit FlightDirector',
 };
 
 /** Registered with the OS by Electron main, so they work while another app has focus. */
-export const GLOBAL_ACTIONS: readonly HotkeyAction[] = ['nextFlight', 'showHide'];
+export const GLOBAL_ACTIONS: readonly HotkeyAction[] = ['nextFlight', 'showHide', 'assistant'];
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   nextFlight: 'Ctrl+Alt+F12',
@@ -78,6 +80,7 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   findInTile: 'Ctrl+Alt+F',
   launch: 'Ctrl+Shift+L',
   mission: 'Ctrl+Shift+M',
+  assistant: 'Ctrl+Alt+F11',
   help: 'F1',
   quit: 'Ctrl+Shift+Q',
 };
@@ -151,8 +154,15 @@ export const Settings = z.object({
   hiddenMissionTemplates: z.array(z.string().max(40)).max(40).optional(),
   /** Standing instructions given to the Director of every mission. */
   directorInstructions: z.string().trim().min(1).max(4000).optional(),
+  /** The Assistant (docs/SPEC.md, Assistant): on unless `enabled` is false. */
+  assistant: z.object({ enabled: z.boolean().optional() }).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
+
+/** Whether the Assistant runs: on by default, for new installs and existing users alike. */
+export function assistantEnabled(settings: Settings): boolean {
+  return settings.assistant?.enabled !== false;
+}
 
 /** The binding for every action: the user's overrides over the defaults. */
 export function resolveHotkeys(settings: Settings): Record<HotkeyAction, string> {

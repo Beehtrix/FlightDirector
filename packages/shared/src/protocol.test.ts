@@ -165,6 +165,9 @@ describe('LayoutsState', () => {
     expect(LayoutsState.parse({ last: null, saved: [] })).toEqual({ last: null, saved: [] });
     const state = { last: layout, saved: [{ name: 'Four up', layout }] };
     expect(LayoutsState.parse(state)).toEqual(state);
+    expect(LayoutsState.safeParse({ last: null, saved: [], assistantNoted: true }).success).toBe(
+      true,
+    );
   });
 
   it('rejects duplicate or blank names', () => {
@@ -205,6 +208,9 @@ describe('FlightInfo', () => {
     expect(FlightInfo.safeParse({ ...base, exit: null }).success).toBe(true);
     expect(FlightInfo.safeParse({ ...base, exit: { exitCode: 1 } }).success).toBe(true);
     expect(FlightInfo.safeParse({ ...base, exit: { exitCode: 1.5 } }).success).toBe(false);
+    // The Assistant is a flight with a role of its own (docs/SPEC.md, Assistant).
+    expect(FlightInfo.safeParse({ ...base, exit: null, role: 'assistant' }).success).toBe(true);
+    expect(FlightInfo.safeParse({ ...base, exit: null, role: 'boss' }).success).toBe(false);
   });
 });
 
