@@ -1,6 +1,7 @@
 // What every route handler gets: the daemon's services and the request.
 import type http from 'node:http';
 import type { GitHubRepoList, IssueList, Preflight } from '@fd/shared';
+import type { AssistantService } from '../assistant.js';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource } from '../diagnostics.js';
 import type { FileService } from '../files.js';
@@ -35,6 +36,8 @@ export interface DaemonServices extends MissionBase {
   signIn?: SignInWatch;
   /** Where the sign-in flight runs: the app's data folder; the temp folder when omitted. */
   signInFolder?: string;
+  /** The Assistant flight (assistant.ts); one kept in memory, in the temp folder, when omitted. */
+  assistant?: AssistantService;
 }
 
 /** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
@@ -45,6 +48,7 @@ export type Services = DaemonServices &
     issues: (root: string) => Promise<IssueList['issues']>;
     signIn: SignInWatch;
     signInFolder: string;
+    assistant: AssistantService;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };

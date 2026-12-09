@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { type DaemonReady, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { AssistantService, AssistantStore } from './assistant.js';
 import { generateToken } from './auth.js';
 import {
   branchStartWith,
@@ -114,6 +115,15 @@ const signIn = new SignInWatch(() =>
     : readAuthStatus(signInFolder),
 );
 signIn.start();
+// The Assistant: one flight in its own folder in the app's data (docs/SPEC.md, Assistant).
+const assistant = new AssistantService({
+  registry,
+  settings,
+  signIn,
+  store: new AssistantStore(dataDir ? path.join(dataDir, 'assistant.json') : null),
+  folder: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'assistant'),
+  claudeMissing: preflight.missing.includes('claude'),
+});
 const worktrees = new WorktreeService(git);
 // The mission objects, built once here so Quit can dispose them (#303).
 const mission = createMissionServices({
@@ -141,6 +151,7 @@ const server = createDaemonServer(token, {
   preflight,
   signIn,
   signInFolder,
+  assistant,
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
     appVersion: process.env.FD_APP_VERSION ?? null,
@@ -157,6 +168,11 @@ listenLocal(server).then(
     daemonUrl = `http://127.0.0.1:${port}`;
     const ready: DaemonReady = { type: 'ready', port, token };
     process.stdout.write(`${JSON.stringify(ready)}\n`);
+    // Once Claude Code's sign-in is known: signed out, it waits for the sign-in instead.
+    void signIn
+      .check()
+      .catch(() => {})
+      .then(() => assistant.autoStart());
   },
   (err: unknown) => {
     console.error('daemon: could not listen:', err);
@@ -170,6 +186,7 @@ wireStop(
   process,
   () => {
     conflictWatch.dispose();
+    assistant.dispose();
     permissions.dispose();
     mission.dispose();
     landingWatch.dispose();

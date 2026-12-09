@@ -14,6 +14,7 @@ import {
 } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
+import { AssistantService, AssistantStore } from './assistant.js';
 import { ASSISTANT_TOOLS } from './assistant-tools.js';
 import { BOARD_TOOLS } from './board.js';
 import { ErrorLog } from './diagnostics.js';
@@ -26,7 +27,7 @@ import { MissionService } from './missions.js';
 import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
-import { ResumeLog } from './resume.js';
+import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -161,12 +162,17 @@ beforeEach(async () => {
   const flightsFile = path.join(dataDir, 'flights.json');
   await writeFile(flightsFile, JSON.stringify([previous]));
   const resume = await ResumeLog.open(flightsFile);
+  const settings = new SettingsStore(null);
+  const signIn = new SignInWatch(async () => {
+    signInReads++;
+    return signInState;
+  });
   const server = createDaemonServer(TOKEN, {
     registry,
     layouts: new LayoutStore(null),
     resume,
     git: new GitService(fakeGit, new PrCache(async () => PR)),
-    settings: new SettingsStore(null),
+    settings,
     files: new FileService(new GitService(fakeGit), fakeGit),
     launches: new LaunchStore(null),
     worktrees: new WorktreeService(new GitService()),
@@ -176,11 +182,15 @@ beforeEach(async () => {
     ownershipGit: (cwd, args) => memberGit(cwd, args),
     preflight: { missing: ['gh'] },
     issues: async (root) => [{ number: 3, title: `in ${path.basename(root)}` }],
-    signIn: new SignInWatch(async () => {
-      signInReads++;
-      return signInState;
-    }),
+    signIn,
     signInFolder: dataDir,
+    assistant: new AssistantService({
+      registry,
+      settings,
+      signIn,
+      store: new AssistantStore(null),
+      folder: path.join(dataDir, 'assistant'),
+    }),
     diagnostics: {
       appVersion: '1.5.3',
       errors: errorLog,
@@ -244,6 +254,37 @@ describe('layouts API', () => {
       expect(res.status, `${wrong} ${route}`).toBe(405);
       expect(res.headers.get('allow')).toBe(methods.join(', '));
     }
+  });
+});
+
+describe('the Assistant flight (#392)', () => {
+  const assistants = () => registry.list().filter((f) => f.role === 'assistant');
+
+  it('starts on request, once, in its own folder with its tools', async () => {
+    const res = await call('POST', '/assistant/start');
+    expect(res.status).toBe(201);
+    const flight = await res.json();
+    expect(flight).toMatchObject({ role: 'assistant', name: 'Assistant' });
+    expect(flight.cwd).toBe(path.join(dataDir, 'assistant'));
+    // Running already: the same flight, and no second one.
+    const again = await call('POST', '/assistant/start');
+    expect(again.status).toBe(200);
+    expect((await again.json()).id).toBe(flight.id);
+    expect(assistants()).toHaveLength(1);
+    // It is not one of the flights saved for the resume banner.
+    registry.hook(flight.id, { hook_event_name: 'UserPromptSubmit', session_id: SESSION });
+    expect(resumableRecords(registry.list(), 1)).toEqual([]);
+  });
+
+  it('follows its switch in Settings: off stops it and refuses a start, on starts it', async () => {
+    await call('POST', '/assistant/start');
+    expect((await call('PUT', '/settings', { assistant: { enabled: false } })).status).toBe(200);
+    await vi.waitFor(() => expect(assistants()).toEqual([]));
+    const refused = await call('POST', '/assistant/start');
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toMatch(/turned off in Settings/);
+    expect((await call('PUT', '/settings', {})).status).toBe(200);
+    await vi.waitFor(() => expect(assistants()).toHaveLength(1));
   });
 });
 

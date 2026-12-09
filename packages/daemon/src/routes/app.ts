@@ -19,7 +19,24 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       if (!body) return;
       await services.settings.put(body);
       services.registry.announce({ type: 'settings', settings: body });
+      // The Assistant follows its switch: off stops it, on starts it.
+      void services.assistant
+        .settingsChanged(body)
+        .catch((err: unknown) => console.error('daemon: the Assistant did not follow:', err));
       sendJson(res, 200, body);
+    },
+  },
+  '/assistant/start': {
+    // Start Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place.
+    POST: async ({ res, services }) => {
+      const running = services.assistant.flight();
+      try {
+        const flight = await services.assistant.start();
+        sendJson(res, running && !running.exit ? 200 : 201, flight);
+      } catch (err) {
+        if (!(err instanceof FlightError)) throw err;
+        sendJson(res, 409, { error: err.message });
+      }
     },
   },
   '/launches': {

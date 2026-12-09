@@ -229,7 +229,8 @@ export function resumeOptions(src: StartAgainSource, sessionId: string): CreateO
 
 /**
  * This run's resumable flights: still running, with a Claude session and a conversation, and not
- * one whose worktree folder was removed.
+ * one whose worktree folder was removed. Never the Assistant: it resumes by itself, from its own
+ * record (assistant.ts), and is not one of the offers.
  */
 export function resumableRecords(flights: readonly FlightInfo[], now: number): FlightRecord[] {
   return flights
@@ -238,7 +239,8 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
         (f.stopped || (f.status !== 'exited' && f.status !== 'error')) &&
         f.sessionId !== null &&
         f.hasConversation &&
-        !f.worktreeRemoved,
+        !f.worktreeRemoved &&
+        f.role !== 'assistant',
     )
     .map((f) => ({
       id: f.id,

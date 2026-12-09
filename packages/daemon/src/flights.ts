@@ -48,7 +48,7 @@ export interface SpawnOptions {
   rows: number;
   /** This flight's own token for its hook endpoint, given to claude as FD_TOKEN. */
   hookToken: string;
-  /** A constellation member: also connect it to its constellation's board (MCP). */
+  /** A constellation member or the Assistant: also connect it to the daemon's MCP server. */
   board?: boolean;
   /** The sign-in flight: `claude auth login` and nothing else, with no hooks (`args` is empty). */
   signIn?: boolean;
@@ -308,7 +308,8 @@ export class FlightRegistry {
         cols: DEFAULT_COLS,
         rows: DEFAULT_ROWS,
         hookToken,
-        ...(options.constellation ? { board: true } : {}),
+        // A constellation's board, or the Assistant's own tools: both are the daemon's MCP server.
+        ...(options.constellation || options.role === 'assistant' ? { board: true } : {}),
         ...(signIn ? { signIn: true } : {}),
       });
     } catch (err) {

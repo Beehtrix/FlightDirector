@@ -165,6 +165,13 @@ describe('resumableRecords', () => {
     ]);
   });
 
+  it('never offers the Assistant, which resumes by itself', () => {
+    const assistant = { ...info('assistant', 'idle', sid('a')), role: 'assistant' as const };
+    expect(
+      resumableRecords([assistant, info('done', 'done', sid('d'))], 7).map((r) => r.id),
+    ).toEqual(['done']);
+  });
+
   it('leaves out a stopped flight whose worktree was removed', () => {
     const stopped = { ...info('kept', 'exited', sid('k')), stopped: true };
     const gone = { ...info('gone', 'exited', sid('g')), stopped: true, worktreeRemoved: true };

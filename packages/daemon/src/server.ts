@@ -2,7 +2,9 @@
 // route modules in routes/, the WebSocket (ws-server.ts), and the pushes share.
 import http from 'node:http';
 import os from 'node:os';
+import path from 'node:path';
 import { errorText, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { AssistantService, AssistantStore } from './assistant.js';
 import { requestToken, tokensMatch } from './auth.js';
 import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
@@ -23,14 +25,24 @@ import { attachWebSocket } from './ws-server.js';
 
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
   const mission = given.mission ?? createMissionServices(given);
+  const signIn = given.signIn ?? new SignInWatch(async () => SIGN_IN_UNKNOWN);
   const services = {
     ...given,
     ...mission,
     clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
     githubRepos: given.githubRepos ?? readGitHubRepos,
     issues: given.issues ?? readIssues,
-    signIn: given.signIn ?? new SignInWatch(async () => SIGN_IN_UNKNOWN),
+    signIn,
     signInFolder: given.signInFolder ?? os.tmpdir(),
+    assistant:
+      given.assistant ??
+      new AssistantService({
+        registry: given.registry,
+        settings: given.settings,
+        signIn,
+        store: new AssistantStore(null),
+        folder: path.join(os.tmpdir(), 'FlightDirector', 'assistant'),
+      }),
   };
   wireSignIn(services.registry, services.signIn);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
