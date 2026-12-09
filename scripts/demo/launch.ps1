@@ -12,7 +12,14 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $app = Join-Path $repo 'apps\desktop'
 $electron = Join-Path $app 'node_modules\electron\dist\electron.exe'
-if (-not (Test-Path $electron)) { throw "Electron is not installed. Run pnpm install." }
+# Electron downloads its binary the first time it is asked for, not at pnpm install, so a fresh
+# clone (CI included) has none yet: fetch it with Electron's own installer.
+if (-not (Test-Path $electron)) {
+  $installer = Join-Path $app 'node_modules\electron\install.js'
+  if (-not (Test-Path $installer)) { throw "Electron is not installed. Run pnpm install." }
+  & node $installer
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $electron)) { throw "Could not download Electron." }
+}
 foreach ($built in (Join-Path $app 'dist\main.js'), (Join-Path $repo 'apps\ui\dist\index.html')) {
   if (-not (Test-Path $built)) { throw "$built is missing. Run pnpm build first." }
 }
