@@ -246,7 +246,10 @@ app
       if (url) void shell.openExternal(url);
     });
     ipcMain.on('fd:quit', (event) => {
-      if (fromWindow(event, win.webContents)) void requestQuit();
+      if (!fromWindow(event, win.webContents)) return;
+      // Never while the Assistant is using the window: Quit is the user's alone. Their own key
+      // or click stops it first (the page says so before it asks to quit), so theirs still works.
+      if (!windowControl?.driving()) void requestQuit();
     });
     // The logs folder, from Settings. Main builds the path; the page never sends one.
     ipcMain.on('fd:open-logs', (event) => {
@@ -330,6 +333,7 @@ app
         return { png: image.resize({ width: shown }).toPNG(), width, height, scale: width / shown };
       },
       ask: (expression) => target.webContents.executeJavaScript(expression),
+      visible: () => target.isVisible() && !target.isMinimized(),
       input: (event) => target.webContents.sendInputEvent(event as never),
     });
     windowControl = createWindowControl({

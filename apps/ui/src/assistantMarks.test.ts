@@ -1,0 +1,60 @@
+// The controls window control must refuse are marked `data-assistant-protected` in the components
+// themselves (docs/SPEC.md, Assistant). A mark taken out by accident would leave every other test
+// passing, so each one is pinned here, by the element that carries it.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const source = (file: string) => readFileSync(path.join(dir, file), 'utf8');
+/** The opening tag whose text matches `start`, up to its closing bracket. */
+const tagAt = (text: string, start: RegExp): string => {
+  const found = start.exec(text);
+  if (!found) return '';
+  return text.slice(found.index, text.indexOf('>', found.index + found[0].length) + 1);
+};
+
+describe('protected controls', () => {
+  it.each([
+    [
+      'AssistantRow.tsx',
+      /<section className="assistant-row"/,
+      "the Assistant's row, cards, and asks",
+    ],
+    ['panels.tsx', /<div className="assistant-tile"/, "the Assistant's tile and its terminal"],
+    ['SettingsDialog.tsx', /<section\s+id="settings-hotkeys"/, 'Settings, Hotkeys'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
+    ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
+  ] as const)('%s marks %s', (file, start, _what) => {
+    const tag = tagAt(source(file), start);
+    expect(tag, `${file}: ${start} not found`).not.toBe('');
+    expect(tag).toContain('data-assistant-protected');
+  });
+
+  it("marks the Assistant's tab and its pop-out, and only the Assistant's", () => {
+    for (const file of ['panels.tsx', 'Popout.tsx']) {
+      expect(source(file)).toMatch(
+        /\{\.\.\.\((?:flight\.)?role === 'assistant' \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+      );
+    }
+  });
+
+  it('marks every note about the Assistant on the board, and the banner in each window', () => {
+    for (const [file, notes] of [
+      ['BoardNotices.tsx', 3],
+      ['Popout.tsx', 1],
+    ] as const) {
+      const text = source(file);
+      const all = text.match(/className="board-notice board-assistant-note"/g)?.length;
+      const marked = text.match(
+        /className="board-notice board-assistant-note"\s+role="status"\s+data-assistant-protected/g,
+      )?.length;
+      expect([file, all, marked]).toEqual([file, notes, notes]);
+    }
+  });
+
+  it('offers no Quit in the palette while the Assistant drives', () => {
+    expect(source('Board.tsx')).toMatch(/assistantDriving && c\.id === 'app:quit'/);
+  });
+});

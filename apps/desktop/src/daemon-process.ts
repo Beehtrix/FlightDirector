@@ -43,6 +43,8 @@ export function startDaemon(
   });
   // A process that cannot be started emits 'error' and no 'exit'; keep that in the log too.
   child.on('error', (err) => log.write(`daemon process error: ${String(err)}\n`));
+  // An answer on its way to a daemon that has just died must not take Electron main with it.
+  child.stdin.on('error', (err) => log.write(`daemon stdin error: ${String(err)}\n`));
   const answer = (line: string) => {
     // A daemon that has gone takes no answer; that is not an error worth more than its log.
     if (child.stdin.writable) child.stdin.write(`${line}\n`);

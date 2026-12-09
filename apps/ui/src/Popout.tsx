@@ -17,6 +17,8 @@ export function Popout({ flightId }: { flightId: string }) {
   const [listed, setListed] = useState(false);
   const [focused, setFocused] = useState(document.hasFocus());
   const flight = useBoard((s) => s.flights.find((f) => f.id === flightId));
+  // Window control reaches pop-outs too: the banner shows here as on the board.
+  const driving = useBoard((s) => s.assistantDriving);
 
   useEffect(() => {
     let c: DaemonClient | undefined;
@@ -77,6 +79,22 @@ export function Popout({ flightId }: { flightId: string }) {
       // The Assistant's own pop-out is not its to use: window control refuses all of it.
       {...(flight.role === 'assistant' ? { 'data-assistant-protected': '' } : {})}
     >
+      {driving && (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>The Assistant is using the app.</span>
+          <button
+            type="button"
+            className="primary"
+            title="Stop it: your own mouse and keyboard do the same"
+            onClick={() => {
+              window.fd.assistantInterrupted();
+              useBoard.setState({ assistantDriving: false });
+            }}
+          >
+            Stop
+          </button>
+        </p>
+      )}
       <div className={`popout-head row-${flight.status}`}>
         <StatusDot status={flight.status} />
         <span className="name">{flightLabel(flight)}</span>

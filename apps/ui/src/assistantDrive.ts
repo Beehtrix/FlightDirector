@@ -153,6 +153,9 @@ export function expect(type: string, count = 1): void {
 
 /** An input event arrived: one main announced is its own; any other, while it drives, is the user's. */
 export function onInput(type: string, interrupted: () => void, now = Date.now()): void {
+  // What main announced and never arrived is forgotten once it stops driving, so it cannot
+  // swallow the user's own input later.
+  if (now >= drivingUntil) expected.clear();
   const left = expected.get(type) ?? 0;
   if (left > 0) {
     expected.set(type, left - 1);

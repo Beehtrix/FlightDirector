@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   createWindowControl,
   DRIVING_SHOWN_MS,
+  PAGE_ANSWER_MS,
   type Page,
+  REQUEST_FRESH_MS,
   USER_PAUSE_MS,
 } from './assistant-window.js';
 
@@ -24,6 +26,7 @@ function fakePage(
   const state = {
     blocked: at.blocked ?? null,
     focus: at.focus ?? { name: 'Filter', protected: false, none: false },
+    visible: true,
   };
   const page: Page = {
     capture: async () => ({ png: Buffer.from('png'), width: 800, height: 600, scale: 1 }),
@@ -44,6 +47,7 @@ function fakePage(
       }
       throw new Error(`unexpected: ${expression}`);
     },
+    visible: () => state.visible,
     input: (event) => void inputs.push(event),
   };
   return { page, inputs, asked, state };
@@ -206,6 +210,66 @@ describe('window control in Electron main', () => {
     expect(answer.ok).toBe(false);
     expect(answer.text).toMatch(/took over/);
     expect(t.inputs).toEqual([]);
+  });
+
+  it('sends no input to a window the user cannot see, though it may still look', async () => {
+    const t = setup();
+    t.state.visible = false;
+    for (const [tool, args] of [
+      ['window_click', { id: 1 }],
+      ['window_type', { text: 'x' }],
+      ['window_key', { key: 'Enter' }],
+      ['window_scroll', { x: 1, y: 1, dy: 10 }],
+    ] as const) {
+      const answer = await t.run(tool, args);
+      expect([tool, answer.ok]).toEqual([tool, false]);
+      expect(answer.text).toMatch(/hidden or minimized/);
+    }
+    expect((await t.run('window_look')).ok).toBe(true);
+    expect(t.inputs).toEqual([]);
+    expect(t.driving).toEqual([]);
+  });
+
+  it('gives up on a stalled page, and drops what waited too long behind it', async () => {
+    const t = setup();
+    const ask = t.page.ask;
+    // A native dialog holds the page: it answers nothing until the user dismisses it.
+    let stalled = true;
+    const held: (() => void)[] = [];
+    t.page.ask = (expression) =>
+      stalled
+        ? new Promise((resolve) => held.push(() => resolve(ask(expression))))
+        : ask(expression);
+    const tick = async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      t.clock.now += PAGE_ANSWER_MS;
+      for (const timer of t.timers.splice(0)) timer.fn();
+    };
+    const first = t.run('window_click', { id: 1 });
+    const second = t.run('window_key', { key: 'Enter' });
+    const third = t.run('window_type', { text: 'late' });
+    // Main stops waiting for the page well before the daemon stops waiting for main.
+    await tick();
+    expect((await first).text).toMatch(/did not answer in time/);
+    await tick();
+    expect((await second).text).toMatch(/did not answer in time/);
+    // By now the third has waited longer than the daemon will: it is not started at all.
+    expect((await third).text).toMatch(/busy for too long/);
+    // The user dismisses the dialog: nothing that was asked meanwhile is done now.
+    stalled = false;
+    for (const release of held) release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.inputs).toEqual([]);
+    expect(t.driving).toEqual([]);
+  });
+
+  it('says whether it is driving, for Quit to wait on', async () => {
+    const t = setup();
+    expect(t.control.driving()).toBe(false);
+    await t.run('window_click', { id: 1 });
+    expect(t.control.driving()).toBe(true);
+    t.control.interrupted();
+    expect(t.control.driving()).toBe(false);
   });
 
   it('answers wrong arguments, a missing window, and a control that is gone, without throwing', async () => {

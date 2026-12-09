@@ -125,6 +125,36 @@ describe('AssistantRow', () => {
     expect(on.answerAsk).toHaveBeenCalledWith('a1', false);
   });
 
+  it('is all protected from window control: its row, its buttons, its cards', () => {
+    const ask = { id: 'a1', what: 'w', why: 'y', askedAt: 0 };
+    const card: PermissionCard = {
+      id: 'c',
+      flightId: 'helper',
+      member: 'Assistant',
+      tool: 'Bash',
+      summary: 'dir',
+      askedAt: 0,
+    };
+    for (const state of ['running', 'stopped', 'signedOut'] as const) {
+      const flightAt =
+        state === 'running'
+          ? flight()
+          : state === 'stopped'
+            ? flight({ exit: { exitCode: 0 } })
+            : null;
+      const { host } = show(state, { asks: [ask], cards: [card], flight: flightAt });
+      const buttons = [...host.querySelectorAll('button')];
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const b of buttons) {
+        expect([state, b.textContent, b.closest('[data-assistant-protected]') !== null]).toEqual([
+          state,
+          b.textContent,
+          true,
+        ]);
+      }
+    }
+  });
+
   it('says on its row when its level is Full', () => {
     expect(show('running').host.querySelector('.assistant-full-mark')).toBeNull();
     for (const state of ['running', 'stopped'] as const) {

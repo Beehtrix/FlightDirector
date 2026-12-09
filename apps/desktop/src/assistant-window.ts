@@ -21,6 +21,8 @@ export interface Page {
   capture(maxWidth: number): Promise<{ png: Buffer; width: number; height: number; scale: number }>;
   /** Evaluate an expression in the page and give back its (JSON) value. */
   ask(expression: string): Promise<unknown>;
+  /** Whether the user can see this window now: shown, and not minimized. */
+  visible(): boolean;
   /** Deliver one input event (Electron's sendInputEvent). */
   input(event: Record<string, unknown>): void;
 }
@@ -29,6 +31,13 @@ export interface Page {
 export const MAX_SHOT_WIDTH = 1600;
 /** How long the Assistant's window input is refused after the user's own. */
 export const USER_PAUSE_MS = 5000;
+/**
+ * How long a request may wait for its turn, and how long the page gets to answer one question.
+ * Both are well inside the daemon's own wait (15 seconds), so nothing is done for a request the
+ * daemon has already given up on.
+ */
+export const REQUEST_FRESH_MS = 8000;
+export const PAGE_ANSWER_MS = 5000;
 /** How long after its last input the banner stays. */
 export const DRIVING_SHOWN_MS = 4000;
 export interface WindowControlDeps {
@@ -47,6 +56,8 @@ export interface WindowControl {
   handle(request: WindowRequest): Promise<WindowAnswer>;
   /** The user used the mouse or keyboard, or pressed Stop: the Assistant's input stands down. */
   interrupted(): void;
+  /** Whether it is using a window right now (the banner shows). */
+  driving(): boolean;
 }
 
 class Refused extends Error {}
@@ -78,20 +89,36 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
   /** Bumped when the user takes over, so an action part way through stops. */
   let turn = 0;
   let drivingSeq = 0;
+  let drivingNow = false;
   /** One request at a time: a click is several steps, and two must not interleave. */
   let queue: Promise<unknown> = Promise.resolve();
 
   const driving = () => {
     const mine = ++drivingSeq;
+    drivingNow = true;
     deps.onDriving(true);
     later(() => {
-      if (mine === drivingSeq) deps.onDriving(false);
+      if (mine !== drivingSeq) return;
+      drivingNow = false;
+      deps.onDriving(false);
     }, DRIVING_SHOWN_MS);
   };
 
+  /** A page that answers in time or not at all: a stalled one (a native dialog) holds nothing up. */
+  const inTime = <T>(work: Promise<T>): Promise<T> =>
+    new Promise((resolve, reject) => {
+      later(() => reject(new Refused('the window did not answer in time')), PAGE_ANSWER_MS);
+      work.then(resolve, reject);
+    });
   const pageOf = (name: string | undefined): Page => {
     const pages = deps.pages();
-    const page = pages.get(name ?? 'board');
+    const raw = pages.get(name ?? 'board');
+    const page: Page | undefined = raw && {
+      capture: (maxWidth) => inTime(raw.capture(maxWidth)),
+      ask: (expression) => inTime(raw.ask(expression)),
+      visible: () => raw.visible(),
+      input: (event) => raw.input(event),
+    };
     if (!page) {
       throw new Refused(
         `there is no window named ${name ?? 'board'}. The windows are: ${[...pages.keys()].join(', ') || 'none'}`,
@@ -104,6 +131,12 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
   const mayAct = async (page: Page): Promise<number> => {
     if (now() < pausedUntil) {
       throw new Refused('the user is using the app themselves right now. Wait, then look again');
+    }
+    // Never in a window the user cannot see: what it does there would be done unseen.
+    if (!page.visible()) {
+      throw new Refused(
+        'that window is hidden or minimized, and the user could not see what was done',
+      );
     }
     const why = await page.ask('window.__fdAssistant.blocked()');
     if (typeof why === 'string') throw new Refused(why);
@@ -239,8 +272,14 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
 
   return {
     handle(request) {
+      const received = now();
       const answer = queue.then(async (): Promise<WindowAnswer> => {
         try {
+          // It waited too long behind another: the daemon has told the Assistant it failed, so
+          // doing it now would be an action nobody is waiting for.
+          if (now() - received > REQUEST_FRESH_MS) {
+            throw new Refused('the window was busy for too long. Look again, then try once more');
+          }
           return { type: 'window-answer', id: request.id, ...(await act(request)) };
         } catch (err) {
           const text =
@@ -255,10 +294,12 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
       queue = answer;
       return answer;
     },
+    driving: () => drivingNow,
     interrupted() {
       turn++;
       pausedUntil = now() + USER_PAUSE_MS;
       drivingSeq++;
+      drivingNow = false;
       deps.onDriving(false);
     },
   };
