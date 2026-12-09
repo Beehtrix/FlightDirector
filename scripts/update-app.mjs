@@ -3,7 +3,8 @@
 //
 // 1. Refuse to run on a branch other than main, or with uncommitted changes, so the release commit
 //    is on main and holds only the version bump.
-// 2. pnpm verify, then pnpm audit: stop on an advisory not accepted in audit-check.mjs (#320).
+// 2. pnpm verify, then pnpm audit (audit-gate.mjs): stop on an advisory not accepted in
+//    audit-check.mjs (#320).
 //    pnpm outdated -r is listed too, for the next round of updates; it does not stop a release.
 // 3. Set apps/desktop's version, commit it ("chore(release): x.y.z"), and tag the commit vx.y.z.
 //    Neither is pushed.
@@ -15,7 +16,6 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { unacceptedAdvisories } from './audit-check.mjs';
 import { releaseVersion } from './release-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,23 +74,13 @@ if (tagged.status === 0) {
 
 pnpm('verify');
 
-// Advisories pnpm knows of, less the accepted ones. pnpm audit exits non-zero whenever it finds
-// any, so only its output counts.
-console.log('> pnpm audit --json');
-const audit = spawnSync('pnpm audit --json', { cwd: root, encoding: 'utf8', shell: true });
-let open;
-try {
-  open = unacceptedAdvisories(audit.stdout);
-} catch {
-  console.error(`Cannot release: pnpm audit gave no report.\n${audit.stderr || audit.stdout}`);
-  process.exit(1);
-}
-if (open.length > 0) {
-  console.error('Cannot release: pnpm audit found advisories not checked yet:');
-  for (const a of open) console.error(`  ${a.severity} ${a.id} ${a.module}: ${a.title}`);
-  console.error(
-    'Update the dependency, or once it is shown unreachable, accept it in scripts/audit-check.mjs and CONTRIBUTING.md.',
-  );
+// Advisories pnpm knows of, less the accepted ones (the same gate pull requests get).
+const gate = spawnSync(process.execPath, [path.join(root, 'scripts', 'audit-gate.mjs')], {
+  cwd: root,
+  stdio: 'inherit',
+});
+if (gate.status !== 0) {
+  console.error('Cannot release: see the dependency advisories above.');
   process.exit(1);
 }
 console.log('> pnpm outdated -r (for information)');
