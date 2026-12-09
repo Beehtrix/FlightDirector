@@ -18,7 +18,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     id: 'needs-me',
     name: 'What needs me?',
     prompt:
-      'What needs me right now? Check every flight and mission: permission cards, plans to approve, flights that stopped to ask, and anything that failed. Most urgent first, one line each.',
+      'What needs me right now? Check every flight and mission: permission cards, plans to approve, flights that stopped to ask, and anything that failed. Report most urgent first, one line each. Then, for each thing that needs a decision from me and that you can carry out, ask me with the AskUserQuestion tool, never as a numbered list for me to answer in text: one question for each, naming the flight or mission, with 2 to 4 concrete options and the one you recommend first, marked (Recommended). When I have answered, carry out each answer. For what only I can decide in the app, say where.',
   },
   {
     id: 'today',

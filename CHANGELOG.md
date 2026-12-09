@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - **The Assistant's row is a panel of its own** above the flight list, so it no longer looks like one more flight: its name is set like the wordmark, its status sits under it, and Pop out and Stop are icon buttons. While its level is Full, the panel has an amber rim and a strip across the top that says so. This also fixes the Full mark sitting under the Pop out button in a narrow list.
+- **The Assistant asks its questions as questions.** What needs me? still reports first, then asks each decision it can carry out for you with Claude Code's own question prompt, with the answer it recommends first, and acts on what you pick. It does the same whenever it needs a decision, so there is no more typing "1. Yes 2. Yes".
 
 ## 1.10.2 (2026-12-09)
 
