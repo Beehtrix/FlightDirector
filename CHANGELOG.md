@@ -4,6 +4,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Releases are built with a read-only token.** The Release workflow builds and tests the installer in a job that cannot write to the repository, then attests and publishes it in a second job that installs nothing (#366, thanks to @Slayerp1).
+- The advisory check before each release accepts a known advisory only on the dependency path it was checked on, so the same advisory anywhere else stops the release (#367, thanks to @Slayerp1).
+
 ## 1.9.0 (2026-12-08)
 
 FlightDirector is public: source, issues, and releases are open to everyone, and there is a website at https://tmhsdigital.github.io/FlightDirector/.
