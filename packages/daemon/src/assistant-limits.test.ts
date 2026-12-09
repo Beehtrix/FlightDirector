@@ -33,7 +33,7 @@ describe('the Assistant limits', () => {
         'c:/',
         'C:',
         'D:\\\\',
-        'C:\\Users\\..',
+        'C:\\Windows\\..',
         '\\\\server\\share',
         '\\\\server\\share\\',
         HOME,
