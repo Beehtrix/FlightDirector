@@ -1,0 +1,41 @@
+# pnpm e2e: the built app with the stand-in claude, on Windows. Two flights from a saved launch
+# reach done, one through needs-you answered on its card. Every push to main, nightly, or by hand.
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Enable pnpm (the version pinned in package.json)
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Smoke test
+        run: pnpm e2e
+        env:
+          # A long-path temp folder, as in ci.yml (#337).
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
