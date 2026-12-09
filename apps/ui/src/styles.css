@@ -774,13 +774,13 @@ body,
 .add-flight-row {
   display: flex;
   flex-basis: 100%;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
-/* Each as wide as its label (+ Flight carries an icon), sharing what is left. */
+/* Launch and Mission are the same width, with + Flight a square between them. */
 .add-flight-row button {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   padding: 0 4px;
 }
@@ -3222,7 +3222,13 @@ body,
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 14px 12px;
+  /* The same inset as the buttons under it, so the mark and Launch share a left edge, and the
+     collapse button and Mission a right one. */
+  padding: 12px 12px 10px;
+}
+
+.brand-bar .sidebar-collapse {
+  margin-left: auto;
 }
 
 .brand-bar img {

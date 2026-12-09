@@ -239,7 +239,7 @@ export function SidebarFoot({
             type="button"
             className="sidebar-link update-link"
             title={`Version ${update.available.version} is built. Open Settings to restart into it.`}
-            onClick={() => onSettings('notifications')}
+            onClick={() => onSettings('updates')}
           >
             Update ready
           </button>
@@ -280,9 +280,20 @@ export function SidebarTop({
       <div className="brand-bar">
         <img src={markUrl} alt="" />
         <span className="wordmark">FLIGHT DIRECTOR</span>
+        {/* At the bar's end, level with the wordmark: the row below is only the ways to start. */}
+        <button
+          type="button"
+          className="sidebar-collapse"
+          ref={collapseRef}
+          aria-label="Collapse the flight list"
+          title={`Collapse the flight list to a rail of status dots (${hotkeys.sidebar})`}
+          onClick={onCollapse}
+        >
+          &laquo;
+        </button>
       </div>
       <div className="add-flight">
-        {/* One line that never wraps; the buttons give way a little first. */}
+        {/* One line that never wraps: Launch and Mission share it evenly around + Flight. */}
         <div className="add-flight-row">
           <button
             type="button"
@@ -306,16 +317,6 @@ export function SidebarTop({
             title={`New mission: a Flight Director plans a crew on one repo, runs it, and lands the result (${hotkeys.mission})`}
           >
             Mission
-          </button>
-          <button
-            type="button"
-            className="sidebar-collapse"
-            ref={collapseRef}
-            aria-label="Collapse the flight list"
-            title={`Collapse the flight list to a rail of status dots (${hotkeys.sidebar})`}
-            onClick={onCollapse}
-          >
-            &laquo;
           </button>
         </div>
         {addError && <p className="error">{addError}</p>}

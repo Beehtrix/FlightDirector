@@ -2,6 +2,16 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **Update ready** at the foot of the flight list opens Settings on Updates, where the restart is, not on its first page (part of #383).
+
+### Changed
+
+- The top of the flight list is tidier: the mark and Launch share a left edge, Launch and Mission are the same width around + Flight, and the collapse button sits at the end of the wordmark's line.
+
 ## 1.10.1 (2026-12-09)
 
 ### Added
