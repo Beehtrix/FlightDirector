@@ -61,6 +61,7 @@ export function SettingsDialog({
   onHelp,
   onSaveSettings,
   readAssistantLog,
+  onAssistantLevel,
   initialPage = 'notifications',
 }: {
   launches: LaunchApi;
@@ -72,7 +73,10 @@ export function SettingsDialog({
   onSaveSettings: (settings: Settings) => Promise<void>;
   /** The newest lines of the Assistant log, for Settings, Assistant. */
   readAssistantLog: () => Promise<AssistantLogEntry[]>;
+  /** The user's choice of the Assistant's level; its own route, never a settings save. */
+  onAssistantLevel: (level: 'limited' | 'full') => void;
 }) {
+  const level = useBoard((s) => s.assistantLevel.level);
   const update = useBoard((s) => s.update);
   const settings = useBoard((s) => s.settings);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -468,8 +472,8 @@ export function SettingsDialog({
                 </label>
               </div>
               <AssistantLevelSettings
-                settings={settings}
-                onLevel={(level) => saveAssistant({ mode: level === 'full' ? 'full' : undefined })}
+                level={level}
+                onLevel={onAssistantLevel}
                 readLog={readAssistantLog}
               />
               <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />

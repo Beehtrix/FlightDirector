@@ -58,6 +58,10 @@ describe.runIf(process.platform === 'win32')('the guard on the Assistant flight'
       'cd ..',
       "python -c \"open('../settings.json','w')\"",
       'ls ..',
+      // Any other way to AppData, and out of its folder by its full name.
+      'Get-Content $env:APPDATA\\Flight*\\settings.json',
+      'type %LOCALAPPDATA%\\x',
+      `dir "${dataDir}\\assistant\\.."`,
     ]) {
       expect([command, shell(command) !== null]).toEqual([command, true]);
     }
@@ -72,6 +76,9 @@ describe.runIf(process.platform === 'win32')('the guard on the Assistant flight'
       'gh issue list --repo a/b',
       'node script.js --range 1..5',
       'type notes.md',
+      // Its own folder by its full name is its own.
+      `type "${dataDir}\\assistant\\notes.md"`,
+      `cd "${dataDir}\\assistant" && dir`,
     ]) {
       expect([command, shell(command)]).toEqual([command, null]);
     }

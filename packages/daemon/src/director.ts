@@ -1035,6 +1035,8 @@ export async function abandonMission(
   s: DirectorServices,
   missionId: string,
   cleanup: (missionId: string) => Promise<void>,
+  /** Who abandoned it, for its log: the user, or the Assistant for them in Full. */
+  who = 'You',
 ): Promise<void> {
   const mission = s.missions.get(missionId);
   if (!mission) throw new MissionConflict(`unknown mission ${missionId}`);
@@ -1043,7 +1045,7 @@ export async function abandonMission(
     await s.missions.update(missionId, (r) => ({ ...r, abandonedAt: Date.now() }));
     await s.missions.log(missionId, {
       kind: 'mission',
-      text: 'You abandoned the mission. Its flights are stopped; work that was never merged stays on its branch.',
+      text: `${who} abandoned the mission. Its flights are stopped; work that was never merged stays on its branch.`,
     });
   }
   await cleanup(missionId);

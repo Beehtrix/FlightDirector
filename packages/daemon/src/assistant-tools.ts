@@ -1,6 +1,7 @@
 // The Assistant's app tools (docs/SPEC.md, Assistant): what the one flight with the role
 // `assistant` can ask the daemon over its own MCP endpoint (/mcp/<its flight id>, its own hook
 // token). They read the app's state; none of them changes anything or runs a command of its own.
+import { createHash } from 'node:crypto';
 import {
   ABSOLUTE_PATH,
   FlightId,
@@ -9,6 +10,7 @@ import {
   type IssueList,
   type LaunchesState,
   type MissionInfo,
+  type MissionPlan,
   type PermissionCard,
   type Settings,
   type SignInState,
@@ -17,6 +19,11 @@ import { z } from 'zod';
 import { badArguments, type ToolResult } from './director.js';
 import { FlightError } from './flights.js';
 import { isInside } from './path-list.js';
+
+/** A plan's fingerprint: every member, task, and owned path goes into it. */
+export function planDigest(plan: MissionPlan): string {
+  return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+}
 
 /** How many lines of a flight's output flight_detail gives: by default, and at most. */
 export const DETAIL_LINES = { default: 40, max: 200 } as const;
@@ -209,7 +216,10 @@ export async function callAssistantTool(
     case 'mission_detail': {
       const { mission: id } = checked.data as z.infer<typeof ASSISTANT_INPUTS.mission_detail>;
       const mission = missions.find((m) => m.id === id);
-      return mission ? ok(mission) : error(`No mission has the id ${id}. app_status lists them.`);
+      // The digest names this plan, whole: approve_plan (in Full) approves only the plan it names.
+      return mission
+        ? ok({ ...mission, planDigest: mission.plan ? planDigest(mission.plan) : null })
+        : error(`No mission has the id ${id}. app_status lists them.`);
     }
     case 'list_cards':
       return ok({

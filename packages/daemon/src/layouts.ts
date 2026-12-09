@@ -201,8 +201,26 @@ export class LayoutStore extends JsonStore<LayoutsState> {
 
 /** settings.json: the user's settings (hotkey overrides, worktree folder, mission defaults...). */
 export class SettingsStore extends JsonStore<Settings> {
+  /**
+   * The settings as the daemon holds them: read from the file once, then changed only by a save
+   * through the app. The Assistant's limits are settings (docs/SPEC.md, Assistant), and it has a
+   * shell: a settings.json written behind the app's back must change nothing while the app runs.
+   */
+  #held: Settings | null = null;
+
   constructor(file: string | null) {
     super(file, Settings, {}, salvageSettings);
+  }
+
+  /** A read that fails is not kept: the next one tries the file again. */
+  override async get(): Promise<Settings> {
+    this.#held ??= await super.get();
+    return this.#held;
+  }
+
+  override put(value: Settings): Promise<void> {
+    this.#held = value;
+    return super.put(value);
   }
 }
 

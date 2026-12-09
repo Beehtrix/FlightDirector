@@ -1,6 +1,8 @@
 // The app's own state: settings, launches, layouts, the preflight, sign-in, and diagnostics.
 import {
   AssistantAnswer,
+  AssistantLevelRequest,
+  type AssistantLevelState,
   type Diagnostics,
   LaunchesState,
   LayoutsState,
@@ -9,7 +11,7 @@ import {
 } from '@fd/shared';
 import { FlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
-import { type Call, type FixedRoute, post, type Route } from './types.js';
+import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
 
 /**
  * The user's answer to an "Assistant asks" card (docs/SPEC.md, Assistant). Behind the app's own
@@ -29,6 +31,29 @@ async function handleAssistantAsk(
   sendJson(res, 200, {});
 }
 
+/**
+ * Save the settings, for the app's own save and for the Assistant's set_settings in Full. The
+ * Assistant's level is never taken from what is saved: `assistant.mode` is written as the daemon
+ * holds it (assistant.ts), whatever the caller sent, so no save can turn Full on or off.
+ */
+export async function saveSettings(
+  services: Pick<Services, 'settings' | 'registry' | 'assistant'>,
+  body: Settings,
+): Promise<Settings> {
+  const { mode: _sent, ...assistant } = body.assistant ?? {};
+  const mode = services.assistant.savedMode();
+  const section = mode ? { ...assistant, mode } : assistant;
+  const { assistant: _old, ...rest } = body;
+  const next: Settings = Object.keys(section).length ? { ...rest, assistant: section } : rest;
+  await services.settings.put(next);
+  services.registry.announce({ type: 'settings', settings: next });
+  // The Assistant follows its switch: off stops it, on starts it.
+  void services.assistant
+    .settingsChanged(next)
+    .catch((err: unknown) => console.error('daemon: the Assistant did not follow:', err));
+  return next;
+}
+
 /** Routes with an id in their path, for the app's own state. */
 export const APP_ROUTES: Route[] = [
   { pattern: /^\/assistant\/asks\/([^/]+)$/, takes: post, handle: handleAssistantAsk },
@@ -41,13 +66,27 @@ export const APP_PATHS: Record<string, FixedRoute> = {
     PUT: async ({ req, res, services }) => {
       const body = await readJson(req, res, Settings);
       if (!body) return;
-      await services.settings.put(body);
-      services.registry.announce({ type: 'settings', settings: body });
-      // The Assistant follows its switch: off stops it, on starts it.
-      void services.assistant
-        .settingsChanged(body)
-        .catch((err: unknown) => console.error('daemon: the Assistant did not follow:', err));
-      sendJson(res, 200, body);
+      sendJson(res, 200, await saveSettings(services, body));
+    },
+  },
+  '/assistant/level': {
+    // The level as the daemon holds it (docs/SPEC.md, Assistant).
+    GET: async ({ res, services }) => {
+      await services.assistant.ready();
+      sendJson(res, 200, services.assistant.state() satisfies AssistantLevelState);
+    },
+    // The user's choice, from the confirm in Settings or the note after a restart. The one way
+    // the level changes: the app's token only, like every route here.
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, AssistantLevelRequest);
+      if (!body) return;
+      services.assistant.setLevel(body.level);
+      await saveSettings(services, await services.settings.get());
+      void services.assistantLog.add({
+        tool: 'level',
+        text: `The user set the Assistant's level to ${body.level === 'full' ? 'Full' : 'Limited'}`,
+      });
+      sendJson(res, 200, services.assistant.state() satisfies AssistantLevelState);
     },
   },
   '/assistant/asks': {

@@ -1,6 +1,6 @@
 // The notices across the top of the board (#304): the daemon connection lost, an error the daemon
 // carried on from, and layouts or flights that cannot be saved.
-import { assistantEnabled, assistantLevel } from '@fd/shared';
+import { assistantEnabled } from '@fd/shared';
 import { daemonErrorNotice } from './daemonError';
 import { confirmUnsaved, useBoard } from './store';
 
@@ -8,20 +8,19 @@ export function BoardNotices({
   onReconnect,
   onAssistantNoted,
   onSettings,
-  onAssistantLimited,
+  onAssistantLevel,
 }: {
   onReconnect: () => void;
   /** The user has read that the Assistant is on: the note is not shown again. */
   onAssistantNoted: () => void;
   /** Open Settings at the Assistant. */
   onSettings: () => void;
-  /** Turn the Assistant's Full level off. */
-  onAssistantLimited: () => void;
+  /** The user's choice of level, here after a restart with Full on. */
+  onAssistantLevel: (level: 'limited' | 'full') => void;
 }) {
-  // Full was already on when the app started: said once a run, so it is never on unseen.
-  const fullNote = useBoard(
-    (s) => s.fullAtStart && assistantEnabled(s.settings) && assistantLevel(s.settings) === 'full',
-  );
+  // Full was on when the app last closed. The file alone never turns it on again: the Assistant
+  // is in Limited until the user says to keep it.
+  const fullPending = useBoard((s) => assistantEnabled(s.settings) && s.assistantLevel.pending);
   // Said once, to new installs and to existing users after the update that brought it.
   const assistantNote = useBoard(
     (s) => assistantEnabled(s.settings) && s.layouts.assistantNoted !== true,
@@ -65,31 +64,32 @@ export function BoardNotices({
           </button>
         </p>
       )}
-      {fullNote && (
+      {fullPending && (
         <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
           <span>
-            The Assistant is in Full: it acts as you in FlightDirector without asking (it answers
-            permission cards, approves plans, and changes settings). What it did is in Settings,
-            Assistant.
+            The Assistant was in Full ("act as me") when FlightDirector last closed. It is in
+            Limited now, and asks you first, until you say to keep Full: in Full it answers
+            permission cards, approves plans, and changes settings without asking.
           </span>
           <button
             type="button"
-            title="Back to Limited: it asks you first"
-            onClick={onAssistantLimited}
+            title="Full again: the Assistant acts as you, without asking"
+            onClick={() => onAssistantLevel('full')}
           >
-            Turn off
+            Keep Full
           </button>
           <button
             type="button"
-            title="Hide this note until the app starts again"
-            onClick={() => useBoard.setState({ fullAtStart: false })}
+            className="primary"
+            title="Leave it in Limited: it asks you first"
+            onClick={() => onAssistantLevel('limited')}
           >
-            OK
+            Stay Limited
           </button>
         </p>
       )}
       {assistantNote && (
-        <p className="board-notice board-assistant-note" role="status">
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
           <span>
             The Assistant is on: an agent you can ask about everything running here. Click its row
             at the top of the flight list to talk to it (the first time, Claude Code asks whether to

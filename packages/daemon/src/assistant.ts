@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import {
   ASSISTANT_NAME,
   type AssistantLevel,
+  type AssistantLevelState,
   assistantEnabled,
   assistantLevel,
   type FlightInfo,
@@ -66,8 +67,11 @@ export class AssistantService {
   #starting: Promise<FlightInfo> | null = null;
   /** The setting as last seen; null until it has been read. */
   #enabled: boolean | null = null;
-  /** Its level (see level()); null until the settings have been read. */
-  #level: AssistantLevel | null = null;
+  /** Its level (see level()): Limited until the user says otherwise, in this run. */
+  #level: AssistantLevel = 'limited';
+  /** settings.json said Full when it was first read; null until then. */
+  #wasFull: boolean | null = null;
+  readonly #levelListeners = new Set<() => void>();
   /** It has been started by itself this run: once it exits, only the user starts it again. */
   #autoStarted = false;
   /** A flight started with --resume that has not been seen running yet, and when it started. */
@@ -88,14 +92,41 @@ export class AssistantService {
   }
 
   /**
-   * What the Assistant may do in the app right now. Held here for the run, never read from
-   * settings.json at call time: it is set from the file once, when the daemon first reads it, and
-   * after that only by a settings save through the app (settingsChanged). The Assistant has a
-   * shell and could write the file; that changes nothing while the daemon runs. Limited until
-   * the settings have been read.
+   * What the Assistant may do in the app right now. Held here for the run and never read from
+   * settings at call time. It starts Limited on every run of the daemon and only setLevel, called
+   * by the app's own route for the user, makes it Full: a settings.json that says `full` (the
+   * user's choice from the last run, or something that wrote the file) is only a reason to ask
+   * them (see state().pending). The Assistant has a shell and could write the file; that grants
+   * nothing.
    */
   level(): AssistantLevel {
-    return this.#level ?? 'limited';
+    return this.#level;
+  }
+
+  /** The level, and whether Full from the last run waits on the user to be kept. */
+  state(): AssistantLevelState {
+    return { level: this.#level, pending: this.#level !== 'full' && this.#wasFull === true };
+  }
+
+  /** The user chose a level, in the app. */
+  setLevel(level: AssistantLevel): void {
+    this.#level = level;
+    // Answered: nothing waits on them any more.
+    this.#wasFull = false;
+    for (const listener of this.#levelListeners) listener();
+  }
+
+  /** Called when the level or what waits on the user changes. */
+  onLevel(listener: () => void): void {
+    this.#levelListeners.add(listener);
+  }
+
+  /**
+   * The mode settings.json should hold: Full while it is on, or while Full from the last run
+   * still waits for the user's answer (so saving something else meanwhile does not drop it).
+   */
+  savedMode(): 'full' | undefined {
+    return this.#level === 'full' || this.#wasFull === true ? 'full' : undefined;
   }
 
   /** Where it runs: its own folder in the app's data. */
@@ -129,7 +160,7 @@ export class AssistantService {
     const { registry, folder, store } = this.#deps;
     const settings = await this.#deps.settings.get();
     this.#enabled ??= assistantEnabled(settings);
-    this.#level ??= assistantLevel(settings);
+    this.#noteSaved(settings);
     // Its own permission mode and model, as chosen in Settings; they apply from this start on.
     const { permissionMode, model } = settings.assistant ?? {};
     const args = [
@@ -175,7 +206,7 @@ export class AssistantService {
       if (this.#enabled === null || this.#level === null) {
         const settings = await this.#deps.settings.get();
         this.#enabled ??= assistantEnabled(settings);
-        this.#level ??= assistantLevel(settings);
+        this.#noteSaved(settings);
       }
       if (!this.#enabled || this.#autoStarted || this.flight()) return;
       const signIn = this.#deps.signIn.state();
@@ -192,7 +223,6 @@ export class AssistantService {
     const on = assistantEnabled(next);
     const was = this.#enabled;
     this.#enabled = on;
-    this.#level = assistantLevel(next);
     if (!on) {
       this.#autoStarted = false;
       const flight = this.flight();
@@ -204,6 +234,23 @@ export class AssistantService {
       }
     } else if (was === false) {
       await this.autoStart();
+    }
+  }
+
+  /** The settings as first read: whether Full was on when the app last closed. Once. */
+  #noteSaved(settings: Settings): void {
+    if (this.#wasFull !== null) return;
+    this.#wasFull = assistantLevel(settings) === 'full';
+    if (this.#wasFull) for (const listener of this.#levelListeners) listener();
+  }
+
+  /** Read the settings now if they have not been, so state() knows what the last run left. */
+  async ready(): Promise<void> {
+    if (this.#wasFull !== null) return;
+    try {
+      this.#noteSaved(await this.#deps.settings.get());
+    } catch (err) {
+      logged('the settings could not be read')(err);
     }
   }
 

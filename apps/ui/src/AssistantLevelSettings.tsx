@@ -1,24 +1,25 @@
-import { type AssistantLogEntry, assistantLevel, errorText, type Settings } from '@fd/shared';
+import { type AssistantLogEntry, errorText } from '@fd/shared';
 import { useState } from 'react';
 
 /**
  * Settings, Assistant: its level (docs/SPEC.md, Assistant). Limited is the default. Full lets it
  * act as the user, so turning it on takes a confirm that spells out the risk and a tick before
- * its button works. Only the user changes the level, here: the Assistant has no tool for it, and
- * these controls are marked so that it can never click them either.
+ * its button works. Only the user changes the level, here: the Assistant has no tool for it. The
+ * controls are marked as protected, which window control (docs/SPEC.md, Assistant) refuses.
  */
 export function AssistantLevelSettings({
-  settings,
+  level,
   onLevel,
   readLog,
 }: {
-  settings: Settings;
-  /** Save the level; `full` only ever from the confirm below. */
+  /** The level the daemon holds, which is what the Assistant goes by. */
+  level: 'limited' | 'full';
+  /** Set the level; `full` only ever from the confirm below. */
   onLevel: (level: 'limited' | 'full') => void;
   /** The newest lines of the Assistant log, oldest first. */
   readLog: () => Promise<AssistantLogEntry[]>;
 }) {
-  const full = assistantLevel(settings) === 'full';
+  const full = level === 'full';
   const [confirming, setConfirming] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const [log, setLog] = useState<AssistantLogEntry[] | null>(null);
@@ -91,8 +92,8 @@ export function AssistantLevelSettings({
           <p>
             Anything the Assistant reads can steer it: a README, an issue, a flight's output, a web
             page. Text written by someone else could talk it into approving or deleting something
-            you would not. It stays on, across restarts, until you choose Limited. Everything it
-            does is in the Assistant log below.
+            you would not. It stays on until you choose Limited, and each time FlightDirector starts
+            it asks you once whether to keep it. Everything it does is in the Assistant log below.
           </p>
           <label className="row">
             <input

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import type { AssistantLogEntry, Settings } from '@fd/shared';
+import type { AssistantLogEntry } from '@fd/shared';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import { click, render } from './testDom';
 
-function show(settings: Settings = {}, log: AssistantLogEntry[] = []) {
+function show(level: 'limited' | 'full' = 'limited', log: AssistantLogEntry[] = []) {
   const onLevel = vi.fn();
   const view = render(
-    <AssistantLevelSettings settings={settings} onLevel={onLevel} readLog={async () => log} />,
+    <AssistantLevelSettings level={level} onLevel={onLevel} readLog={async () => log} />,
   );
   const radios = () => [...view.host.querySelectorAll<HTMLInputElement>('input[type=radio]')];
   const button = (text: string) =>
@@ -49,7 +49,7 @@ describe('AssistantLevelSettings', () => {
   });
 
   it('says Full is on, and goes back to Limited in one click', () => {
-    const { host, onLevel, radios } = show({ assistant: { mode: 'full' } });
+    const { host, onLevel, radios } = show('full');
     expect(radios().map((r) => r.checked)).toEqual([false, true]);
     expect(host.querySelector('.assistant-full-on')?.textContent).toMatch(/Full is on/);
     click(radios()[0] as HTMLElement);
@@ -57,7 +57,7 @@ describe('AssistantLevelSettings', () => {
   });
 
   it("marks its controls as not the Assistant's to use, and shows the log newest first", async () => {
-    const { host, button } = show({}, [
+    const { host, button } = show('limited', [
       { at: 1, by: 'Assistant', tool: 'stop_flight', text: 'Stopped api' },
       { at: 2, by: 'Assistant', tool: 'close_flight', text: 'Close api', outcome: 'deny' },
     ]);

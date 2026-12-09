@@ -54,7 +54,7 @@ export function plainPath(p: string): string {
  * Both paths should be real paths (short names, links, and junctions resolved): the caller
  * resolves them, since that reads the disk and this stays pure.
  */
-export function riskyFolder(folder: string, home: string): string | null {
+export function riskyFolder(folder: string, home: string, appData?: string): string | null {
   const shown = shortPath(folder);
   const plain = plainPath(folder.trim());
   // A bare drive letter means that drive's current folder to Windows; here it means the drive.
@@ -67,6 +67,14 @@ export function riskyFolder(folder: string, home: string): string | null {
   const realHome = path.resolve(plainPath(home));
   if (samePath(resolved, realHome)) return `${shown} is your home folder`;
   if (isInside(realHome, resolved)) return `${shown} holds your home folder`;
+  // FlightDirector's own data: its settings are the Assistant's limits, so a flight that can
+  // write there could lift them.
+  if (appData) {
+    const data = path.resolve(plainPath(appData));
+    if (isInside(resolved, data) || isInside(data, resolved)) {
+      return `${shown} reaches FlightDirector's own data folder`;
+    }
+  }
   return null;
 }
 
@@ -81,6 +89,7 @@ export function launchNeedsUser(
     addDirs?: readonly string[] | undefined;
   },
   home: string,
+  appData?: string,
 ): string[] {
   const reasons: string[] = [];
   if (modeNeedsUser(row.mode, undefined)) {
@@ -89,7 +98,7 @@ export function launchNeedsUser(
     );
   }
   for (const folder of [row.folder, ...(row.addDirs ?? [])]) {
-    const risky = riskyFolder(folder, home);
+    const risky = riskyFolder(folder, home, appData);
     if (risky) reasons.push(risky);
   }
   return reasons;
@@ -100,6 +109,7 @@ export function missionNeedsUser(
   req: { repo: string; mode?: PermissionMode | undefined },
   userDefault: PermissionMode | undefined,
   home: string,
+  appData?: string,
 ): string[] {
   const reasons: string[] = [];
   if (modeNeedsUser(req.mode, userDefault)) {
@@ -107,7 +117,7 @@ export function missionNeedsUser(
       `the permission mode ${req.mode} lets the crew do more without asking than your mission default`,
     );
   }
-  const risky = riskyFolder(req.repo, home);
+  const risky = riskyFolder(req.repo, home, appData);
   if (risky) reasons.push(risky);
   return reasons;
 }

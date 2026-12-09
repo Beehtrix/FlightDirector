@@ -35,7 +35,7 @@ The Assistant is off the "only you approve" rule in one case, by your own choice
 - an action of the Assistant's that is missing from the Assistant log (`assistant-log.jsonl`, shown in Settings, Assistant);
 - Full reaching beyond what the app's own controls do (it has no push, no force, and no command of its own).
 
-The level is held by the daemon while it runs and changed only by a save through the app. The Assistant's own session is also refused edits and shell commands that reach the app's data folder. Both narrow the gap; neither is a wall against a process running as you, since the Assistant has a shell of its own under Claude Code's permission prompts. Keep the Assistant's own permission mode at one that asks.
+The level is held by the daemon, starts at Limited every time the app starts, and changes only when you choose it in the app: after a restart with Full on, the board asks you once whether to keep it, so `settings.json` alone never grants Full, whoever wrote it. The daemon also serves settings from memory while it runs, a flight the Assistant starts cannot be pointed at the app's data folder without a card, and the Assistant's own session is refused edits and shell commands that reach that folder. That last guard is not a wall (a shell has many spellings); the others do not depend on it. None of this stops a program that already runs as you from clicking in the app for you. Keep the Assistant's own permission mode at one that asks.
 
 ## What to expect
 

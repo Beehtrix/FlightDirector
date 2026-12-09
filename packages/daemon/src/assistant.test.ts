@@ -292,27 +292,40 @@ describe('AssistantService', () => {
     expect(t.registry.list().filter((f) => f.role === 'assistant')).toHaveLength(1);
   });
 
-  it('holds its level for the run: from the file once, then only from a save through the app', async () => {
+  it('is Limited on every run until the user says otherwise: the file alone never grants Full', async () => {
     const t = setup({ settings: { assistant: { mode: 'full' } } });
     const assistant = await t.ready();
-    // Not read yet: Limited, never Full by default.
-    expect(assistant.level()).toBe('limited');
+    const changes: unknown[] = [];
+    assistant.onLevel(() => changes.push(assistant.state()));
+    expect(assistant.state()).toEqual({ level: 'limited', pending: false });
     await assistant.autoStart();
-    expect(assistant.level()).toBe('full');
-    // The user turns it off in the app: at once.
+    // Full was on when the app last closed (or something wrote the file): it only waits.
+    expect(assistant.level()).toBe('limited');
+    expect(assistant.state()).toEqual({ level: 'limited', pending: true });
+    expect(assistant.savedMode()).toBe('full');
+    expect(changes).toEqual([{ level: 'limited', pending: true }]);
+    // A settings save, whatever it holds, changes no level.
+    await assistant.settingsChanged({ assistant: { mode: 'full' }, toastOnDone: true });
+    expect(assistant.level()).toBe('limited');
+    // The user keeps Full, in the app.
+    assistant.setLevel('full');
+    expect(assistant.state()).toEqual({ level: 'full', pending: false });
     await assistant.settingsChanged({});
-    expect(assistant.level()).toBe('limited');
-    // The file says Full again (the Assistant wrote it, say): nothing changes, even across a
-    // restart of its flight.
-    t.setSettings({ assistant: { mode: 'full' } });
-    t.exits[0]?.(0);
-    await exited(t.registry, assistant.flight()?.id as string);
-    await assistant.start();
-    await assistant.autoStart();
-    expect(assistant.level()).toBe('limited');
-    // Only the app's own save turns it on.
-    await assistant.settingsChanged({ assistant: { mode: 'full' } });
     expect(assistant.level()).toBe('full');
+    assistant.setLevel('limited');
+    expect(assistant.state()).toEqual({ level: 'limited', pending: false });
+    expect(assistant.savedMode()).toBeUndefined();
+  });
+
+  it('asks nothing after a restart when the last run was Limited', async () => {
+    const t = setup();
+    const assistant = await t.ready();
+    await assistant.ready();
+    expect(assistant.state()).toEqual({ level: 'limited', pending: false });
+    // The file says Full only later (something wrote it): that is not the last run's choice.
+    t.setSettings({ assistant: { mode: 'full' } });
+    await assistant.autoStart();
+    expect(assistant.state()).toEqual({ level: 'limited', pending: false });
   });
 
   it('does nothing once the daemon is quitting', async () => {

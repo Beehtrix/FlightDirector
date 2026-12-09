@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ABSOLUTE_PATH, PERMISSION_MODES, Settings } from './hotkeys.js';
+import { ABSOLUTE_PATH, ASSISTANT_LEVELS, PERMISSION_MODES, Settings } from './hotkeys.js';
 import { SignInState } from './sign-in.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
@@ -262,6 +262,51 @@ export const AssistantLogEntry = z.object({
   outcome: z.string().max(200).optional(),
 });
 export type AssistantLogEntry = z.infer<typeof AssistantLogEntry>;
+
+/**
+ * Window control (docs/SPEC.md, Assistant): the daemon asks Electron main to look at or use the
+ * app's own window for the Assistant, over the daemon process's stdio (a line on its stdout, the
+ * answer as a line on its stdin). Nothing listens anywhere for this.
+ */
+export const WINDOW_TOOLS = [
+  'window_look',
+  'window_click',
+  'window_type',
+  'window_key',
+  'window_scroll',
+  'app_update',
+] as const;
+export const WindowRequest = z.object({
+  type: z.literal('window-request'),
+  id: z.number().int().min(1),
+  tool: z.enum(WINDOW_TOOLS),
+  args: z.record(z.string(), z.unknown()),
+});
+export type WindowRequest = z.infer<typeof WindowRequest>;
+
+/** The longest screenshot an answer carries, as base64 PNG. */
+export const MAX_WINDOW_IMAGE = 12_000_000;
+export const WindowAnswer = z.object({
+  type: z.literal('window-answer'),
+  id: z.number().int().min(1),
+  /** False when it was refused or failed; `text` says why. */
+  ok: z.boolean(),
+  text: z.string().max(200_000),
+  /** A screenshot, PNG as base64, for window_look. */
+  image: z.string().max(MAX_WINDOW_IMAGE).optional(),
+});
+export type WindowAnswer = z.infer<typeof WindowAnswer>;
+
+/**
+ * The Assistant's level as the daemon holds it. `pending`: Full was on when the app last closed,
+ * and it is Limited until the user says to keep Full; settings.json alone never grants it.
+ */
+export const AssistantLevelState = z.object({
+  level: z.enum(ASSISTANT_LEVELS),
+  pending: z.boolean(),
+});
+export type AssistantLevelState = z.infer<typeof AssistantLevelState>;
+export const AssistantLevelRequest = z.object({ level: z.enum(ASSISTANT_LEVELS) });
 
 /** How many of its asks wait at once; a further one is refused, not queued. */
 export const MAX_ASSISTANT_ASKS = 20;
@@ -1178,6 +1223,9 @@ export const ServerMessage = z.discriminatedUnion('type', [
     type: z.literal('assistant-asks'),
     asks: z.array(AssistantAsk).max(MAX_ASSISTANT_ASKS),
   }),
+  // The Assistant's level as the daemon holds it, and whether Full waits on the user after a
+  // restart (docs/SPEC.md, Assistant). The board shows this, never the level in the settings.
+  z.object({ type: z.literal('assistant-level'), state: AssistantLevelState }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
     type: z.literal('mission-log'),

@@ -3,7 +3,6 @@ import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
 import {
   assistantEnabled,
-  assistantLevel,
   errorText,
   type FlightInfo,
   GLOBAL_ACTIONS,
@@ -80,13 +79,7 @@ function App() {
         ensureDevFlights(conn),
       ]);
       if (cancelled) return;
-      useBoard.setState({
-        layouts,
-        resumable,
-        settings,
-        disconnected: false,
-        fullAtStart: assistantLevel(settings) === 'full',
-      });
+      useBoard.setState({ layouts, resumable, settings, disconnected: false });
       // What the daemon did not find shows in the empty board; the board works without knowing.
       getPreflight(conn).then(
         (preflight) => {
@@ -205,6 +198,7 @@ function App() {
             ),
           onSignIn: (signIn) => useBoard.setState({ signIn }),
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
+          onAssistantLevel: (assistantLevel) => useBoard.setState({ assistantLevel }),
           // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
           onError: (message, stray) =>
             useBoard.setState((s) => ({

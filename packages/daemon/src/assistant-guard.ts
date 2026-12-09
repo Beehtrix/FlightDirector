@@ -42,13 +42,16 @@ export function guardedCall(
       : null;
   }
   if (SHELL_TOOLS.has(tool)) {
-    const command = typeof input.command === 'string' ? flat(input.command) : '';
-    const data = flat(at.dataDir);
+    const raw = typeof input.command === 'string' ? flat(input.command) : '';
+    // Its own folder, by its full name, is its own: taken out before anything else is looked for.
+    const command = raw.split(flat(at.own)).join('<own>');
     const names =
-      command.includes(data) ||
-      (command.includes('appdata') && command.includes(path.basename(data))) ||
+      command.includes(flat(at.dataDir)) ||
+      // Nothing else of the Assistant's is under AppData, by any spelling of the way there.
+      command.includes('appdata') ||
       // From its own folder, the folder above is the app's data.
-      /(^|[\s"'=;|&(])\.\.(\\|$|[\s"';|&)])/.test(command);
+      /(^|[\s"'=;|&(])\.\.(\\|$|[\s"';|&)])/.test(command) ||
+      command.includes('<own>\\..');
     return names
       ? "A shell command that reaches FlightDirector's own files is not the Assistant's to run. Use your tools for the app, or tell the user what to change in Settings."
       : null;

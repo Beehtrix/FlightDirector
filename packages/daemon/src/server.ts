@@ -134,6 +134,9 @@ function wirePushes(services: Services): void {
     lastAsks = json;
     registry.announce({ type: 'assistant-asks', asks });
   });
+  services.assistant.onLevel(() =>
+    registry.announce({ type: 'assistant-level', state: services.assistant.state() }),
+  );
   registry.onChange(() => {
     const assistant = registry.list().find((f) => f.role === 'assistant');
     if ((!assistant || assistant.exit) && services.asks.cards().length > 0) services.asks.clear();

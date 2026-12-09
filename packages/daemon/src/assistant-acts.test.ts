@@ -23,6 +23,7 @@ import { FlightError } from './flights.js';
 
 const HOME = 'C:\\Users\\Jane Doe';
 const REPO = 'D:\\repos\\api';
+const APP_DATA = 'C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector';
 
 const flight = (id: string, more: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -84,6 +85,7 @@ function setup(
     flights: () => flights,
     settings: async () => at.settings ?? {},
     home: HOME,
+    appData: APP_DATA,
     realPath: async (folder) => at.real?.[folder] ?? folder,
     ask: async (what, why, details = []) => {
       done.asked.push({ what, why, details });
@@ -187,6 +189,12 @@ describe('the Assistant act tools', () => {
     ['a drive root', row({ folder: 'C:\\' }), /whole drive/],
     ['the home folder', row({ folder: HOME }), /home folder/],
     ['an extra folder that is a drive root', row({ addDirs: ['D:\\'] }), /whole drive/],
+    [
+      "FlightDirector's own data as an extra folder",
+      row({ addDirs: [APP_DATA] }),
+      /own data folder/,
+    ],
+    ['a folder inside its own data', row({ folder: `${APP_DATA}\\assistant` }), /own data folder/],
   ])(
     'asks the user before a launch with %s, and starts only if they allow it',
     async (_n, r, why) => {
@@ -542,7 +550,7 @@ describe('the Assistant act tools', () => {
       }) as MissionInfo;
     const calls: [string, Record<string, unknown>][] = [
       ['answer_card', { card: 'f1', decision: 'allow' }],
-      ['approve_plan', { mission: MISSION, summary: 'Two members.' }],
+      ['approve_plan', { mission: MISSION, plan: 'Two members.' }],
       ['land_mission', { mission: MISSION }],
       ['abandon_mission', { mission: MISSION, why: 'Wrong goal.' }],
       ['set_settings', { settings: { toastOnDone: true } }],
@@ -623,11 +631,13 @@ describe('the Assistant act tools', () => {
     it('approves only the plan it read', async () => {
       const t = world('full');
       t.world.plan = 'Three members now.';
-      const out = await t.run('approve_plan', { mission: MISSION, summary: 'Two members.' });
+      const out = await t.run('approve_plan', { mission: MISSION, plan: 'Two members.' });
       expect(out.isError).toBe(true);
       expect(out.text).toMatch(/changed the plan/);
       expect(t.done.approved).toEqual([]);
-      expect((await t.run('approve_plan', { mission: 'nope', summary: '' })).isError).toBe(true);
+      expect((await t.run('approve_plan', { mission: 'nope', plan: 'x'.repeat(8) })).isError).toBe(
+        true,
+      );
     });
 
     it('does not land or abandon a mission that has landed, or land one with no approved plan', async () => {

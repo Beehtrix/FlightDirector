@@ -477,7 +477,21 @@ describe('Assistant asks (#393)', () => {
     expect(refused.isError).toBe(true);
     expect(refused.content[0]?.text).toMatch(/needs Full/);
     // The user turns Full on, in the app.
+    // A settings save never turns it on, whatever it says; only the level route does.
     expect((await call('PUT', '/settings', { assistant: { mode: 'full' } })).status).toBe(200);
+    expect(await (await call('GET', '/settings')).json()).toEqual({});
+    expect((await tool('answer_card', { card, decision: 'allow' })).isError).toBe(true);
+    expect((await call('POST', '/assistant/level', { level: 'full' }, own)).status).toBe(401);
+    expect((await call('POST', '/assistant/level', { level: 'max' })).status).toBe(400);
+    const on = await call('POST', '/assistant/level', { level: 'full' });
+    expect(await on.json()).toEqual({ level: 'full', pending: false });
+    expect(await (await call('GET', '/settings')).json()).toEqual({ assistant: { mode: 'full' } });
+    // A later save of something else keeps it, and cannot drop it either.
+    await call('PUT', '/settings', { toastOnDone: true });
+    expect(await (await call('GET', '/settings')).json()).toEqual({
+      toastOnDone: true,
+      assistant: { mode: 'full' },
+    });
     const mine = asking(assistant.id, 'dir');
     const ownCard = await cardOf(assistant.id);
     expect((await tool('answer_card', { card: ownCard, decision: 'allow' })).isError).toBe(true);
@@ -489,16 +503,23 @@ describe('Assistant asks (#393)', () => {
     expect((await call('POST', `/permissions/${ownCard}`, { decision: 'deny' })).status).toBe(200);
     await mine;
     // Off again: the next call is refused.
-    expect((await call('PUT', '/settings', {})).status).toBe(200);
-    expect((await tool('set_settings', { settings: { toastOnDone: true } })).isError).toBe(true);
+    expect((await call('POST', '/assistant/level', { level: 'limited' })).status).toBe(200);
+    expect(await (await call('GET', '/assistant/level')).json()).toEqual({
+      level: 'limited',
+      pending: false,
+    });
+    expect((await tool('set_settings', { settings: { terminalFontSize: 16 } })).isError).toBe(true);
     const log = (await (await call('GET', '/assistant/log')).json()) as {
       tool: string;
       outcome?: string;
     }[];
     expect(log.map((l) => [l.tool, l.outcome])).toEqual([
       ['answer_card', 'refused'],
+      ['answer_card', 'refused'],
+      ['level', undefined],
       ['answer_card', 'refused: the Assistant never answers its own permission cards'],
       ['answer_card', undefined],
+      ['level', undefined],
       ['set_settings', 'refused'],
     ]);
     expect((await call('GET', '/assistant/log', undefined, own)).status).toBe(401);
@@ -2405,6 +2426,10 @@ describe('websocket', () => {
     expect(await socket.next()).toEqual({ type: 'sign-in', state: SIGN_IN_UNKNOWN });
     // And what the Assistant is asking (#393).
     expect(await socket.next()).toEqual({ type: 'assistant-asks', asks: [] });
+    expect(await socket.next()).toEqual({
+      type: 'assistant-level',
+      state: { level: 'limited', pending: false },
+    });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -2426,7 +2451,16 @@ describe('websocket', () => {
     };
     expect((await call('POST', `/mcp/${member.id}`, post, own)).status).toBe(200);
     let msg = await socket.next();
-    while (['flights', 'missions', 'permissions', 'sign-in', 'assistant-asks'].includes(msg.type)) {
+    while (
+      [
+        'flights',
+        'missions',
+        'permissions',
+        'sign-in',
+        'assistant-asks',
+        'assistant-level',
+      ].includes(msg.type)
+    ) {
       msg = await socket.next();
     }
     expect(msg).toMatchObject({

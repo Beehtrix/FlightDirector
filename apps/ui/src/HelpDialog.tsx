@@ -253,8 +253,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   its own), approves plans, asks a Director to land, abandons missions, closes
                   flights, removes worktrees, and changes settings, without asking. It is dangerous,
                   because anything it reads (an issue, a README, a flight's output) could steer it.
-                  It can never turn Full on itself. While Full is on its row says so, and Settings
-                  shows the log of everything it did.
+                  It can never turn Full on itself, and each time FlightDirector starts it is back
+                  in Limited until you click Keep Full on the board. While Full is on its row says
+                  so, and Settings shows the log of everything it did.
                 </p>
                 <p>
                   <strong>Quick actions</strong> above its terminal type a saved prompt to it with

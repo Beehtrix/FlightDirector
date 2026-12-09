@@ -121,6 +121,23 @@ describe('the Assistant limits', () => {
     expect(commandStart('plain')).toBeNull();
   });
 
+  it.runIf(process.platform === 'win32')(
+    "needs the user for FlightDirector's own data folder",
+    () => {
+      const data = 'C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector';
+      for (const folder of [
+        data,
+        `${data}\\assistant`,
+        'c:/users/jane doe/appdata/roaming/flightdirector/hooks',
+        'C:\\Users\\Jane Doe\\AppData',
+      ]) {
+        expect([folder, riskyFolder(folder, HOME, data) !== null]).toEqual([folder, true]);
+      }
+      expect(riskyFolder(`${data}-dev`, HOME, data)).toBeNull();
+      expect(riskyFolder('D:\\repos\\api', HOME, data)).toBeNull();
+    },
+  );
+
   it('cuts a long path in the middle, keeping where it starts and ends', () => {
     const long = `C:\\${'a'.repeat(200)}\\repo`;
     expect(shortPath(long)).toHaveLength(80);

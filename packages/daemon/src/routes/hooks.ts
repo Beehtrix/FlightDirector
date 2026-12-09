@@ -16,6 +16,7 @@ import {
   ASSISTANT_TOOLS,
   type AssistantToolServices,
   callAssistantTool,
+  planDigest,
 } from '../assistant-tools.js';
 import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
@@ -35,6 +36,7 @@ import { type MissionService, missionEnded, missionRules } from '../missions.js'
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
+import { saveSettings } from './app.js';
 import { createFlight, startFlight } from './flights.js';
 import { takeWorktreeOut } from './git.js';
 import { answerMissionCard, approvePlan } from './missions.js';
@@ -278,6 +280,7 @@ function assistantActs(services: Services): AssistantActServices {
     flights: () => registry.list(),
     settings: () => services.settings.get(),
     home: os.homedir(),
+    appData: path.dirname(services.assistant.folder),
     // The disk's own name for a folder; one that cannot be read is checked as it was written.
     realPath: (folder) => realpath(folder).catch(() => folder),
     ask: (what, why, details) => services.asks.ask(what, why, details),
@@ -293,14 +296,21 @@ function assistantActs(services: Services): AssistantActServices {
         ? answerMissionCard(services, missionId, cardId, answer, 'assistant')
         : services.permissions.flightCards().some((c) => c.id === cardId) &&
           services.permissions.answer(cardId, answer) !== null,
-    approvePlan: async (missionId, summary) =>
-      (await approvePlan(services, missionId, (plan) => plan.summary === summary, 'assistant'))
+    approvePlan: async (missionId, digest) =>
+      (await approvePlan(services, missionId, (plan) => planDigest(plan) === digest, 'assistant'))
         ?.error ?? null,
-    tellDirector: (missionId, text) => services.inbox.tell(missionId, text),
-    abandon: (missionId) => abandonMission(services.director, missionId, services.cleanup),
+    // The mission's own log says who asked, as it does for everything done for the user.
+    tellDirector: (missionId, text) => {
+      void services.missions.log(missionId, {
+        kind: 'mission',
+        text: 'The Assistant (for you) asked the Director to land.',
+      });
+      services.inbox.tell(missionId, text);
+    },
+    abandon: (missionId) =>
+      abandonMission(services.director, missionId, services.cleanup, 'The Assistant (for you)'),
     saveSettings: async (next) => {
-      await services.settings.put(next);
-      registry.announce({ type: 'settings', settings: next });
+      await saveSettings(services, next);
     },
     startMission: (body) =>
       startMission(services, body, (cwd, options) => startFlight(services, cwd, options)),

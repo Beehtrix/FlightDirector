@@ -124,6 +124,11 @@ export interface FlightActions {
   startAssistant(): Promise<FlightInfo>;
   /** Answer one of the Assistant's asks. Only the user does this. */
   answerAssistantAsk(askId: string, allow: boolean): Promise<void>;
+  /**
+   * Set the Assistant's level. Only the user does this: from the confirm in Settings, or the note
+   * after a restart.
+   */
+  setAssistantLevel(level: 'limited' | 'full'): Promise<void>;
   /** The newest lines of the Assistant log, oldest first. */
   assistantLog(): Promise<AssistantLogEntry[]>;
 }
@@ -140,6 +145,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
+    setAssistantLevel: async (level) => {
+      await request(conn, 'POST', '/assistant/level', { level });
+    },
     assistantLog: async () =>
       AssistantLogEntry.array().parse(await request(conn, 'GET', '/assistant/log')),
     answerAssistantAsk: async (askId, allow) => {

@@ -81,7 +81,7 @@ export const ACT_INPUTS = {
     decision: z.enum(['allow', 'allow-mission', 'deny']),
     reason: z.string().trim().max(1000).optional(),
   }),
-  approve_plan: z.object({ mission: z.string().min(1).max(100), summary: z.string().max(4000) }),
+  approve_plan: z.object({ mission: z.string().min(1).max(100), plan: z.string().min(8).max(128) }),
   land_mission: z.object({ mission: z.string().min(1).max(100) }),
   abandon_mission: z.object({ mission: z.string().min(1).max(100), why }),
   set_settings: z.object({ settings: z.record(z.string(), z.unknown()) }),
@@ -238,11 +238,11 @@ export const ACT_TOOLS = [
   },
   {
     name: 'approve_plan',
-    description: `${FULL_ONLY} Approve a mission's plan for the user, so its Director can start the members. Pass the plan's summary as mission_detail gave it: a plan the Director has changed since is not approved.`,
+    description: `${FULL_ONLY} Approve a mission's plan for the user, so its Director can start the members. Pass planDigest as mission_detail gave it with the plan you read: a plan the Director has changed since, in any part, is not approved.`,
     inputSchema: {
       type: 'object',
-      properties: { mission: { type: 'string' }, summary: text(4000) },
-      required: ['mission', 'summary'],
+      properties: { mission: { type: 'string' }, plan: text(128) },
+      required: ['mission', 'plan'],
       additionalProperties: false,
     },
   },
@@ -284,6 +284,8 @@ export interface AssistantActServices {
   settings: () => Promise<Settings>;
   /** The user's home folder, which no flight of the Assistant's starts in unasked. */
   home: string;
+  /** FlightDirector's own data folder, which holds its settings: no flight starts there unasked. */
+  appData: string;
   /** The folder as the disk has it (short names and links resolved), or as given when it cannot be read. */
   realPath: (folder: string) => Promise<string>;
   ask: (what: string, why: string, details?: readonly string[]) => Promise<AskOutcome>;
@@ -312,8 +314,8 @@ export interface AssistantActServices {
     missionId: string | null,
     answer: PermissionAnswer,
   ) => Promise<boolean>;
-  /** Approve the plan if its summary is still the one read; null once approved, or why not. */
-  approvePlan: (missionId: string, summary: string) => Promise<string | null>;
+  /** Approve the plan if it is still the one read, by its digest; null once approved, or why not. */
+  approvePlan: (missionId: string, digest: string) => Promise<string | null>;
   /** Types a line to a mission's Director, as the app does for the user. */
   tellDirector: (missionId: string, text: string) => void;
   abandon: (missionId: string) => Promise<void>;
@@ -492,6 +494,7 @@ export async function callAssistantAct(
         // The limits look at the folders as the disk has them: a short name, a link, or another
         // spelling of the home folder is still the home folder.
         const home = await s.realPath(s.home);
+        const appData = await s.realPath(s.appData);
         const reasons: string[] = [];
         for (const row of input.flights) {
           const real = {
@@ -499,7 +502,7 @@ export async function callAssistantAct(
             folder: await s.realPath(row.folder),
             addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
           };
-          reasons.push(...launchNeedsUser(real, home));
+          reasons.push(...launchNeedsUser(real, home, appData));
         }
         const running = s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length;
         if (!full && running + input.flights.length > MAX_UNASKED_FLIGHTS) {
@@ -563,6 +566,7 @@ export async function callAssistantAct(
           { repo: await s.realPath(input.repo), mode: input.mode },
           defaults.mode,
           await s.realPath(s.home),
+          await s.realPath(s.appData),
         );
         if (reasons.length > 0) {
           const stop = await needsUser(what, input.why, [
@@ -726,7 +730,7 @@ export async function callAssistantAct(
         const mission = s.missions().find((m) => m.id === input.mission);
         if (!mission)
           return error(`No mission has the id ${input.mission}. app_status lists them.`);
-        const why = await s.approvePlan(mission.id, input.summary);
+        const why = await s.approvePlan(mission.id, input.plan);
         if (why) {
           await s.log({
             tool,
@@ -737,7 +741,7 @@ export async function callAssistantAct(
         }
         await s.log({
           tool,
-          text: `Approved the plan of ${mission.name}, for the user: ${input.summary}`,
+          text: `Approved the plan of ${mission.name}, for the user: ${clip(JSON.stringify(mission.plan ?? null), 4000)}`,
         });
         return ok(`Approved the plan of ${mission.name}. Its Director starts the members.`);
       }
@@ -751,7 +755,7 @@ export async function callAssistantAct(
           return error(`${mission.name} has no approved plan yet, so there is nothing to land.`);
         s.tellDirector(
           mission.id,
-          'The user wants the work landed now. When the members are done and the tests pass, land it with land; if it cannot land yet, say why.',
+          'The user wants the work landed now (asked through the Assistant, acting for them). When the members are done and the tests pass, land it with land; if it cannot land yet, say why.',
         );
         await s.log({ tool, text: `Told the Director of ${mission.name} to land, for the user` });
         return ok(
