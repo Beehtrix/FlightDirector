@@ -1,3 +1,4 @@
+export * from './assistant.js';
 export * from './clone.js';
 export * from './constellation.js';
 export * from './errors.js';

@@ -110,6 +110,11 @@ export const MAX_TEMPLATE_NAME = 40;
 /** The longest goal a template keeps: a mission's own goal cap. */
 export const MAX_TEMPLATE_GOAL = 8000;
 
+/** How many quick actions of their own a user keeps for the Assistant, and how long one is. */
+export const MAX_QUICK_ACTIONS = 30;
+export const MAX_QUICK_ACTION_NAME = 40;
+export const MAX_QUICK_ACTION_PROMPT = 4000;
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -154,8 +159,28 @@ export const Settings = z.object({
   hiddenMissionTemplates: z.array(z.string().max(40)).max(40).optional(),
   /** Standing instructions given to the Director of every mission. */
   directorInstructions: z.string().trim().min(1).max(4000).optional(),
-  /** The Assistant (docs/SPEC.md, Assistant): on unless `enabled` is false. */
-  assistant: z.object({ enabled: z.boolean().optional() }).optional(),
+  /**
+   * The Assistant (docs/SPEC.md, Assistant): on unless `enabled` is false. Its own Claude Code
+   * permission mode and model apply the next time it starts. Quick actions are saved prompts for
+   * it: the user's own, and the built-in ones they hid, by id.
+   */
+  assistant: z
+    .object({
+      enabled: z.boolean().optional(),
+      permissionMode: z.enum(PERMISSION_MODES).optional(),
+      model: z.string().trim().min(1).max(100).optional(),
+      quickActions: z
+        .array(
+          z.object({
+            name: z.string().trim().min(1).max(MAX_QUICK_ACTION_NAME),
+            prompt: z.string().trim().min(1).max(MAX_QUICK_ACTION_PROMPT),
+          }),
+        )
+        .max(MAX_QUICK_ACTIONS)
+        .optional(),
+      hiddenQuickActions: z.array(z.string().max(40)).max(40).optional(),
+    })
+    .optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

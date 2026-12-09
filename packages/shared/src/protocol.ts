@@ -223,6 +223,24 @@ export type FlightRole = z.infer<typeof FlightRole>;
 /** The Assistant flight's name, on its row and its tile. */
 export const ASSISTANT_NAME = 'Assistant';
 
+/**
+ * "The Assistant asks" (docs/SPEC.md, Assistant): something the Assistant may not do by itself,
+ * put to the user as a card with what it wants to do and why. Only the user answers.
+ */
+export const AssistantAsk = z.object({
+  id: z.string().min(1).max(64),
+  what: z.string().max(300),
+  why: z.string().max(1000),
+  askedAt: z.number(),
+});
+export type AssistantAsk = z.infer<typeof AssistantAsk>;
+
+/** How many of its asks wait at once; a further one is refused, not queued. */
+export const MAX_ASSISTANT_ASKS = 20;
+
+export const AssistantAnswer = z.object({ allow: z.boolean() });
+export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
+
 /** How many members a mission may run, by default and at most. */
 export const DEFAULT_MEMBER_CAP = 6;
 export const MAX_MEMBER_CAP = 12;
@@ -1122,6 +1140,11 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('permissions'),
     permissions: z.array(PermissionCard).max(MAX_FLIGHT_CARDS),
+  }),
+  // What the Assistant is asking the user to allow, whenever that changes (docs/SPEC.md, Assistant).
+  z.object({
+    type: z.literal('assistant-asks'),
+    asks: z.array(AssistantAsk).max(MAX_ASSISTANT_ASKS),
   }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
