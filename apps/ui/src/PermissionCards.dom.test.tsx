@@ -75,6 +75,32 @@ describe('PermissionCards', () => {
 describe('FlightRail', () => {
   const flight = { id: 'flight-1', cwd: 'C:\\repos\\billing', status: 'needs-you' } as FlightInfo;
 
+  it('shows the Assistant first, red while it asks, and goes to it on a click', () => {
+    let shown = 0;
+    const assistant = { status: 'idle' as const, asking: false, onShow: () => shown++ };
+    const { rerender } = render(<FlightRail flights={[flight]} onShow={() => {}} />);
+    expect(document.querySelector('.rail-assistant')).toBeNull();
+    rerender(<FlightRail flights={[flight]} onShow={() => {}} assistant={assistant} />);
+    const dot = document.querySelector('.rail-assistant') as HTMLElement;
+    expect(dot.getAttribute('aria-label')).toBe('Show the Assistant: idle');
+    expect(dot.querySelector('.status-dot')?.className).toContain('status-idle');
+    expect(dot.hasAttribute('data-assistant-protected')).toBe(true);
+    // Not one of the flights' dots.
+    expect(document.querySelectorAll('.rail .rail-flight')).toHaveLength(1);
+    click(dot);
+    expect(shown).toBe(1);
+    rerender(
+      <FlightRail
+        flights={[flight]}
+        onShow={() => {}}
+        assistant={{ ...assistant, asking: true }}
+      />,
+    );
+    expect(document.querySelector('.rail-assistant .status-dot')?.className).toContain(
+      'status-needs-you',
+    );
+  });
+
   it('counts the permissions waiting in the flight list, and opens it (#193)', () => {
     let opened = 0;
     const { rerender } = render(<FlightRail flights={[flight]} onShow={() => {}} />);

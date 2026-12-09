@@ -929,8 +929,18 @@ export function Board({
                           setListView(false);
                           revealFlight(api, flight);
                         }}
-                        permissions={permissions.length}
+                        // What the Assistant asks waits on the user too.
+                        permissions={permissions.length + assistantAsks.length}
                         onShowList={() => toggleSidebar(true)}
+                        assistant={
+                          assistantOn && assistant && !assistant.exit
+                            ? {
+                                status: assistant.status,
+                                asking: assistantAsks.length > 0,
+                                onShow: goToAssistant,
+                              }
+                            : undefined
+                        }
                       />
                     </aside>
                   )}

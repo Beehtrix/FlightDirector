@@ -26,6 +26,11 @@ describe('protected controls', () => {
     ['SettingsDialog.tsx', /<section\s+id="settings-hotkeys"/, 'Settings, Hotkeys'],
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
+    [
+      'Sidebar.tsx',
+      /<button\s+type="button"\s+className="rail-flight rail-assistant"/,
+      "the Assistant's dot on the rail",
+    ],
   ] as const)('%s marks %s', (file, start, _what) => {
     const tag = tagAt(source(file), start);
     expect(tag, `${file}: ${start} not found`).not.toBe('');

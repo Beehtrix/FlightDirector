@@ -4761,3 +4761,14 @@ body,
   flex: none;
   color: var(--text-3);
 }
+
+/* The Assistant on the collapsed rail: first, apart from the flights, with its mark by its dot. */
+.rail-assistant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}

@@ -321,7 +321,10 @@ function assistantActs(services: Services): AssistantActServices {
       await saveSettings(services, next);
     },
     startMission: (body) =>
-      startMission(services, body, (cwd, options) => startFlight(services, cwd, options)),
+      // Its Director's row says the Assistant started it, as a flight's does.
+      startMission(services, body, (cwd, options) =>
+        startFlight(services, cwd, { ...options, startedBy: 'assistant' }),
+      ),
     prompt: (flightId, text) => {
       const { sent, skipped } = registry.promptFlights([flightId], text);
       return { sent: sent.length > 0, status: skipped[0]?.status ?? null };

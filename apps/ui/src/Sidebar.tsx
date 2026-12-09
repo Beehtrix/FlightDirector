@@ -1,5 +1,6 @@
 import type { FlightInfo, SidebarState } from '@fd/shared';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { AssistantMark } from './AssistantMark';
 import {
   flightLabel,
   railOrder,
@@ -98,14 +99,37 @@ export function FlightRail({
   onShow,
   permissions = 0,
   onShowList,
+  assistant,
 }: {
   flights: readonly FlightInfo[];
   onShow: (flight: FlightInfo) => void;
   permissions?: number;
   onShowList?: () => void;
+  /**
+   * The Assistant, when it runs: its dot is first on the rail, apart from the flights, and shows
+   * red while it asks the user something. A click goes to its tile.
+   */
+  assistant?: { status: FlightInfo['status']; asking: boolean; onShow: () => void } | undefined;
 }) {
   return (
     <>
+      {assistant && (
+        <button
+          type="button"
+          className="rail-flight rail-assistant"
+          aria-label={`Show the Assistant: ${assistant.asking ? 'asks you' : STATUS_LABEL[assistant.status]}`}
+          title={`Assistant: ${assistant.asking ? 'asks you' : STATUS_LABEL[assistant.status]}`}
+          onClick={assistant.onShow}
+          // Like its row: not the Assistant's own to click (window control).
+          data-assistant-protected
+        >
+          <span
+            className={`status-dot status-${assistant.asking ? 'needs-you' : assistant.status}`}
+            aria-hidden="true"
+          />
+          <AssistantMark title="Assistant" />
+        </button>
+      )}
       {permissions > 0 && (
         <button
           type="button"
