@@ -44,7 +44,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 - **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch.
 - **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs, commits, and pull request checks.
 - **Close the window, keep the work.** Flights keep running in the tray. Quit stops them cleanly and offers to resume each one next time.
-- **Ask the Assistant.** One more Claude Code session, pinned at the top of the flight list and on by default, that you can ask about everything running: what needs you, what each flight did, how a mission is going. `Ctrl+Alt+F11` goes to it from any app. It can start launches and missions, prompt flights that are waiting, and stop them; a start past its limits, and every close, asks you first with a card. It cannot answer a permission or approve a plan. Quick actions send it a saved prompt in one click. Turn it off in Settings.
+- **Ask the Assistant.** One more Claude Code session, pinned at the top of the flight list and on by default, that you can ask about everything running: what needs you, what each flight did, how a mission is going. `Ctrl+Alt+F11` goes to it from any app. It can start launches and missions, prompt flights that are waiting, and stop them; a start past its limits, and every close, asks you first with a card. It cannot answer a permission or approve a plan unless you turn on **Full** ("act as me") in Settings, which lets it act with your authority and is dangerous: anything it reads could steer it. Quick actions send it a saved prompt in one click. Turn it off in Settings.
 - **Sign in without a terminal.** A quiet line at the foot of the flight list says how long Claude Code's sign-in is good for, turns amber the day before it ends, and opens Claude Code's own sign-in in a tile when clicked. The app never sees a token.
 
 <details>
@@ -147,7 +147,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 
 - **Local only.** The daemon listens on `127.0.0.1`, with a random token for each run that is never written to disk.
 - **No arbitrary commands.** The app only starts `claude`, types into existing terminals, and runs fixed read-only `git` and `gh` queries.
-- **Only you approve.** A plan and every permission are answered by you, in the app. No agent can approve either, the Assistant included: what it may not do by itself it asks you for, with a card.
+- **Only you approve.** A plan and every permission are answered by you, in the app. No agent can approve either. The Assistant asks you for what it may not do by itself, with a card. The one exception is yours to make: turn on its **Full** level and it answers permissions and approves plans for you, which is dangerous, because anything it reads could steer it; it is off unless you turn it on behind a warning, it can never turn it on itself, and everything it does is logged.
 - **Git writes are few and safe.** Worktrees for launches and missions, a clone you ask for, and for a mission you approved, a fast-forward of your branch. Never a push, never a force.
 - **Your Claude settings are never touched.** Hooks are passed per flight, and no token is written into any generated file.
 - **No telemetry.**
