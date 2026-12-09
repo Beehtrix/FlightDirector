@@ -35,8 +35,9 @@ const USERS = new Set([
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
 // C:\Users\name, C:/Users/name, and doubled backslashes as in JSON or a JS string; /home/name and
 // /Users/name. The name runs to the next separator or quote; a space ends it except in "Jane Doe".
+// A separator is any run of slashes and backslashes, one character class, so it never backtracks.
 const HOME =
-  /(?:[A-Za-z]:(?:\\\\|\\|\/)+Users|(?<![\w.])\/(?:Users|home))(?:\\\\|\\|\/)+(Jane Doe|[^\\/\s'"`)<>,;]+|<[^>]+>)/gi;
+  /(?:[A-Za-z]:[\\/]+Users|(?<![\w.])\/(?:Users|home))[\\/]+(Jane Doe|[^\\/\s'"`)<>,;]+|<[^>]+>)/gi;
 
 /** Each real-looking email address and home folder in `text`, as `{ line, match }`. */
 export function findPersonalDetails(text) {

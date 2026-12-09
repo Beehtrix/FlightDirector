@@ -4,6 +4,7 @@
 // again in the daemon, which never trusts the page.
 import { z } from 'zod';
 import { ABSOLUTE_PATH } from './hotkeys.js';
+import { trimChars } from './trim.js';
 
 /** An scp-like ssh address: user@host:path, as GitHub, GitLab, and others give it. */
 const SCP_LIKE = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:(?!-)[^\s:][^\s]*$/;
@@ -32,8 +33,7 @@ export function validCloneUrl(url: string): boolean {
 /** The repository's name from its URL, for the folder it is cloned into: `repo` of `.../repo.git`. */
 export function repoNameFromUrl(url: string): string {
   const last =
-    url
-      .replace(/[/\\]+$/, '')
+    trimChars(url, '/\\')
       .split(/[/:\\]/)
       .at(-1) ?? '';
   return last.replace(/\.git$/i, '');
@@ -46,15 +46,14 @@ export function repoNameFromUrl(url: string): string {
  */
 export function parentFolder(folder: string): string {
   const sep = folder.includes('\\') ? '\\' : '/';
-  const unc = /^([\\/]{2}[^\\/]+[\\/][^\\/]+)(.*)$/.exec(folder);
-  const drive = /^([A-Za-z]:)(.*)$/.exec(folder);
-  const posix = /^()(\/.*)$/.exec(folder);
-  const match = unc ?? drive ?? posix;
-  if (!match) return folder;
-  const parts = (match[2] ?? '').split(/[\\/]+/).filter(Boolean);
+  // The root: a share (\\server\share), a drive (C:), or / (empty, the rest starts with it).
+  const unc = /^[\\/]{2}[^\\/]+[\\/][^\\/]+/.exec(folder)?.[0];
+  const root = unc ?? /^[A-Za-z]:/.exec(folder)?.[0] ?? (folder.startsWith('/') ? '' : null);
+  if (root === null) return folder;
+  const parts = folder.slice(root.length).split(/[\\/]/).filter(Boolean);
   parts.pop();
-  if (unc) return [match[1], ...parts].join(sep);
-  return `${match[1]}${sep}${parts.join(sep)}`;
+  if (unc) return [root, ...parts].join(sep);
+  return `${root}${sep}${parts.join(sep)}`;
 }
 
 /** Windows' reserved device names, refused as a folder name. */

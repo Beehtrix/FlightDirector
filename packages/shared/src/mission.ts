@@ -3,20 +3,20 @@
 // the UI agree and it can be tested.
 import { landingBranch, memberBranch } from './constellation.js';
 import type { MissionPlan, PlanMember } from './protocol.js';
+import { trimChars } from './trim.js';
 
 /**
  * A path as ownership compares it: forward slashes, no "." parts ("./src/./x" is "src/x"), no
  * leading or trailing /, any case. "." and "./" give the empty key: the repo itself.
  */
 export function ownedKey(p: string): string {
-  return p
+  const joined = p
     .trim()
     .replace(/\\/g, '/')
     .split('/')
     .filter((part) => part !== '.')
-    .join('/')
-    .replace(/^\/+|\/+$/g, '')
-    .toLowerCase();
+    .join('/');
+  return trimChars(joined, '/').toLowerCase();
 }
 
 /** One step of a glob: a literal character, or a wildcard. */
@@ -100,8 +100,9 @@ export function braceAlternatives(pattern: string): string[] {
   const done: string[] = [];
   const open = [pattern];
   for (let p = open.pop(); p !== undefined; p = open.pop()) {
-    // The innermost group with a comma: no brace inside it.
-    const group = /\{([^{}]*,[^{}]*)\}/.exec(p);
+    // The innermost group with a comma: no brace inside it. Written so no two parts can match
+    // the same character, which keeps it linear on a long run of commas.
+    const group = /\{([^{},]*(?:,[^{},]*)+)\}/.exec(p);
     const parts = group?.[1]?.split(',');
     // Writing a group out replaces one path with one per part.
     if (!group || !parts || done.length + open.length + parts.length > MAX_ALTERNATIVES) {
@@ -123,7 +124,10 @@ export function braceAlternatives(pattern: string): string[] {
 function coverLength(owned: string, file: string): number | null {
   const pattern = ownedKey(owned);
   const target = ownedKey(file);
-  if (!pattern) return /^[./\\]*\.[./\\]*$/.test(owned.trim()) ? 0 : null;
+  if (!pattern) {
+    const bare = owned.trim();
+    return /^[./\\]+$/.test(bare) && bare.includes('.') ? 0 : null;
+  }
   let best: number | null = null;
   for (const p of braceAlternatives(pattern)) {
     const covers = /[*?]/.test(p)
