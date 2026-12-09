@@ -1,0 +1,20 @@
+# On a pull request, refuse a dependency change that brings in a known advisory of moderate
+# severity or worse in code the app ships. Licences of shipped packages are checked by
+# scripts/notices.mjs when the installer is built.
+name: Dependency review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          fail-on-scopes: runtime
+          comment-summary-in-pr: never
