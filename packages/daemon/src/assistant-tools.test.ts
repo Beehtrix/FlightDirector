@@ -68,6 +68,7 @@ function services(over: Partial<AssistantToolServices> = {}): AssistantToolServi
     gitSummary: async () => null,
     issues: async () => [{ number: 3, title: 'Refunds fail' }],
     signIn: () => ({ ...SIGN_IN_UNKNOWN, known: true, loggedIn: true }),
+    update: async () => ({ state: 'idle' }),
     ...over,
   };
 }

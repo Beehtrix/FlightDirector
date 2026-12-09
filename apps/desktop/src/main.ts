@@ -3,8 +3,9 @@
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { DaemonConnection } from '@fd/shared';
+import { type DaemonConnection, WindowRequest } from '@fd/shared';
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
+import { createWindowControl, type Page, type WindowControl } from './assistant-window.js';
 import {
   allowedExternalUrl,
   devProfileFolder,
@@ -51,7 +52,21 @@ app
     // The daemon's stderr, since the installed app has no console (docs/SPEC.md, Lifecycle).
     const logsDir = path.join(app.getPath('userData'), 'logs');
     const log = new DaemonLog(logsDir);
-    let daemon = await startDaemon(log);
+    // Window control for the Assistant (docs/SPEC.md, Assistant): the daemon asks on its stdout,
+    // and the answer goes back on its stdin. Set once the windows exist; until then, and for a
+    // line that is not a request, nothing is answered and the daemon says the window is not there.
+    let windowControl: WindowControl | null = null;
+    const onDaemonRequest = (line: string, answer: (line: string) => void) => {
+      let request: ReturnType<typeof WindowRequest.safeParse>;
+      try {
+        request = WindowRequest.safeParse(JSON.parse(line));
+      } catch {
+        return;
+      }
+      if (!request.success || !windowControl) return;
+      void windowControl.handle(request.data).then((result) => answer(JSON.stringify(result)));
+    };
+    let daemon = await startDaemon(log, onDaemonRequest);
     // Updated in place when the daemon is restarted; the renderer reads it on every load.
     const connection: DaemonConnection = {
       port: daemon.ready.port,
@@ -280,7 +295,7 @@ app
         writeWindowState(stateFile, windowState);
       },
     });
-    startUpdates(
+    const updates = startUpdates(
       win,
       async () => {
         if (asking) return false;
@@ -300,6 +315,44 @@ app
         app.quit();
       },
     );
+    // The app's own windows, and nothing else on the desktop: the board, and each pop-out.
+    const appWindows = () => {
+      const all = new Map<string, BrowserWindow>([['board', win]]);
+      for (const [flightId, popout] of popouts.windows()) all.set(`popout:${flightId}`, popout);
+      return all;
+    };
+    const pageOf = (target: BrowserWindow): Page => ({
+      capture: async (maxWidth) => {
+        const image = await target.webContents.capturePage();
+        const [width = 1, height = 1] = target.getContentSize();
+        // At the page's own size in CSS pixels, so a point in the picture is a point in the page.
+        const shown = Math.min(width, maxWidth);
+        return { png: image.resize({ width: shown }).toPNG(), width, height, scale: width / shown };
+      },
+      ask: (expression) => target.webContents.executeJavaScript(expression),
+      input: (event) => target.webContents.sendInputEvent(event as never),
+    });
+    windowControl = createWindowControl({
+      pages: () =>
+        new Map(
+          [...appWindows()]
+            .filter(([, w]) => !w.isDestroyed())
+            .map(([name, w]) => [name, pageOf(w)] as const),
+        ),
+      update: () => updates.status(),
+      // The banner "Assistant is using the app", in every window of the app.
+      onDriving: (on) => {
+        for (const w of appWindows().values()) {
+          if (!w.isDestroyed()) w.webContents.send('fd:assistant-driving', on);
+        }
+      },
+    });
+    // The user used the mouse or keyboard while the Assistant drove, or pressed Stop on the
+    // banner: its window input stands down. Only from one of the app's own windows.
+    ipcMain.on('fd:assistant-interrupted', (event) => {
+      if (!mayGetConnection(event, BrowserWindow.fromWebContents(event.sender) !== null)) return;
+      windowControl?.interrupted();
+    });
 
     // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
     // stopped with it; say so and offer a fresh daemon, which offers to resume them. 'close'
@@ -330,7 +383,7 @@ app
             win.flashFrame(false);
             return response === 0;
           },
-          start: () => startDaemon(log),
+          start: () => startDaemon(log, onDaemonRequest),
           use: (next) => {
             daemon = next;
             connection.port = next.ready.port;

@@ -23,6 +23,7 @@ import { handleBoard, handleHook } from './routes/hooks.js';
 import { MISSION_PATHS, MISSION_ROUTES } from './routes/missions.js';
 import type { Call, DaemonServices, FixedRoute, Route, Services } from './routes/types.js';
 import { SignInWatch, wireSignIn } from './sign-in.js';
+import { WindowBridge } from './window-bridge.js';
 import { attachWebSocket } from './ws-server.js';
 
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
@@ -47,6 +48,8 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       }),
     asks: given.asks ?? new AssistantAsks(),
     assistantLog: given.assistantLog ?? new AssistantLog(null),
+    // With no Electron main above (tests, a bare daemon) nothing answers, and it says so at once.
+    window: given.window ?? new WindowBridge(() => {}, 0),
   };
   wireSignIn(services.registry, services.signIn);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {

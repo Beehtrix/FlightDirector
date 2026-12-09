@@ -133,6 +133,8 @@ export interface AssistantToolServices {
   gitSummary: (cwd: string, base?: string) => Promise<GitSummary | null>;
   issues: (root: string) => Promise<IssueList['issues']>;
   signIn: () => SignInState;
+  /** The app's update state, from Electron main; null when it cannot be asked. */
+  update: () => Promise<unknown>;
 }
 
 const error = (text: string): ToolResult => ({ text, isError: true });
@@ -184,6 +186,7 @@ export async function callAssistantTool(
         missions: missions.map((m) => ({ id: m.id, name: m.name, repo: m.repo, phase: m.phase })),
         cardsWaiting: cards().length,
         claudeCodeSignedIn: signIn.known ? signIn.loggedIn : 'unknown',
+        update: await s.update(),
       });
     }
     case 'flight_detail': {

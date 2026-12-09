@@ -25,11 +25,14 @@ export function startUpdates(
   board: BrowserWindow,
   confirmUpdate: () => Promise<boolean>,
   quit: () => void,
-): void {
+): { status(): unknown } {
+  // The status as last published, for the Assistant's app_status (assistant-window.ts).
+  let last: unknown = null;
   const checker = updateChecker({
     latest: () => latestRelease(fetch),
     problem: releaseProblem,
     publish: (status) => {
+      last = status;
       if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);
     },
     initial: {
@@ -86,4 +89,5 @@ export function startUpdates(
       quit,
     });
   });
+  return { status: () => last };
 }

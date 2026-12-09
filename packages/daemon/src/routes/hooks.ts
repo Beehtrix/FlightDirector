@@ -270,6 +270,14 @@ function assistantTools(services: Services): AssistantToolServices {
     gitSummary: (cwd, base) => services.git.summary(cwd, base),
     issues: services.issues,
     signIn: () => services.signIn.state(),
+    update: async () => {
+      const out = await services.window.request('app_update');
+      try {
+        return out.ok ? JSON.parse(out.text) : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -321,6 +329,7 @@ function assistantActs(services: Services): AssistantActServices {
     stop: (flightId) => registry.stop(flightId),
     close: (flightId) => registry.remove(flightId),
     removeWorktree: (target) => takeWorktreeOut(services, target, false),
+    window: (tool, args) => services.window.request(tool, args),
   };
 }
 

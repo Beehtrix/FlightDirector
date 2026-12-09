@@ -11,6 +11,7 @@ import type { GitService } from '../git.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
 import type { SignInWatch } from '../sign-in.js';
+import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
 
 /** What the daemon's API serves, created once in main.ts. */
@@ -44,6 +45,8 @@ export interface DaemonServices extends MissionBase {
   asks?: AssistantAsks;
   /** The Assistant log (assistant-log.ts); kept in memory when omitted. */
   assistantLog?: AssistantLog;
+  /** Asks Electron main to look at or use the window (window-bridge.ts); none above when omitted. */
+  window?: WindowBridge;
 }
 
 /** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
@@ -57,6 +60,7 @@ export type Services = DaemonServices &
     assistant: AssistantService;
     asks: AssistantAsks;
     assistantLog: AssistantLog;
+    window: WindowBridge;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };

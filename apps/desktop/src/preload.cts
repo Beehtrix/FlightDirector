@@ -52,6 +52,12 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:next-flight', handler);
     return () => ipcRenderer.off('fd:next-flight', handler);
   },
+  onAssistantDriving: (listener: (on: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, on: unknown) => listener(on);
+    ipcRenderer.on('fd:assistant-driving', handler);
+    return () => ipcRenderer.off('fd:assistant-driving', handler);
+  },
+  assistantInterrupted: (): void => ipcRenderer.send('fd:assistant-interrupted'),
   onAssistant: (listener: () => void): (() => void) => {
     const handler = () => listener();
     ipcRenderer.on('fd:assistant', handler);

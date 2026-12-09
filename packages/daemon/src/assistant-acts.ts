@@ -19,12 +19,15 @@ import {
   MAX_ASK_DETAIL,
   MAX_ASK_DETAILS,
   MAX_MEMBER_CAP,
+  MAX_WINDOW_TYPE,
   type MissionInfo,
   PERMISSION_MODES,
   type PermissionAnswer,
   type PermissionCard,
   type Settings,
   Settings as SettingsSchema,
+  WINDOW_INPUTS,
+  WINDOW_KEYS,
 } from '@fd/shared';
 import { z } from 'zod';
 import type { AskOutcome } from './assistant-asks.js';
@@ -39,6 +42,7 @@ import {
 import { badArguments, type ToolResult } from './director.js';
 import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
+import type { WindowTool } from './window-bridge.js';
 
 /** How many flights one start_launch starts at most. */
 export const MAX_LAUNCH_ROWS = 8;
@@ -85,6 +89,11 @@ export const ACT_INPUTS = {
   land_mission: z.object({ mission: z.string().min(1).max(100) }),
   abandon_mission: z.object({ mission: z.string().min(1).max(100), why }),
   set_settings: z.object({ settings: z.record(z.string(), z.unknown()) }),
+  window_look: WINDOW_INPUTS.window_look,
+  window_click: WINDOW_INPUTS.window_click,
+  window_type: WINDOW_INPUTS.window_type,
+  window_key: WINDOW_INPUTS.window_key,
+  window_scroll: WINDOW_INPUTS.window_scroll,
   ask_user: z.object({
     what: z.string().trim().min(1).max(300),
     why: z.string().trim().min(1).max(600),
@@ -107,6 +116,10 @@ export const FULL_TOOLS: ReadonlySet<string> = new Set([
   'land_mission',
   'abandon_mission',
   'set_settings',
+  'window_click',
+  'window_type',
+  'window_key',
+  'window_scroll',
 ]);
 
 /** The act tools, as MCP lists them. */
@@ -208,6 +221,71 @@ export const ACT_TOOLS = [
       type: 'object',
       properties: { flight: { type: 'string' }, why: WHY },
       required: ['flight', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'window_look',
+    description:
+      "Look at FlightDirector's own window: a screenshot, and a list of the controls on screen, each with a number (id), a role, a name, and where it is. Controls marked protected are the user's alone. window names another of the app's windows (the answer lists them); the default is the board. Never anything outside FlightDirector.",
+    inputSchema: {
+      type: 'object',
+      properties: { window: text(64) },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'window_click',
+    description: `${FULL_ONLY} Click in FlightDirector's window as the user would: a control by its id from the last window_look, or a point (x, y) when it has none. Protected controls refuse. Look again afterwards to see what changed.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        window: text(64),
+        id: { type: 'integer', minimum: 1 },
+        x: { type: 'integer', minimum: 0 },
+        y: { type: 'integer', minimum: 0 },
+        button: { type: 'string', enum: ['left', 'right'] },
+        double: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'window_type',
+    description: `${FULL_ONLY} Type text into whatever has the keyboard in FlightDirector's window (click a field first). Text only: use window_key for Enter and the like.`,
+    inputSchema: {
+      type: 'object',
+      properties: { window: text(64), text: text(MAX_WINDOW_TYPE) },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'window_key',
+    description: `${FULL_ONLY} Press one key in FlightDirector's window: ${Object.keys(WINDOW_KEYS).join(', ')}. shift goes with Tab only. No other keys or modifiers exist here, so no app hotkey can be pressed.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        window: text(64),
+        key: { type: 'string', enum: Object.keys(WINDOW_KEYS) },
+        shift: { type: 'boolean' },
+      },
+      required: ['key'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'window_scroll',
+    description: `${FULL_ONLY} Scroll FlightDirector's window at a point by dy pixels (positive scrolls down).`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        window: text(64),
+        x: { type: 'integer', minimum: 0 },
+        y: { type: 'integer', minimum: 0 },
+        dy: { type: 'integer', minimum: -5000, maximum: 5000 },
+      },
+      required: ['x', 'y', 'dy'],
       additionalProperties: false,
     },
   },
@@ -321,6 +399,14 @@ export interface AssistantActServices {
   abandon: (missionId: string) => Promise<void>;
   /** Saves settings and tells every window, as the app's own save does. */
   saveSettings: (next: Settings) => Promise<void>;
+  /**
+   * Ask Electron main to look at or use the app's window (window-bridge.ts). Never rejects: a
+   * window that is not there, or does not answer, is a failed result.
+   */
+  window: (
+    tool: WindowTool,
+    args: Record<string, unknown>,
+  ) => Promise<{ ok: boolean; text: string; image?: string }>;
   /** Null once the worktree is gone, or why it was kept. */
   removeWorktree: (
     target: Pick<FlightWorktree, 'repo' | 'path'>,
@@ -813,6 +899,26 @@ export async function callAssistantAct(
           text: `Changed the settings, for the user: ${clip(JSON.stringify(input.settings), 4000)}`,
         });
         return ok(`Saved: ${keys.join(', ')}.`);
+      }
+      case 'window_look': {
+        const out = await s.window('window_look', checked.data as Record<string, unknown>);
+        return out.ok
+          ? { text: out.text, ...(out.image ? { image: out.image } : {}) }
+          : error(out.text);
+      }
+      case 'window_click':
+      case 'window_type':
+      case 'window_key':
+      case 'window_scroll': {
+        const args = checked.data as Record<string, unknown>;
+        const out = await s.window(name, args);
+        // Every click and keystroke is the user's to see afterwards, with the text it typed.
+        await s.log({
+          tool,
+          text: `${name.replace('window_', 'Window ')}, for the user: ${clip(JSON.stringify(args), 4000)}`,
+          ...(out.ok ? {} : { outcome: `refused: ${clip(out.text, 150)}` }),
+        });
+        return out.ok ? ok(out.text) : error(out.text);
       }
       case 'ask_user': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.ask_user>;

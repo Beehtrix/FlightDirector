@@ -52,6 +52,13 @@ export interface FdApi {
   onFocusFlight(listener: (flightId: unknown) => void): () => void;
   /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
   onNextFlight(listener: () => void): () => void;
+  /**
+   * The Assistant is using this window, or has stopped (docs/SPEC.md, Assistant): the banner.
+   * Returns a function that stops listening.
+   */
+  onAssistantDriving(listener: (on: unknown) => void): () => void;
+  /** The user used the window while the Assistant drove it, or pressed Stop: it stands down. */
+  assistantInterrupted(): void;
   /** The Assistant hotkey was pressed (a global hotkey). Returns a function that stops listening. */
   onAssistant(listener: () => void): () => void;
   /**

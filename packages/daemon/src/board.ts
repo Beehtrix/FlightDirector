@@ -217,7 +217,8 @@ const rpcError = (id: unknown, code: number, message: string) => ({
 export interface McpServer {
   instructions: string;
   tools: readonly object[];
-  call: (tool: string, args: Json) => Promise<{ text: string; isError?: boolean }>;
+  /** `image`: a PNG as base64, sent beside the text (the Assistant's window_look). */
+  call: (tool: string, args: Json) => Promise<{ text: string; isError?: boolean; image?: string }>;
 }
 
 /**
@@ -259,7 +260,10 @@ export async function serveMcp(message: unknown, server: McpServer): Promise<Jso
       ) as Json;
       const out = await server.call(tool, args);
       return result({
-        content: [{ type: 'text', text: out.text }],
+        content: [
+          { type: 'text', text: out.text },
+          ...(out.image ? [{ type: 'image', data: out.image, mimeType: 'image/png' }] : []),
+        ],
         ...(out.isError ? { isError: true } : {}),
       });
     }

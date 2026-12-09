@@ -70,7 +70,7 @@ export function AssistantRow({
   const running = state === 'running' && flight !== null;
   const detail = running ? rowDetail(flight) : null;
   return (
-    <section className="assistant-row" aria-label={ASSISTANT_NAME}>
+    <section className="assistant-row" aria-label={ASSISTANT_NAME} data-assistant-protected>
       <div className="assistant-line">
         {running ? (
           <button

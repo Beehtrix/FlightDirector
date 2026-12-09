@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { type DaemonReady, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
@@ -31,6 +32,7 @@ import { createDaemonServer } from './server.js';
 import { shutdownDaemon, wireStop } from './shutdown.js';
 import { readAuthStatus, SignInWatch } from './sign-in.js';
 import { surviveStrayErrors } from './stray-errors.js';
+import { WindowBridge } from './window-bridge.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 // Electron main passes its userData folder. Without it, layouts, flights, settings, and launches
@@ -127,6 +129,10 @@ const assistant = new AssistantService({
   claudeMissing: preflight.missing.includes('claude'),
   canStart: () => daemonUrl !== '',
 });
+// Window control for the Assistant: requests to Electron main go out as lines on stdout, and its
+// answers come back as lines on stdin (docs/SPEC.md, Assistant). Nothing listens for them.
+const windowBridge = new WindowBridge((line) => process.stdout.write(`${line}\n`));
+createInterface({ input: process.stdin }).on('line', (line) => windowBridge.receive(line));
 // What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
 const asks = new AssistantAsks();
 const worktrees = new WorktreeService(git);
@@ -158,6 +164,7 @@ const server = createDaemonServer(token, {
   signInFolder,
   assistant,
   asks,
+  window: windowBridge,
   assistantLog: new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null),
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
@@ -195,6 +202,7 @@ wireStop(
     conflictWatch.dispose();
     assistant.dispose();
     asks.dispose();
+    windowBridge.dispose();
     permissions.dispose();
     mission.dispose();
     landingWatch.dispose();

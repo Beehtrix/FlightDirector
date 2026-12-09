@@ -150,7 +150,7 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   // The Assistant's tile has its quick actions above the terminal.
   if (!assistantTile) return tile;
   return (
-    <div className="assistant-tile">
+    <div className="assistant-tile" data-assistant-protected>
       <QuickActions />
       {tile}
     </div>
@@ -194,6 +194,8 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
     <div
       ref={root}
       className={`fd-tab ${color ? 'accented' : ''} ${director ? 'director' : ''}`}
+      // The Assistant's own tab, like its tile, is not its to use (window control).
+      {...(role === 'assistant' ? { 'data-assistant-protected': '' } : {})}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
       {status && <StatusDot status={status} />}

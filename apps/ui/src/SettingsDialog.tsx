@@ -293,7 +293,13 @@ export function SettingsDialog({
               </div>
             </section>
 
-            <section id="settings-hotkeys" role="tabpanel" hidden={page !== 'hotkeys'}>
+            <section
+              id="settings-hotkeys"
+              role="tabpanel"
+              hidden={page !== 'hotkeys'}
+              // The keys that reach or stop the Assistant are the user's alone (window control).
+              data-assistant-protected
+            >
               <h3>Hotkeys</h3>
               <HotkeysEditor saveSettings={onSaveSettings} />
             </section>
@@ -415,7 +421,13 @@ export function SettingsDialog({
               <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
-            <section id="settings-assistant" role="tabpanel" hidden={page !== 'assistant'}>
+            <section
+              id="settings-assistant"
+              role="tabpanel"
+              hidden={page !== 'assistant'}
+              // Its own settings are the user's alone: window control refuses everything in here.
+              data-assistant-protected
+            >
               <h3>Assistant</h3>
               <label className="row">
                 <input

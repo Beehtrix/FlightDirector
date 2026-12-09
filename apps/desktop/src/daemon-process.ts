@@ -16,7 +16,14 @@ export interface DaemonProcess {
  * in development and in a packaged app. Resolves with the ready line it prints on stdout. Its
  * stderr goes to `log`, and in development to this process's stderr as well.
  */
-export function startDaemon(log: DaemonLog): Promise<DaemonProcess> {
+export function startDaemon(
+  log: DaemonLog,
+  /**
+   * Every line the daemon prints on stdout after its ready line: its requests to this process
+   * (window control for the Assistant). `answer` writes one line back on its stdin.
+   */
+  onRequest?: (line: string, answer: (line: string) => void) => void,
+): Promise<DaemonProcess> {
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
   const child = spawn(process.execPath, [entry], {
     env: {
@@ -36,7 +43,16 @@ export function startDaemon(log: DaemonLog): Promise<DaemonProcess> {
   });
   // A process that cannot be started emits 'error' and no 'exit'; keep that in the log too.
   child.on('error', (err) => log.write(`daemon process error: ${String(err)}\n`));
-  return daemonReady(child, () => log.tail(8)).then((ready) => ({ child, ready }));
+  const answer = (line: string) => {
+    // A daemon that has gone takes no answer; that is not an error worth more than its log.
+    if (child.stdin.writable) child.stdin.write(`${line}\n`);
+  };
+  return daemonReady(
+    child,
+    () => log.tail(8),
+    undefined,
+    onRequest ? (line) => onRequest(line, answer) : undefined,
+  ).then((ready) => ({ child, ready }));
 }
 
 /** The parts of the daemon's child process that waiting for its ready line needs. */
@@ -60,6 +76,8 @@ export function daemonReady(
   child: ReadyChild,
   tail: () => string,
   timeoutMs = READY_TIMEOUT_MS,
+  /** Called with each line after the ready line. */
+  onLine?: (line: string) => void,
 ): Promise<DaemonReady> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -78,6 +96,7 @@ export function daemonReady(
     const lines = createInterface({ input: child.stdout });
     lines.once('line', (line) => {
       clearTimeout(timer);
+      if (onLine) lines.on('line', onLine);
       try {
         resolve(DaemonReady.parse(JSON.parse(line)));
       } catch (err) {

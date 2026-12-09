@@ -14,6 +14,7 @@ import {
 } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { installAssistantDrive } from './assistantDrive';
 import { Board, type Resume } from './Board';
 import { DaemonClient } from './client';
 import { appendLog } from './constellation';
@@ -60,6 +61,11 @@ type State =
       saveSettings: (settings: Settings) => Promise<void>;
     }
   | { kind: 'error'; message: string };
+
+// Window control for the Assistant (docs/SPEC.md, Assistant): this window answers Electron main
+// about its own controls, tells it when the user takes over, and shows when it is being driven.
+installAssistantDrive(() => window.fd.assistantInterrupted());
+window.fd.onAssistantDriving((on) => useBoard.setState({ assistantDriving: on === true }));
 
 function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });

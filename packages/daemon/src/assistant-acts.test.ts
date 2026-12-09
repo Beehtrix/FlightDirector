@@ -62,6 +62,7 @@ function setup(
     level?: AssistantLevel;
     missions?: MissionInfo[];
     cards?: PermissionCard[];
+    windowRefuses?: boolean;
   } = {},
 ) {
   const done = {
@@ -78,6 +79,7 @@ function setup(
     told: [] as [string, string][],
     abandoned: [] as string[],
     saved: [] as Settings[],
+    window: [] as [string, Record<string, unknown>][],
   };
   const world = { level: at.level ?? ('limited' as AssistantLevel), plan: 'Two members.' };
   const flights = at.flights ?? [ME, flight('api')];
@@ -131,6 +133,14 @@ function setup(
     tellDirector: (id, text) => void done.told.push([id, text]),
     abandon: async (id) => void done.abandoned.push(id),
     saveSettings: async (next) => void done.saved.push(next),
+    window: async (tool, args) => {
+      done.window.push([tool, args]);
+      return tool === 'window_look'
+        ? { ok: true, text: '{"controls":[]}', image: 'AAAA' }
+        : at.windowRefuses
+          ? { ok: false, text: "Not done: Stop is not the Assistant's to use." }
+          : { ok: true, text: 'Clicked Launch.' };
+    },
     removeWorktree: async (target) => {
       done.removed.push(target.path);
       return null;
@@ -564,7 +574,10 @@ describe('the Assistant act tools', () => {
       });
 
     it('has every tool that acts as the user refuse in Limited, and say what to do instead', async () => {
-      expect(calls.map(([tool]) => tool).sort()).toEqual([...FULL_TOOLS].sort());
+      // The window's input tools are Full-only too; they have their own tests below.
+      expect(calls.map(([tool]) => tool).sort()).toEqual(
+        [...FULL_TOOLS].filter((tool) => !tool.startsWith('window_')).sort(),
+      );
       const t = world('limited');
       for (const [tool, args] of calls) {
         const out = await t.run(tool, args);
@@ -721,5 +734,64 @@ describe('the Assistant act tools', () => {
         expect(t.done.asked).toHaveLength(1);
       },
     );
+  });
+});
+
+describe('the Assistant window tools', () => {
+  const inputs: [string, Record<string, unknown>][] = [
+    ['window_click', { id: 3 }],
+    ['window_type', { text: 'Run the tests.' }],
+    ['window_key', { key: 'Enter' }],
+    ['window_scroll', { x: 10, y: 10, dy: 200 }],
+  ];
+
+  it('looks in either level, with a picture', async () => {
+    for (const level of ['limited', 'full'] as const) {
+      const t = setup({ level });
+      const out = await t.run('window_look', {});
+      expect(out).toEqual({ text: '{"controls":[]}', image: 'AAAA' });
+      expect(t.done.window).toEqual([['window_look', {}]]);
+    }
+  });
+
+  it('sends input only in Full: in Limited the window is never asked', async () => {
+    const t = setup({ level: 'limited' });
+    for (const [tool, args] of inputs) {
+      const out = await t.run(tool, args);
+      expect([tool, out.isError]).toEqual([tool, true]);
+      expect(out.text).toMatch(/needs Full/);
+    }
+    expect(t.done.window).toEqual([]);
+    expect(inputs.every(([tool]) => FULL_TOOLS.has(tool))).toBe(true);
+    expect(FULL_TOOLS.has('window_look')).toBe(false);
+  });
+
+  it('logs every click and keystroke in Full, and what the window refused', async () => {
+    const t = setup({ level: 'full' });
+    for (const [tool, args] of inputs) expect((await t.run(tool, args)).isError).toBeUndefined();
+    expect(t.done.window).toEqual(inputs);
+    expect(t.done.log.map((l) => l.tool)).toEqual(inputs.map(([tool]) => tool));
+    expect(t.done.log[1]?.text).toContain('Run the tests.');
+    const no = setup({ level: 'full', windowRefuses: true });
+    const out = await no.run('window_click', { x: 5, y: 5 });
+    expect(out.isError).toBe(true);
+    expect(no.done.log[0]?.outcome).toMatch(/^refused: Not done: Stop/);
+  });
+
+  it('checks the arguments before the window is asked', async () => {
+    const t = setup({ level: 'full' });
+    for (const [tool, args] of [
+      ['window_click', {}],
+      ['window_key', { key: 'F4' }],
+      ['window_key', { key: 'Ctrl+Shift+Q' }],
+      ['window_type', { text: '' }],
+      ['window_scroll', { x: 1, y: 1, dy: 99999 }],
+    ] as const) {
+      expect([tool, (await t.run(tool, args)).text]).toEqual([
+        tool,
+        expect.stringMatching(/wrong arguments/),
+      ]);
+    }
+    expect(t.done.window).toEqual([]);
   });
 });

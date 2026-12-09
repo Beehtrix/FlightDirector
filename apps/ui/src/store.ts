@@ -80,6 +80,8 @@ interface BoardState extends CloseState {
    * Full from the last run waits on the user to be kept.
    */
   assistantLevel: AssistantLevelState;
+  /** The Assistant is using this window with the mouse and keyboard (window control). */
+  assistantDriving: boolean;
   /** Types one of the Assistant's quick actions to it; set by the board. */
   runQuickAction: (action: QuickAction) => void;
   /** Open the sign-in flight in a tile (a new one, or the one running); the board sets it. */
@@ -116,6 +118,7 @@ export const useBoard = create<BoardState>()(() => ({
   signIn: SIGN_IN_UNKNOWN,
   assistantAsks: [],
   assistantLevel: { level: 'limited', pending: false },
+  assistantDriving: false,
   runQuickAction: () => {},
   openSignIn: () => {},
 }));

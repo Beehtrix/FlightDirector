@@ -765,7 +765,12 @@ export function Board({
     'quit',
   ];
   // Built only while the switcher is open, not on every render (#294).
-  const paletteCommands = (): Command[] => [
+  // While the Assistant uses the window, Quit is not offered here: it is the user's alone.
+  const paletteCommands = (): Command[] =>
+    allPaletteCommands().filter(
+      (c) => !(useBoard.getState().assistantDriving && c.id === 'app:quit'),
+    );
+  const allPaletteCommands = (): Command[] => [
     ...PALETTE.flatMap((id) => {
       const run = appActions[id];
       return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];

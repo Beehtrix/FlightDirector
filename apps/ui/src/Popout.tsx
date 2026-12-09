@@ -72,7 +72,11 @@ export function Popout({ flightId }: { flightId: string }) {
   if (!client || (!flight && !listed)) return <p className="app-status">Connecting...</p>;
   if (!flight) return <p className="app-status">This flight is no longer running.</p>;
   return (
-    <div className="popout">
+    <div
+      className="popout"
+      // The Assistant's own pop-out is not its to use: window control refuses all of it.
+      {...(flight.role === 'assistant' ? { 'data-assistant-protected': '' } : {})}
+    >
       <div className={`popout-head row-${flight.status}`}>
         <StatusDot status={flight.status} />
         <span className="name">{flightLabel(flight)}</span>

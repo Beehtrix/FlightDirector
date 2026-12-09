@@ -258,6 +258,14 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   so, and Settings shows the log of everything it did.
                 </p>
                 <p>
+                  The Assistant can also look at this window (a picture and a list of its controls),
+                  and in Full use it with the mouse and keyboard as you would, never anything else
+                  on your desktop. Its own row, tile, cards, and settings, the Hotkeys page, and the
+                  warning before Full refuse it, and it cannot press an app hotkey. While it does,
+                  the board says <strong>The Assistant is using the app</strong> with{' '}
+                  <strong>Stop</strong>; your own mouse or keyboard stops it at once.
+                </p>
+                <p>
                   <strong>Quick actions</strong> above its terminal type a saved prompt to it with
                   one click (also in the command palette, as "Assistant: ..."). One that ends with
                   ... is left for you to finish. Add your own and hide the built-in ones in{' '}

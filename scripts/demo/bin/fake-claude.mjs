@@ -318,6 +318,20 @@ async function assistantRun(prompt) {
   const status = await mcp('app_status');
   if (status.isError) return `I could not read the app: ${status.text}`;
   const { flights, missions, cardsWaiting } = JSON.parse(status.text);
+  // Window control: it looks at the app's window, and clicks a control it is asked to by name.
+  const click = /^click (.+)$/i.exec(prompt.trim());
+  if (click || /look at the window/i.test(prompt)) {
+    toolLine('flightdirector', 'window_look');
+    const look = await mcp('window_look');
+    if (look.isError) return `I could not look at the window. ${look.text}`;
+    const { controls } = JSON.parse(look.text);
+    if (!click) return `I see ${controls.length} controls in the window.`;
+    const wanted = controls.find((c) => c.name === click[1]);
+    if (!wanted) return `There is no control named ${click[1]}.`;
+    toolLine('flightdirector', 'window_click');
+    const done = await mcp('window_click', { id: wanted.id });
+    return done.text;
+  }
   if (!/tidy|clos/i.test(prompt)) {
     return `${flights.length} flights and ${missions.length} missions are on the board, and ${cardsWaiting} permission cards wait on you.`;
   }

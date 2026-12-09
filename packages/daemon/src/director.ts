@@ -42,6 +42,8 @@ import { startInWorktree, type WorktreeService } from './worktrees.js';
 export interface ToolResult {
   text: string;
   isError?: boolean;
+  /** A PNG as base64, for a tool that shows something. */
+  image?: string;
 }
 
 const error = (text: string): ToolResult => ({ text, isError: true });

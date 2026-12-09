@@ -25,6 +25,7 @@ export function BoardNotices({
   const assistantNote = useBoard(
     (s) => assistantEnabled(s.settings) && s.layouts.assistantNoted !== true,
   );
+  const driving = useBoard((s) => s.assistantDriving);
   const disconnected = useBoard((s) => s.disconnected);
   const daemonError = useBoard((s) => s.daemonError);
   const layoutsUnsaved = useBoard((s) => s.layoutsUnsaved);
@@ -61,6 +62,22 @@ export function BoardNotices({
             onClick={() => useBoard.setState({ daemonError: null })}
           >
             Dismiss
+          </button>
+        </p>
+      )}
+      {driving && (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>The Assistant is using the app.</span>
+          <button
+            type="button"
+            className="primary"
+            title="Stop it: your own mouse and keyboard do the same"
+            onClick={() => {
+              window.fd.assistantInterrupted();
+              useBoard.setState({ assistantDriving: false });
+            }}
+          >
+            Stop
           </button>
         </p>
       )}
