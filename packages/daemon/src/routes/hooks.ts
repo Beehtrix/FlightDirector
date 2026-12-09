@@ -1,6 +1,13 @@
 // Hook events and the constellation board (MCP), each sent with a flight's own hook token.
 import type http from 'node:http';
+import os from 'node:os';
 import { errorText, HookPayload } from '@fd/shared';
+import {
+  ACT_INPUTS,
+  ACT_TOOLS,
+  type AssistantActServices,
+  callAssistantAct,
+} from '../assistant-acts.js';
 import {
   ASSISTANT_INSTRUCTIONS,
   ASSISTANT_TOOLS,
@@ -20,11 +27,13 @@ import {
   readBodyOrHead,
   sendJson,
 } from '../http-body.js';
-import { missionList } from '../mission-start.js';
+import { missionList, startMission } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
+import { createFlight, startFlight } from './flights.js';
+import { takeWorktreeOut } from './git.js';
 import type { Call, Services } from './types.js';
 
 /**
@@ -225,6 +234,28 @@ function assistantTools(services: Services): AssistantToolServices {
   };
 }
 
+/** What the Assistant's act tools use (assistant-acts.ts): the services the app's routes use. */
+function assistantActs(services: Services): AssistantActServices {
+  const { registry } = services;
+  return {
+    flights: () => registry.list(),
+    settings: () => services.settings.get(),
+    home: os.homedir(),
+    ask: (what, why) => services.asks.ask(what, why),
+    log: (entry) => services.assistantLog.add(entry),
+    startFlight: (body) => createFlight(services, body),
+    startMission: (body) =>
+      startMission(services, body, (cwd, options) => startFlight(services, cwd, options)),
+    prompt: (flightId, text) => {
+      const { sent, skipped } = registry.promptFlights([flightId], text);
+      return { sent: sent.length > 0, status: skipped[0]?.status ?? null };
+    },
+    stop: (flightId) => registry.stop(flightId),
+    close: (flightId) => registry.remove(flightId),
+    removeWorktree: (target) => takeWorktreeOut(services, target, false),
+  };
+}
+
 /**
  * The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
  * that flight's own hook token only, so every answer is about that member's constellation.
@@ -277,11 +308,13 @@ export async function handleBoard(
   if (assistant || !me.constellation) {
     const answer = await serveMcp(message, {
       instructions: ASSISTANT_INSTRUCTIONS,
-      tools: ASSISTANT_TOOLS,
+      tools: [...ASSISTANT_TOOLS, ...ACT_TOOLS],
       // A tool that throws is that call's error, which the Assistant can read and act on.
       call: async (tool, args) => {
         try {
-          return await callAssistantTool(assistantTools(services), me, tool, args);
+          return Object.hasOwn(ACT_INPUTS, tool)
+            ? await callAssistantAct(assistantActs(services), me, tool, args)
+            : await callAssistantTool(assistantTools(services), me, tool, args);
         } catch (err) {
           console.error(`daemon: the Assistant's ${tool} failed:`, err);
           return { text: `${tool} failed: ${errorText(err)}`, isError: true };

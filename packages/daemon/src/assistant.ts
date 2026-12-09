@@ -107,7 +107,14 @@ export class AssistantService {
   /** `fresh`: a new conversation, whatever assistant.json holds. */
   async #start(fresh: boolean): Promise<FlightInfo> {
     const { registry, folder, store } = this.#deps;
-    this.#enabled ??= assistantEnabled(await this.#deps.settings.get());
+    const settings = await this.#deps.settings.get();
+    this.#enabled ??= assistantEnabled(settings);
+    // Its own permission mode and model, as chosen in Settings; they apply from this start on.
+    const { permissionMode, model } = settings.assistant ?? {};
+    const args = [
+      ...(permissionMode ? ['--permission-mode', permissionMode] : []),
+      ...(model ? ['--model', model] : []),
+    ];
     await (this.#deps.mkdir ?? ((f: string) => mkdir(f, { recursive: true })))(folder);
     // An assistant.json that cannot be read is no reason not to start: a new conversation then.
     const { sessionId } = fresh
@@ -127,6 +134,7 @@ export class AssistantService {
       role: 'assistant',
       name: ASSISTANT_NAME,
       color: ASSISTANT_COLOR,
+      args,
       ...(sessionId ? { resumeSessionId: sessionId } : {}),
     });
     this.#resumed = sessionId ? { id: flight.id, at: this.#now() } : null;

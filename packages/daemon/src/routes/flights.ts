@@ -188,35 +188,42 @@ export async function handleFlightAction(
   }
 }
 
+/**
+ * Start a flight as the app does, in a launch worktree made for it when the request asks for one.
+ * The API's own route and the Assistant's start_launch both start flights here. Throws a
+ * FlightError (or a RequestError) when it cannot.
+ */
+export async function createFlight(
+  services: Pick<Services, 'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos'>,
+  body: CreateFlightRequest,
+): Promise<FlightInfo> {
+  const { cwd, worktree: spec, ...options } = body;
+  if (!spec) return startFlight(services, cwd, options);
+  const { worktreeRoot } = await services.settings.get();
+  // A worktree made for a flight that did not start is taken back out; the branch stays.
+  return startInWorktree(
+    services.worktrees,
+    { repo: cwd, flight: options.name ?? spec.branch, spec, root: worktreeRoot },
+    async (made) => {
+      // So Settings still lists it once nothing else points at the repo.
+      await services.worktreeRepos
+        .add(made.worktree.repo)
+        .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+      return startFlight(services, made.cwd, { ...options, worktree: made.worktree });
+    },
+  );
+}
+
 /** Start a flight, in a launch worktree made for it when the request asks for one. */
 export async function handleCreateFlight(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   services: Services,
 ): Promise<void> {
-  const { settings, worktrees } = services;
   const body = await readJson(req, res, CreateFlightRequest);
   if (!body) return;
   try {
-    const { cwd, worktree: spec, ...options } = body;
-    if (!spec) {
-      sendJson(res, 201, await startFlight(services, cwd, options));
-      return;
-    }
-    const { worktreeRoot } = await settings.get();
-    // A worktree made for a flight that did not start is taken back out; the branch stays.
-    const flight = await startInWorktree(
-      worktrees,
-      { repo: cwd, flight: options.name ?? spec.branch, spec, root: worktreeRoot },
-      async (made) => {
-        // So Settings still lists it once nothing else points at the repo.
-        await services.worktreeRepos
-          .add(made.worktree.repo)
-          .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
-        return startFlight(services, made.cwd, { ...options, worktree: made.worktree });
-      },
-    );
-    sendJson(res, 201, flight);
+    sendJson(res, 201, await createFlight(services, body));
   } catch (err) {
     // A RequestError goes on to the server, which answers it (#327).
     if (!(err instanceof FlightError)) throw err;

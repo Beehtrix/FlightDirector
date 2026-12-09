@@ -111,6 +111,22 @@ describe('AssistantService', () => {
     expect(t.spawned).toHaveLength(1);
   });
 
+  it('starts with the permission mode and model chosen for it in Settings', async () => {
+    const t = setup({
+      settings: { assistant: { permissionMode: 'acceptEdits', model: 'opus' } },
+      session: SESSION,
+    });
+    await (await t.ready()).autoStart();
+    expect(t.spawned[0]?.args).toEqual([
+      '--resume',
+      SESSION,
+      '--permission-mode',
+      'acceptEdits',
+      '--model',
+      'opus',
+    ]);
+  });
+
   it('does not start when off, signed out, or without claude', async () => {
     for (const at of [
       { settings: { assistant: { enabled: false } } },

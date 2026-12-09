@@ -171,27 +171,35 @@ export async function removeWorktree(
   target: Pick<FlightWorktree, 'repo' | 'path'>,
   force: boolean,
 ): Promise<void> {
+  const kept = await takeWorktreeOut(services, target, force);
+  if (kept) sendJson(res, 409, kept);
+  else sendJson(res, 200, {});
+}
+
+/**
+ * The removal itself, for the routes and for the Assistant's remove_worktree: null once the
+ * worktree is gone, or why it was kept (a flight running in it, or uncommitted changes and how
+ * many).
+ */
+export async function takeWorktreeOut(
+  services: Pick<DaemonServices, 'registry' | 'worktrees'>,
+  target: Pick<FlightWorktree, 'repo' | 'path'>,
+  force: boolean,
+): Promise<{ error: string; changes?: number } | null> {
   const { registry, worktrees } = services;
   const within = (p: string | undefined) => p !== undefined && insidePath(p, target.path);
   const running = registry
     .list()
     .find((f) => f.exit === null && (within(f.cwd) || within(f.worktree?.path)));
-  if (running) {
-    sendJson(res, 409, {
-      error: `${running.name ?? 'a running flight'} is running in this worktree`,
-    });
-    return;
-  }
+  if (running)
+    return { error: `${running.name ?? 'a running flight'} is running in this worktree` };
   const changes = force ? 0 : await worktrees.changes(target);
-  if (changes > 0) {
-    sendJson(res, 409, { error: 'uncommitted changes', changes } satisfies WorktreeChanges);
-    return;
-  }
+  if (changes > 0) return { error: 'uncommitted changes', changes } satisfies WorktreeChanges;
   await worktrees.remove(target, force);
   for (const f of registry.list()) {
     if (within(f.worktree?.path)) registry.clearWorktree(f.id);
   }
-  sendJson(res, 200, {});
+  return null;
 }
 
 /** Git panel: read-only queries in a flight's repo (docs/SPEC.md, Git panel). */

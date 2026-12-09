@@ -15,6 +15,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { AssistantService, AssistantStore } from './assistant.js';
+import { ACT_TOOLS } from './assistant-acts.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { ASSISTANT_TOOLS } from './assistant-tools.js';
@@ -323,6 +324,80 @@ describe('Assistant asks (#393)', () => {
     expect(await asked).toBe('allow');
     expect((await call('POST', answer, { allow: false })).status).toBe(404);
     expect(await (await call('GET', '/assistant/asks')).json()).toEqual([]);
+  });
+
+  it('acts through its tools: a prompt is typed, and a close waits for the user', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(
+        async (res) =>
+          (await res.json()).result as { isError?: boolean; content: { text: string }[] },
+      );
+
+    const api = registry.create(previous.cwd, { name: 'api' });
+    const pty = ptys.at(-1);
+    // Starting: it could be showing the trust prompt, so nothing is typed.
+    expect((await tool('prompt_flight', { flight: api.id, text: 'Run the tests.' })).isError).toBe(
+      true,
+    );
+    registry.hook(api.id, { hook_event_name: 'SessionStart', session_id: SESSION });
+    expect((await tool('prompt_flight', { flight: api.id, text: '/permissions' })).isError).toBe(
+      true,
+    );
+    expect(pty?.writes.join('')).toBe('');
+    const typed = await tool('prompt_flight', { flight: api.id, text: 'Run the tests.' });
+    expect(typed.isError).toBeUndefined();
+    expect(pty?.writes.join('')).toContain('Run the tests.');
+    // A flight that needs the user is theirs to answer.
+    registry.hook(api.id, {
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+    });
+    expect(registry.info(api.id).status).toBe('needs-you');
+    expect((await tool('prompt_flight', { flight: api.id, text: 'yes' })).isError).toBe(true);
+
+    expect((await tool('stop_flight', { flight: api.id })).isError).toBeUndefined();
+    await vi.waitFor(() => expect(registry.info(api.id).exit).not.toBeNull());
+    // Close: held until the user answers its card, through the app.
+    const closing = tool('close_flight', { flight: api.id, why: 'It is finished.' });
+    await vi.waitFor(() => expect(asks.cards()).toHaveLength(1));
+    expect(registry.list().map((f) => f.id)).toContain(api.id);
+    expect(
+      (await call('POST', `/assistant/asks/${asks.cards()[0]?.id}`, { allow: true })).status,
+    ).toBe(200);
+    expect((await closing).isError).toBeUndefined();
+    expect(registry.list().map((f) => f.id)).not.toContain(api.id);
+    expect(assistantLog.memory().map((l) => l.tool)).toEqual([
+      'prompt_flight',
+      'prompt_flight',
+      'prompt_flight',
+      'prompt_flight',
+      'stop_flight',
+      'close_flight',
+      'close_flight',
+    ]);
+    // No other flight has these tools.
+    const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
+    const member = registry.create(previous.cwd, { constellation, task: 'Add refunds.' });
+    const theirs = await call(
+      'POST',
+      `/mcp/${member.id}`,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'stop_flight', arguments: { flight: assistant.id } },
+      },
+      hookTokens.get(member.id) as string,
+    );
+    expect((await theirs.json()).result.content[0].text).toBe('Unknown tool: stop_flight');
+    expect(registry.info(assistant.id).exit).toBeNull();
   });
 
   it('go when the flight that asked has ended', async () => {
@@ -1411,7 +1486,7 @@ describe('hooks API', () => {
 
     const mine = await call('POST', `/mcp/${assistant.id}`, list, own);
     expect(mine.status).toBe(200);
-    expect(await names(mine)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    expect(await names(mine)).toEqual([...ASSISTANT_TOOLS, ...ACT_TOOLS].map((t) => t.name));
     const init = { jsonrpc: '2.0', id: 3, method: 'initialize', params: {} };
     const hello = await (await call('POST', `/mcp/${assistant.id}`, init, own)).json();
     expect(hello.result.instructions).toMatch(/Assistant of FlightDirector/);
