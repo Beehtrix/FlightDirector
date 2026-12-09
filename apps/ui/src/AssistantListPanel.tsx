@@ -30,6 +30,8 @@ export interface AssistantInList {
   onShow: () => void;
   onStart: () => void;
   onStop: () => void;
+  /** Open its tile in its own window; absent when it is in one already. */
+  onPopOut?: (() => void) | undefined;
   onSignIn: () => void;
   /** Type a prompt to it and send it; false when it was not taken (it is busy). */
   onAsk: (text: string) => Promise<boolean>;
@@ -130,6 +132,15 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
               >
                 Open
               </button>
+              {assistant.onPopOut && (
+                <button
+                  type="button"
+                  title="Open the Assistant in its own window"
+                  onClick={assistant.onPopOut}
+                >
+                  Pop out
+                </button>
+              )}
               <button
                 type="button"
                 title="Stop the Assistant. Start Assistant brings it back with its conversation."

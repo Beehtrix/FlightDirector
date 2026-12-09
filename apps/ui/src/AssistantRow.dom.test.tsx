@@ -155,6 +155,35 @@ describe('AssistantRow', () => {
     }
   });
 
+  it('pops its tile out, unless it is in its own window already', () => {
+    const popOut = vi.fn();
+    const on = { show: vi.fn(), start: vi.fn(), stop: vi.fn(), signIn: vi.fn() };
+    const row = (onPopOut?: () => void) =>
+      render(
+        <AssistantRow
+          state="running"
+          flight={flight()}
+          cards={[]}
+          asks={[]}
+          onAnswerAsk={async () => {}}
+          full={false}
+          shown={false}
+          hotkey="Ctrl+Alt+F11"
+          onShow={on.show}
+          onStart={on.start}
+          onStop={on.stop}
+          onPopOut={onPopOut}
+          onSignIn={on.signIn}
+          onAnswer={async () => {}}
+        />,
+      ).host;
+    const find = (host: HTMLElement) =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Pop out');
+    click(find(row(popOut)) as HTMLElement);
+    expect(popOut).toHaveBeenCalledTimes(1);
+    expect(find(row())).toBeUndefined();
+  });
+
   it('says on its row when its level is Full', () => {
     expect(show('running').host.querySelector('.assistant-full-mark')).toBeNull();
     for (const state of ['running', 'stopped'] as const) {

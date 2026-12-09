@@ -114,7 +114,7 @@ import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './p
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
-import { onBoardOnly, revealFlight } from './reveal';
+import { onBoardOnly, popOut, revealFlight } from './reveal';
 import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
 import { SettingsDialog, type SettingsPage } from './SettingsDialog';
@@ -661,6 +661,11 @@ export function Board({
       .stop(assistant.id)
       .catch((err: unknown) => setListError(`Could not stop the Assistant: ${errorText(err)}`));
   };
+  // Its tile in a window of its own, like any flight's; not offered while it is in one.
+  const popOutAssistant =
+    assistant && !assistant.exit && !poppedOut.includes(assistant.id)
+      ? () => popOut(api, assistant)
+      : undefined;
   const latestQuick = useRef(runQuickAction);
   latestQuick.current = runQuickAction;
   useEffect(() => {
@@ -794,6 +799,9 @@ export function Board({
             hotkey: hotkeys.assistant,
             run: goToAssistant,
           },
+          ...(popOutAssistant
+            ? [{ id: 'app:assistantPopOut', label: 'Pop out the Assistant', run: popOutAssistant }]
+            : []),
           ...quickActions(useBoard.getState().settings).map((action) => ({
             id: `assistant:${action.id ?? `own:${action.name}`}`,
             label: `Assistant: ${action.name}`,
@@ -987,6 +995,7 @@ export function Board({
                       onShow={goToAssistant}
                       onStart={startAssistant}
                       onStop={stopAssistant}
+                      onPopOut={popOutAssistant}
                       onSignIn={() => useBoard.getState().openSignIn()}
                       onAnswer={actions.answerFlightPermission}
                     />
@@ -1188,6 +1197,7 @@ export function Board({
                           onShow: goToAssistant,
                           onStart: startAssistant,
                           onStop: stopAssistant,
+                          onPopOut: popOutAssistant,
                           onSignIn: () => useBoard.getState().openSignIn(),
                           onAsk: async (text) => {
                             const helper = assistantOf(useBoard.getState().flights);

@@ -7,6 +7,8 @@ import {
   ABSOLUTE_PATH,
   type AssistantLevel,
   BranchName,
+  CloneRequest,
+  type CloneStatus,
   CreateFlightRequest,
   CreateMissionRequest,
   errorText,
@@ -26,6 +28,7 @@ import {
   PERMISSION_MODES,
   type PermissionAnswer,
   type PermissionCard,
+  repoNameFromUrl,
   SEARCH_QUERY,
   type SearchHit,
   type Settings,
@@ -107,6 +110,14 @@ export const ACT_INPUTS = {
     mission: z.string().min(1).max(100),
     lines: z.number().int().min(1).max(500).optional(),
   }),
+  send_first_prompt: z.object({ flight: FlightId, why }),
+  clone_repo: z.object({
+    url: z.string().trim().max(2000),
+    parent: folder,
+    folder: z.string().max(200).optional(),
+    why,
+  }),
+  clone_status: z.object({ id: z.string().min(1).max(100) }),
   window_look: WINDOW_INPUTS.window_look,
   window_click: WINDOW_INPUTS.window_click,
   window_type: WINDOW_INPUTS.window_type,
@@ -327,6 +338,38 @@ export const ACT_TOOLS = [
     },
   },
   {
+    name: 'send_first_prompt',
+    description:
+      'Type a flight\'s waiting first prompt now, as "Send first prompt" on its row does, for a flight that is stuck starting because Claude\'s SessionStart never arrived. If Claude is asking whether to trust the folder, the prompt would go into that question, so the user is asked first with a card.',
+    inputSchema: {
+      type: 'object',
+      properties: { flight: { type: 'string' }, why: WHY },
+      required: ['flight', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'clone_repo',
+    description:
+      "Clone a git repository from an https or ssh URL into a new folder (folder, by default the repository's name) inside an existing one (parent), as the app's Clone does. It reaches the network and makes a folder, so the user is asked first with a card. clone_status says how far it is.",
+    inputSchema: {
+      type: 'object',
+      properties: { url: text(2000), parent: text(1024), folder: text(200), why: WHY },
+      required: ['url', 'parent', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'clone_status',
+    description: 'How far a clone started with clone_repo is: cloning, done, failed, or cancelled.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'window_look',
     description:
       "Look at FlightDirector's own window: a screenshot, and a list of the controls on screen, each with a number (id), a role, a name, and where it is. Controls marked protected are the user's alone. window names another of the app's windows (the answer lists them); the default is the board. Never anything outside FlightDirector.",
@@ -501,6 +544,11 @@ export interface AssistantActServices {
   abandon: (missionId: string) => Promise<void>;
   /** Saves settings and tells every window, as the app's own save does. */
   saveSettings: (next: Settings) => Promise<void>;
+  /** Type a flight's pending first prompt now, as its row's Send first prompt does. */
+  sendFirstPrompt: (flightId: string) => void;
+  /** Start a clone as the app's Clone does; throws a RequestError when it cannot start. */
+  clone: (request: CloneRequest) => Promise<CloneStatus>;
+  cloneStatus: (id: string) => CloneStatus | null;
   /** Start an exited flight again (Resume, or Start again), as its row does. */
   startAgain: (flightId: string) => Promise<FlightInfo>;
   /** The previous run's flights that can be resumed, and resuming one. */
@@ -1131,6 +1179,71 @@ export async function callAssistantAct(
             text: entry.text,
           })),
         });
+      }
+      case 'send_first_prompt': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.send_first_prompt>;
+        const flight = target(input.flight);
+        if (!flight) return unknown(input.flight);
+        if (flight.exit || !flight.promptPending) {
+          return error(`${label(flight)} has no first prompt waiting to be typed.`);
+        }
+        const stop = await needsUser(
+          `Type the waiting first prompt of ${label(flight)} now`,
+          input.why,
+          [
+            'If Claude Code is asking whether to trust that folder, the prompt goes into that question instead. Answer it in the tile first.',
+          ],
+        );
+        if (stop) return stop;
+        s.sendFirstPrompt(flight.id);
+        await s.log({
+          tool,
+          text: `Typed the waiting first prompt of ${label(flight)}. ${input.why}`,
+        });
+        return ok(`Typed the first prompt of ${label(flight)}.`);
+      }
+      case 'clone_repo': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.clone_repo>;
+        // What the app's own Clone takes, checked as it checks it: an https or ssh URL, an
+        // existing parent, and a plain new folder name.
+        const request = CloneRequest.safeParse({
+          url: input.url,
+          parent: input.parent,
+          folder: input.folder ?? repoNameFromUrl(input.url),
+        });
+        if (!request.success) return error(badArguments(tool, request.error));
+        const into = `${shortPath(request.data.parent)}\\${request.data.folder}`;
+        const stop = await needsUser('Clone a repository from the network', input.why, [
+          `From ${clip(request.data.url, 300)}`,
+          `Into the new folder ${into}`,
+        ]);
+        if (stop) return stop;
+        try {
+          const status = await s.clone(request.data);
+          await s.log({
+            tool,
+            text: `Cloning ${request.data.url} into ${status.path}. ${input.why}`,
+          });
+          return ok({
+            id: status.id,
+            state: status.state,
+            path: status.path,
+            next: 'clone_status says when it is done.',
+          });
+        } catch (err) {
+          if (!(err instanceof RequestError)) throw err;
+          await s.log({
+            tool,
+            text: `Clone ${request.data.url}`,
+            outcome: `failed: ${err.message}`,
+          });
+          return error(`The clone did not start: ${err.message}`);
+        }
+      }
+      case 'clone_status': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.clone_status>;
+        const status = s.cloneStatus(input.id);
+        return status ? ok(status) : error(`No clone has the id ${input.id}.`);
       }
       case 'window_look': {
         const out = await s.window('window_look', checked.data as Record<string, unknown>);

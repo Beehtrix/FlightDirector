@@ -1,5 +1,6 @@
 import type {
   AssistantLevel,
+  CloneRequest,
   CreateFlightRequest,
   CreateMissionRequest,
   FlightInfo,
@@ -19,6 +20,7 @@ import {
 import type { AskOutcome } from './assistant-asks.js';
 import { MAX_UNASKED_FLIGHTS } from './assistant-limits.js';
 import { ASSISTANT_INPUTS } from './assistant-tools.js';
+import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
 
 const HOME = 'C:\\Users\\Jane Doe';
@@ -81,6 +83,8 @@ function setup(
     saved: [] as Settings[],
     window: [] as [string, Record<string, unknown>][],
     again: [] as string[],
+    firstPrompts: [] as string[],
+    clones: [] as CloneRequest[],
     renamed: [] as [string, string][],
     muted: [] as [string, boolean][],
     changes: [] as [string, string][],
@@ -137,6 +141,31 @@ function setup(
     tellDirector: (id, text) => void done.told.push([id, text]),
     abandon: async (id) => void done.abandoned.push(id),
     saveSettings: async (next) => void done.saved.push(next),
+    sendFirstPrompt: (id) => void done.firstPrompts.push(id),
+    clone: async (request) => {
+      if (request.folder === 'taken')
+        throw new RequestError('D:\\repos\\taken already exists. Choose another name.');
+      done.clones.push(request);
+      return {
+        id: 'c1',
+        state: 'cloning' as const,
+        phase: null,
+        percent: null,
+        path: `${request.parent}\\${request.folder}`,
+        error: null,
+      };
+    },
+    cloneStatus: (id) =>
+      id === 'c1'
+        ? {
+            id,
+            state: 'done' as const,
+            phase: null,
+            percent: 100,
+            path: 'D:\\repos\\shop',
+            error: null,
+          }
+        : null,
     startAgain: async (id) => {
       done.again.push(id);
       return flight(`${id}-again`, { hasConversation: true });
@@ -927,5 +956,77 @@ describe('the rest of what the app can do', () => {
     const few = JSON.parse((await t.run('mission_log', { mission: MISSION, lines: 2 })).text);
     expect(few.log.map((l: { text: string }) => l.text)).toEqual(['step 148', 'step 149']);
     expect((await t.run('mission_log', { mission: 'nope' })).isError).toBe(true);
+  });
+
+  it("types a waiting first prompt only with the user's Allow, or in Full", async () => {
+    const flights = [
+      ME,
+      flight('stuck', { status: 'starting', promptPending: true }),
+      flight('api'),
+    ];
+    const no = setup({ flights, answer: 'deny' });
+    expect((await no.run('send_first_prompt', { flight: 'stuck', why: 'No hooks.' })).isError).toBe(
+      true,
+    );
+    expect(no.done.firstPrompts).toEqual([]);
+    expect(no.done.asked[0]?.what).toBe('Type the waiting first prompt of stuck now');
+    expect(no.done.asked[0]?.details[0]).toMatch(/trust that folder/);
+    const yes = setup({ flights });
+    expect(
+      (await yes.run('send_first_prompt', { flight: 'stuck', why: 'No hooks.' })).isError,
+    ).toBeUndefined();
+    expect(yes.done.firstPrompts).toEqual(['stuck']);
+    // A flight with nothing waiting is not asked about at all.
+    expect((await yes.run('send_first_prompt', { flight: 'api', why: 'w' })).isError).toBe(true);
+    expect(yes.done.asked).toHaveLength(1);
+    const full = setup({ flights, level: 'full', answer: 'deny' });
+    expect(
+      (await full.run('send_first_prompt', { flight: 'stuck', why: 'w' })).isError,
+    ).toBeUndefined();
+    expect(full.done.asked).toEqual([]);
+  });
+
+  it("clones a repository only with the user's Allow, showing where from and where to", async () => {
+    const args = {
+      url: 'https://github.com/acme/shop.git',
+      parent: 'D:\\repos',
+      why: 'To work on it.',
+    };
+    const no = setup({ answer: 'deny' });
+    expect((await no.run('clone_repo', args)).isError).toBe(true);
+    expect(no.done.clones).toEqual([]);
+    expect(no.done.asked[0]).toEqual({
+      what: 'Clone a repository from the network',
+      why: 'To work on it.',
+      details: ['From https://github.com/acme/shop.git', 'Into the new folder D:\\repos\\shop'],
+    });
+    const yes = setup();
+    const out = await yes.run('clone_repo', { ...args, folder: 'storefront' });
+    expect(JSON.parse(out.text)).toMatchObject({
+      id: 'c1',
+      state: 'cloning',
+      path: 'D:\\repos\\storefront',
+    });
+    expect(yes.done.clones).toEqual([
+      { url: 'https://github.com/acme/shop.git', parent: 'D:\\repos', folder: 'storefront' },
+    ]);
+    expect(JSON.parse((await yes.run('clone_status', { id: 'c1' })).text).state).toBe('done');
+    expect((await yes.run('clone_status', { id: 'nope' })).isError).toBe(true);
+    // What the app's own Clone refuses is refused before any card.
+    const bad = setup();
+    for (const wrong of [
+      { ...args, url: 'file:///C:/secrets' },
+      { ...args, url: '--upload-pack=calc https://x/y.git' },
+      { ...args, parent: 'repos' },
+      { ...args, folder: '..\\up' },
+    ]) {
+      expect([wrong, (await bad.run('clone_repo', wrong)).text]).toEqual([
+        wrong,
+        expect.stringMatching(/wrong arguments/),
+      ]);
+    }
+    expect(bad.done.asked).toEqual([]);
+    const taken = await setup().run('clone_repo', { ...args, folder: 'taken' });
+    expect(taken.text).toMatch(/did not start: .*already exists/);
   });
 });

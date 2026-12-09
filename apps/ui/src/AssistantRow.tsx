@@ -43,6 +43,7 @@ export function AssistantRow({
   onShow,
   onStart,
   onStop,
+  onPopOut,
   onSignIn,
   onAnswer,
 }: {
@@ -62,6 +63,8 @@ export function AssistantRow({
   onShow: () => void;
   onStart: () => void;
   onStop: () => void;
+  /** Open its tile in its own window; absent when it is in one already. */
+  onPopOut?: (() => void) | undefined;
   onSignIn: () => void;
   onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
 }) {
@@ -85,11 +88,14 @@ export function AssistantRow({
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
               {full && <FullMark />}
+            </span>
+            {/* Under its name: beside the buttons the row has no room for it. */}
+            <span className="detail">
               <span className="status-text">
                 {asks.length > 0 ? 'asks you' : rowStatus(flight, now)}
               </span>
+              {detail && ` · ${detail}`}
             </span>
-            {detail && <span className="detail">{detail}</span>}
           </button>
         ) : (
           <span className="assistant-idle">
@@ -107,6 +113,17 @@ export function AssistantRow({
                   : 'Not started'}
             </span>
           </span>
+        )}
+        {running && onPopOut && (
+          <button
+            type="button"
+            className="assistant-action"
+            aria-label="Pop out the Assistant"
+            title="Open the Assistant in its own window"
+            onClick={onPopOut}
+          >
+            Pop out
+          </button>
         )}
         {running ? (
           <button
