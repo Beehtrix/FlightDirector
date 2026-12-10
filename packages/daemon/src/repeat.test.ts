@@ -37,8 +37,27 @@ const flight = (id: string, status: FlightStatus, more: Partial<FlightInfo> = {}
   ...more,
 });
 
-/** Change the Assistant's status, as its hooks would. */
-function assistant(status: FlightStatus, more: Partial<FlightInfo> = {}) {
+/**
+ * Change the Assistant's status, with the hook Claude Code sends for it: UserPromptSubmit when a
+ * turn starts working, Stop (or StopFailure, with an error) when it ends. `hooks: false` changes
+ * the status alone, as the idle_prompt notification does while a question waits.
+ */
+function assistant(
+  status: FlightStatus,
+  more: Partial<FlightInfo> = {},
+  { hooks = true }: { hooks?: boolean } = {},
+) {
+  const was = flights.find((f) => f.role === 'assistant')?.status;
+  if (hooks && status === 'working' && was !== 'working' && was !== 'needs-you') {
+    repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+  }
+  if (
+    hooks &&
+    (status === 'done' || status === 'idle') &&
+    (was === 'working' || was === 'needs-you')
+  ) {
+    repeat.hook('me', { hook_event_name: more.turnError ? 'StopFailure' : 'Stop' });
+  }
   flights = flights.map((f) =>
     f.role === 'assistant' ? { ...f, status, statusSince: now, ...more } : f,
   );
@@ -228,6 +247,28 @@ describe('firing', () => {
     expect(typed).toHaveLength(1);
   });
 
+  it('waits, and says why, when the action was edited into one that cannot repeat', async () => {
+    settings = { assistant: { quickActions: [{ name: 'Mine', prompt: 'Check the board.' }] } };
+    await repeat.set({ action: 'Mine', minutes: 15 });
+    settings = {
+      assistant: {
+        ...settings.assistant,
+        quickActions: [{ name: 'Mine', prompt: 'Plan for ...' }],
+      },
+    };
+    await repeat.tick();
+    expect(typed).toHaveLength(0);
+    expect(repeat.state().paused).toMatch(/finish/);
+    settings = {
+      assistant: {
+        ...settings.assistant,
+        quickActions: [{ name: 'Mine', prompt: 'Look at {flight}.' }],
+      },
+    };
+    await repeat.tick();
+    expect(repeat.state().paused).toMatch(/flight/);
+  });
+
   it('stops for an action that was hidden or removed, and says why', async () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');
@@ -261,12 +302,59 @@ describe('a turn the repeat started', () => {
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
-  it('ends if the Assistant never took the prompt', async () => {
+  it('stays Limited while a question waits, whatever its status says, until the turn stops', async () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');
     await repeat.tick();
-    now += 3 * MIN;
+    assistant('working');
+    // A minute of waiting on a question: idle_prompt shows it as done, but the turn is not over.
+    now += 2 * MIN;
+    assistant('done', {}, { hooks: false });
+    expect(repeat.inRepeatTurn()).toBe(true);
+    // The user answers "approve it": the turn goes on, still at Limited.
+    assistant('working', {}, { hooks: false });
+    expect(repeat.inRepeatTurn()).toBe(true);
+    assistant('done');
     expect(repeat.inRepeatTurn()).toBe(false);
+  });
+
+  it('stays Limited however long the prompt takes to start a turn: it never fails open', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    now += 30 * MIN;
+    expect(repeat.inRepeatTurn()).toBe(true);
+    // A Stop with no turn of its own started is not its end.
+    repeat.hook('me', { hook_event_name: 'Stop' });
+    expect(repeat.inRepeatTurn()).toBe(true);
+  });
+
+  it('stays Limited when the user stops the repeat in the middle of its turn', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    assistant('working');
+    await repeat.stop();
+    expect(repeat.inRepeatTurn()).toBe(true);
+    assistant('done');
+    expect(repeat.inRepeatTurn()).toBe(false);
+  });
+
+  it('ends when the Assistant exits', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    assistant('exited', { exit: { exitCode: 1 } }, { hooks: false });
+    expect(repeat.inRepeatTurn()).toBe(false);
+  });
+
+  it("never hears another flight's hooks as its own", async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    repeat.hook('a', { hook_event_name: 'UserPromptSubmit' });
+    repeat.hook('a', { hook_event_name: 'Stop' });
+    expect(repeat.inRepeatTurn()).toBe(true);
   });
 
   it('pauses the repeat when it ends on an error, and resumes after a turn that does not', async () => {
@@ -296,8 +384,10 @@ describe('a turn the repeat started', () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');
     await repeat.tick();
+    assistant('working');
     now += 1000;
     assistant('done', { turnError: 'Outage' });
+    expect(repeat.state().paused).toMatch(/Outage/);
     expect(repeat.resume().paused).toBeNull();
   });
 });

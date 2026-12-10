@@ -21,8 +21,6 @@ import { RequestError } from './errors.js';
 
 /** How often the repeat looks whether it is due. */
 export const TICK_MS = 60_000;
-/** How long a typed prompt may take to start a turn before the turn counts as never started. */
-export const TURN_START_MS = 2 * 60_000;
 
 export interface RepeatDeps {
   flights: () => FlightInfo[];
@@ -64,6 +62,8 @@ export class RepeatService {
   /** When the repeat's own turn started; null when no such turn is open. */
   #turnAt: number | null = null;
   #turnSeen = false;
+  /** Paused on a StopFailure whose error text the registry has not set yet. */
+  #errorPending = false;
   #lastSkip: string | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
 
@@ -161,7 +161,7 @@ export class RepeatService {
     this.#repeat = null;
     this.#pending = null;
     this.#nextAt = null;
-    this.#turnAt = null;
+    // A turn it already started stays at Limited until that turn ends.
     await this.#save();
     if (had)
       await this.#deps.log({
@@ -189,40 +189,64 @@ export class RepeatService {
   /** The user lifts a pause from a turn that ended on an error. */
   resume(): RepeatState {
     this.#error = null;
+    this.#errorPending = false;
     this.#changed();
     return this.state();
   }
 
-  /** Whether the Assistant's turn now is one the repeat started: it runs at Limited until it ends. */
+  /**
+   * Whether the Assistant's turn now is one the repeat started: it runs at Limited until it ends.
+   * It ends only on the Assistant's own Stop or StopFailure after the prompt was taken, or when the
+   * Assistant exits: never on a status (a question that waits a minute shows as done), never on a
+   * timer, and never because the user stopped the repeat. Until then it fails closed.
+   */
   inRepeatTurn(): boolean {
-    if (this.#turnAt === null) return false;
-    // Typed but never taken (it was busy after all): no turn of the repeat's is open.
-    if (!this.#turnSeen && this.#now() - this.#turnAt > TURN_START_MS) this.#turnAt = null;
     return this.#turnAt !== null;
   }
 
-  /** Called whenever the flights change: ends the repeat's turn, and pauses or resumes on errors. */
-  flightsChanged(): void {
+  /** A hook of any flight's, before the registry applies it: the Assistant's start and end its turns. */
+  hook(flightId: string, payload: { hook_event_name: string }): void {
     const me = assistantOf(this.#deps.flights());
-    if (!me) return;
-    const ended =
-      (me.status === 'done' || me.status === 'idle') && me.statusSince > (this.#turnAt ?? -1);
+    if (!me || me.id !== flightId) return;
+    const event = payload.hook_event_name;
+    if (event === 'UserPromptSubmit' && this.#turnAt !== null) {
+      this.#turnSeen = true;
+      return;
+    }
+    if (event !== 'Stop' && event !== 'StopFailure') return;
     if (this.#turnAt !== null) {
-      if (me.status === 'working' || me.status === 'needs-you') this.#turnSeen = true;
-      if (me.exit || (this.#turnSeen && ended)) {
-        this.#turnAt = null;
-        if (me.turnError && this.#repeat) {
-          this.#error = `the Assistant's last check ended on an error: ${me.turnError}`;
-          void this.#deps.log({ tool: 'repeat', text: 'Paused', outcome: this.#error });
-          this.#changed();
-        }
-        return;
+      // A Stop before its prompt was taken belongs to another turn.
+      if (!this.#turnSeen) return;
+      this.#turnAt = null;
+      this.#turnSeen = false;
+      if (event === 'StopFailure' && this.#repeat) {
+        // The registry has not applied the hook yet: the flight's turnError, when it has.
+        this.#error = "the Assistant's last check ended on an error";
+        this.#errorPending = true;
+        void this.#deps.log({ tool: 'repeat', text: 'Paused', outcome: this.#error });
       }
+      this.#changed();
+      return;
     }
     // Any later turn of the Assistant's without an error lifts the pause.
-    if (this.#error && ended && !me.turnError && me.statusSince > (this.#lastAt ?? 0)) {
+    if (event === 'Stop' && this.#error) {
       this.#error = null;
       void this.#deps.log({ tool: 'repeat', text: 'Resumed after a turn without an error' });
+      this.#changed();
+    }
+  }
+
+  /** Called whenever the flights change: an exit ends the repeat's turn, and an error says what it was. */
+  flightsChanged(): void {
+    const me = assistantOf(this.#deps.flights());
+    if (this.#turnAt !== null && (!me || me.exit)) {
+      this.#turnAt = null;
+      this.#turnSeen = false;
+      this.#changed();
+    }
+    if (this.#errorPending && me?.turnError) {
+      this.#errorPending = false;
+      this.#error = `the Assistant's last check ended on an error: ${me.turnError}`;
       this.#changed();
     }
   }
@@ -247,7 +271,7 @@ export class RepeatService {
         ? 'the Assistant is stopped'
         : !action
           ? `its quick action "${repeat.action}" was hidden or removed`
-          : null;
+          : repeatRefusal(action, repeat.repo);
     if (blocked !== this.#blocked) {
       this.#blocked = blocked;
       this.#changed();

@@ -126,6 +126,25 @@ describe('the change journal', () => {
   });
 });
 
+describe('looking at a flight', () => {
+  it('is not news: done to idle (or back) wakes no check, lists nothing, and keeps leave it', () => {
+    see([flight('a', 'working')]);
+    let board = see([flight('a', 'done')]);
+    journal.followUp(['a'], 'leave');
+    const from = journal.cursor();
+    // The user clicks its tile: done becomes idle.
+    board = see([flight('a', 'idle')]);
+    expect(journal.relevantSince(from, board)).toBe(false);
+    expect(journal.read(from, board).finished).toEqual([]);
+    expect(journal.idle(board.flights, [])).toEqual([]);
+    // A real new turn still counts.
+    see([flight('a', 'working')]);
+    board = see([flight('a', 'done')]);
+    expect(journal.relevantSince(from, board)).toBe(true);
+    expect(journal.read(from, board).finished).toEqual(['a']);
+  });
+});
+
 describe('idle flights and follow-ups', () => {
   it('lists every idle flight until the user decides, whenever it went idle', () => {
     const board = see([flight('a', 'idle'), flight('b', 'done'), flight('c', 'working')]);

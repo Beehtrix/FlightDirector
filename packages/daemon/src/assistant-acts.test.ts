@@ -65,6 +65,8 @@ function setup(
     missions?: MissionInfo[];
     cards?: PermissionCard[];
     windowRefuses?: boolean;
+    /** Flights the user is typing in. */
+    drafting?: string[];
   } = {},
 ) {
   const done = {
@@ -224,6 +226,7 @@ function setup(
       return [...ids];
     },
     clearFollowUp: (id) => void done.cleared.push(id),
+    hasDraft: (id) => at.drafting?.includes(id) ?? false,
   };
   const run = (tool: string, args: Record<string, unknown>) =>
     callAssistantAct(services, ME, tool, args);
@@ -1144,5 +1147,37 @@ describe('acting on many flights, and on issues', () => {
     expect(
       (await run('set_followup', { flights: ['b'], decision: 'later', minutes: 5 })).isError,
     ).toBe(true);
+  });
+});
+
+describe("never typing into the user's own words", () => {
+  const idle = (id: string) => flight(id, { status: 'idle' });
+
+  it('prompt_flight and prompt_flights skip a flight the user is typing in, in Full too', async () => {
+    for (const level of ['limited', 'full'] as const) {
+      const { run, done } = setup({ level, flights: [ME, idle('a'), idle('b')], drafting: ['b'] });
+      const one = await run('prompt_flight', { flight: 'b', text: 'Go on.' });
+      expect([level, one.isError]).toEqual([level, true]);
+      expect(one.text).toMatch(/typing/);
+      const many = JSON.parse(
+        (await run('prompt_flights', { flights: ['a', 'b'], text: 'Go on.', why: 'y' })).text,
+      );
+      expect(many.sent.map((f: { id: string }) => f.id)).toEqual(['a']);
+      expect(many.skipped[0].why).toMatch(/typing/);
+      expect(done.typed).toEqual([['a', 'Go on.']]);
+    }
+  });
+});
+
+describe('prompt_flights and an issue', () => {
+  it('takes an issue only for one flight, since an issue goes to one flight', async () => {
+    const { run } = setup({
+      flights: [ME, flight('a', { status: 'idle' }), flight('b', { status: 'idle' })],
+    });
+    const two = await run('prompt_flights', { flights: ['a', 'b'], text: 'x', why: 'y', issue: 4 });
+    expect(two.isError).toBe(true);
+    expect(two.text).toMatch(/wrong arguments/);
+    const one = await run('prompt_flights', { flights: ['a'], text: 'x', why: 'y', issue: 4 });
+    expect(one.isError).toBeFalsy();
   });
 });

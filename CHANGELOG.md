@@ -10,7 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Repeat a quick action.** **Repeat...** in the Assistant's quick actions runs one every 10 minutes to a day, for a repo you pick when it needs one. It only wakes the Assistant when something changed, never while the Assistant is busy, asking you, or being typed to, and its turns always act at Limited, even when Full is on. A usage limit pauses it; Stop and Resume are on the Assistant's panel, its tile, the list view, and your phone. After a restart it asks once before it starts again.
 - **Quick actions in groups**, with new ones: Unstick flights, Wrap up finished work, Triage issues, Work the next issue, Work several issues at once, File issues for loose ends, Close fixed issues, Mission from open issues, Mission report, and Health check. Your own can go in any group.
 - **Six more mission templates:** Triage issues, Fix open bugs, Security review, Performance pass, Dependency upgrades, and Refactor a module.
-- The Assistant reads one issue in full, filters issues by label, pages through many flights, and sends one prompt to up to 50 flights at once (only those idle or done, even in Full). No two flights are ever put on the same GitHub issue: a flight remembers its issue, also after a restart.
+- The Assistant reads one issue in full, filters issues by label, pages through many flights, and sends one prompt to up to 50 flights at once (only those idle or done, even in Full). The Assistant never puts two flights on the same GitHub issue: a flight remembers its issue, also after a restart. It also never types into a flight while you are typing in it.
 
 ### Fixed
 

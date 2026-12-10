@@ -132,6 +132,8 @@ function wireChanges(services: Omit<Services, 'report'>): void {
     look();
     services.repeat.flightsChanged();
   });
+  // The Assistant's own hooks start and end the repeat's turn (its Limited window).
+  services.registry.onHook((flightId, payload) => services.repeat.hook(flightId, payload));
   services.missions.onChange(look);
   services.permissions.onChange(look);
   services.asks.onChange(look);

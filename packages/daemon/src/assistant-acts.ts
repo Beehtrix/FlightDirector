@@ -100,12 +100,17 @@ export const ACT_INPUTS = {
     text: z.string().trim().min(1).max(20_000),
     issue: IssueNumber.optional(),
   }),
-  prompt_flights: z.object({
-    flights: z.array(FlightId).min(1).max(MAX_PROMPT_FLIGHTS),
-    text: z.string().trim().min(1).max(20_000),
-    why,
-    issue: IssueNumber.optional(),
-  }),
+  prompt_flights: z
+    .object({
+      flights: z.array(FlightId).min(1).max(MAX_PROMPT_FLIGHTS),
+      text: z.string().trim().min(1).max(20_000),
+      why,
+      issue: IssueNumber.optional(),
+    })
+    // An issue goes to one flight.
+    .refine((i) => i.issue === undefined || i.flights.length === 1, {
+      message: 'issue is for one flight; prompt each flight on its own issue',
+    }),
   set_followup: z.object({
     flights: z.array(FlightId).min(1).max(MAX_FOLLOWUP_FLIGHTS),
     decision: z.enum(['leave', 'later']),
@@ -254,7 +259,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'prompt_flights',
-    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. With issue, each flight that gets it now works on that issue (so give issue only when every flight takes the same one, which is rare: usually prompt each on its own issue).`,
+    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -655,6 +660,8 @@ export interface AssistantActServices {
   ) => string[];
   /** A flight was acted on: what was decided about it no longer holds. */
   clearFollowUp: (flightId: string) => void;
+  /** Whether the user is typing in this flight's tile now: nothing is typed into their words. */
+  hasDraft: (flightId: string) => boolean;
 }
 
 /** The settings no tool changes: the Assistant's own section and the hotkeys. */
@@ -725,6 +732,9 @@ function claudeArgs(row: {
     ...(row.chrome ? [CHROME_FLAG] : []),
   ];
 }
+
+/** Why nothing is typed into a flight: the user's unsent words there would be sent with it. */
+const TYPING = 'the user is typing in that flight; try again once they have sent it';
 
 /** Why a flight may not take an issue: this one already works on it. */
 const issueTaken = (holder: FlightInfo, issue: number) =>
@@ -974,6 +984,7 @@ export async function callAssistantAct(
         const typed = `Type to ${label(flight)}: ${input.text}`;
         const taken = input.issue ? issueRefusal(flight, input.issue) : null;
         if (taken) return refused(typed, taken);
+        if (s.hasDraft(flight.id)) return refused(typed, TYPING);
         if (full) {
           // As the user: any running flight, also one that waits on them, and any text.
           if (!s.typeAnyway(flight.id, input.text)) return refused(typed, 'that flight has ended');
@@ -1003,6 +1014,7 @@ export async function callAssistantAct(
           }
           const no =
             (input.issue ? issueRefusal(flight, input.issue) : null) ??
+            (s.hasDraft(flight.id) ? TYPING : null) ??
             promptRefusal(input.text, flight.status, flight.exit !== null);
           if (no) {
             skipped.push({ id, name: label(flight), why: no });

@@ -343,6 +343,7 @@ function assistantActs(services: Services): AssistantActServices {
     issueHolder: (repo, issue, except) => registry.issueHolder(repo, issue, except),
     followUp: (ids, decision, minutes) => services.changes.followUp(ids, decision, minutes),
     clearFollowUp: (flightId) => services.changes.clearFollowUp(flightId),
+    hasDraft: (flightId) => registry.hasDraft(flightId),
     close: (flightId) => registry.remove(flightId),
     removeWorktree: (target) => takeWorktreeOut(services, target, false),
     window: (tool, args) => services.window.request(tool, args),

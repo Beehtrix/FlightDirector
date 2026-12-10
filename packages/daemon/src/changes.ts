@@ -118,7 +118,8 @@ export class ChangeJournal {
       seen.add(f.id);
       const last = this.#status.get(f.id);
       if (last === undefined) this.#add('flight-started', f.id, null, f.status);
-      else if (last !== f.status) {
+      // Done becoming idle (or back) is the user looking at it: no news, and what they decided holds.
+      else if (last !== f.status && !(IDLE.includes(last) && IDLE.includes(f.status))) {
         this.#add('flight-status', f.id, last, f.status);
         // What the user decided was about the flight as it was.
         this.#followUps.delete(f.id);
