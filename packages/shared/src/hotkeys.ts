@@ -119,6 +119,32 @@ export const MAX_QUICK_ACTIONS = 30;
 export const MAX_QUICK_ACTION_NAME = 40;
 export const MAX_QUICK_ACTION_PROMPT = 4000;
 
+/** The groups quick actions are shown in; the user's own go in Yours unless they pick another. */
+export const QUICK_ACTION_GROUPS = [
+  'Board',
+  'Wrap up',
+  'Issues',
+  'Missions',
+  'Upkeep',
+  'Yours',
+] as const;
+export type QuickActionGroup = (typeof QUICK_ACTION_GROUPS)[number];
+
+/** How often a repeating quick action may run, in minutes. */
+export const REPEAT_MINUTES = { min: 10, max: 1440 } as const;
+
+/**
+ * One quick action repeating (docs/SPEC.md, Assistant, Autopilot): a built-in id or the name of
+ * one of the user's own, how often, and the folder that fills `{repo}` for the whole repeat.
+ * Only the user sets it; settings.json only records it, and a run starts with it off.
+ */
+export const AssistantRepeat = z.object({
+  action: z.string().trim().min(1).max(80),
+  minutes: z.number().int().min(REPEAT_MINUTES.min).max(REPEAT_MINUTES.max),
+  repo: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path').optional(),
+});
+export type AssistantRepeat = z.infer<typeof AssistantRepeat>;
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -185,11 +211,14 @@ export const Settings = z.object({
           z.object({
             name: z.string().trim().min(1).max(MAX_QUICK_ACTION_NAME),
             prompt: z.string().trim().min(1).max(MAX_QUICK_ACTION_PROMPT),
+            group: z.enum(QUICK_ACTION_GROUPS).optional(),
           }),
         )
         .max(MAX_QUICK_ACTIONS)
         .optional(),
       hiddenQuickActions: z.array(z.string().max(40)).max(40).optional(),
+      /** The repeating quick action, as last set; the daemon holds the one in force. */
+      repeat: AssistantRepeat.optional(),
     })
     .optional(),
 });

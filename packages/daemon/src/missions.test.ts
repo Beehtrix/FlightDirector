@@ -336,7 +336,11 @@ describe('MissionService', () => {
     expect(missionRules(record())).toEqual([]);
   });
 
-  /** A log append that waits on its first call until `release`, then writes as usual. */
+  /**
+   * A log append that waits on the first line for mission ID until `release`, then writes as
+   * usual. Only ID's: which mission's line comes first depends on when each one's mkdir settles,
+   * and holding another mission's first line would wait forever.
+   */
   const heldAppend = () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
@@ -344,7 +348,7 @@ describe('MissionService', () => {
     });
     let calls = 0;
     const append = async (file: string, text: string) => {
-      if (calls++ === 0) await held;
+      if (file.includes(ID) && calls++ === 0) await held;
       appendFileSync(file, text);
     };
     return { append, release: () => release() };

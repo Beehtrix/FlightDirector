@@ -1,0 +1,284 @@
+// What changed on the board, for the Assistant's checks (docs/SPEC.md, Assistant, Autopilot): a
+// journal of status changes, starts, exits, mission phases, and new cards and asks, read from a
+// cursor so a check costs what changed, not how many flights there are. And which flights sit
+// idle without the user having decided what to do with them. In memory only: a run starts afresh.
+import type { FlightInfo, FlightStatus, MissionInfo, MissionPhase } from '@fd/shared';
+
+export type ChangeKind =
+  | 'flight-status'
+  | 'flight-started'
+  | 'flight-exited'
+  | 'flight-closed'
+  | 'mission-phase'
+  | 'card-raised'
+  | 'ask-raised';
+
+export interface ChangeEntry {
+  cursor: number;
+  at: number;
+  kind: ChangeKind;
+  id: string;
+  from?: string | null;
+  to?: string;
+}
+
+/** The board as the journal reads it. */
+export interface BoardSnapshot {
+  flights: readonly FlightInfo[];
+  missions: readonly MissionInfo[];
+  /** The ids of the permission cards waiting. */
+  cards: readonly string[];
+  /** The ids of the Assistant's asks waiting. */
+  asks: readonly string[];
+}
+
+/** What changed since a cursor, sorted by what to do about it. Flights as ids. */
+export interface ChangeDigest {
+  /** Where the next read starts. */
+  cursor: number;
+  /** The cursor is older than what the journal keeps, or from another run: read the whole board. */
+  truncated: boolean;
+  finished: string[];
+  needsYou: string[];
+  failed: string[];
+  exited: string[];
+  started: string[];
+  /** Every idle flight the user has not decided about, whenever it went idle. */
+  idle: string[];
+  missions: { id: string; name: string; from: string | null; to: string }[];
+  cardsWaiting: number;
+  asksWaiting: number;
+  /** How many more each capped list had. */
+  more: Record<string, number>;
+}
+
+/** The most of each list one read returns. */
+export const DIGEST_CAP = 200;
+/** How many entries the journal keeps. */
+export const JOURNAL_MAX = 10_000;
+
+const IDLE: readonly FlightStatus[] = ['done', 'idle'];
+const RUNNING_MISSION: readonly MissionPhase[] = ['planning', 'approval', 'working', 'integrating'];
+
+/** A flight the journal follows: not the Assistant's own, not the sign-in. */
+const followed = (f: FlightInfo) => f.role !== 'assistant' && !f.signIn;
+
+type FollowUp = { decision: 'leave' } | { decision: 'later'; until: number };
+
+export class ChangeJournal {
+  readonly #max: number;
+  readonly #now: () => number;
+  /** Cursors start at the run's start time, so a cursor from an earlier run reads as too old. */
+  readonly #base: number;
+  #next: number;
+  #entries: ChangeEntry[] = [];
+  /** The cursor of the newest entry dropped; reads from before it are truncated. */
+  #dropped: number;
+  readonly #status = new Map<string, FlightStatus>();
+  readonly #exited = new Set<string>();
+  readonly #phase = new Map<string, MissionPhase>();
+  readonly #cards = new Set<string>();
+  readonly #asks = new Set<string>();
+  readonly #followUps = new Map<string, FollowUp>();
+
+  constructor({ max = JOURNAL_MAX, now = Date.now }: { max?: number; now?: () => number } = {}) {
+    this.#max = max;
+    this.#now = now;
+    this.#base = now();
+    this.#next = this.#base;
+    this.#dropped = this.#base;
+  }
+
+  /** The cursor a read from now would start at. */
+  cursor(): number {
+    return this.#next;
+  }
+
+  #add(kind: ChangeKind, id: string, from?: string | null, to?: string): void {
+    this.#next += 1;
+    this.#entries.push({
+      cursor: this.#next,
+      at: this.#now(),
+      kind,
+      id,
+      ...(from !== undefined ? { from } : {}),
+      ...(to !== undefined ? { to } : {}),
+    });
+    if (this.#entries.length > this.#max) {
+      const gone = this.#entries.splice(0, this.#entries.length - this.#max);
+      this.#dropped = gone.at(-1)?.cursor ?? this.#dropped;
+    }
+  }
+
+  /** Record what differs from the last look. Called whenever flights, missions, cards, or asks change. */
+  observe(board: BoardSnapshot): void {
+    const seen = new Set<string>();
+    for (const f of board.flights) {
+      if (!followed(f)) continue;
+      seen.add(f.id);
+      const last = this.#status.get(f.id);
+      if (last === undefined) this.#add('flight-started', f.id, null, f.status);
+      // Done becoming idle (or back) is the user looking at it: no news, and what they decided holds.
+      else if (last !== f.status && !(IDLE.includes(last) && IDLE.includes(f.status))) {
+        this.#add('flight-status', f.id, last, f.status);
+        // What the user decided was about the flight as it was.
+        this.#followUps.delete(f.id);
+      }
+      this.#status.set(f.id, f.status);
+      if (f.exit && !this.#exited.has(f.id)) {
+        this.#exited.add(f.id);
+        this.#add('flight-exited', f.id);
+      }
+    }
+    for (const id of [...this.#status.keys()]) {
+      if (seen.has(id)) continue;
+      this.#status.delete(id);
+      this.#exited.delete(id);
+      this.#followUps.delete(id);
+      this.#add('flight-closed', id);
+    }
+    for (const m of board.missions) {
+      const last = this.#phase.get(m.id);
+      if (last !== m.phase) this.#add('mission-phase', m.id, last ?? null, m.phase);
+      this.#phase.set(m.id, m.phase);
+    }
+    for (const id of board.cards) if (!this.#cards.has(id)) this.#add('card-raised', id);
+    this.#cards.clear();
+    for (const id of board.cards) this.#cards.add(id);
+    for (const id of board.asks) if (!this.#asks.has(id)) this.#add('ask-raised', id);
+    this.#asks.clear();
+    for (const id of board.asks) this.#asks.add(id);
+  }
+
+  #truncated(from: number): boolean {
+    return from < this.#dropped || from > this.#next;
+  }
+
+  #since(from: number): ChangeEntry[] {
+    return this.#entries.filter((e) => e.cursor > from);
+  }
+
+  /** What changed since `from`, against the board as it is now. Without `from`, only the cursor. */
+  read(from: number | undefined, board: Pick<BoardSnapshot, 'flights' | 'missions'>): ChangeDigest {
+    const digest: ChangeDigest = {
+      cursor: this.#next,
+      truncated: from !== undefined && this.#truncated(from),
+      finished: [],
+      needsYou: [],
+      failed: [],
+      exited: [],
+      started: [],
+      idle: [],
+      missions: [],
+      cardsWaiting: this.#cards.size,
+      asksWaiting: this.#asks.size,
+      more: {},
+    };
+    const cap = (key: keyof ChangeDigest & string, ids: string[]) => {
+      if (ids.length > DIGEST_CAP) digest.more[key] = ids.length - DIGEST_CAP;
+      return ids.slice(0, DIGEST_CAP);
+    };
+    digest.idle = cap(
+      'idle',
+      this.idle(board.flights, board.missions).map((f) => f.id),
+    );
+    if (from === undefined) return digest;
+    const now = new Map(board.flights.map((f) => [f.id, f]));
+    const changed: string[] = [];
+    const started: string[] = [];
+    const exited: string[] = [];
+    const phases = new Map<string, { from: string | null; to: string }>();
+    for (const e of this.#since(from)) {
+      if (e.kind === 'flight-status' || e.kind === 'flight-started') {
+        if (!changed.includes(e.id)) changed.push(e.id);
+        if (e.kind === 'flight-started' && !started.includes(e.id)) started.push(e.id);
+      } else if (e.kind === 'flight-exited' && !exited.includes(e.id)) exited.push(e.id);
+      else if (e.kind === 'mission-phase') {
+        const before = phases.get(e.id);
+        phases.set(e.id, { from: before ? before.from : (e.from ?? null), to: e.to as string });
+      }
+    }
+    const finished: string[] = [];
+    const needsYou: string[] = [];
+    const failed: string[] = [];
+    for (const id of changed) {
+      const f = now.get(id);
+      if (!f) continue;
+      if (f.status === 'needs-you') needsYou.push(id);
+      else if (f.status === 'error' || (IDLE.includes(f.status) && f.turnError)) failed.push(id);
+      else if (IDLE.includes(f.status) && !f.exit) finished.push(id);
+    }
+    digest.finished = cap('finished', finished);
+    digest.needsYou = cap('needsYou', needsYou);
+    digest.failed = cap('failed', failed);
+    digest.exited = cap('exited', exited);
+    digest.started = cap('started', started);
+    const names = new Map(board.missions.map((m) => [m.id, m.name]));
+    digest.missions = [...phases]
+      .filter(([, p]) => p.from !== p.to)
+      .slice(0, DIGEST_CAP)
+      .map(([id, p]) => ({ id, name: names.get(id) ?? id, ...p }));
+    return digest;
+  }
+
+  /**
+   * Record what the user decided about these idle flights: leave them (until they change), or
+   * ask again in `minutes`. Returns the ids recorded.
+   */
+  followUp(ids: readonly string[], decision: 'leave' | 'later', minutes = 60): string[] {
+    const until = this.#now() + minutes * 60_000;
+    for (const id of ids) {
+      this.#followUps.set(id, decision === 'leave' ? { decision } : { decision, until });
+    }
+    return [...ids];
+  }
+
+  /** The user (or the Assistant for them) acted on this flight: whatever was decided no longer holds. */
+  clearFollowUp(id: string): void {
+    this.#followUps.delete(id);
+  }
+
+  /**
+   * Flights doing nothing that the user has not decided about: done or idle, running, not the
+   * Assistant's or the sign-in, not in a mission that is still running (its Director decides),
+   * and not left or deferred.
+   */
+  idle(
+    flights: readonly FlightInfo[],
+    missions: readonly Pick<MissionInfo, 'id' | 'phase'>[],
+  ): FlightInfo[] {
+    const running = new Set(
+      missions.filter((m) => RUNNING_MISSION.includes(m.phase)).map((m) => m.id),
+    );
+    const now = this.#now();
+    return flights.filter((f) => {
+      if (!followed(f) || f.exit || !IDLE.includes(f.status)) return false;
+      if (f.constellation && running.has(f.constellation.id)) return false;
+      const up = this.#followUps.get(f.id);
+      if (!up) return true;
+      return up.decision === 'later' && now >= up.until;
+    });
+  }
+
+  /**
+   * Whether a check from `from` has anything to do: a relevant change since then (a flight
+   * finishing, needing the user, failing, or exiting; a mission's phase; a new card or ask), an
+   * idle flight still undecided, a first check, or a cursor too old to tell.
+   */
+  relevantSince(
+    from: number | undefined,
+    board: Pick<BoardSnapshot, 'flights' | 'missions'>,
+  ): boolean {
+    if (from === undefined || this.#truncated(from)) return true;
+    if (this.idle(board.flights, board.missions).length > 0) return true;
+    return this.#since(from).some(
+      (e) =>
+        (e.kind === 'flight-status' &&
+          ['done', 'idle', 'needs-you', 'error'].includes(e.to as string)) ||
+        e.kind === 'flight-exited' ||
+        e.kind === 'mission-phase' ||
+        e.kind === 'card-raised' ||
+        e.kind === 'ask-raised',
+    );
+  }
+}

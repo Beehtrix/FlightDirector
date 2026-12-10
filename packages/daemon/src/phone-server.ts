@@ -59,6 +59,10 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/assistant\/(?:level|asks|log)$/ },
   { method: 'POST', path: /^\/assistant\/asks\/[^/]+$/ },
   { method: 'POST', path: /^\/assistant\/start$/ },
+  // The repeating quick action: the user's own to set, keep, resume, and stop, also from a phone.
+  { method: 'GET', path: /^\/assistant\/repeat$/ },
+  { method: 'POST', path: /^\/assistant\/repeat(?:\/confirm|\/resume)?$/ },
+  { method: 'DELETE', path: /^\/assistant\/repeat$/ },
 ];
 
 /** Whether a paired phone may make this request. */

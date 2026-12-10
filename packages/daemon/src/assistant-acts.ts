@@ -20,6 +20,8 @@ import {
   type FlightRecord,
   type FlightStatus,
   type FlightWorktree,
+  IssueNumber,
+  issueFromBranch,
   MAX_ASK_DETAIL,
   MAX_ASK_DETAILS,
   MAX_MEMBER_CAP,
@@ -52,6 +54,13 @@ import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
 import type { WindowTool } from './window-bridge.js';
 
+/** How many flights one prompt_flights types into at most. */
+export const MAX_PROMPT_FLIGHTS = 50;
+/** How many flights one set_followup records at most. */
+export const MAX_FOLLOWUP_FLIGHTS = 100;
+/** How long ask me later waits, in minutes. */
+export const FOLLOWUP_MINUTES = { min: 15, max: 1440 } as const;
+
 /** How many flights one start_launch starts at most. */
 export const MAX_LAUNCH_ROWS = 8;
 
@@ -69,6 +78,7 @@ const LaunchRow = z.object({
   addDirs: z.array(folder).max(8).optional(),
   chrome: z.boolean().optional(),
   worktree: z.object({ branch: BranchName, base: BranchName.optional() }).optional(),
+  issue: IssueNumber.optional(),
 });
 type LaunchRow = z.infer<typeof LaunchRow>;
 
@@ -85,7 +95,27 @@ export const ACT_INPUTS = {
     cap: z.number().int().min(1).max(MAX_MEMBER_CAP).optional(),
     why,
   }),
-  prompt_flight: z.object({ flight: FlightId, text: z.string().trim().min(1).max(20_000) }),
+  prompt_flight: z.object({
+    flight: FlightId,
+    text: z.string().trim().min(1).max(20_000),
+    issue: IssueNumber.optional(),
+  }),
+  prompt_flights: z
+    .object({
+      flights: z.array(FlightId).min(1).max(MAX_PROMPT_FLIGHTS),
+      text: z.string().trim().min(1).max(20_000),
+      why,
+      issue: IssueNumber.optional(),
+    })
+    // An issue goes to one flight.
+    .refine((i) => i.issue === undefined || i.flights.length === 1, {
+      message: 'issue is for one flight; prompt each flight on its own issue',
+    }),
+  set_followup: z.object({
+    flights: z.array(FlightId).min(1).max(MAX_FOLLOWUP_FLIGHTS),
+    decision: z.enum(['leave', 'later']),
+    minutes: z.number().int().min(FOLLOWUP_MINUTES.min).max(FOLLOWUP_MINUTES.max).optional(),
+  }),
   stop_flight: z.object({ flight: FlightId }),
   close_flight: z.object({ flight: FlightId, why }),
   remove_worktree: z.object({ flight: FlightId, why }),
@@ -218,8 +248,51 @@ export const ACT_TOOLS = [
       'Type a prompt into a flight that is idle or done, as the user would. Text only. Refused while the flight is working, starting, or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. flight is an id from app_status.',
     inputSchema: {
       type: 'object',
-      properties: { flight: { type: 'string' }, text: text(20_000) },
+      properties: {
+        flight: { type: 'string' },
+        text: text(20_000),
+        issue: { type: 'integer', minimum: 1 },
+      },
       required: ['flight', 'text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'prompt_flights',
+    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flights: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_PROMPT_FLIGHTS,
+          items: { type: 'string' },
+        },
+        text: text(20_000),
+        why: WHY,
+        issue: { type: 'integer', minimum: 1 },
+      },
+      required: ['flights', 'text', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_followup',
+    description: `Record the user's answer about idle flights from changes_since: leave (do not ask again until the flight changes) or later (ask again after minutes, ${FOLLOWUP_MINUTES.min} to ${FOLLOWUP_MINUTES.max}, 60 by default). Prompting, stopping, or closing a flight clears it by itself.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flights: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_FOLLOWUP_FLIGHTS,
+          items: { type: 'string' },
+        },
+        decision: { type: 'string', enum: ['leave', 'later'] },
+        minutes: { type: 'integer', minimum: FOLLOWUP_MINUTES.min, maximum: FOLLOWUP_MINUTES.max },
+      },
+      required: ['flights', 'decision'],
       additionalProperties: false,
     },
   },
@@ -575,6 +648,20 @@ export interface AssistantActServices {
   removeWorktree: (
     target: Pick<FlightWorktree, 'repo' | 'path'>,
   ) => Promise<{ error: string; changes?: number } | null>;
+  /** The issue a flight works on now (null for none). */
+  setIssue: (flightId: string, issue: number | null) => void;
+  /** The running flight, but `except`, that works on this issue in this repo, or null. */
+  issueHolder: (repo: string, issue: number, except?: string) => FlightInfo | null;
+  /** Record what the user decided about idle flights (changes.ts); returns the ids recorded. */
+  followUp: (
+    flightIds: readonly string[],
+    decision: 'leave' | 'later',
+    minutes?: number,
+  ) => string[];
+  /** A flight was acted on: what was decided about it no longer holds. */
+  clearFollowUp: (flightId: string) => void;
+  /** Whether the user is typing in this flight's tile now: nothing is typed into their words. */
+  hasDraft: (flightId: string) => boolean;
 }
 
 /** The settings no tool changes: the Assistant's own section and the hotkeys. */
@@ -646,6 +733,13 @@ function claudeArgs(row: {
   ];
 }
 
+/** Why nothing is typed into a flight: the user's unsent words there would be sent with it. */
+const TYPING = 'the user is typing in that flight; try again once they have sent it';
+
+/** Why a flight may not take an issue: this one already works on it. */
+const issueTaken = (holder: FlightInfo, issue: number) =>
+  `${label(holder)} already works on issue #${issue}; send it there, or pick another issue`;
+
 const describeRow = (row: LaunchRow) =>
   `${row.name ?? row.worktree?.branch ?? 'a flight'} in ${row.folder}${row.mode ? ` (mode ${row.mode})` : ''}${row.addDirs?.length ? `, with ${row.addDirs.join(', ')}` : ''}${row.chrome ? ', with Claude in Chrome' : ''}`;
 
@@ -715,6 +809,17 @@ export async function callAssistantAct(
     return outcome === 'allow' ? null : notAllowed(outcome);
   };
 
+  /** Why this flight may not move to this issue: another running flight in its repo has it. */
+  const issueRefusal = (flight: FlightInfo, issue: number): string | null => {
+    const holder = s.issueHolder(flight.worktree?.repo ?? flight.cwd, issue, flight.id);
+    return holder ? issueTaken(holder, issue) : null;
+  };
+  /** A flight was prompted: it works on `issue` now when given, and nothing waits on the user's word about it. */
+  const moved = (flightId: string, issue: number | undefined) => {
+    if (issue) s.setIssue(flightId, issue);
+    s.clearFollowUp(flightId);
+  };
+
   try {
     return await act();
   } catch (err) {
@@ -736,8 +841,21 @@ export async function callAssistantAct(
             ...(row.prompt ? { prompt: row.prompt } : {}),
             args: claudeArgs(row),
             ...(row.worktree ? { worktree: row.worktree } : {}),
+            ...(row.issue ? { issue: row.issue } : {}),
           });
           if (!body.success) return error(badArguments(tool, body.error));
+          // One flight per issue: never one another flight already works on, nor two in one start.
+          const issue = row.issue ?? issueFromBranch(row.worktree?.branch);
+          if (issue !== null) {
+            const holder = s.issueHolder(row.folder, issue);
+            if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(holder, issue));
+            if (bodies.some((b) => (b.issue ?? issueFromBranch(b.worktree?.branch)) === issue)) {
+              return refused(
+                `Start ${describeRow(row)}`,
+                `two flights of this start would work on issue #${issue}; start one per issue`,
+              );
+            }
+          }
           // A first prompt is typed like any other: never one Claude Code reads as a command.
           const command = row.prompt ? commandStart(row.prompt) : null;
           if (command && !full) {
@@ -864,9 +982,13 @@ export async function callAssistantAct(
         const flight = target(input.flight);
         if (!flight) return unknown(input.flight);
         const typed = `Type to ${label(flight)}: ${input.text}`;
+        const taken = input.issue ? issueRefusal(flight, input.issue) : null;
+        if (taken) return refused(typed, taken);
+        if (s.hasDraft(flight.id)) return refused(typed, TYPING);
         if (full) {
           // As the user: any running flight, also one that waits on them, and any text.
           if (!s.typeAnyway(flight.id, input.text)) return refused(typed, 'that flight has ended');
+          moved(flight.id, input.issue);
           await s.log({ tool, text: `Typed to ${label(flight)}, in Full: ${input.text}` });
           return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
         }
@@ -875,8 +997,54 @@ export async function callAssistantAct(
         const { sent, status } = s.prompt(flight.id, input.text);
         // Its status changed between the look and the typing: the registry's own rule held.
         if (!sent) return refused(typed, `that flight is ${status ?? 'gone'} now`);
+        moved(flight.id, input.issue);
         await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text}` });
         return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
+      }
+      case 'prompt_flights': {
+        // The Limited checks, in Full too: a batch never types into a flight that needs the user.
+        const input = checked.data as z.infer<typeof ACT_INPUTS.prompt_flights>;
+        const sent: { id: string; name: string }[] = [];
+        const skipped: { id: string; name?: string; why: string }[] = [];
+        for (const id of new Set(input.flights)) {
+          const flight = target(id);
+          if (!flight) {
+            skipped.push({ id, why: 'no flight has this id' });
+            continue;
+          }
+          const no =
+            (input.issue ? issueRefusal(flight, input.issue) : null) ??
+            (s.hasDraft(flight.id) ? TYPING : null) ??
+            promptRefusal(input.text, flight.status, flight.exit !== null);
+          if (no) {
+            skipped.push({ id, name: label(flight), why: no });
+            continue;
+          }
+          const { sent: ok1, status } = s.prompt(flight.id, input.text);
+          if (!ok1) {
+            skipped.push({
+              id,
+              name: label(flight),
+              why: `that flight is ${status ?? 'gone'} now`,
+            });
+            continue;
+          }
+          moved(flight.id, input.issue);
+          sent.push({ id, name: label(flight) });
+          await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text} (${input.why})` });
+        }
+        const out = { sent, skipped };
+        return sent.length > 0 ? ok(out) : error(JSON.stringify(out));
+      }
+      case 'set_followup': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.set_followup>;
+        const known = [...new Set(input.flights)].filter((id) => target(id));
+        const recorded = known.length ? s.followUp(known, input.decision, input.minutes) : [];
+        await s.log({
+          tool,
+          text: `${input.decision === 'leave' ? 'Leave' : `Ask again in ${input.minutes ?? 60} minutes about`} ${recorded.length} flight${recorded.length === 1 ? '' : 's'}: ${recorded.join(', ')}`,
+        });
+        return ok({ recorded, decision: input.decision });
       }
       case 'stop_flight': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.stop_flight>;

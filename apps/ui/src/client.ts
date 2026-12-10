@@ -10,6 +10,7 @@ import {
   type MissionLogEntry,
   type PermissionCard,
   parseMessage,
+  type RepeatState,
   ServerMessage,
   type Settings,
   type SignInState,
@@ -46,6 +47,8 @@ export interface ClientEvents {
   onAssistantAsks?: (asks: AssistantAsk[]) => void;
   /** The Assistant's level as the daemon holds it, whenever it changes. */
   onAssistantLevel?: (state: AssistantLevelState) => void;
+  /** The repeating quick action as the daemon holds it. */
+  onAssistantRepeat?: (state: RepeatState) => void;
   /**
    * An `error` message: the answer to a bad request from this window, or the daemon saying it hit
    * an unexpected error and carried on. Always written to the console as well.
@@ -145,6 +148,7 @@ export class DaemonClient {
       else if (msg.type === 'sign-in') events.onSignIn?.(msg.state);
       else if (msg.type === 'assistant-asks') events.onAssistantAsks?.(msg.asks);
       else if (msg.type === 'assistant-level') events.onAssistantLevel?.(msg.state);
+      else if (msg.type === 'assistant-repeat') events.onAssistantRepeat?.(msg.state);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
         events.onError?.(msg.message, msg.stray === true);

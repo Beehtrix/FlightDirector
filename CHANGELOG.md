@@ -2,7 +2,15 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
-## Unreleased
+## 1.14.0 (2026-12-10)
+
+### Added
+
+- **The Assistant can run your board on its own, at any scale.** A new quick action, **What's next?**, reads what changed since its last check (not every flight again), asks you about every flight that finished, failed, or sits idle, grouping flights that call for the same next step into one question with its recommendation first, and carries out your answers. Idle flights keep coming back until you decide, with **Leave it** and **Ask me later** among the choices.
+- **Repeat a quick action.** **Repeat...** in the Assistant's quick actions runs one every 10 minutes to a day, for a repo you pick when it needs one. It only wakes the Assistant when something changed, never while the Assistant is busy, asking you, or being typed to, and its turns always act at Limited, even when Full is on. A usage limit pauses it; Stop and Resume are on the Assistant's panel, its tile, the list view, and your phone. After a restart it asks once before it starts again.
+- **Quick actions in groups**, with new ones: Unstick flights, Wrap up finished work, Triage issues, Work the next issue, Work several issues at once, File issues for loose ends, Close fixed issues, Mission from open issues, Mission report, and Health check. Your own can go in any group.
+- **Six more mission templates:** Triage issues, Fix open bugs, Security review, Performance pass, Dependency upgrades, and Refactor a module.
+- The Assistant reads one issue in full, filters issues by label, pages through many flights, and sends one prompt to up to 50 flights at once (only those idle or done, even in Full). The Assistant never puts two flights on the same GitHub issue: a flight remembers its issue, also after a restart. It also never types into a flight while you are typing in it.
 
 ### Fixed
 

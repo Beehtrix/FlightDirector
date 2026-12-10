@@ -460,6 +460,11 @@ export class PermissionDesk {
     return this.#cards(null).slice(0, MAX_FLIGHT_CARDS);
   }
 
+  /** Every waiting card's id, in a mission or not. */
+  waitingIds(): string[] {
+    return [...this.#pending.values()].map((p) => p.card.id);
+  }
+
   #cards(missionId: string | null): PermissionCard[] {
     return [...this.#pending.values()]
       .filter((p) => p.missionId === missionId)

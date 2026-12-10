@@ -10,6 +10,7 @@ import type {
   MissionLogEntry,
   PermissionCard,
   QuickAction,
+  RepeatState,
   Settings,
   SignInState,
   ToolName,
@@ -17,6 +18,7 @@ import type {
 } from '@fd/shared';
 import { SIGN_IN_UNKNOWN } from '@fd/shared';
 import { create } from 'zustand';
+import type { RepeatApi } from './daemon';
 import type { DaemonError } from './daemonError';
 import type { CloseState } from './pendingClose';
 import type { FlightActionId } from './rowActions';
@@ -82,6 +84,10 @@ interface BoardState extends CloseState {
   assistantLevel: AssistantLevelState;
   /** The Assistant is using this window with the mouse and keyboard (window control). */
   assistantDriving: boolean;
+  /** The repeating quick action as the daemon holds it (docs/SPEC.md, Assistant, Autopilot). */
+  assistantRepeat: RepeatState;
+  /** Sets and stops the repeat; set once the app has connected. */
+  repeatApi: RepeatApi | null;
   /** On a phone: which of its three screens shows (docs/SPEC.md, Phone access). */
   phoneView: PhoneView;
   /** Types one of the Assistant's quick actions to it; set by the board. */
@@ -125,6 +131,8 @@ export const useBoard = create<BoardState>()(() => ({
   assistantLevel: { level: 'limited', pending: false },
   assistantDriving: false,
   phoneView: 'list',
+  assistantRepeat: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },
+  repeatApi: null,
   runQuickAction: () => {},
   openSignIn: () => {},
 }));

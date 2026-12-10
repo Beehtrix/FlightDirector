@@ -6,16 +6,15 @@ import {
   type PermissionAnswer,
   type PermissionCard,
   type QuickAction,
-  quickActions,
 } from '@fd/shared';
 import { useState } from 'react';
 import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
+import { QuickActionStrip, RepeatLine } from './QuickActionStrip';
 import { SectionResize, useSectionSize } from './SectionResize';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
-import { useBoard } from './store';
 import { relativeTime, useNow } from './time';
 
 /** What the list view needs of the Assistant; the board gives it. */
@@ -55,7 +54,6 @@ const ASSISTANT_LIST_MIN = 190;
 export function AssistantListPanel({ assistant }: { assistant: AssistantInList }) {
   const { state, flight, asks, cards } = assistant;
   const now = useNow(30_000);
-  const settings = useBoard((s) => s.settings);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -224,25 +222,10 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
                 Ask
               </button>
             </form>
-            <div
-              className="quick-actions"
-              role="toolbar"
-              aria-label="Quick actions for the Assistant"
-            >
-              {quickActions(settings).map((action) => (
-                <button
-                  key={action.id ?? `own:${action.name}`}
-                  type="button"
-                  title={action.prompt}
-                  disabled={busy}
-                  onClick={() => quick(action)}
-                >
-                  {action.name}
-                </button>
-              ))}
-            </div>
+            <QuickActionStrip onRun={quick} disabled={busy} />
           </>
         )}
+        <RepeatLine />
         {error && <p className="error">{error}</p>}
         <AssistantAsks asks={asks} onAnswer={assistant.onAnswerAsk} />
         <PermissionCards

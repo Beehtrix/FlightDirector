@@ -4,13 +4,16 @@ import type { GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { AssistantService } from '../assistant.js';
 import type { AssistantAsks } from '../assistant-asks.js';
 import type { AssistantLog } from '../assistant-log.js';
+import type { ChangeJournal } from '../changes.js';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource } from '../diagnostics.js';
 import type { FileService } from '../files.js';
 import type { GitService } from '../git.js';
+import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
 import type { PhoneService } from '../phone.js';
+import type { RepeatService } from '../repeat.js';
 import type { SignInWatch } from '../sign-in.js';
 import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
@@ -33,7 +36,9 @@ export interface DaemonServices extends MissionBase {
   /** The user's GitHub repositories for Clone; gh when omitted. */
   githubRepos?: () => Promise<GitHubRepoList>;
   /** A repo root's open GitHub issues for Launch's Issue picker (#332); gh when omitted. */
-  issues?: (root: string) => Promise<IssueList['issues']>;
+  issues?: (root: string, query?: IssueQuery) => Promise<IssueList['issues']>;
+  /** One issue of a repo for the Assistant's issue_detail; gh when omitted. */
+  issueDetail?: (root: string, issue: number) => Promise<IssueDetail | null>;
   /** What the diagnostics report needs from main.ts; no version, errors, or queries when omitted. */
   diagnostics?: DiagnosticsSource;
   /** Claude Code's sign-in (docs/SPEC.md, Signing in); one that never knows when omitted. */
@@ -59,7 +64,8 @@ export type Services = DaemonServices &
   Omit<MissionServices, 'dispose'> & {
     clones: CloneService;
     githubRepos: () => Promise<GitHubRepoList>;
-    issues: (root: string) => Promise<IssueList['issues']>;
+    issues: (root: string, query?: IssueQuery) => Promise<IssueList['issues']>;
+    issueDetail: (root: string, issue: number) => Promise<IssueDetail | null>;
     signIn: SignInWatch;
     signInFolder: string;
     assistant: AssistantService;
@@ -67,6 +73,10 @@ export type Services = DaemonServices &
     assistantLog: AssistantLog;
     window: WindowBridge;
     phone: PhoneService;
+    /** What changed on the board, for the Assistant's checks. */
+    changes: ChangeJournal;
+    /** The repeating quick action (repeat.ts). */
+    repeat: RepeatService;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };

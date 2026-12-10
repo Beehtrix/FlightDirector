@@ -4,12 +4,14 @@ import {
   MAX_QUICK_ACTION_NAME,
   MAX_QUICK_ACTION_PROMPT,
   MAX_QUICK_ACTIONS,
+  QUICK_ACTION_GROUPS,
   type QuickAction,
+  type QuickActionGroup,
   type Settings,
 } from '@fd/shared';
 import { useState } from 'react';
 
-type Own = { name: string; prompt: string };
+type Own = { name: string; prompt: string; group?: QuickActionGroup | undefined };
 
 /**
  * The user's quick actions with one added or changed (`index` null adds), or why not: a name and
@@ -27,7 +29,11 @@ export function withQuickAction(
     (a) => a.name.toLowerCase() === name.toLowerCase(),
   );
   if (taken) return `There is already a quick action named ${name}.`;
-  const made = { name, prompt };
+  const made = {
+    name,
+    prompt,
+    ...(next.group && next.group !== 'Yours' ? { group: next.group } : {}),
+  };
   return index === null ? [...own, made] : own.map((a, i) => (i === index ? made : a));
 }
 
@@ -48,6 +54,7 @@ export function QuickActionsSettings({
     index: number | null;
     name: string;
     prompt: string;
+    group?: QuickActionGroup | undefined;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,9 +91,10 @@ export function QuickActionsSettings({
     <div className="mission-templates-settings">
       <h4>Quick actions</h4>
       <p className="muted">
-        One click in the Assistant's tile types the prompt to it. End a prompt with ... to finish it
-        yourself before it is sent. {'{flight}'} is the flight you were last in and {'{repo}'} its
-        folder.
+        A pick from its group in the Assistant's tile types the prompt to it, and Repeat... runs one
+        every few minutes. End a prompt with ... to finish it yourself before it is sent.{' '}
+        {'{flight}'} is the flight you were last in and {'{repo}'} its folder (a repeat asks for the
+        repo).
       </p>
       <ul className="template-list">
         {own.map((a, index) => (
@@ -100,7 +108,7 @@ export function QuickActionsSettings({
               title={`Change ${a.name}`}
               onClick={() => {
                 setError(null);
-                setEditing({ index, name: a.name, prompt: a.prompt });
+                setEditing({ index, name: a.name, prompt: a.prompt, group: a.group });
               }}
             >
               Edit
@@ -124,6 +132,7 @@ export function QuickActionsSettings({
               />
               <span className="template-name">{a.name}</span>
             </label>
+            <span className="muted">{a.group}</span>
             <span className="template-goal" title={a.prompt}>
               {a.prompt}
             </span>
@@ -150,6 +159,22 @@ export function QuickActionsSettings({
             placeholder="What is typed to the Assistant"
             onChange={(e) => setEditing({ ...editing, prompt: e.target.value })}
           />
+          <label className="row">
+            <span>Group</span>
+            <select
+              aria-label="Quick action group"
+              value={editing.group ?? 'Yours'}
+              onChange={(e) =>
+                setEditing({ ...editing, group: e.target.value as QuickActionGroup })
+              }
+            >
+              {QUICK_ACTION_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="row">
             <button type="button" className="primary" onClick={saveEditing}>
               Save quick action

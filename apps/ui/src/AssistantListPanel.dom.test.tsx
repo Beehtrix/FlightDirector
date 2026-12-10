@@ -105,13 +105,19 @@ describe('the Assistant in the list view', () => {
 
   it('sends a quick action at once, and puts one that ends with ... in the box to finish', async () => {
     const { assistant, button, input } = show();
+    const item = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (b) => b.textContent?.trim() === text,
+      );
+    click(button('Board') as HTMLElement);
     await act(async () => {
-      (button('What needs me?') as HTMLElement).click();
+      (item('What needs me?') as HTMLElement).click();
     });
     expect(assistant.onAsk).toHaveBeenCalledTimes(1);
     expect(vi.mocked(assistant.onAsk).mock.calls[0]?.[0]).toMatch(/^What needs me right now\?/);
+    click(button('Missions') as HTMLElement);
     await act(async () => {
-      (button('Plan a mission for...') as HTMLElement).click();
+      (item('Plan a mission for...') as HTMLElement).click();
     });
     expect(assistant.onAsk).toHaveBeenCalledTimes(1);
     expect(input().value).toMatch(/^Start a mission in /);
@@ -119,8 +125,13 @@ describe('the Assistant in the list view', () => {
 
   it('says when a quick action needs a flight to work from', async () => {
     const { host, assistant, button } = show({ fill: vi.fn(() => null) });
+    click(button('Missions') as HTMLElement);
     await act(async () => {
-      (button('Plan a mission for...') as HTMLElement).click();
+      (
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+          (b) => b.textContent?.trim() === 'Plan a mission for...',
+        ) as HTMLElement
+      ).click();
     });
     expect(assistant.onAsk).not.toHaveBeenCalled();
     expect(host.querySelector('.error')?.textContent).toMatch(/works from a flight/);

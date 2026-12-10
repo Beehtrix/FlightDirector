@@ -65,6 +65,8 @@ function setup(
     missions?: MissionInfo[];
     cards?: PermissionCard[];
     windowRefuses?: boolean;
+    /** Flights the user is typing in. */
+    drafting?: string[];
   } = {},
 ) {
   const done = {
@@ -88,6 +90,9 @@ function setup(
     renamed: [] as [string, string][],
     muted: [] as [string, boolean][],
     changes: [] as [string, string][],
+    issues: [] as [string, number | null][],
+    followUps: [] as [string[], string, number | undefined][],
+    cleared: [] as string[],
   };
   const world = { level: at.level ?? ('limited' as AssistantLevel), plan: 'Two members.' };
   const flights = at.flights ?? [ME, flight('api')];
@@ -210,6 +215,18 @@ function setup(
       done.removed.push(target.path);
       return null;
     },
+    setIssue: (id, issue) => void done.issues.push([id, issue]),
+    issueHolder: (repo, issue, except) =>
+      flights.find(
+        (f) =>
+          f.issue === issue && !f.exit && f.id !== except && (f.worktree?.repo ?? f.cwd) === repo,
+      ) ?? null,
+    followUp: (ids, decision, minutes) => {
+      done.followUps.push([[...ids], decision, minutes]);
+      return [...ids];
+    },
+    clearFollowUp: (id) => void done.cleared.push(id),
+    hasDraft: (id) => at.drafting?.includes(id) ?? false,
   };
   const run = (tool: string, args: Record<string, unknown>) =>
     callAssistantAct(services, ME, tool, args);
@@ -1028,5 +1045,139 @@ describe('the rest of what the app can do', () => {
     expect(bad.done.asked).toEqual([]);
     const taken = await setup().run('clone_repo', { ...args, folder: 'taken' });
     expect(taken.text).toMatch(/did not start: .*already exists/);
+  });
+});
+
+describe('acting on many flights, and on issues', () => {
+  const idle = (id: string, more: Partial<FlightInfo> = {}) =>
+    flight(id, { status: 'idle', ...more });
+
+  it('prompt_flights types one prompt into each idle or done flight, and says why it skipped the rest', async () => {
+    const { run, done } = setup({
+      flights: [
+        ME,
+        idle('a'),
+        idle('b', { status: 'done' }),
+        idle('c', { status: 'needs-you' }),
+        idle('d', { status: 'working' }),
+        idle('e', EXITED),
+      ],
+    });
+    const out = await run('prompt_flights', {
+      flights: ['a', 'b', 'c', 'd', 'e', 'nope'],
+      text: 'Run the tests.',
+      why: 'The user asked.',
+    });
+    expect(out.isError).toBeFalsy();
+    const json = JSON.parse(out.text);
+    expect(json.sent.map((f: { id: string }) => f.id)).toEqual(['a', 'b']);
+    expect(json.skipped.map((f: { id: string }) => f.id)).toEqual(['c', 'd', 'e', 'nope']);
+    expect(done.typed).toEqual([
+      ['a', 'Run the tests.'],
+      ['b', 'Run the tests.'],
+    ]);
+    expect(done.cleared).toEqual(['a', 'b']);
+    expect(done.log.filter((l) => l.tool === 'prompt_flights' && !l.outcome)).toHaveLength(2);
+  });
+
+  it('prompt_flights keeps the Limited checks in Full: never a flight that needs the user', async () => {
+    const { run, done } = setup({
+      level: 'full',
+      flights: [ME, idle('a'), idle('c', { status: 'needs-you' })],
+    });
+    const json = JSON.parse(
+      (await run('prompt_flights', { flights: ['a', 'c'], text: 'Yes', why: 'Go on.' })).text,
+    );
+    expect(json.sent.map((f: { id: string }) => f.id)).toEqual(['a']);
+    expect(done.typed).toEqual([['a', 'Yes']]);
+  });
+
+  it('prompt_flights takes 1 to 50 flights, and never a command', async () => {
+    const { run } = setup({ flights: [ME, idle('a')] });
+    const many = Array.from({ length: 51 }, (_, i) => `f${i}`);
+    expect((await run('prompt_flights', { flights: many, text: 'x', why: 'y' })).isError).toBe(
+      true,
+    );
+    expect((await run('prompt_flights', { flights: [], text: 'x', why: 'y' })).isError).toBe(true);
+    const json = JSON.parse(
+      (await run('prompt_flights', { flights: ['a'], text: '/permissions', why: 'y' })).text,
+    );
+    expect(json.sent).toEqual([]);
+  });
+
+  it('moves a flight to an issue when it is prompted with one, unless another flight has it', async () => {
+    const { run, done } = setup({
+      flights: [ME, idle('a', { cwd: REPO }), idle('b', { cwd: REPO, issue: 7 })],
+    });
+    await run('prompt_flight', { flight: 'a', text: 'Work on #8.', issue: 8 });
+    expect(done.issues).toEqual([['a', 8]]);
+    const taken = await run('prompt_flight', { flight: 'a', text: 'Work on #7.', issue: 7 });
+    expect(taken.isError).toBe(true);
+    expect(taken.text).toMatch(/b already works on issue #7/);
+    const batch = JSON.parse(
+      (await run('prompt_flights', { flights: ['a'], text: 'Work on #7.', why: 'y', issue: 7 }))
+        .text,
+    );
+    expect(batch.skipped[0].why).toMatch(/already works on issue #7/);
+  });
+
+  it('starts a flight on an issue, never one another flight has or two in one launch', async () => {
+    const { run, done } = setup({ flights: [ME, idle('b', { cwd: REPO, issue: 7 })] });
+    await run('start_launch', launch(row({ issue: 9, worktree: { branch: 'issue-9' } })));
+    expect(done.started.at(-1)).toMatchObject({ issue: 9 });
+    const taken = await run('start_launch', launch(row({ issue: 7 })));
+    expect(taken.isError).toBe(true);
+    expect(taken.text).toMatch(/already works on issue #7/);
+    const twice = await run('start_launch', launch(row({ issue: 3 }), row({ issue: 3 })));
+    expect(twice.isError).toBe(true);
+    expect(done.started).toHaveLength(1);
+  });
+
+  it('set_followup records leave it and ask me later for flights it can see', async () => {
+    const { run, done } = setup({ flights: [ME, idle('a'), idle('b')] });
+    const left = JSON.parse(
+      (await run('set_followup', { flights: ['a', 'me', 'nope'], decision: 'leave' })).text,
+    );
+    expect(left.recorded).toEqual(['a']);
+    await run('set_followup', { flights: ['b'], decision: 'later', minutes: 30 });
+    expect(done.followUps).toEqual([
+      [['a'], 'leave', undefined],
+      [['b'], 'later', 30],
+    ]);
+    expect(
+      (await run('set_followup', { flights: ['b'], decision: 'later', minutes: 5 })).isError,
+    ).toBe(true);
+  });
+});
+
+describe("never typing into the user's own words", () => {
+  const idle = (id: string) => flight(id, { status: 'idle' });
+
+  it('prompt_flight and prompt_flights skip a flight the user is typing in, in Full too', async () => {
+    for (const level of ['limited', 'full'] as const) {
+      const { run, done } = setup({ level, flights: [ME, idle('a'), idle('b')], drafting: ['b'] });
+      const one = await run('prompt_flight', { flight: 'b', text: 'Go on.' });
+      expect([level, one.isError]).toEqual([level, true]);
+      expect(one.text).toMatch(/typing/);
+      const many = JSON.parse(
+        (await run('prompt_flights', { flights: ['a', 'b'], text: 'Go on.', why: 'y' })).text,
+      );
+      expect(many.sent.map((f: { id: string }) => f.id)).toEqual(['a']);
+      expect(many.skipped[0].why).toMatch(/typing/);
+      expect(done.typed).toEqual([['a', 'Go on.']]);
+    }
+  });
+});
+
+describe('prompt_flights and an issue', () => {
+  it('takes an issue only for one flight, since an issue goes to one flight', async () => {
+    const { run } = setup({
+      flights: [ME, flight('a', { status: 'idle' }), flight('b', { status: 'idle' })],
+    });
+    const two = await run('prompt_flights', { flights: ['a', 'b'], text: 'x', why: 'y', issue: 4 });
+    expect(two.isError).toBe(true);
+    expect(two.text).toMatch(/wrong arguments/);
+    const one = await run('prompt_flights', { flights: ['a'], text: 'x', why: 'y', issue: 4 });
+    expect(one.isError).toBeFalsy();
   });
 });

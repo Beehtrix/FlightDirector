@@ -66,7 +66,32 @@ function services(over: Partial<AssistantToolServices> = {}): AssistantToolServi
     knownFolders: async () => ['C:\\work\\shop'],
     gitRoot: async (cwd) => (cwd.startsWith('C:\\work') ? 'C:\\work\\shop' : null),
     gitSummary: async () => null,
-    issues: async () => [{ number: 3, title: 'Refunds fail' }],
+    issues: async () => [{ number: 3, title: 'Refunds fail', labels: ['bug'] }],
+    issueDetail: async (_root, n) =>
+      n === 3
+        ? {
+            number: 3,
+            title: 'Refunds fail',
+            state: 'OPEN',
+            labels: ['bug'],
+            assignees: [],
+            body: 'x'.repeat(5000),
+          }
+        : null,
+    changes: (cursor) => ({
+      cursor: 11,
+      truncated: cursor === undefined ? false : cursor < 10,
+      finished: ['a'],
+      needsYou: [],
+      failed: [],
+      exited: ['gone'],
+      started: [],
+      idle: ['a'],
+      missions: [],
+      cardsWaiting: 0,
+      asksWaiting: 0,
+      more: {},
+    }),
     signIn: () => ({ ...SIGN_IN_UNKNOWN, known: true, loggedIn: true }),
     update: async () => ({ state: 'idle' }),
     ...over,
@@ -163,7 +188,7 @@ describe('the Assistant tools', () => {
     const { json } = await run('list_issues', { repo: 'C:\\work\\shop\\src' });
     expect(json).toEqual({
       repo: 'C:\\work\\shop',
-      issues: [{ number: 3, title: 'Refunds fail' }],
+      issues: [{ number: 3, title: 'Refunds fail', labels: ['bug'] }],
     });
     const s = services({ knownFolders: async () => ['C:\\work\\shop', 'D:\\plain'] });
     const out = await run('list_issues', { repo: 'D:\\plain' }, s);
@@ -191,5 +216,75 @@ describe('the Assistant tools', () => {
     expect(ran).toEqual([]);
     // A folder inside a known one is that repo's.
     expect((await run('list_issues', { repo: 'c:\\WORK\\shop\\src' }, s)).isError).toBeUndefined();
+  });
+});
+
+const API_DIR = String.raw`D:\api`;
+const SHOP_DIR = String.raw`C:\work\shop`;
+const OTHER_DIR = String.raw`E:\other`;
+
+describe('reading the board at scale', () => {
+  const many = Array.from({ length: 250 }, (_, i) =>
+    flight(`f${i}`, { status: i % 2 ? 'done' : 'working', cwd: i < 10 ? API_DIR : SHOP_DIR }),
+  );
+  const big = services({ flights: () => [ME, ...many] });
+
+  it('app_status pages the flights and says how many there are', async () => {
+    const first = await run('app_status', {}, big);
+    expect(first.json.total).toBe(250);
+    expect(first.json.flights).toHaveLength(100);
+    const page = await run('app_status', { offset: 200, limit: 200 }, big);
+    expect(page.json.flights).toHaveLength(50);
+    expect(page.json.flights[0].id).toBe('f200');
+  });
+
+  it('app_status filters by status and by repo', async () => {
+    const done = await run('app_status', { status: ['done'], limit: 200 }, big);
+    expect(done.json.total).toBe(125);
+    expect(done.json.flights.every((f: { status: string }) => f.status === 'done')).toBe(true);
+    const api = await run('app_status', { repo: API_DIR }, big);
+    expect(api.json.total).toBe(10);
+    expect((await run('app_status', { limit: 201 }, big)).isError).toBe(true);
+  });
+
+  it("app_status gives each flight's issue", async () => {
+    const s = services({ flights: () => [ME, flight('a', { issue: 7 })] });
+    expect((await run('app_status', {}, s)).json.flights[0].issue).toBe(7);
+  });
+
+  it('changes_since gives what changed as flights, and the cursor to read from next', async () => {
+    const out = await run('changes_since', { cursor: 10 });
+    expect(out.json.cursor).toBe(11);
+    expect(out.json.truncated).toBe(false);
+    expect(out.json.finished[0]).toMatchObject({ id: 'a', status: 'working' });
+    expect(out.json.idle[0]).toMatchObject({ id: 'a' });
+    // A flight closed since is named by its id alone.
+    expect(out.json.exited).toEqual([{ id: 'gone' }]);
+    expect((await run('changes_since', { cursor: 5 })).json.truncated).toBe(true);
+    expect((await run('changes_since', {})).json.cursor).toBe(11);
+  });
+
+  it('issue_detail reads one issue, its body cut to 4000 characters', async () => {
+    const out = await run('issue_detail', { repo: SHOP_DIR, issue: 3 });
+    expect(out.json).toMatchObject({ number: 3, labels: ['bug'], state: 'OPEN' });
+    expect(out.json.body).toHaveLength(4000);
+    expect((await run('issue_detail', { repo: SHOP_DIR, issue: 4 })).isError).toBe(true);
+    // Never in a folder the app does not work in.
+    expect((await run('issue_detail', { repo: OTHER_DIR, issue: 3 })).isError).toBe(true);
+  });
+
+  it('list_issues passes on a label and a limit, and gives each issue its labels', async () => {
+    const asked: unknown[] = [];
+    const s = services({
+      issues: async (_root, opts) => {
+        asked.push(opts);
+        return [{ number: 3, title: 'Refunds fail', labels: ['bug'] }];
+      },
+    });
+    const out = await run('list_issues', { repo: SHOP_DIR, label: 'bug', limit: 100 }, s);
+    expect(out.json.issues[0].labels).toEqual(['bug']);
+    expect(asked).toEqual([{ label: 'bug', limit: 100 }]);
+    expect((await run('list_issues', { repo: SHOP_DIR, label: '-x' }, s)).isError).toBe(true);
+    expect((await run('list_issues', { repo: SHOP_DIR, limit: 101 }, s)).isError).toBe(true);
   });
 });

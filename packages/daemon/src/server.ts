@@ -8,16 +8,18 @@ import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { requestToken, tokensMatch } from './auth.js';
+import { ChangeJournal } from './changes.js';
 import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import { RequestError } from './errors.js';
 import { CORS, sendJson } from './http-body.js';
-import { readIssues } from './issues.js';
+import { readIssueDetail, readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
 import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
+import { RepeatService } from './repeat.js';
 import { APP_PATHS, APP_ROUTES } from './routes/app.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
 import { GIT_PATHS, GIT_ROUTES } from './routes/git.js';
@@ -32,12 +34,13 @@ import { attachWebSocket } from './ws-server.js';
 export function createDaemonServer(token: string, given: DaemonServices): http.Server {
   const mission = given.mission ?? createMissionServices(given);
   const signIn = given.signIn ?? new SignInWatch(async () => SIGN_IN_UNKNOWN);
-  const services = {
+  const base = {
     ...given,
     ...mission,
     clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
     githubRepos: given.githubRepos ?? readGitHubRepos,
     issues: given.issues ?? readIssues,
+    issueDetail: given.issueDetail ?? readIssueDetail,
     signIn,
     signInFolder: given.signInFolder ?? os.tmpdir(),
     assistant:
@@ -55,8 +58,16 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     window: given.window ?? new WindowBridge(() => {}, 0),
     // Off, with nothing on disk: no phone listener ever starts.
     phone: given.phone ?? new PhoneService({ file: null }),
+    // What changed on the board, for the Assistant's checks (changes.ts).
+    changes: new ChangeJournal(),
   };
+  const services = { ...base, repeat: repeatFor(base) };
   wireSignIn(services.registry, services.signIn);
+  void services.repeat
+    .load()
+    .catch((err: unknown) => console.error('daemon: could not read the repeat:', err));
+  services.repeat.start();
+  wireChanges(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
     appVersion: null,
     errors: new ErrorLog(),
@@ -87,8 +98,46 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   // The phone listener is a server of its own, up only while phone access is on; it goes when
   // this one closes.
   const phoneListener = servePhone(full.phone, full, given.phoneUiDir ?? null);
-  server.on('close', () => void phoneListener.dispose());
+  server.on('close', () => {
+    void phoneListener.dispose();
+    services.repeat.dispose();
+  });
   return server;
+}
+
+/** The repeating quick action, typed through the app's own prompt path (repeat.ts). */
+function repeatFor(services: Omit<Services, 'report' | 'repeat'>): RepeatService {
+  return new RepeatService({
+    flights: () => services.registry.list(),
+    missions: () => missionList(services),
+    hasDraft: (flightId) => services.registry.hasDraft(flightId),
+    type: (flightId, text) => services.registry.promptFlights([flightId], text).sent.length > 0,
+    asksWaiting: () => services.asks.cards().length,
+    settings: services.settings,
+    journal: services.changes,
+    log: (entry) => services.assistantLog.add(entry),
+  });
+}
+
+/** The change journal looks at the board whenever flights, missions, cards, or asks change. */
+function wireChanges(services: Omit<Services, 'report'>): void {
+  const look = () =>
+    services.changes.observe({
+      flights: services.registry.list(),
+      missions: missionList(services),
+      cards: services.permissions.waitingIds(),
+      asks: services.asks.cards().map((a) => a.id),
+    });
+  services.registry.onChange(() => {
+    look();
+    services.repeat.flightsChanged();
+  });
+  // The Assistant's own hooks start and end the repeat's turn (its Limited window).
+  services.registry.onHook((flightId, payload) => services.repeat.hook(flightId, payload));
+  services.missions.onChange(look);
+  services.permissions.onChange(look);
+  services.asks.onChange(look);
+  look();
 }
 
 /** What every window hears of without asking: missions, cards, notes, and resume saving. */
@@ -139,6 +188,9 @@ function wirePushes(services: Services): void {
     lastAsks = json;
     registry.announce({ type: 'assistant-asks', asks });
   });
+  services.repeat.onChange(() =>
+    registry.announce({ type: 'assistant-repeat', state: services.repeat.state() }),
+  );
   services.assistant.onLevel(() =>
     registry.announce({ type: 'assistant-level', state: services.assistant.state() }),
   );

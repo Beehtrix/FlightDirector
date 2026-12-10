@@ -197,6 +197,7 @@ interface StartAgainSource {
   startedBy?: 'assistant' | undefined;
   touched?: string[];
   task?: string;
+  issue?: number | undefined;
   signIn?: boolean;
 }
 
@@ -216,6 +217,7 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     ...(src.startedBy ? { startedBy: src.startedBy } : {}),
     ...(src.touched?.length ? { touched: src.touched } : {}),
     ...(src.task ? { task: src.task } : {}),
+    ...(src.issue ? { issue: src.issue } : {}),
     // Started again, the sign-in flight signs in again.
     ...(src.signIn ? { signIn: true } : {}),
   };
@@ -258,6 +260,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.startedBy ? { startedBy: f.startedBy } : {}),
       ...(f.touched?.length ? { touched: f.touched } : {}),
       ...(f.task ? { task: f.task } : {}),
+      ...(f.issue ? { issue: f.issue } : {}),
       savedAt: now,
     }));
 }

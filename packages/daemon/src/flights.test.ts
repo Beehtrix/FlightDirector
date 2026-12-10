@@ -1172,3 +1172,44 @@ describe('launch options', () => {
     expect(promptPaste('a\tb\u0007c\u0003')).toBe('\u001b[200~a\tbc\u001b[201~');
   });
 });
+
+describe("a flight's issue", () => {
+  const worktree = (branch: string) => ({
+    repo: path.join(os.tmpdir(), 'Jane Doe', 'api'),
+    path: path.join(os.tmpdir(), 'Jane Doe', 'api-wt', branch),
+    branch,
+  });
+
+  it('is the one it was started on, or its issue branch', () => {
+    const { registry } = setup();
+    expect(registry.create(CWD, { issue: 5 }).issue).toBe(5);
+    const wt = worktree('issue-7');
+    expect(registry.create(wt.path, { worktree: wt }).issue).toBe(7);
+    expect(registry.create(CWD).issue).toBeUndefined();
+  });
+
+  it('is replaced when the flight moves to another, and the list is pushed', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD, { issue: 5 });
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.setIssue(id, 9);
+    expect(registry.info(id).issue).toBe(9);
+    expect(sub.msgs.at(-1)).toMatchObject({ type: 'flights' });
+    registry.setIssue(id, null);
+    expect(registry.info(id).issue).toBeUndefined();
+  });
+
+  it('is held by one running flight per repo, across its worktrees', async () => {
+    const { registry, ptys } = setup();
+    const a = worktree('issue-3');
+    const first = registry.create(a.path, { worktree: a });
+    const repo = a.repo;
+    expect(registry.issueHolder(repo, 3)?.id).toBe(first.id);
+    expect(registry.issueHolder(repo, 3, first.id)).toBeNull();
+    expect(registry.issueHolder(repo, 4)).toBeNull();
+    expect(registry.issueHolder(CWD, 3)).toBeNull();
+    ptys[0]?.emitExit(0);
+    await vi.waitFor(() => expect(registry.issueHolder(repo, 3)).toBeNull());
+  });
+});

@@ -57,7 +57,13 @@ export function Menu<Id extends string>({
   groups,
   onPick,
   onClose,
+  protect = false,
 }: {
+  /**
+   * Its items are the user's alone (window control refuses them): drawn at the page's root, it is
+   * not inside the protected area that opened it, so it says so itself.
+   */
+  protect?: boolean;
   anchor: MenuAnchor;
   label: string;
   groups: readonly MenuItem<Id>[][];
@@ -121,6 +127,7 @@ export function Menu<Id extends string>({
       className="menu"
       role="menu"
       aria-label={label}
+      {...(protect ? { 'data-assistant-protected': '' } : {})}
       style={pos ?? { left: 0, top: 0, visibility: 'hidden' }}
       // A portal's events still reach the row that opened it in React; they stop here.
       onClick={(e) => e.stopPropagation()}

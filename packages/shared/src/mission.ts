@@ -263,6 +263,36 @@ export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
     name: 'Docs',
     goal: 'Bring the docs in line with the code: the README, the docs folder, and comments on public APIs. Fix instructions that no longer work, document what is missing, and remove what describes things that are gone.',
   },
+  {
+    id: 'triage',
+    name: 'Triage issues',
+    goal: "Triage this repo's open GitHub issues (read them with gh issue list and gh issue view <number> --json title,body,comments,labels). For each: whether it is a bug, a feature, a question, a duplicate, or already fixed; what labels it should carry; and roughly how big it is. Do not change any issue. Write a report as a markdown file in the repo with the proposed labels, the duplicates and already-fixed ones with the evidence, the ones that need more information and what to ask, and an order to work the rest in. After landing, ask me which of the changes to apply before touching any issue.",
+  },
+  {
+    id: 'bugs',
+    name: 'Fix open bugs',
+    goal: "Fix this repo's open bug reports (gh issue list --label bug, and any open issue that describes something broken). For each one you can reproduce, write a failing test first, fix it, and commit with the issue number in the message. List the ones you could not reproduce, with what you tried. After landing, tell me which are fixed and ask before closing them.",
+  },
+  {
+    id: 'security',
+    name: 'Security review',
+    goal: 'Review this repo for security problems: injection (shell, SQL, paths), unsafe input handling, secrets in code or config, missing authorization checks, unsafe deserialization, and dependencies with known vulnerabilities. Prove each finding with a test or a short reproduction before fixing it. Fix what is safe to fix, with a test for each, and list what needs a decision from the owner, ranked by how bad it is.',
+  },
+  {
+    id: 'performance',
+    name: 'Performance pass',
+    goal: 'Find the slowest paths in this repo that users actually hit, and make them faster. Measure first: add a benchmark or a timing for each path, change one thing at a time, measure again, and keep a change only when it is clearly faster and behaves the same. Commit each kept change with its before and after numbers.',
+  },
+  {
+    id: 'dependencies',
+    name: 'Dependency upgrades',
+    goal: "Bring this repo's dependencies up to date. Patch and minor versions first, then majors one at a time, each with its changelog read for breaking changes. Run the build and the tests after every upgrade, fix what breaks, and commit each upgrade on its own. Leave out any upgrade that needs a larger rewrite, and list it with why.",
+  },
+  {
+    id: 'refactor',
+    name: 'Refactor a module',
+    goal: 'Refactor this part of the code without changing what it does: \n\nAdd tests that pin its current behaviour first, then make it simpler and clearer in small steps, with the tests passing after every step.',
+  },
 ];
 
 /** The templates the Mission form offers: the user's own first, then the built-in ones not hidden. */

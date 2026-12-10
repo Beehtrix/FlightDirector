@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { ABSOLUTE_PATH, ASSISTANT_LEVELS, PERMISSION_MODES, Settings } from './hotkeys.js';
+import {
+  ABSOLUTE_PATH,
+  ASSISTANT_LEVELS,
+  AssistantRepeat,
+  PERMISSION_MODES,
+  Settings,
+} from './hotkeys.js';
 import { SignInState } from './sign-in.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
@@ -339,6 +345,30 @@ export const AssistantLevelState = z.object({
 export type AssistantLevelState = z.infer<typeof AssistantLevelState>;
 export const AssistantLevelRequest = z.object({ level: z.enum(ASSISTANT_LEVELS) });
 
+/**
+ * The repeating quick action as the daemon holds it (docs/SPEC.md, Assistant, Autopilot). `pending`:
+ * one was on when the app last closed, and it waits for the user's Keep or Stop. `paused`: why it
+ * is not firing now, or null.
+ */
+export const RepeatState = z.object({
+  repeat: AssistantRepeat.nullable(),
+  pending: AssistantRepeat.nullable(),
+  paused: z.string().max(300).nullable(),
+  nextAt: z.number().nullable(),
+  lastAt: z.number().nullable(),
+});
+export type RepeatState = z.infer<typeof RepeatState>;
+export const RepeatConfirmRequest = z.object({ keep: z.boolean() });
+
+/** A GitHub issue number. */
+export const IssueNumber = z.number().int().positive();
+
+/** The issue a branch works on, as Launch names its branches (`issue-<n>`, as the last part). */
+export function issueFromBranch(branch: string | undefined): number | null {
+  const m = branch ? /(?:^|\/)issue-([1-9]\d{0,8})$/.exec(branch) : null;
+  return m ? Number(m[1]) : null;
+}
+
 /** How many of its asks wait at once; a further one is refused, not queued. */
 export const MAX_ASSISTANT_ASKS = 20;
 
@@ -525,7 +555,14 @@ export const MAX_ISSUES = 50;
  */
 export const IssueList = z.object({
   issues: z
-    .array(z.object({ number: z.number().int().positive(), title: z.string().max(1000) }))
+    .array(
+      z.object({
+        number: z.number().int().positive(),
+        title: z.string().max(1000),
+        /** Its labels' names, when the reader asked for them (the Assistant's list_issues). */
+        labels: z.array(z.string().max(100)).max(30).optional(),
+      }),
+    )
     .max(MAX_ISSUES),
 });
 export type IssueList = z.infer<typeof IssueList>;
@@ -571,6 +608,8 @@ export const CreateFlightRequest = z.object({
   constellation: ConstellationRef.optional(),
   /** A constellation member's own task (its first prompt is the brief, then this). */
   task: MemberTask.optional(),
+  /** The GitHub issue it works on; from a worktree branch `issue-<n>` when not given. */
+  issue: IssueNumber.optional(),
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
@@ -635,6 +674,8 @@ export const FlightInfo = z.object({
   touched: TouchedFiles.optional(),
   /** A constellation member's task; kept through Resume and Start again. */
   task: MemberTask.optional(),
+  /** The GitHub issue it works on, so no two flights take one; kept through Resume. */
+  issue: IssueNumber.optional(),
   /**
    * For a constellation member: files its committed work would conflict on if merged with
    * another member's branch (`with` is that flight's id) or with the base (`with` is null).
@@ -801,6 +842,7 @@ export const FlightRecord = z.object({
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
   task: MemberTask.optional(),
+  issue: IssueNumber.optional(),
   /** Set by the daemon when it lists resume offers: the folder no longer exists. Never saved. */
   folderGone: z.boolean().optional(),
 });
@@ -1292,6 +1334,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
   // The Assistant's level as the daemon holds it, and whether Full waits on the user after a
   // restart (docs/SPEC.md, Assistant). The board shows this, never the level in the settings.
   z.object({ type: z.literal('assistant-level'), state: AssistantLevelState }),
+  z.object({ type: z.literal('assistant-repeat'), state: RepeatState }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
     type: z.literal('mission-log'),
