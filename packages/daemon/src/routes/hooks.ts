@@ -269,6 +269,14 @@ function assistantTools(services: Services): AssistantToolServices {
     gitRoot: (cwd) => services.git.root(cwd),
     gitSummary: (cwd, base) => services.git.summary(cwd, base),
     issues: services.issues,
+    issueDetail: services.issueDetail,
+    changes: (cursor) => {
+      const { registry } = services;
+      return services.changes.read(cursor, {
+        flights: registry.list(),
+        missions: missionList(services),
+      });
+    },
     signIn: () => services.signIn.state(),
     update: async () => {
       const out = await services.window.request('app_update');
@@ -330,6 +338,10 @@ function assistantActs(services: Services): AssistantActServices {
       return { sent: sent.length > 0, status: skipped[0]?.status ?? null };
     },
     stop: (flightId) => registry.stop(flightId),
+    setIssue: (flightId, issue) => registry.setIssue(flightId, issue),
+    issueHolder: (repo, issue, except) => registry.issueHolder(repo, issue, except),
+    followUp: (ids, decision, minutes) => services.changes.followUp(ids, decision, minutes),
+    clearFollowUp: (flightId) => services.changes.clearFollowUp(flightId),
     close: (flightId) => registry.remove(flightId),
     removeWorktree: (target) => takeWorktreeOut(services, target, false),
     window: (tool, args) => services.window.request(tool, args),

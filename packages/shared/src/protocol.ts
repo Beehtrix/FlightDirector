@@ -555,7 +555,14 @@ export const MAX_ISSUES = 50;
  */
 export const IssueList = z.object({
   issues: z
-    .array(z.object({ number: z.number().int().positive(), title: z.string().max(1000) }))
+    .array(
+      z.object({
+        number: z.number().int().positive(),
+        title: z.string().max(1000),
+        /** Its labels' names, when the reader asked for them (the Assistant's list_issues). */
+        labels: z.array(z.string().max(100)).max(30).optional(),
+      }),
+    )
     .max(MAX_ISSUES),
 });
 export type IssueList = z.infer<typeof IssueList>;
