@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { quickActionByKey, repeatRefusal } from './assistant.js';
-import { AssistantRepeat, Settings } from './hotkeys.js';
+import {
+  ASSISTANT_QUICK_ACTIONS,
+  type QuickAction,
+  quickActionByKey,
+  repeatRefusal,
+} from './assistant.js';
+import {
+  AssistantRepeat,
+  MAX_QUICK_ACTION_PROMPT,
+  QUICK_ACTION_GROUPS,
+  Settings,
+} from './hotkeys.js';
+import { MISSION_TEMPLATES } from './mission.js';
 import {
   CreateFlightRequest,
   FlightRecord,
@@ -90,5 +101,77 @@ describe('a repeating quick action', () => {
     expect(quickActionByKey(settings, 'Standup')?.prompt).toBe('Write it.');
     expect(quickActionByKey(settings, 'tidy')).toBeNull();
     expect(quickActionByKey(settings, 'nothing')).toBeNull();
+  });
+});
+
+describe('the built-in quick actions', () => {
+  it('each has its own id and a group, and the ones from before keep their ids', () => {
+    const ids = ASSISTANT_QUICK_ACTIONS.map((a) => a.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ['needs-me', 'today', 'issue', 'mission', 'tidy', 'tests']) {
+      expect(ids).toContain(id);
+    }
+    for (const a of ASSISTANT_QUICK_ACTIONS) {
+      expect([a.id, QUICK_ACTION_GROUPS.includes(a.group)]).toEqual([a.id, true]);
+      expect([a.id, a.group === 'Yours']).toEqual([a.id, false]);
+      expect([a.id, a.prompt.length <= MAX_QUICK_ACTION_PROMPT]).toEqual([a.id, true]);
+      expect([a.id, /\u2014/.test(a.prompt)]).toEqual([a.id, false]);
+    }
+    for (const group of ['Board', 'Wrap up', 'Issues', 'Missions', 'Upkeep']) {
+      expect(ASSISTANT_QUICK_ACTIONS.some((a) => a.group === group)).toBe(true);
+    }
+  });
+
+  it("What's next? reads what changed, groups its questions, and asks about every idle flight", () => {
+    const next = ASSISTANT_QUICK_ACTIONS.find((a) => a.id === 'whats-next');
+    expect(next?.group).toBe('Board');
+    for (const words of [
+      'changes_since',
+      'set_followup',
+      'Leave it',
+      'Ask me later',
+      'AskUserQuestion',
+      'at most 4',
+      'prompt_flights',
+    ]) {
+      expect([words, next?.prompt.includes(words)]).toEqual([words, true]);
+    }
+    // It can repeat: no flight of the user's, nothing left to finish, no repo to fill.
+    expect(repeatRefusal(next as QuickAction, undefined)).toBeNull();
+  });
+
+  it('works issues in a repo, through flights, never two on one issue', () => {
+    const issues = ASSISTANT_QUICK_ACTIONS.filter((a) => a.group === 'Issues');
+    expect(issues.map((a) => a.id)).toEqual(
+      expect.arrayContaining(['issues-triage', 'issues-next', 'issues-file', 'issues-close']),
+    );
+    for (const id of ['issues-triage', 'issues-next', 'issues-close']) {
+      const a = issues.find((x) => x.id === id) as QuickAction;
+      expect([id, a.prompt.includes('{repo}')]).toEqual([id, true]);
+      expect([id, repeatRefusal(a, String.raw`D:\api`)]).toEqual([id, null]);
+    }
+    const next = issues.find((x) => x.id === 'issues-next');
+    expect(next?.prompt).toMatch(/issue-<n>/);
+  });
+});
+
+describe('the built-in mission templates', () => {
+  it('adds triage, bugs, security, performance, dependencies, and refactoring to the six', () => {
+    const ids = MISSION_TEMPLATES.map((t) => t.id);
+    expect(ids).toEqual([
+      'audit',
+      'issues',
+      'feature',
+      'tests',
+      'public',
+      'docs',
+      'triage',
+      'bugs',
+      'security',
+      'performance',
+      'dependencies',
+      'refactor',
+    ]);
+    for (const t of MISSION_TEMPLATES) expect([t.id, /\u2014/.test(t.goal)]).toEqual([t.id, false]);
   });
 });

@@ -202,6 +202,12 @@ describe('missions', () => {
       tests: 'Raise test coverage where it matters most',
       public: 'Check this repo',
       docs: 'Bring the docs in line with the code',
+      triage: 'Triage this repos open GitHub issues',
+      bugs: 'Fix this repos open bug reports',
+      security: 'Review this repo for security problems',
+      performance: 'Find the slowest paths',
+      dependencies: 'Bring this repos dependencies up to date',
+      refactor: 'Refactor this part',
     });
   });
 
@@ -351,6 +357,12 @@ describe('goal templates and standing instructions', () => {
       'Open issues',
       'New feature',
       'Before going public',
+      'Triage issues',
+      'Fix open bugs',
+      'Security review',
+      'Performance pass',
+      'Dependency upgrades',
+      'Refactor a module',
     ]);
     // The scan before going public covers the history and never repeats a secret.
     const scan = MISSION_TEMPLATES.find((t) => t.id === 'public')?.goal ?? '';

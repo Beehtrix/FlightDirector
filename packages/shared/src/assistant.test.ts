@@ -4,16 +4,26 @@ import { Settings } from './hotkeys.js';
 import { AssistantAnswer, AssistantAsk, ServerMessage } from './protocol.js';
 
 describe('quick actions', () => {
-  it('starts with the six built-in ones, each with its own id', () => {
-    expect(ASSISTANT_QUICK_ACTIONS.map((a) => a.name)).toEqual([
-      'What needs me?',
-      'Summarize today',
-      'Start a flight on an issue...',
-      'Plan a mission for...',
-      'Tidy up finished flights',
-      "Check every flight's tests",
+  it('starts with the built-in ones in their groups, each with its own id', () => {
+    expect(ASSISTANT_QUICK_ACTIONS.map((a) => a.id)).toEqual([
+      'whats-next',
+      'needs-me',
+      'today',
+      'unstick',
+      'tests',
+      'tidy',
+      'wrap-up',
+      'issues-triage',
+      'issues-next',
+      'issues-parallel',
+      'issues-file',
+      'issues-close',
+      'mission',
+      'mission-issues',
+      'mission-report',
+      'issue',
+      'health',
     ]);
-    expect(new Set(ASSISTANT_QUICK_ACTIONS.map((a) => a.id)).size).toBe(6);
     expect(quickActions({})).toEqual(ASSISTANT_QUICK_ACTIONS);
   });
 
@@ -23,7 +33,9 @@ describe('quick actions', () => {
       assistant: { quickActions: [mine], hiddenQuickActions: ['tidy', 'tests', 'gone'] },
     });
     expect(shown[0]).toEqual(mine);
-    expect(shown.map((a) => a.id)).toEqual([undefined, 'needs-me', 'today', 'issue', 'mission']);
+    expect(shown.map((a) => a.id)).not.toContain('tidy');
+    expect(shown.map((a) => a.id)).not.toContain('tests');
+    expect(shown).toHaveLength(ASSISTANT_QUICK_ACTIONS.length - 1);
   });
 
   it('fills placeholders, and leaves a prompt that ends with ... for the user to finish', () => {
