@@ -1,9 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type FlightInfo, MAX_MISSION_CARDS, MissionInfo } from '@fd/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type CreateOptions, FlightError, type FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
 import { LandingService } from './landing.js';
@@ -326,6 +334,91 @@ describe('MissionService', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))[0].rules).toBeUndefined();
     expect(missionRules(record({ rules, abandonedAt: 5 }))).toEqual([]);
     expect(missionRules(record())).toEqual([]);
+  });
+
+  /** A log append that waits on its first call until `release`, then writes as usual. */
+  const heldAppend = () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    const append = async (file: string, text: string) => {
+      if (calls++ === 0) await held;
+      appendFileSync(file, text);
+    };
+    return { append, release: () => release() };
+  };
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const OTHER = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+  it('writes log lines, and tells listeners, in the order they were logged (#386)', async () => {
+    const { append, release } = heldAppend();
+    const m = new MissionService(null, path.join(dir, 'ordered logs'), () => 42, undefined, append);
+    const seen: string[] = [];
+    m.onLog((id, entry) => seen.push(`${id === ID ? 'a' : 'b'} ${entry.text}`));
+    // Not waited for, as the Director's own lines are: the second must not pass the first.
+    const first = m.log(ID, { kind: 'member', text: 'first' });
+    const second = m.log(ID, { kind: 'member', text: 'second' });
+    // Another mission's log is its own queue.
+    await m.log(OTHER, { kind: 'member', text: 'elsewhere' });
+    await tick();
+    expect(seen).toEqual(['b elsewhere']);
+    expect(await m.readLog(ID)).toEqual([]);
+    release();
+    await Promise.all([first, second]);
+    expect(seen).toEqual(['b elsewhere', 'a first', 'a second']);
+    expect((await m.readLog(ID)).map((e) => e.text)).toEqual(['first', 'second']);
+  });
+
+  it('a log line that cannot be written does not hold up the next', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      let calls = 0;
+      const m = new MissionService(
+        null,
+        path.join(dir, 'failing logs'),
+        () => 42,
+        undefined,
+        async (file, text) => {
+          if (calls++ === 0) throw new Error('ENOSPC: no space left on device');
+          appendFileSync(file, text);
+        },
+      );
+      const seen: string[] = [];
+      m.onLog((_id, entry) => seen.push(entry.text));
+      await Promise.all([
+        m.log(ID, { kind: 'member', text: 'lost' }),
+        m.log(ID, { kind: 'member', text: 'kept' }),
+      ]);
+      expect(seen).toEqual(['lost', 'kept']);
+      expect((await m.readLog(ID)).map((e) => e.text)).toEqual(['kept']);
+      expect(errors).toHaveBeenCalledTimes(1);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('waits for log lines still being written before settling or deleting a log', async () => {
+    const logs = path.join(dir, 'pending logs');
+    const { append, release } = heldAppend();
+    const m = new MissionService(null, logs, () => 42, undefined, append);
+    await m.add(record());
+    void m.log(ID, { kind: 'member', text: 'late' });
+    let settled = false;
+    const settling = m.settled().then(() => {
+      settled = true;
+    });
+    let removed = false;
+    const removing = m.remove([ID]).then(() => {
+      removed = true;
+    });
+    await tick();
+    expect([settled, removed]).toEqual([false, false]);
+    release();
+    await Promise.all([settling, removing]);
+    // The late line was written first, so it did not bring the deleted file back.
+    expect(existsSync(path.join(logs, `${ID}.jsonl`))).toBe(false);
   });
 
   it('reads back only the saved rules that pass, and keeps the mission', async () => {

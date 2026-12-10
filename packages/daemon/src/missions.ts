@@ -278,6 +278,9 @@ export async function readTail(file: string, max: number): Promise<{ text: strin
   }
 }
 
+/** Appends one line to a log file, as fs.appendFile does; a test passes one it can hold or fail. */
+export type AppendLine = (file: string, text: string) => Promise<void>;
+
 /**
  * Every mission's record, and its log. Records live in one JSON file (in memory without one);
  * logs are appended to a file per mission.
@@ -289,6 +292,9 @@ export class MissionService {
   readonly #listeners = new Set<() => void>();
   readonly #logListeners = new Set<(missionId: string, entry: MissionLogEntry) => void>();
   readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
+  /** The last queued write of each mission's log file, so its lines land in the order logged. */
+  readonly #logQueue = new Map<string, Promise<void>>();
+  readonly #append: AppendLine;
   #records: MissionRecord[] = [];
 
   /** missions.json is there but could not be read yet, so it must not be saved over. */
@@ -299,7 +305,9 @@ export class MissionService {
     logDir: string | null,
     now: () => number = Date.now,
     read?: ReadText,
+    append: AppendLine = (file, text) => appendFile(file, text, 'utf8'),
   ) {
+    this.#append = append;
     this.#store = new JsonStore(
       file,
       MissionRecords,
@@ -366,6 +374,8 @@ export class MissionService {
     await this.#save();
     for (const id of gone) {
       this.#memoryLogs.delete(id);
+      // Lines still being written go first, so none recreates the file after it is deleted.
+      for (let w = this.#logQueue.get(id); w; w = this.#logQueue.get(id)) await w;
       if (!this.#logDir || !MissionRecord.shape.id.safeParse(id).success) continue;
       await rm(this.#logFile(id), { force: true }).catch((err: unknown) =>
         console.error(`daemon: could not delete mission log ${id}:`, err),
@@ -383,7 +393,11 @@ export class MissionService {
     return next;
   }
 
-  /** Adds a line to a mission's log. A log that cannot be written is reported, never thrown. */
+  /**
+   * Adds a line to a mission's log. A log that cannot be written is reported, never thrown.
+   * Lines of one mission are written, and told to listeners, in the order they were logged, even
+   * when callers do not wait for each other (#386); a line that fails does not hold up the next.
+   */
   async log(id: string, entry: Omit<MissionLogEntry, 'at'>): Promise<MissionLogEntry> {
     const line = MissionLogEntry.parse({
       ...entry,
@@ -393,9 +407,14 @@ export class MissionService {
     if (!this.#logDir) {
       this.#memoryLogs.set(id, [...(this.#memoryLogs.get(id) ?? []), line]);
     } else {
-      await mkdir(this.#logDir, { recursive: true })
-        .then(() => appendFile(this.#logFile(id), `${JSON.stringify(line)}\n`, 'utf8'))
+      const logDir = this.#logDir;
+      const written = (this.#logQueue.get(id) ?? Promise.resolve())
+        .then(() => mkdir(logDir, { recursive: true }))
+        .then(() => this.#append(this.#logFile(id), `${JSON.stringify(line)}\n`))
         .catch((err: unknown) => console.error(`daemon: could not write mission log ${id}:`, err));
+      this.#logQueue.set(id, written);
+      await written;
+      if (this.#logQueue.get(id) === written) this.#logQueue.delete(id);
     }
     for (const listener of this.#logListeners) listener(id, line);
     return line;
@@ -413,9 +432,9 @@ export class MissionService {
     return tail ? parseLogTail(tail.text, tail.cut) : [];
   }
 
-  /** Resolves once every queued save has finished (daemon shutdown). */
-  settled(): Promise<void> {
-    return this.#store.settled();
+  /** Resolves once every queued save and log line has been written (daemon shutdown). */
+  async settled(): Promise<void> {
+    await Promise.all([this.#store.settled(), ...this.#logQueue.values()]);
   }
 
   #logFile(id: string): string {
