@@ -6,8 +6,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
-- **A save that fails part way no longer empties the file.** If saving from the Files view editor fails after the file was opened (a full disk, a network share that dropped), FlightDirector puts the file's previous contents back, and says so if it could not (#377).
-- **A mission's log keeps its lines in order.** Lines written at the same moment, such as several members stopping at once, could land out of order in the log and on the board (#386).
+- **A save that fails part way no longer empties the file.** If saving from the Files view editor fails after the file was opened (a full disk, a network share that dropped), FlightDirector puts the file's previous contents back, and says so if it could not (#377, #403, thanks to @kartikbhai23).
+- **A mission's log keeps its lines in order.** Lines written at the same moment, such as several members stopping at once, could land out of order in the log and on the board (#386, #397, thanks to @kartikbhai23).
 
 ## 1.13.1 (2026-12-09)
 
