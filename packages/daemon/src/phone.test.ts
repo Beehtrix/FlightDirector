@@ -51,7 +51,7 @@ describe('phone access', () => {
     });
     expect(phone.authenticate(paired.token, LOGIN)).toMatchObject({ name: 'Pixel' });
     // The same token from another tailnet login opens nothing, nor does a wrong one or none.
-    expect(phone.authenticate(paired.token, 'someone@else.example')).toBeNull();
+    expect(phone.authenticate(paired.token, 'carol@example.com')).toBeNull();
     expect(phone.authenticate('0'.repeat(64), LOGIN)).toBeNull();
     expect(phone.authenticate(null, LOGIN)).toBeNull();
   });
