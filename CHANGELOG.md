@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **A save that fails part way no longer empties the file.** If saving from the Files view editor fails after the file was opened (a full disk, a network share that dropped), FlightDirector puts the file's previous contents back, and says so if it could not (#377).
+
 ## 1.13.1 (2026-12-09)
 
 Phone access is now marked **usable but unstable**: it works, but it is new and awkward by touch.
