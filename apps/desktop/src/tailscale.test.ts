@@ -15,7 +15,7 @@ const serving = (port: number, extra: Record<string, unknown> = {}) =>
     TCP: { '443': { HTTPS: true }, '8443': { HTTPS: true } },
     Web: {
       // Something else of the user's on the tailnet name: never read as the phone's.
-      'pc.tail1234.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:8787' } } },
+      'pc.tail1234.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:3000' } } },
       'pc.tail1234.ts.net:8443': { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } },
     },
     AllowFunnel: { 'pc.tail1234.ts.net:443': true },
