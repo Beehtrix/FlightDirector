@@ -268,6 +268,46 @@ describe('layouts API', () => {
 });
 
 describe('the Assistant flight (#392)', () => {
+  it('repeats a quick action only as the user sets it, and keeps it through a settings save', async () => {
+    expect(await (await call('GET', '/assistant/repeat')).json()).toMatchObject({
+      repeat: null,
+      pending: null,
+    });
+    // Only with the app's token, and only an action that can repeat.
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    expect(
+      (await call('POST', '/assistant/repeat', { action: 'needs-me', minutes: 15 }, own)).status,
+    ).toBe(401);
+    expect(
+      (await call('POST', '/assistant/repeat', { action: 'mission', minutes: 15 })).status,
+    ).toBe(400);
+    expect(
+      (await call('POST', '/assistant/repeat', { action: 'needs-me', minutes: 5 })).status,
+    ).toBe(400);
+    const set = await call('POST', '/assistant/repeat', { action: 'needs-me', minutes: 15 });
+    expect(await set.json()).toMatchObject({ repeat: { action: 'needs-me', minutes: 15 } });
+    expect(await (await call('GET', '/settings')).json()).toEqual({
+      assistant: { repeat: { action: 'needs-me', minutes: 15 } },
+    });
+    // A save of something else keeps it, and a save cannot set or change one.
+    await call('PUT', '/settings', { toastOnDone: true });
+    await call('PUT', '/settings', {
+      toastOnDone: true,
+      assistant: { repeat: { action: 'today', minutes: 60 } },
+    });
+    expect(await (await call('GET', '/settings')).json()).toEqual({
+      toastOnDone: true,
+      assistant: { repeat: { action: 'needs-me', minutes: 15 } },
+    });
+    // The Assistant cannot reach it through set_settings either.
+    const stopped = await call('DELETE', '/assistant/repeat');
+    expect(await stopped.json()).toMatchObject({ repeat: null });
+    expect(await (await call('GET', '/settings')).json()).toEqual({ toastOnDone: true });
+    expect((await call('POST', '/assistant/repeat/resume')).status).toBe(200);
+    expect((await call('POST', '/assistant/repeat/confirm', { keep: 'yes' })).status).toBe(400);
+  });
+
   const assistants = () => registry.list().filter((f) => f.role === 'assistant');
 
   it('starts on request, once, in its own folder with its tools', async () => {
@@ -2430,6 +2470,11 @@ describe('websocket', () => {
       type: 'assistant-level',
       state: { level: 'limited', pending: false },
     });
+    // And the repeating quick action, off.
+    expect(await socket.next()).toEqual({
+      type: 'assistant-repeat',
+      state: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },
+    });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -2459,6 +2504,7 @@ describe('websocket', () => {
         'sign-in',
         'assistant-asks',
         'assistant-level',
+        'assistant-repeat',
       ].includes(msg.type)
     ) {
       msg = await socket.next();

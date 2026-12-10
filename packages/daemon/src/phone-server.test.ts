@@ -32,6 +32,11 @@ describe('what a phone may ask', () => {
       ['GET', '/assistant/level'],
       ['POST', '/assistant/asks/a1'],
       ['POST', '/assistant/start'],
+      ['GET', '/assistant/repeat'],
+      ['POST', '/assistant/repeat'],
+      ['DELETE', '/assistant/repeat'],
+      ['POST', '/assistant/repeat/confirm'],
+      ['POST', '/assistant/repeat/resume'],
     ] as const) {
       expect([method, route, phoneMay(method, route)]).toEqual([method, route, true]);
     }

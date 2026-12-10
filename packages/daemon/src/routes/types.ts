@@ -13,6 +13,7 @@ import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
 import type { PhoneService } from '../phone.js';
+import type { RepeatService } from '../repeat.js';
 import type { SignInWatch } from '../sign-in.js';
 import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
@@ -74,6 +75,8 @@ export type Services = DaemonServices &
     phone: PhoneService;
     /** What changed on the board, for the Assistant's checks. */
     changes: ChangeJournal;
+    /** The repeating quick action (repeat.ts). */
+    repeat: RepeatService;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };

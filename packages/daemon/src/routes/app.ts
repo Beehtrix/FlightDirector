@@ -3,10 +3,12 @@ import {
   AssistantAnswer,
   AssistantLevelRequest,
   type AssistantLevelState,
+  AssistantRepeat,
   type Diagnostics,
   LaunchesState,
   LayoutsState,
   type Preflight,
+  RepeatConfirmRequest,
   Settings,
 } from '@fd/shared';
 import { FlightError } from '../flights.js';
@@ -37,12 +39,14 @@ async function handleAssistantAsk(
  * holds it (assistant.ts), whatever the caller sent, so no save can turn Full on or off.
  */
 export async function saveSettings(
-  services: Pick<Services, 'settings' | 'registry' | 'assistant'>,
+  services: Pick<Services, 'settings' | 'registry' | 'assistant' | 'repeat'>,
   body: Settings,
 ): Promise<Settings> {
-  const { mode: _sent, ...assistant } = body.assistant ?? {};
+  // Neither the level nor the repeat is taken from what is saved: both as the daemon holds them.
+  const { mode: _sent, repeat: _sentRepeat, ...assistant } = body.assistant ?? {};
   const mode = services.assistant.savedMode();
-  const section = mode ? { ...assistant, mode } : assistant;
+  const repeat = services.repeat.saved();
+  const section = { ...assistant, ...(mode ? { mode } : {}), ...(repeat ? { repeat } : {}) };
   const { assistant: _old, ...rest } = body;
   const next: Settings = Object.keys(section).length ? { ...rest, assistant: section } : rest;
   await services.settings.put(next);
@@ -88,6 +92,27 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       });
       sendJson(res, 200, services.assistant.state() satisfies AssistantLevelState);
     },
+  },
+  // The repeating quick action (docs/SPEC.md, Assistant, Autopilot): the user's alone, with the
+  // app's token like every route here; no tool of the Assistant's reaches it.
+  '/assistant/repeat': {
+    GET: ({ res, services }) => sendJson(res, 200, services.repeat.state()),
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, AssistantRepeat);
+      if (!body) return;
+      sendJson(res, 200, await services.repeat.set(body));
+    },
+    DELETE: async ({ res, services }) => sendJson(res, 200, await services.repeat.stop()),
+  },
+  '/assistant/repeat/confirm': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, RepeatConfirmRequest);
+      if (!body) return;
+      sendJson(res, 200, await services.repeat.confirm(body.keep));
+    },
+  },
+  '/assistant/repeat/resume': {
+    POST: ({ res, services }) => sendJson(res, 200, services.repeat.resume()),
   },
   '/assistant/asks': {
     GET: ({ res, services }) => sendJson(res, 200, services.asks.cards()),
