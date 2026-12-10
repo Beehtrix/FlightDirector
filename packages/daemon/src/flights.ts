@@ -13,6 +13,7 @@ import {
   type FlightStatus,
   type FlightWorktree,
   type HookPayload,
+  issueFromBranch,
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
   type SearchHit,
@@ -26,6 +27,7 @@ import type { IPty } from 'node-pty';
 import { type Activity, nextActivity, turnEnded } from './activity.js';
 import { generateToken, tokensMatch } from './auth.js';
 import { isDirectoryWithin } from './folder-check.js';
+import { samePath } from './path-list.js';
 import {
   ASK_TOOL,
   BLOCKING_NOTIFICATIONS,
@@ -182,6 +184,8 @@ export interface CreateOptions {
   signIn?: boolean;
   /** The Assistant started it for the user; kept through Resume and Start again. */
   startedBy?: 'assistant';
+  /** The GitHub issue it works on; from a worktree branch `issue-<n>` when not given. */
+  issue?: number;
 }
 
 /**
@@ -348,6 +352,8 @@ export class FlightRegistry {
     const serializer = new SerializeAddon();
     term.loadAddon(serializer);
 
+    // The issue it works on: the one it was started on, or the one its branch names.
+    const issue = options.issue ?? issueFromBranch(options.worktree?.branch);
     const flight: Flight = {
       info: {
         id,
@@ -370,6 +376,7 @@ export class FlightRegistry {
         ...(options.startedBy ? { startedBy: options.startedBy } : {}),
         ...(options.touched?.length ? { touched: options.touched } : {}),
         ...(options.task ? { task: options.task } : {}),
+        ...(issue !== null ? { issue } : {}),
         ...(signIn ? { signIn: true as const } : {}),
         stopped: false,
         crashSeen: false,
@@ -634,6 +641,27 @@ export class FlightRegistry {
     if (!flight || flight.info.exit) return false;
     this.#paste(flightId, prompt);
     return true;
+  }
+
+  /** The GitHub issue a flight works on now, or null for none. */
+  setIssue(flightId: string, issue: number | null): void {
+    const flight = this.#get(flightId);
+    if ((flight.info.issue ?? null) === issue) return;
+    if (issue === null) delete flight.info.issue;
+    else flight.info.issue = issue;
+    this.#pushList();
+  }
+
+  /**
+   * The running flight, other than `except`, that works on this issue in this repo (its folder, or
+   * the repo its worktree was made from), or null. No two flights take one issue.
+   */
+  issueHolder(repo: string, issue: number, except?: string): FlightInfo | null {
+    for (const { info } of this.#flights.values()) {
+      if (info.id === except || info.exit || info.issue !== issue) continue;
+      if (samePath(info.worktree?.repo ?? info.cwd, repo)) return info;
+    }
+    return null;
   }
 
   /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */

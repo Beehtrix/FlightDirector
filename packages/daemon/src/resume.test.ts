@@ -286,3 +286,32 @@ describe('resumableRecords and stopped flights', () => {
     expect(records.map((r) => r.id)).toEqual(['stopped']);
   });
 });
+
+describe("resuming keeps a flight's issue", () => {
+  it('saves it and starts with it again', () => {
+    const flight: FlightInfo = {
+      id: 'i',
+      cwd: 'C:UsersJane Doeapi',
+      args: [],
+      pid: 1,
+      exit: null,
+      status: 'idle',
+      statusSince: 0,
+      sessionId: sid('i'),
+      hasConversation: true,
+      muted: false,
+      notice: null,
+      name: null,
+      color: '#abcdef',
+      worktree: null,
+      stopped: false,
+      crashSeen: false,
+      hooksMissing: false,
+      promptPending: false,
+      issue: 12,
+    };
+    const [record] = resumableRecords([flight], 1);
+    expect(record?.issue).toBe(12);
+    expect(restartOptions(flight).issue).toBe(12);
+  });
+});
