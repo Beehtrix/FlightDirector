@@ -19,13 +19,14 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
-import type { LaunchApi } from './daemon';
+import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { SUPPORT_URL } from './HelpDialog';
 import { HotkeysEditor } from './HotkeysEditor';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
+import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
 import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
@@ -47,6 +48,7 @@ const SETTINGS_SECTIONS = [
   { id: 'worktrees', label: 'Worktrees' },
   { id: 'missions', label: 'Missions' },
   { id: 'assistant', label: 'Assistant' },
+  { id: 'phone', label: 'Phone' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs' },
@@ -62,8 +64,11 @@ export function SettingsDialog({
   onSaveSettings,
   readAssistantLog,
   onAssistantLevel,
+  phone,
   initialPage = 'notifications',
 }: {
+  /** Phone access, for the Phone page. */
+  phone: PhoneApi;
   launches: LaunchApi;
   onClose: () => void;
   /** The page shown first: Hotkeys for the palette's Change hotkeys. */
@@ -501,6 +506,17 @@ export function SettingsDialog({
                 readLog={readAssistantLog}
               />
               <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
+            </section>
+
+            <section
+              id="settings-phone"
+              role="tabpanel"
+              hidden={page !== 'phone'}
+              // Who else controls the app is the user's alone to decide: window control refuses it.
+              data-assistant-protected
+            >
+              <h3>Phone</h3>
+              <PhoneSettings phone={phone} shown={page === 'phone'} />
             </section>
 
             <section id="settings-claude" role="tabpanel" hidden={page !== 'claude'}>

@@ -23,6 +23,7 @@ import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createMissionServices } from './mission-services.js';
 import { MissionService } from './missions.js';
 import { PermissionDesk } from './permissions.js';
+import { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
 import { runPreflight } from './preflight.js';
 import { createClaudeSpawner } from './pty.js';
@@ -135,6 +136,9 @@ const windowBridge = new WindowBridge((line) => process.stdout.write(`${line}\n`
 createInterface({ input: process.stdin }).on('line', (line) => windowBridge.receive(line));
 // What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
 const asks = new AssistantAsks();
+// Phone access over Tailscale (docs/SPEC.md, Phone access): off unless the user turned it on.
+const phone = new PhoneService({ file: dataDir ? path.join(dataDir, 'devices.json') : null });
+await phone.load();
 const worktrees = new WorktreeService(git);
 // The mission objects, built once here so Quit can dispose them (#303).
 const mission = createMissionServices({
@@ -165,6 +169,9 @@ const server = createDaemonServer(token, {
   assistant,
   asks,
   window: windowBridge,
+  phone,
+  // Electron main says where the built UI is; the phone listener serves it as the phone page.
+  phoneUiDir: process.env.FD_UI_DIR ?? null,
   assistantLog: new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null),
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
@@ -204,6 +211,7 @@ wireStop(
     asks.dispose();
     windowBridge.dispose();
     permissions.dispose();
+    void phone.dispose();
     mission.dispose();
     landingWatch.dispose();
     return shutdownDaemon(resume, registry, server, [

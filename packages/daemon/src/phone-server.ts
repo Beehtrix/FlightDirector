@@ -1,0 +1,289 @@
+// The phone listener (docs/SPEC.md, Phone access): a second server on 127.0.0.1, up only while
+// phone access is on, that Tailscale Serve sends a paired phone's https to. It serves the phone
+// page, pairs phones, and passes a paired phone's requests to the app's API, for the routes in
+// PHONE_ALLOWED only. No flight's token, hook, or MCP request is answered here.
+import { readFile } from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { PhonePairRequest, TAILSCALE_LOGIN_HEADER, TailnetLogin } from '@fd/shared';
+import { requestToken } from './auth.js';
+import { readJson, sendJson } from './http-body.js';
+import type { PhoneService } from './phone.js';
+import { listenLocal } from './port.js';
+import type { Call, Services } from './routes/types.js';
+import { answerFailure, routeApi } from './server.js';
+import { attachWebSocket } from './ws-server.js';
+
+/**
+ * What a paired phone may ask of the app's API: an explicit list, so a route added to the app
+ * later is not reachable from a phone until it is added here. Left out on purpose: saving
+ * settings, layouts, or launches; the Assistant's level; cloning; removing worktrees; signing in;
+ * diagnostics; and everything about phone access itself (pairing and removing phones is done at
+ * the PC).
+ */
+export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
+  // Reading the board.
+  { method: 'GET', path: /^\/flights$/ },
+  { method: 'GET', path: /^\/missions$/ },
+  { method: 'GET', path: /^\/missions\/[^/]+\/log$/ },
+  { method: 'GET', path: /^\/missions\/repo-defaults$/ },
+  { method: 'GET', path: /^\/permissions$/ },
+  { method: 'GET', path: /^\/settings$/ },
+  { method: 'GET', path: /^\/layouts$/ },
+  { method: 'GET', path: /^\/launches$/ },
+  { method: 'GET', path: /^\/recent$/ },
+  { method: 'GET', path: /^\/resumable$/ },
+  { method: 'GET', path: /^\/preflight$/ },
+  { method: 'GET', path: /^\/sign-in$/ },
+  { method: 'GET', path: /^\/search$/ },
+  { method: 'GET', path: /^\/worktrees$/ },
+  { method: 'GET', path: /^\/git\/(?:branches|issues)$/ },
+  // Flights: start, prompt, stop, resume, close.
+  { method: 'POST', path: /^\/flights$/ },
+  { method: 'POST', path: /^\/prompt$/ },
+  { method: 'POST', path: /^\/flights\/[^/]+\/(?:stop|resume|restart)$/ },
+  { method: 'DELETE', path: /^\/flights\/[^/]+$/ },
+  { method: 'POST', path: /^\/resumable\/[^/]+\/resume$/ },
+  { method: 'DELETE', path: /^\/resumable(?:\/[^/]+)?$/ },
+  // Permission cards and missions.
+  { method: 'POST', path: /^\/permissions\/[^/]+$/ },
+  { method: 'POST', path: /^\/missions$/ },
+  { method: 'POST', path: /^\/missions\/[^/]+\/(?:approve|change|abandon)$/ },
+  { method: 'POST', path: /^\/missions\/[^/]+\/permissions\/[^/]+$/ },
+  // Files and Git.
+  { method: 'GET', path: /^\/flights\/[^/]+\/git(?:\/diff|\/pr|\/commits\/[^/]+\/files)?$/ },
+  { method: 'GET', path: /^\/flights\/[^/]+\/(?:files|file|filenames)$/ },
+  { method: 'PUT', path: /^\/flights\/[^/]+\/file$/ },
+  // The Assistant: its level (read only), what it asks, its log, and starting it again.
+  { method: 'GET', path: /^\/assistant\/(?:level|asks|log)$/ },
+  { method: 'POST', path: /^\/assistant\/asks\/[^/]+$/ },
+  { method: 'POST', path: /^\/assistant\/start$/ },
+];
+
+/** Whether a paired phone may make this request. */
+export function phoneMay(method: string | undefined, pathname: string): boolean {
+  return PHONE_ALLOWED.some((r) => r.method === method && r.path.test(pathname));
+}
+
+const TYPES: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+};
+
+/** Sent with everything the phone listener answers. */
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+};
+
+/**
+ * The app's page as a phone gets it: the same build and the same policy, except that it may
+ * connect to where it came from (the tailnet name) in place of 127.0.0.1, and it fits a phone's
+ * screen. Null if the page is not the one this was written for.
+ */
+export function phoneIndex(html: string): string | null {
+  const local = 'connect-src http://127.0.0.1:* ws://127.0.0.1:*';
+  if (!html.includes(local) || !html.includes('<head>')) return null;
+  return html.replace(local, "connect-src 'self'").replace(
+    '<head>',
+    // The mark tells the page it is the phone page (apps/ui/src/phone.ts).
+    '<head><meta name="fd-phone" content="1" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />',
+  );
+}
+
+/**
+ * The file of the built UI a path names, or null: only a plain file directly in the UI folder or
+ * its assets folder, of a type the page uses.
+ */
+export function phoneAsset(uiDir: string, pathname: string): string | null {
+  const m = /^\/(assets\/)?([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(pathname);
+  if (!m) return null;
+  const name = m[2] as string;
+  if (name.includes('..') || !Object.hasOwn(TYPES, path.extname(name))) return null;
+  return path.join(uiDir, m[1] ? 'assets' : '', name);
+}
+
+/** One line in daemon.log for what a phone did that changes something. Never what it typed. */
+function logAction(device: { name: string }, action: string): void {
+  process.stderr.write(
+    `${new Date().toISOString()} phone ${JSON.stringify(device.name)}: ${action}\n`,
+  );
+}
+
+function loginOf(req: http.IncomingMessage): string | null {
+  const parsed = TailnetLogin.safeParse(req.headers[TAILSCALE_LOGIN_HEADER]);
+  return parsed.success ? parsed.data : null;
+}
+
+async function handle(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  phone: PhoneService,
+  services: Services,
+  page: { index: string | null; dir: string | null },
+): Promise<void> {
+  for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
+  // Tailscale Serve names who is asking; Funnel (the public internet) and anything else do not.
+  const login = loginOf(req);
+  if (!phone.enabled() || !login) {
+    sendJson(res, 403, { error: 'Phone access works over your own tailnet only.' });
+    return;
+  }
+  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (pathname === '/' || pathname === '/index.html') {
+      if (page.index === null) {
+        res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('The phone page was not found in this FlightDirector. Run pnpm build first.');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
+      res.end(req.method === 'HEAD' ? undefined : page.index);
+      return;
+    }
+    // A browser asks for one unasked; the page has none.
+    if (pathname === '/favicon.ico') {
+      res.writeHead(204).end();
+      return;
+    }
+    const file = page.dir ? phoneAsset(page.dir, pathname) : null;
+    if (file) {
+      const body = await readFile(file).catch(() => null);
+      if (body) {
+        res.writeHead(200, {
+          'Content-Type': TYPES[path.extname(file)] as string,
+          // Built assets carry a hash of their content in their name.
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        });
+        res.end(req.method === 'HEAD' ? undefined : body);
+        return;
+      }
+    }
+  }
+  if (pathname === '/phone/pair' && req.method === 'POST') {
+    const body = await readJson(req, res, PhonePairRequest);
+    if (!body) return;
+    const paired = await phone.pair(body.code, body.name, login);
+    logAction(paired, `paired, as ${login}`);
+    sendJson(res, 200, paired);
+    return;
+  }
+  const device = phone.authenticate(requestToken(req.headers, undefined), login);
+  if (!device) {
+    sendJson(res, 401, { error: 'This phone is not paired.' });
+    return;
+  }
+  if (!phone.mayRequest(device.id)) {
+    res.setHeader('Retry-After', '1');
+    sendJson(res, 429, { error: 'Too many requests. Wait a moment.' });
+    return;
+  }
+  if (!phoneMay(req.method, pathname)) {
+    sendJson(res, 403, { error: 'That is done at the PC, not from a phone.' });
+    return;
+  }
+  if (req.method !== 'GET') logAction(device, `${req.method} ${pathname}`);
+  const call: Call = { req, res, services, searchParams };
+  await routeApi(call, pathname);
+}
+
+/**
+ * Keep the phone listener up while phone access is on, and down while it is off. It listens on
+ * 127.0.0.1 only, on the port it had last time when that is free, so Tailscale Serve keeps
+ * pointing at it. Returns what stops it for good.
+ */
+export function servePhone(
+  phone: PhoneService,
+  services: Services,
+  uiDir: string | null,
+): { dispose: () => Promise<void> } {
+  const page: { index: string | null; dir: string | null } = { index: null, dir: uiDir };
+  let server: http.Server | null = null;
+  let disposed = false;
+  // One change at a time: turning it on and off quickly must end in the last state asked for.
+  let queue: Promise<void> = Promise.resolve();
+
+  const start = async () => {
+    if (uiDir) {
+      const html = await readFile(path.join(uiDir, 'index.html'), 'utf8').catch(() => null);
+      page.index = html === null ? null : phoneIndex(html);
+    }
+    phone.setPage(page.index !== null);
+    const next = http.createServer((req, res) => {
+      handle(req, res, phone, services, page).catch((err: unknown) => answerFailure(res, err));
+    });
+    attachWebSocket(
+      next,
+      (req, pathname) => {
+        const login = loginOf(req);
+        if (pathname !== '/ws' || !login) return null;
+        const device = phone.authenticate(requestToken(req.headers, req.url), login);
+        if (!device) return null;
+        return {
+          opened: (close) => phone.track(device.id, close),
+          acted: (type) => logAction(device, type),
+        };
+      },
+      services,
+    );
+    const saved = phone.savedPort();
+    let port: number | null = null;
+    if (saved !== null) {
+      port = await new Promise<number | null>((resolve) => {
+        next.once('error', () => resolve(null));
+        next.listen(saved, '127.0.0.1', () => resolve((next.address() as AddressInfo).port));
+      });
+      next.removeAllListeners('error');
+    }
+    // Its old port is taken (or it never had one): another, which Serve must then be pointed at.
+    port ??= await listenLocal(next);
+    server = next;
+    await phone.setListening(port);
+  };
+
+  const stop = async () => {
+    const old = server;
+    server = null;
+    if (old) {
+      old.closeAllConnections();
+      await new Promise<void>((resolve) => old.close(() => resolve()));
+    }
+    await phone.setListening(null);
+  };
+
+  const sync = () => {
+    queue = queue
+      .then(async () => {
+        const wanted = phone.enabled() && !disposed;
+        if (wanted && !server) await start();
+        else if (!wanted && server) await stop();
+      })
+      .catch(async (err: unknown) => {
+        console.error('daemon: the phone listener could not start:', err);
+        server = null;
+        await phone
+          .setListening(null, err instanceof Error ? err.message : String(err))
+          .catch(() => {});
+      });
+    return queue;
+  };
+  phone.onChange(() => {
+    if (phone.enabled() !== (server !== null)) void sync();
+  });
+  void sync();
+  return {
+    dispose: async () => {
+      disposed = true;
+      await sync();
+    },
+  };
+}

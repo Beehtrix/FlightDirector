@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('fd', {
       return '';
     }
   },
+  phoneServeStatus: (): Promise<unknown> => ipcRenderer.invoke('fd:phone-serve-status'),
+  phoneServe: (on: boolean): Promise<unknown> => ipcRenderer.invoke('fd:phone-serve', on),
   hasEditor: (): Promise<boolean> => ipcRenderer.invoke('fd:has-editor'),
   openInEditor: (flightId: string): void => ipcRenderer.send('fd:open-in-editor', flightId),
   setGlobalHotkeys: (bindings: Record<string, string>): Promise<unknown> =>

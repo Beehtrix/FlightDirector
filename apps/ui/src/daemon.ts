@@ -30,6 +30,7 @@ import {
   MissionLogEntry,
   type MissionPlan,
   type PermissionAnswer,
+  PhoneState,
   Preflight,
   type PromptFlightsRequest,
   PromptFlightsResponse,
@@ -45,6 +46,17 @@ import {
   WorktreeChanges,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
+import { forgetPhone } from './phone';
+
+/** A phone's token was refused: forget it and show the pairing screen, once. */
+let removed = false;
+function phoneRemoved(): void {
+  if (removed) return;
+  removed = true;
+  forgetPhone();
+  window.location.replace(`${window.location.pathname}#removed`);
+  window.location.reload();
+}
 
 export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
@@ -63,13 +75,15 @@ async function request(
   answers: readonly number[] = [],
   keepalive = false,
 ): Promise<unknown> {
-  const res = await fetch(`http://127.0.0.1:${conn.port}${path}`, {
+  const res = await fetch(`${conn.origin ?? `http://127.0.0.1:${conn.port}`}${path}`, {
     method,
     keepalive,
     headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json: unknown = await res.json().catch(() => ({}));
+  // A phone whose token opens nothing has been removed at the PC: back to its pairing screen.
+  if (res.status === 401 && conn.origin) phoneRemoved();
   if (!res.ok && !answers.includes(res.status)) {
     throw new Error(ErrorResponse.safeParse(json).data?.error ?? `HTTP ${res.status}`);
   }
@@ -131,6 +145,35 @@ export interface FlightActions {
   setAssistantLevel(level: 'limited' | 'full'): Promise<void>;
   /** The newest lines of the Assistant log, oldest first. */
   assistantLog(): Promise<AssistantLogEntry[]>;
+  /** Phone access, for Settings, Phone. */
+  phone: PhoneApi;
+}
+
+/** Phone access, as Settings, Phone drives it (docs/SPEC.md, Phone access). */
+export interface PhoneApi {
+  get(): Promise<PhoneState>;
+  setEnabled(enabled: boolean): Promise<PhoneState>;
+  /** Start a pairing: the state then carries its code, for the QR. */
+  startPairing(): Promise<PhoneState>;
+  cancelPairing(): Promise<PhoneState>;
+  /** The user's answer to the phone that gave the code. */
+  confirm(allow: boolean): Promise<PhoneState>;
+  remove(id: string): Promise<PhoneState>;
+  removeAll(): Promise<PhoneState>;
+}
+
+export function phoneApi(conn: DaemonConnection): PhoneApi {
+  const ask = async (method: string, path: string, body?: unknown) =>
+    PhoneState.parse(await request(conn, method, path, body));
+  return {
+    get: () => ask('GET', '/phone'),
+    setEnabled: (enabled) => ask('POST', '/phone/enabled', { enabled }),
+    startPairing: () => ask('POST', '/phone/pairing'),
+    cancelPairing: () => ask('DELETE', '/phone/pairing'),
+    confirm: (allow) => ask('POST', '/phone/pairing/confirm', { allow }),
+    remove: (id) => ask('DELETE', `/phone/devices/${encodeURIComponent(id)}`),
+    removeAll: () => ask('DELETE', '/phone/devices'),
+  };
 }
 
 export function flightActions(conn: DaemonConnection): FlightActions {
@@ -150,6 +193,7 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     assistantLog: async () =>
       AssistantLogEntry.array().parse(await request(conn, 'GET', '/assistant/log')),
+    phone: phoneApi(conn),
     answerAssistantAsk: async (askId, allow) => {
       await request(conn, 'POST', `/assistant/asks/${encodeURIComponent(askId)}`, { allow });
     },
@@ -442,5 +486,6 @@ export async function putLayouts(conn: DaemonConnection, state: LayoutsState): P
 }
 
 export function openSocket(conn: DaemonConnection): WebSocket {
-  return new WebSocket(`ws://127.0.0.1:${conn.port}/ws?token=${encodeURIComponent(conn.token)}`);
+  const base = conn.origin ? conn.origin.replace(/^http/, 'ws') : `ws://127.0.0.1:${conn.port}`;
+  return new WebSocket(`${base}/ws?token=${encodeURIComponent(conn.token)}`);
 }

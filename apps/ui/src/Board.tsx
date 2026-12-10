@@ -24,6 +24,7 @@ import {
   themeDark,
 } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type AssistantInList, AssistantListPanel } from './AssistantListPanel';
 import { AssistantRow } from './AssistantRow';
 import { assistantOf, assistantRowState, withoutAssistant } from './assistant';
 import { BoardNotices } from './BoardNotices';
@@ -111,11 +112,13 @@ import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
+import { PhoneKeys, PhoneNav } from './PhoneNav';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
+import { onPhone } from './phone';
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
-import { onBoardOnly, popOut, revealFlight } from './reveal';
+import { onBoardOnly, popOut, revealFlight, showPhoneTerminal } from './reveal';
 import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
 import { SaveSectionSizeContext, SectionResize, useSectionSize } from './SectionResize';
@@ -518,6 +521,7 @@ export function Board({
   );
   const openMissionView = (id: string, name: string) => {
     if (api) openMission(api, id, name);
+    if (onPhone) showPhoneTerminal(api);
   };
   // A plan that is ready is reviewed in the mission view, which opens by itself once per plan,
   // without taking the keyboard from what the user is in (#255).
@@ -929,6 +933,28 @@ export function Board({
     [api],
   );
 
+  // The Assistant above the list view's table, and at the top of a phone's first screen.
+  const assistantInList: AssistantInList = {
+    state: assistantState,
+    flight: assistant,
+    asks: assistantAsks,
+    cards: assistantCards,
+    full: assistantFull,
+    onShow: goToAssistant,
+    onStart: startAssistant,
+    onStop: stopAssistant,
+    onPopOut: onPhone ? undefined : popOutAssistant,
+    onSignIn: () => useBoard.getState().openSignIn(),
+    onAsk: async (text) => {
+      const helper = assistantOf(useBoard.getState().flights);
+      if (!helper || helper.exit) return false;
+      return (await actions.prompt([helper.id], text)).sent.length > 0;
+    },
+    fill: fillQuick,
+    onAnswerAsk: actions.answerAssistantAsk,
+    onAnswerCard: actions.answerFlightPermission,
+  };
+  const phoneView = useBoard((s) => s.phoneView);
   return (
     <ClientContext.Provider value={client}>
       <SaveSectionSizeContext.Provider value={saveSectionSize}>
@@ -938,7 +964,9 @@ export function Board({
               <MissionContext.Provider value={missionActions}>
                 <RowHandlersContext.Provider value={rowHandlers}>
                   {/* While a flight's row is dragged, every tile is marked as a place to drop it. */}
-                  <div className={`board ${reorder.dragged === null ? '' : 'dragging-flight'}`}>
+                  <div
+                    className={`board ${reorder.dragged === null ? '' : 'dragging-flight'}${onPhone ? ` phone-${phoneView}` : ''}`}
+                  >
                     {sidebar.collapsed && (
                       <aside className="flight-rail" aria-label="Flights">
                         <button
@@ -977,7 +1005,8 @@ export function Board({
                       className="flight-list"
                       aria-label="Flight list"
                       hidden={sidebar.collapsed}
-                      style={{ width: sidebarDrag ?? sidebarFitted }}
+                      // On a phone it is the first screen, as wide as the phone.
+                      style={onPhone ? undefined : { width: sidebarDrag ?? sidebarFitted }}
                     >
                       <SidebarResize
                         width={sidebarDrag ?? sidebarFitted}
@@ -992,22 +1021,28 @@ export function Board({
                         onCollapse={() => toggleSidebar(true)}
                         addError={addError}
                       />
-                      <AssistantRow
-                        state={assistantState}
-                        flight={assistant}
-                        cards={assistantCards}
-                        asks={assistantAsks}
-                        full={assistantFull}
-                        onAnswerAsk={actions.answerAssistantAsk}
-                        shown={assistant !== null && api?.activePanel?.id === assistant.id}
-                        hotkey={hotkeys.assistant}
-                        onShow={goToAssistant}
-                        onStart={startAssistant}
-                        onStop={stopAssistant}
-                        onPopOut={popOutAssistant}
-                        onSignIn={() => useBoard.getState().openSignIn()}
-                        onAnswer={actions.answerFlightPermission}
-                      />
+                      {onPhone ? (
+                        // On a phone the Assistant is talked to from the first screen: its reply,
+                        // a box to ask it something, and its quick actions.
+                        <AssistantListPanel assistant={assistantInList} />
+                      ) : (
+                        <AssistantRow
+                          state={assistantState}
+                          flight={assistant}
+                          cards={assistantCards}
+                          asks={assistantAsks}
+                          full={assistantFull}
+                          onAnswerAsk={actions.answerAssistantAsk}
+                          shown={assistant !== null && api?.activePanel?.id === assistant.id}
+                          hotkey={hotkeys.assistant}
+                          onShow={goToAssistant}
+                          onStart={startAssistant}
+                          onStop={stopAssistant}
+                          onPopOut={popOutAssistant}
+                          onSignIn={() => useBoard.getState().openSignIn()}
+                          onAnswer={actions.answerFlightPermission}
+                        />
+                      )}
                       <SidebarPermissions
                         cards={flightCards}
                         inTile={inTile}
@@ -1207,26 +1242,7 @@ export function Board({
                           api={api}
                           client={client}
                           onPrompt={actions.prompt}
-                          assistant={{
-                            state: assistantState,
-                            flight: assistant,
-                            asks: assistantAsks,
-                            cards: assistantCards,
-                            full: assistantFull,
-                            onShow: goToAssistant,
-                            onStart: startAssistant,
-                            onStop: stopAssistant,
-                            onPopOut: popOutAssistant,
-                            onSignIn: () => useBoard.getState().openSignIn(),
-                            onAsk: async (text) => {
-                              const helper = assistantOf(useBoard.getState().flights);
-                              if (!helper || helper.exit) return false;
-                              return (await actions.prompt([helper.id], text)).sent.length > 0;
-                            },
-                            fill: fillQuick,
-                            onAnswerAsk: actions.answerAssistantAsk,
-                            onAnswerCard: actions.answerFlightPermission,
-                          }}
+                          assistant={assistantInList}
                           onOpen={(flight) => {
                             setListView(false);
                             revealFlight(api, flight);
@@ -1257,6 +1273,16 @@ export function Board({
                           </TilesCoveredContext.Provider>
                         </PromptContext.Provider>
                       </StartContext.Provider>
+                      {onPhone && (
+                        <PhoneKeys
+                          client={client}
+                          flightId={
+                            flights
+                              .concat(assistant ?? [])
+                              .find((f) => f.id === api?.activePanel?.id && !f.exit)?.id ?? null
+                          }
+                        />
+                      )}
                       {placing && api && !listView && (
                         <TilePicker
                           api={api}
@@ -1293,6 +1319,14 @@ export function Board({
                       />
                     )}
                   </div>
+                  {onPhone && (
+                    <PhoneNav
+                      needsYou={permissions.length + assistantAsks.length}
+                      onPanel={() => {
+                        if (!side.state.open) side.setState({ ...side.state, open: true });
+                      }}
+                    />
+                  )}
                   {launchOpen && (
                     <LaunchDialog
                       onSaveSettings={saveSettings}
@@ -1313,6 +1347,7 @@ export function Board({
                       initialPage={settingsOpen}
                       onSaveSettings={saveSettings}
                       readAssistantLog={actions.assistantLog}
+                      phone={actions.phone}
                       onAssistantLevel={setAssistantLevel}
                       onClose={() => setSettingsOpen(null)}
                       onHelp={() => {

@@ -44,6 +44,13 @@ export interface FdApi {
   openFlightFolder(flightId: string): void;
   /** The path of a File dropped on the page ('' for one that has none); nothing else of it. */
   pathForFile(file: unknown): string;
+  /** Tailscale Serve for phone access (a PhoneServeStatus), read by Electron main. */
+  phoneServeStatus(): Promise<unknown>;
+  /**
+   * Point Tailscale Serve's phone port at the daemon's phone listener (true) or stop that
+   * (false). Electron main runs one fixed command; resolves to the PhoneServeStatus after it.
+   */
+  phoneServe(on: boolean): Promise<unknown>;
   /** Whether VS Code is installed, for Open in VS Code. */
   hasEditor(): Promise<boolean>;
   /** Open a flight's folder in VS Code, looked up by the flight's id like openFlightFolder. */

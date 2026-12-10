@@ -1,0 +1,307 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { FileService } from './files.js';
+import { FlightRegistry, type PtyLike } from './flights.js';
+import { GitService } from './git.js';
+import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
+import { MissionService } from './missions.js';
+import { PhoneService } from './phone.js';
+import { phoneAsset, phoneIndex, phoneMay } from './phone-server.js';
+import { listenLocal } from './port.js';
+import { RecentStore } from './recent.js';
+import { ResumeLog } from './resume.js';
+import { createDaemonServer } from './server.js';
+import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
+
+describe('what a phone may ask', () => {
+  it('covers the board, flights, cards, missions, files, git, and the Assistant', () => {
+    for (const [method, route] of [
+      ['GET', '/flights'],
+      ['POST', '/flights'],
+      ['POST', '/prompt'],
+      ['POST', '/flights/abc/stop'],
+      ['DELETE', '/flights/abc'],
+      ['POST', '/permissions/card-1'],
+      ['POST', '/missions/m1/approve'],
+      ['POST', '/missions/m1/permissions/c1'],
+      ['GET', '/flights/abc/git/diff'],
+      ['PUT', '/flights/abc/file'],
+      ['GET', '/assistant/level'],
+      ['POST', '/assistant/asks/a1'],
+      ['POST', '/assistant/start'],
+    ] as const) {
+      expect([method, route, phoneMay(method, route)]).toEqual([method, route, true]);
+    }
+  });
+
+  it('leaves out what stays at the PC, and everything a flight token opens', () => {
+    for (const [method, route] of [
+      ['PUT', '/settings'],
+      ['POST', '/assistant/level'],
+      ['PUT', '/layouts'],
+      ['PUT', '/launches'],
+      ['POST', '/clone'],
+      ['GET', '/diagnostics'],
+      ['POST', '/sign-in'],
+      ['DELETE', '/flights/abc/worktree'],
+      ['POST', '/worktrees/remove'],
+      ['GET', '/phone'],
+      ['POST', '/phone/enabled'],
+      ['POST', '/phone/pairing'],
+      ['POST', '/phone/pairing/confirm'],
+      ['DELETE', '/phone/devices'],
+      ['DELETE', '/phone/devices/abc'],
+      ['POST', '/hooks/abc'],
+      ['POST', '/mcp/abc'],
+      ['GET', '/mcp/abc'],
+      // A route the list does not name is not reachable, whatever it is.
+      ['GET', '/something/new'],
+      ['POST', '/flights/abc/stop/extra'],
+    ] as const) {
+      expect([method, route, phoneMay(method, route)]).toEqual([method, route, false]);
+    }
+  });
+});
+
+describe('the phone page', () => {
+  const built =
+    '<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src http://127.0.0.1:* ws://127.0.0.1:*"></head><body></body></html>';
+
+  it("is the app's page, allowed to connect to where it came from and marked as the phone's", () => {
+    const page = phoneIndex(built) as string;
+    expect(page).toContain("connect-src 'self'");
+    expect(page).not.toContain('127.0.0.1');
+    expect(page).toContain('<meta name="fd-phone" content="1" />');
+    expect(page).toContain('name="viewport"');
+  });
+
+  it('is not served when the build is not the one this was written for', () => {
+    expect(phoneIndex('<html><head></head></html>')).toBeNull();
+  });
+
+  it('serves only plain files of the build, never a path out of it', () => {
+    const dir = path.join('C:', 'Program Files', 'FlightDirector', 'ui');
+    expect(phoneAsset(dir, '/assets/index-abc123.js')).toBe(
+      path.join(dir, 'assets', 'index-abc123.js'),
+    );
+    expect(phoneAsset(dir, '/mark.svg')).toBe(path.join(dir, 'mark.svg'));
+    for (const bad of [
+      '/assets/../../daemon/devices.json',
+      '/assets/..%2f..%2fsecret.js',
+      '/assets/sub/file.js',
+      '/..',
+      '/assets/.env',
+      '/assets/data.json',
+      '/assets/index.html',
+      '//evil/x.js',
+      '/assets/a..b.js',
+    ]) {
+      expect([bad, phoneAsset(dir, bad)]).toEqual([bad, null]);
+    }
+  });
+});
+
+describe('the phone listener', () => {
+  const TOKEN = 't'.repeat(64);
+  const LOGIN = 'jane@example.com';
+  const idlePty: PtyLike = {
+    pid: 1,
+    onData: () => ({ dispose: () => {} }),
+    onExit: () => ({ dispose: () => {} }),
+    write: () => {},
+    resize: () => {},
+    kill: () => {},
+  };
+  let dataDir: string;
+  let phone: PhoneService;
+  let app: string;
+  let listener: string;
+  let close: () => Promise<void>;
+  /** What was typed into the flights' terminals. */
+  let typed: string[];
+
+  const appCall = (method: string, route: string, body?: unknown) =>
+    fetch(`${app}${route}`, {
+      method,
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const phoneCall = (
+    method: string,
+    route: string,
+    { token, login = LOGIN, body }: { token?: string; login?: string | null; body?: unknown } = {},
+  ) =>
+    fetch(`${listener}${route}`, {
+      method,
+      headers: {
+        ...(login ? { 'Tailscale-User-Login': login } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  /** Pair a phone as a phone does, with the user's Allow through the app's own route. */
+  async function pair(name = 'Pixel'): Promise<string> {
+    const { pairing } = await (await appCall('POST', '/phone/pairing')).json();
+    const waiting = phoneCall('POST', '/phone/pair', { body: { code: pairing.code, name } });
+    await expect
+      .poll(async () => (await (await appCall('GET', '/phone')).json()).pairing?.waiting)
+      .toEqual({ name, login: LOGIN });
+    expect((await appCall('POST', '/phone/pairing/confirm', { allow: true })).status).toBe(200);
+    const res = await waiting;
+    expect(res.status).toBe(200);
+    return (await res.json()).token;
+  }
+
+  beforeEach(async () => {
+    dataDir = await mkdtemp(path.join(os.tmpdir(), 'fd phone server '));
+    const ui = path.join(dataDir, 'ui');
+    await writeFile(path.join(dataDir, 'flights.json'), '[]');
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(path.join(ui, 'assets'), { recursive: true });
+    await writeFile(
+      path.join(ui, 'index.html'),
+      '<html><head><meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:* ws://127.0.0.1:*"></head></html>',
+    );
+    await writeFile(path.join(ui, 'assets', 'index-1.js'), 'console.log(1)');
+    phone = new PhoneService({ file: path.join(dataDir, 'devices.json') });
+    await phone.load();
+    typed = [];
+    const registry = new FlightRegistry(
+      () => ({ ...idlePty, write: (data) => void typed.push(String(data)) }),
+      () => true,
+    );
+    const server = createDaemonServer(TOKEN, {
+      registry,
+      layouts: new LayoutStore(null),
+      resume: await ResumeLog.open(path.join(dataDir, 'flights.json')),
+      git: new GitService(),
+      settings: new SettingsStore(null),
+      files: new FileService(new GitService()),
+      launches: new LaunchStore(null),
+      worktrees: new WorktreeService(new GitService()),
+      worktreeRepos: new WorktreeRepoStore(null),
+      recent: new RecentStore(null),
+      missions: new MissionService(null, null),
+      phone,
+      phoneUiDir: ui,
+    });
+    app = `http://127.0.0.1:${await listenLocal(server)}`;
+    close = () => new Promise((r) => server.close(() => r()));
+    expect((await appCall('POST', '/phone/enabled', { enabled: true })).status).toBe(200);
+    await expect.poll(() => phone.state().port).not.toBeNull();
+    listener = `http://127.0.0.1:${phone.state().port}`;
+  });
+  afterEach(async () => {
+    await close();
+    await phone.dispose();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  it('answers nothing without the tailnet header Serve adds, not even its page', async () => {
+    expect((await phoneCall('GET', '/', { login: null })).status).toBe(403);
+    expect((await phoneCall('GET', '/flights', { login: null })).status).toBe(403);
+    expect((await phoneCall('GET', '/', { login: 'not a login' })).status).toBe(403);
+  });
+
+  it('serves the phone page and its assets to the tailnet, and no other file', async () => {
+    const page = await phoneCall('GET', '/');
+    expect(page.status).toBe(200);
+    expect(page.headers.get('x-frame-options')).toBe('DENY');
+    expect(await page.text()).toContain("connect-src 'self'");
+    const asset = await phoneCall('GET', '/assets/index-1.js');
+    expect(asset.headers.get('content-type')).toContain('text/javascript');
+    expect(await asset.text()).toBe('console.log(1)');
+    // Not a file of the page: it falls through to the API, which wants a paired phone.
+    expect((await phoneCall('GET', '/devices.json')).status).toBe(401);
+  });
+
+  it("takes neither the app's token nor a flight's routes", async () => {
+    expect((await phoneCall('GET', '/flights', { token: TOKEN })).status).toBe(401);
+    expect((await phoneCall('POST', '/hooks/abc', { token: TOKEN })).status).toBe(401);
+    expect((await phoneCall('GET', '/phone', { token: TOKEN })).status).toBe(401);
+  });
+
+  it('lets a paired phone use the allowed routes, and only those', async () => {
+    const token = await pair();
+    const flights = await phoneCall('GET', '/flights', { token });
+    expect(flights.status).toBe(200);
+    expect(await flights.json()).toEqual([]);
+    expect((await phoneCall('PUT', '/settings', { token, body: {} })).status).toBe(403);
+    expect(
+      (await phoneCall('POST', '/assistant/level', { token, body: { level: 'full' } })).status,
+    ).toBe(403);
+    expect((await phoneCall('GET', '/phone', { token })).status).toBe(403);
+    expect((await phoneCall('POST', '/phone/pairing', { token })).status).toBe(403);
+    expect((await phoneCall('POST', '/hooks/abc', { token, body: {} })).status).toBe(403);
+    // Its token from another tailnet login opens nothing.
+    expect((await phoneCall('GET', '/flights', { token, login: 'eve@example.com' })).status).toBe(
+      401,
+    );
+  });
+
+  it('never pairs from a phone alone: the code must be right and the user must allow it', async () => {
+    const wrong = await phoneCall('POST', '/phone/pair', {
+      body: { code: 'f'.repeat(32), name: 'Pixel' },
+    });
+    expect(wrong.status).toBe(403);
+    const { pairing } = await (await appCall('POST', '/phone/pairing')).json();
+    const waiting = phoneCall('POST', '/phone/pair', { body: { code: pairing.code, name: 'P' } });
+    await expect.poll(() => phone.state().pairing?.waiting?.name).toBe('P');
+    await appCall('POST', '/phone/pairing/confirm', { allow: false });
+    expect((await waiting).status).toBe(403);
+    expect(phone.state().devices).toEqual([]);
+  });
+
+  it('opens the WebSocket to a paired phone only, and closes it when the phone is removed', async () => {
+    const token = await pair();
+    const ws = (url: string, login: string | null = LOGIN) =>
+      new WebSocket(url, { headers: login ? { 'Tailscale-User-Login': login } : {} });
+    const base = listener.replace('http', 'ws');
+    const refused = async (socket: WebSocket) =>
+      new Promise<boolean>((resolve) => {
+        socket.on('open', () => resolve(false));
+        socket.on('error', () => resolve(true));
+      });
+    expect(await refused(ws(`${base}/ws?token=${TOKEN}`))).toBe(true);
+    expect(await refused(ws(`${base}/ws?token=${token}`, null))).toBe(true);
+    const open = ws(`${base}/ws?token=${token}`);
+    await new Promise((resolve, reject) => {
+      open.on('open', resolve);
+      open.on('error', reject);
+    });
+    await expect.poll(() => phone.state().devices[0]?.connected).toBe(1);
+    const closed = new Promise<number>((resolve) => open.on('close', (code) => resolve(code)));
+    const [device] = phone.state().devices;
+    expect((await appCall('DELETE', `/phone/devices/${device?.id}`)).status).toBe(200);
+    expect(await closed).toBe(4401);
+    expect((await phoneCall('GET', '/flights', { token })).status).toBe(401);
+  });
+
+  it('starts a flight and types into its terminal from a paired phone', async () => {
+    const token = await pair();
+    const started = await phoneCall('POST', '/flights', { token, body: { cwd: dataDir } });
+    expect(started.status).toBe(201);
+    const flight = await started.json();
+    const socket = new WebSocket(`${listener.replace('http', 'ws')}/ws?token=${token}`, {
+      headers: { 'Tailscale-User-Login': LOGIN },
+    });
+    await new Promise((resolve, reject) => {
+      socket.on('open', resolve);
+      socket.on('error', reject);
+    });
+    socket.send(JSON.stringify({ type: 'input', flightId: flight.id, data: 'status please' }));
+    socket.send(JSON.stringify({ type: 'input', flightId: flight.id, data: '\r' }));
+    await expect.poll(() => typed).toEqual(['status please', '\r']);
+    socket.close();
+  });
+
+  it('goes down when phone access is turned off', async () => {
+    expect((await appCall('POST', '/phone/enabled', { enabled: false })).status).toBe(200);
+    await expect.poll(() => phone.state().port).toBeNull();
+    await expect(phoneCall('GET', '/')).rejects.toThrow();
+  });
+});

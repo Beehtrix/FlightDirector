@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, Menu, session } from 'electron';
 import { allowsPermission, devUiUrl } from './checks.js';
+import { uiDir } from './ui-dir.js';
 
 /** This app's compiled code folder (dist), for the preload, the UI, and build-info.json. */
 export const here = path.dirname(fileURLToPath(import.meta.url));
@@ -42,10 +42,7 @@ const devUrl = devUiUrl(process.env.FD_UI_URL, app.isPackaged);
  * monorepo's apps/ui/dist when run from the repo (FlightDirector.cmd).
  */
 function uiIndex(): string {
-  const installed = path.join(here, '..', 'ui', 'index.html');
-  return existsSync(installed)
-    ? installed
-    : path.join(here, '..', '..', 'ui', 'dist', 'index.html');
+  return path.join(uiDir(), 'index.html');
 }
 
 /**

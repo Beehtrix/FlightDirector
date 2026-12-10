@@ -476,6 +476,7 @@ export function LaunchDialog({
                 type="button"
                 title="Pick one or more folders; each becomes a flight"
                 onClick={addFolders}
+                data-pc-only
               >
                 Add folders...
               </button>
@@ -485,6 +486,7 @@ export function LaunchDialog({
                 type="button"
                 title="Clone a repository from GitHub or another host into a new folder"
                 onClick={() => setCloneOpen(true)}
+                data-pc-only
               >
                 Clone a repo...
               </button>
@@ -733,6 +735,7 @@ export function LaunchDialog({
                     type="button"
                     title="Pick folders Claude may use besides the flight's own"
                     onClick={() => void addExtraFolders()}
+                    data-pc-only
                   >
                     Add extra folders...
                   </button>
@@ -755,6 +758,7 @@ export function LaunchDialog({
               <div className="row">
                 <input
                   className="launch-save-name"
+                  data-pc-only
                   value={saveName}
                   placeholder="Name to save as"
                   aria-label="Launch name"
@@ -766,6 +770,7 @@ export function LaunchDialog({
                   title="Keep these rows and options under this name, to start again in one click"
                   onClick={save}
                   disabled={!saveName.trim()}
+                  data-pc-only
                 >
                   Save launch
                 </button>

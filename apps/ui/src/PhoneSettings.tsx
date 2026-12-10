@@ -1,0 +1,315 @@
+import {
+  errorText,
+  MAX_PHONES,
+  PHONE_SERVE_PORT,
+  PhoneServeStatus,
+  type PhoneState,
+  serveCommand,
+} from '@fd/shared';
+import qrcode from 'qrcode-generator';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PhoneApi } from './daemon';
+import { relativeTime, useNow } from './time';
+
+/** The pairing address as a QR code: dark squares on Live, so a phone camera reads it. */
+function PairingQr({ url }: { url: string }) {
+  const { size, path } = useMemo(() => {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    const count = qr.getModuleCount();
+    let d = '';
+    for (let y = 0; y < count; y++) {
+      for (let x = 0; x < count; x++) if (qr.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    }
+    return { size: count, path: d };
+  }, [url]);
+  return (
+    <svg
+      className="phone-qr"
+      viewBox={`-2 -2 ${size + 4} ${size + 4}`}
+      role="img"
+      aria-label="Pairing code for your phone's camera"
+    >
+      <rect x="-2" y="-2" width={size + 4} height={size + 4} fill="#e9ecef" />
+      <path d={path} fill="#0a0b0d" />
+    </svg>
+  );
+}
+
+/**
+ * Settings, Phone (docs/SPEC.md, Phone access): turn phone access on or off, point Tailscale
+ * Serve at it, pair a phone with a QR code and confirm it, and remove phones. All of it is the
+ * user's alone: it decides who else controls the app, so window control refuses every control.
+ */
+export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolean }) {
+  const [state, setState] = useState<PhoneState | null>(null);
+  const [serve, setServe] = useState<PhoneServeStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const now = useNow(30_000);
+  const alive = useRef(true);
+
+  const readServe = useCallback(async () => {
+    const parsed = PhoneServeStatus.safeParse(await window.fd.phoneServeStatus());
+    if (alive.current && parsed.success) setServe(parsed.data);
+  }, []);
+  // While the page shows, what the daemon holds is read every two seconds: a phone that gives the
+  // code, connects, or is seen shows up here without a click.
+  useEffect(() => {
+    if (!shown) return;
+    alive.current = true;
+    const read = () =>
+      phone.get().then(
+        (next) => {
+          if (alive.current) setState(next);
+        },
+        (err: unknown) => {
+          if (alive.current) setError(errorText(err));
+        },
+      );
+    void read();
+    void readServe();
+    const timer = setInterval(read, 2000);
+    const serveTimer = setInterval(() => void readServe(), 10_000);
+    return () => {
+      alive.current = false;
+      clearInterval(timer);
+      clearInterval(serveTimer);
+    };
+  }, [shown, phone, readServe]);
+
+  const run = async (act: () => Promise<PhoneState>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setState(await act());
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const changeServe = async (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    const parsed = PhoneServeStatus.safeParse(await window.fd.phoneServe(on));
+    if (parsed.success) {
+      setServe(parsed.data);
+      if (parsed.data.error) setError(`Tailscale: ${parsed.data.error}`);
+    }
+    setBusy(false);
+  };
+  const turnOff = async () => {
+    // Stop Serve first, while the daemon can still say which port it was pointed at.
+    if (serve?.serving) await changeServe(false);
+    await run(() => phone.setEnabled(false));
+    void readServe();
+  };
+
+  if (!state) {
+    return <p className="muted">{error ?? 'Reading phone access...'}</p>;
+  }
+  const pairUrl = state.pairing && serve?.url ? `${serve.url}/#pair=${state.pairing.code}` : null;
+  const command = state.port !== null ? serveCommand(state.port) : null;
+  return (
+    <div className="phone-settings" data-assistant-protected>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={state.enabled}
+          disabled={busy}
+          onChange={(e) =>
+            void (e.target.checked ? run(() => phone.setEnabled(true)).then(readServe) : turnOff())
+          }
+        />
+        Turn on phone access
+      </label>
+      <p className="muted">
+        Use FlightDirector from your phone, over your own Tailscale network. A paired phone can do
+        what you can do here: watch and type into flights, answer permission cards, approve plans,
+        start and stop flights, and talk to the Assistant. Settings, the Assistant's level, and
+        pairing stay at this PC. Nothing is reachable from the public internet, and it is off until
+        you turn it on.
+      </p>
+      {state.error && <p className="error">The phone listener is not up: {state.error}</p>}
+      {state.enabled && !state.page && (
+        <p className="error">
+          The phone page was not found in this FlightDirector, so a phone has nothing to open.
+        </p>
+      )}
+
+      {state.enabled && (
+        <>
+          <h4>1. Tailscale</h4>
+          {serve === null ? (
+            <p className="muted">Looking for Tailscale...</p>
+          ) : !serve.installed ? (
+            <p className="muted">
+              Tailscale was not found on this PC. Install it here and on your phone, sign both in to
+              the same tailnet, then come back.
+            </p>
+          ) : serve.serving ? (
+            <p className="muted">
+              Tailscale sends <strong>{serve.url}</strong> to FlightDirector.
+              {serve.funnel &&
+                ' Funnel is on for that port: FlightDirector refuses whatever comes through it, but turn it off in Tailscale.'}
+            </p>
+          ) : (
+            <>
+              <p className="muted">
+                Tailscale has to send https on port {PHONE_SERVE_PORT} of this PC's tailnet name to
+                FlightDirector. FlightDirector can run the one command for you, or you can run it
+                yourself:
+              </p>
+              {command && <pre className="phone-command">{command}</pre>}
+              <div className="row">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || state.port === null}
+                  title="FlightDirector runs this one command, and its opposite when you turn phone access off. It changes nothing else in Tailscale."
+                  onClick={() => void changeServe(true)}
+                >
+                  Set up for me
+                </button>
+                <button
+                  type="button"
+                  disabled={!command}
+                  onClick={() => {
+                    if (!command) return;
+                    void navigator.clipboard.writeText(command).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    });
+                  }}
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+                <button type="button" disabled={busy} onClick={() => void readServe()}>
+                  Check again
+                </button>
+              </div>
+            </>
+          )}
+
+          <h4>2. Phones</h4>
+          {state.devices.length === 0 && !state.pairing && (
+            <p className="muted">No phone is paired.</p>
+          )}
+          {state.devices.length > 0 && (
+            <ul className="phone-devices">
+              {state.devices.map((d) => (
+                <li key={d.id}>
+                  <span className="phone-device-name">{d.name}</span>
+                  <span className="muted">
+                    {d.login} ·{' '}
+                    {d.connected > 0
+                      ? 'connected now'
+                      : d.lastSeenAt
+                        ? `last seen ${relativeTime(d.lastSeenAt, now)}`
+                        : 'not seen yet'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="Forget this phone: its connections close at once and it must pair again"
+                    onClick={() => void run(() => phone.remove(d.id))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {state.pairing ? (
+            <div className="phone-pairing">
+              {state.pairing.waiting ? (
+                <>
+                  <p>
+                    <strong>{state.pairing.waiting.name}</strong>, signed in to your tailnet as{' '}
+                    <strong>{state.pairing.waiting.login}</strong>, wants to pair. It will be able
+                    to do what you can do here. Allow it only if this is your phone and your login.
+                  </p>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy}
+                      onClick={() => void run(() => phone.confirm(true))}
+                    >
+                      Allow
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void run(() => phone.confirm(false))}
+                    >
+                      Refuse
+                    </button>
+                  </div>
+                </>
+              ) : pairUrl ? (
+                <>
+                  <PairingQr url={pairUrl} />
+                  <p className="muted">
+                    Scan this with your phone's camera, with Tailscale on. The code works once, for
+                    five minutes. Then confirm the phone here.
+                  </p>
+                </>
+              ) : (
+                <p className="muted">
+                  Set up Tailscale above first: the code holds this PC's tailnet address.
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => phone.cancelPairing())}
+              >
+                Cancel pairing
+              </button>
+            </div>
+          ) : (
+            <div className="row">
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !serve?.serving || state.devices.length >= MAX_PHONES}
+                title={
+                  state.devices.length >= MAX_PHONES
+                    ? `At most ${MAX_PHONES} phones can be paired`
+                    : !serve?.serving
+                      ? 'Set up Tailscale first'
+                      : 'Show a code for your phone to scan'
+                }
+                onClick={() => void run(() => phone.startPairing())}
+              >
+                Pair a phone
+              </button>
+              {state.devices.length > 1 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm('Remove every paired phone?')) {
+                      void run(() => phone.removeAll());
+                    }
+                  }}
+                >
+                  Remove all
+                </button>
+              )}
+            </div>
+          )}
+          <p className="muted">
+            A paired phone is as powerful as sitting at this PC. If you lose one, remove it here at
+            once.
+          </p>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}

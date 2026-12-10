@@ -2,7 +2,6 @@
 import type http from 'node:http';
 import { ClientMessage, errorText, parseMessage, type ServerMessage } from '@fd/shared';
 import { WebSocketServer } from 'ws';
-import { requestToken, tokensMatch } from './auth.js';
 import { outputGate } from './backpressure.js';
 import { FlightError, type FlightRegistry, type Subscriber } from './flights.js';
 import { missionList } from './mission-start.js';
@@ -52,10 +51,29 @@ function handleClientMessage(
 }
 
 /**
- * Take WebSocket upgrades on `/ws` that carry the daemon's token: each window subscribes there to
- * the flight list, its tiles' terminals, and the pushes (missions, cards, notes, sign-in).
+ * Who an upgrade is from, when it is allowed: nothing more for a window of the app, and for a
+ * paired phone (phone-server.ts) what to call once its socket is open.
  */
-export function attachWebSocket(server: http.Server, token: string, services: Services): void {
+export interface SocketGrant {
+  /** The socket is open; `close` ends it. Returns what to call when it has closed. */
+  opened?: (close: () => void) => () => void;
+  /** A message that changes something arrived, by its type, for the phone's log. */
+  acted?: (type: string) => void;
+}
+
+/** Message types that change nothing, or are typing: never logged for a phone. */
+const QUIET = new Set(['subscribe-flights', 'attach', 'detach', 'seen', 'input', 'resize']);
+
+/**
+ * Take the WebSocket upgrades `allow` grants (a window's, which carry the daemon's token; a
+ * paired phone's at the phone listener): each subscribes to the flight list, its tiles'
+ * terminals, and the pushes (missions, cards, notes, sign-in).
+ */
+export function attachWebSocket(
+  server: http.Server,
+  allow: (req: http.IncomingMessage, pathname: string) => SocketGrant | null,
+  services: Services,
+): void {
   const { registry, resume, notes, missions } = services;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
@@ -64,18 +82,20 @@ export function attachWebSocket(server: http.Server, token: string, services: Se
     // handler's catch: a throw or a socket error would be uncaught and end every flight. Anyone
     // on this PC can send an upgrade without the token, so neither may happen.
     socket.on('error', () => {});
-    let allowed = false;
+    let grant: SocketGrant | null = null;
     try {
       const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
-      allowed = pathname === '/ws' && tokensMatch(token, requestToken(req.headers, req.url));
+      grant = allow(req, pathname);
     } catch {
       // A request target that is not a URL ("//") is refused like any other.
     }
-    if (!allowed) {
+    if (!grant) {
       socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       return;
     }
+    const granted = grant;
     wss.handleUpgrade(req, socket, head, (ws) => {
+      const closed = granted.opened?.(() => ws.close(4401, 'removed'));
       // A client that stops reading misses terminal output instead of filling the daemon's
       // memory; attaching again once it has caught up sends the snapshot that replaces it.
       const gate = outputGate(ws, (flightId) => registry.attach(flightId, sub));
@@ -87,6 +107,7 @@ export function attachWebSocket(server: http.Server, token: string, services: Se
           return;
         }
         try {
+          if (!QUIET.has(msg.type)) granted.acted?.(msg.type);
           handleClientMessage(registry, missions, sub, msg);
           if (msg.type === 'detach') gate.forget(msg.flightId);
           // The board says so while flights are not being saved for resume.
@@ -116,6 +137,7 @@ export function attachWebSocket(server: http.Server, token: string, services: Se
       // Unheard, the error would be thrown and end the daemon.
       ws.on('error', (err) => console.error('daemon: websocket closed on an error:', err.message));
       ws.on('close', () => {
+        closed?.();
         gate.dispose();
         registry.detachAll(sub);
       });

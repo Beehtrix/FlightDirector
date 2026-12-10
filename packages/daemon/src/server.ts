@@ -16,11 +16,14 @@ import { readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
+import { PhoneService } from './phone.js';
+import { servePhone } from './phone-server.js';
 import { APP_PATHS, APP_ROUTES } from './routes/app.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
 import { GIT_PATHS, GIT_ROUTES } from './routes/git.js';
 import { handleBoard, handleHook } from './routes/hooks.js';
 import { MISSION_PATHS, MISSION_ROUTES } from './routes/missions.js';
+import { PHONE_PATHS, PHONE_ROUTES } from './routes/phone.js';
 import type { Call, DaemonServices, FixedRoute, Route, Services } from './routes/types.js';
 import { SignInWatch, wireSignIn } from './sign-in.js';
 import { WindowBridge } from './window-bridge.js';
@@ -50,6 +53,8 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     assistantLog: given.assistantLog ?? new AssistantLog(null),
     // With no Electron main above (tests, a bare daemon) nothing answers, and it says so at once.
     window: given.window ?? new WindowBridge(() => {}, 0),
+    // Off, with nothing on disk: no phone listener ever starts.
+    phone: given.phone ?? new PhoneService({ file: null }),
   };
   wireSignIn(services.registry, services.signIn);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
@@ -70,22 +75,19 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const full: Services = { ...services, report };
   wirePushes(full);
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, full).catch((err: unknown) => {
-      // A request the daemon refuses says why, with its own status, from any route (#327).
-      if (err instanceof RequestError) {
-        sendJson(res, err.status, { error: err.message });
-        return;
-      }
-      // A target that is not a URL ("//"), or an id that cannot be decoded ("%zz"), is the
-      // request's mistake, not the daemon's.
-      const badPath =
-        err instanceof URIError || (err as NodeJS.ErrnoException)?.code === 'ERR_INVALID_URL';
-      sendJson(res, badPath ? 400 : 500, {
-        error: errorText(err),
-      });
-    });
+    handleHttp(req, res, token, full).catch((err: unknown) => answerFailure(res, err));
   });
-  attachWebSocket(server, token, full);
+  // Anyone on this PC can send an upgrade: only one that carries the app's token is taken.
+  attachWebSocket(
+    server,
+    (req, pathname) =>
+      pathname === '/ws' && tokensMatch(token, requestToken(req.headers, req.url)) ? {} : null,
+    full,
+  );
+  // The phone listener is a server of its own, up only while phone access is on; it goes when
+  // this one closes.
+  const phoneListener = servePhone(full.phone, full, given.phoneUiDir ?? null);
+  server.on('close', () => void phoneListener.dispose());
   return server;
 }
 
@@ -155,7 +157,13 @@ function wirePushes(services: Services): void {
  * Routes with an id in their path, tried in order: the first that takes the request answers it.
  * A path that fits two patterns must have the narrower one first.
  */
-const ROUTES: Route[] = [...MISSION_ROUTES, ...GIT_ROUTES, ...FLIGHT_ROUTES, ...APP_ROUTES];
+const ROUTES: Route[] = [
+  ...MISSION_ROUTES,
+  ...GIT_ROUTES,
+  ...FLIGHT_ROUTES,
+  ...APP_ROUTES,
+  ...PHONE_ROUTES,
+];
 
 /**
  * The routes with a fixed path, by path and then method. A path here asked with another method is
@@ -166,6 +174,7 @@ const FIXED_ROUTES: Record<string, FixedRoute> = {
   ...MISSION_PATHS,
   ...GIT_PATHS,
   ...APP_PATHS,
+  ...PHONE_PATHS,
 };
 
 async function handleHttp(
@@ -196,14 +205,36 @@ async function handleHttp(
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
+  await routeApi(call, pathname);
+}
+
+/**
+ * The app's API, for a request that has already shown it may use it: the app's own token here,
+ * or a paired phone's token and an allowed route at the phone listener (phone-server.ts).
+ */
+export async function routeApi(call: Call, pathname: string): Promise<void> {
   for (const route of ROUTES) {
     const match = route.pattern.exec(pathname);
-    if (match && route.takes(req.method, match)) {
+    if (match && route.takes(call.req.method, match)) {
       await route.handle(call, match);
       return;
     }
   }
   await handleFixedRoute(call, pathname);
+}
+
+/** Answer a request that failed in a handler: a refusal with its own status, or a 500. */
+export function answerFailure(res: http.ServerResponse, err: unknown): void {
+  // A request the daemon refuses says why, with its own status, from any route (#327).
+  if (err instanceof RequestError) {
+    sendJson(res, err.status, { error: err.message });
+    return;
+  }
+  // A target that is not a URL ("//"), or an id that cannot be decoded ("%zz"), is the
+  // request's mistake, not the daemon's.
+  const badPath =
+    err instanceof URIError || (err as NodeJS.ErrnoException)?.code === 'ERR_INVALID_URL';
+  sendJson(res, badPath ? 400 : 500, { error: errorText(err) });
 }
 
 /** The fixed paths, each with the methods it takes, for tests. */

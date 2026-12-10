@@ -1,3 +1,5 @@
+// First: on a phone it stands in for the preload, which everything below expects.
+import './phone';
 import '@xterm/xterm/css/xterm.css';
 import 'dockview-react/dist/styles/dockview.css';
 import './styles.css';
@@ -42,8 +44,10 @@ import { withDaemonError } from './daemonError';
 import { timedOutCards } from './expiredCards';
 import type { GitApi } from './GitPanel';
 import { saveQueue } from './inOrder';
+import { PhonePair } from './PhonePair';
 import { Popout } from './Popout';
 import { flightsPushed } from './pendingClose';
+import { onPhone, phoneToken } from './phone';
 import { useBoard } from './store';
 import { Tooltips } from './Tooltips';
 
@@ -79,7 +83,8 @@ function App() {
     (async () => {
       const conn = await getConnection();
       const [layouts, resumable, settings] = await Promise.all([
-        getLayouts(conn),
+        // A phone lays its board out afresh: the PC's layout is the PC's, and is never saved over.
+        onPhone ? Promise.resolve<LayoutsState>({ last: null, saved: [] }) : getLayouts(conn),
         getResumable(conn),
         getSettings(conn),
         ensureDevFlights(conn),
@@ -118,6 +123,7 @@ function App() {
       // The settings the daemon last accepted: a refused save puts the board back to them.
       let acceptedSettings = settings;
       const saveSettings = (next: Settings) => {
+        if (onPhone) return Promise.reject(new Error('Settings are changed at the PC.'));
         useBoard.setState({ settings: next });
         void applyGlobal(next);
         return settingsSaves(() => putSettings(conn, next)).then(
@@ -160,6 +166,7 @@ function App() {
       };
       const saveLayouts = (next: LayoutsState) => {
         useBoard.setState({ layouts: next });
+        if (onPhone) return;
         layoutSaves(() => putLayouts(conn, next)).then(
           () => {
             if (useBoard.getState().layoutsUnsaved) useBoard.setState({ layoutsUnsaved: false });
@@ -272,9 +279,17 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 // A pop-out window loads the same page with #popout=<flightId>.
 const popout = /^#popout=(.+)$/.exec(window.location.hash);
+// A phone with no token of its own pairs first (docs/SPEC.md, Phone access).
+const unpaired = onPhone && phoneToken() === null;
 createRoot(root).render(
   <>
-    {popout ? <Popout flightId={decodeURIComponent(popout[1] as string)} /> : <App />}
+    {unpaired ? (
+      <PhonePair removed={window.location.hash === '#removed'} />
+    ) : popout ? (
+      <Popout flightId={decodeURIComponent(popout[1] as string)} />
+    ) : (
+      <App />
+    )}
     <Tooltips />
   </>,
 );

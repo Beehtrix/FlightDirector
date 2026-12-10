@@ -25,6 +25,8 @@ describe('protected controls', () => {
     ['panels.tsx', /<div className="assistant-tile"/, "the Assistant's tile and its terminal"],
     ['SettingsDialog.tsx', /<section\s+id="settings-hotkeys"/, 'Settings, Hotkeys'],
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-phone"/, 'Settings, Phone'],
+    ['PhoneSettings.tsx', /<div className="phone-settings"/, 'phone access and pairing'],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
     [
       'AssistantListPanel.tsx',

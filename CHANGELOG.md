@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Phone access.** Use FlightDirector from your phone over your own Tailscale network: watch and type into flights, answer permission cards, approve plans, start and stop flights, browse Files and Git, and talk to the Assistant from a box at the top of the first screen. Turn it on in Settings, Phone (it is off by default), let FlightDirector point Tailscale Serve at it or run the one command yourself, then scan the QR code with your phone and press Allow at the PC. Each phone has its own token, is tied to the tailnet login it paired under, and can be removed at once. Settings, the Assistant's level, and pairing stay at the PC, and nothing is reachable from the public internet. Tailscale must be installed on the PC and the phone (#275).
+
 ### Changed
 
 - **The Assistant in the list view is half the window tall**, so a long reply is read without opening its tile, and the divider under it drags the whole block taller or shorter (double-click to reset). In 1.12.0 the divider sat under the reply only and was easy to miss.

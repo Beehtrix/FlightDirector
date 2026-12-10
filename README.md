@@ -150,6 +150,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 - **Only you approve.** A plan and every permission are answered by you, in the app. No agent can approve either. The Assistant asks you for what it may not do by itself, with a card. The one exception is yours to make: turn on its **Full** level and it answers permissions and approves plans for you, which is dangerous, because anything it reads could steer it; it is off unless you turn it on behind a warning, it can never turn it on itself, and everything it does is logged.
 - **Git writes are few and safe.** Worktrees for launches and missions, a clone you ask for, and for a mission you approved, a fast-forward of your branch. Never a push, never a force.
 - **Your Claude settings are never touched.** Hooks are passed per flight, and no token is written into any generated file.
+- **Your phone, only if you turn it on.** Phone access is off by default, works over your own Tailscale network only, and each phone is paired by a code you confirm at the PC and can remove at once.
 - **No telemetry.**
 
 <details>
@@ -161,6 +162,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 - Its only file writes and deletes are: the Files view editor's saves (an existing text file inside the flight's folder, never in `.git`, refused if the file changed since it was read); a clone's new folder, deleted again if that clone fails or you stop it (it did not exist before); a forgotten mission's own log; and the folder of a mission worktree git has already removed but could not delete (only inside that repo's worktree folder, no longer listed by git, with no `.git` in it).
 - Extra `claude` arguments go through an allowlist (`--permission-mode`, `--model`, `--add-dir`, and `--chrome` for Claude in Chrome, when you tick it on a launch). Flags that load config, such as `--settings` or `--mcp-config`, are rejected because they could run commands through hooks.
 - Flights do not inherit environment variables from a parent Claude Code session.
+- Phone access (off by default) is a second listener, also on `127.0.0.1` only, that Tailscale Serve sends your tailnet's https to. It answers nothing without the header Serve adds for your tailnet (the public internet through Funnel does not get it), does not take the app's token or any flight's, and serves a paired phone only the routes on an explicit list. A phone is paired with a one-time code from a QR and your Allow at the PC, gets its own token (only its hash is kept), and is tied to the tailnet login it paired under. Pairing, removing phones, settings, and the Assistant's level stay at the PC. FlightDirector runs three fixed `tailscale` commands and no other: reading Serve, and turning port 8443 on or off.
 - The page has no Node access. Folder pickers, toasts, links out, pop-outs, and updates go through a small set of messages that Electron main checks, along with the window that sent each one. It opens only `https://github.com` links and the one fixed donation link, and installs an update only from this repo's newest GitHub release, downloaded over https from GitHub's own hosts into a new private folder in temp, after checking the installer's size and SHA-512 against that release's `update.json`. The app's windows get only the browser permissions they use (the clipboard, for copy and paste); camera, microphone, location, notifications, and the rest are refused.
 - No telemetry.
 
@@ -315,6 +317,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `assistant.json`, `assistant\` | The Assistant's last Claude session, so it keeps its conversation, and the folder it runs in. |
 | `assistant-log.jsonl` | Everything the Assistant did in the app, with the prompts it typed. It stays on this machine. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
+| `devices.json` | Phone access: whether it is on, the phone listener's port, and each paired phone's name, tailnet login, and a hash of its token (never the token). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights and the Assistant one MCP config naming the daemon's MCP server. Neither holds a token. Removed when the flight exits. |
 | `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
 
@@ -366,8 +369,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
 | v2 | Constellation | Done (1.1.0) | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, and a shared MCP board. |
 | v3 | Flight Director | Done (1.4.0) | One flight leads a mission: plans the crew, starts members once you approve, enforces who owns which file, brings every permission to you, merges and tests the work, and lands it on your base branch. |
-
-**Next:** phone access over Tailscale.
+| v4 | Phone access | Done (1.13.0) | The board, terminals, permission cards, and the Assistant from a paired phone, over your own tailnet. |
 
 </details>
 

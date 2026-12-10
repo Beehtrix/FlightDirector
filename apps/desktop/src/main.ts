@@ -16,13 +16,14 @@ import {
   unsavedCount,
 } from './checks.js';
 import { DaemonLog } from './daemon-log.js';
-import { daemonFlights, startDaemon } from './daemon-process.js';
+import { daemonFlights, daemonPhonePort, startDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
 import { onDaemonClosed } from './supervise.js';
+import { findTailscale, phoneServe } from './tailscale.js';
 import { createTray, startHouston } from './tray.js';
 import { startUpdates } from './updater.js';
 import { onScreen, readWindowState, writeWindowState } from './window-state.js';
@@ -287,6 +288,25 @@ app
         .on('error', (err) => console.error('could not start VS Code:', err))
         .unref();
     });
+
+    // Tailscale Serve for phone access (tailscale.ts): the board's Settings asks for its state, or
+    // to turn the phone port on or off. The page sends only that choice; the port is the daemon's.
+    const tailscale = findTailscale(process.env, (file) =>
+      stat(file).then(
+        (s) => s.isFile(),
+        () => false,
+      ),
+    );
+    ipcMain.handle('fd:phone-serve-status', async (event) =>
+      fromWindow(event, win.webContents)
+        ? phoneServe(await tailscale, await daemonPhonePort(connection), null)
+        : null,
+    );
+    ipcMain.handle('fd:phone-serve', async (event, raw: unknown) =>
+      fromWindow(event, win.webContents) && typeof raw === 'boolean'
+        ? phoneServe(await tailscale, await daemonPhonePort(connection), raw ? 'on' : 'off')
+        : null,
+    );
 
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);

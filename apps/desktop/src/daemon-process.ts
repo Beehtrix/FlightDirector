@@ -2,9 +2,10 @@ import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { type DaemonConnection, DaemonReady, FlightList } from '@fd/shared';
+import { type DaemonConnection, DaemonReady, FlightList, PhoneState } from '@fd/shared';
 import { app } from 'electron';
 import type { DaemonLog } from './daemon-log.js';
+import { uiDir } from './ui-dir.js';
 
 export interface DaemonProcess {
   child: ChildProcessByStdio<Writable, Readable, Readable>;
@@ -32,6 +33,8 @@ export function startDaemon(
       FD_DATA_DIR: app.getPath('userData'),
       // For the diagnostics report: the daemon has no version of its own.
       FD_APP_VERSION: app.getVersion(),
+      // The built UI, which the daemon's phone listener serves as the phone page.
+      FD_UI_DIR: uiDir(),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -119,6 +122,26 @@ export function daemonReady(
  * accepts the request and never answers counts as unreadable after `timeoutMs`, so Quit and
  * Update always get an answer and can still stop it.
  */
+/**
+ * The phone listener's port, or null when phone access is off or the daemon cannot say. Asked of
+ * the daemon so the port Tailscale Serve is pointed at is never one a page named.
+ */
+export async function daemonPhonePort(
+  conn: DaemonConnection,
+  timeoutMs = 3000,
+): Promise<number | null> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${conn.port}/phone`, {
+      headers: { Authorization: `Bearer ${conn.token}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const state = PhoneState.parse(await res.json());
+    return state.enabled ? state.port : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function daemonFlights(
   conn: DaemonConnection,
   timeoutMs = 3000,

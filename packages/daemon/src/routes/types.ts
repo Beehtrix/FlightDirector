@@ -10,6 +10,7 @@ import type { FileService } from '../files.js';
 import type { GitService } from '../git.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
+import type { PhoneService } from '../phone.js';
 import type { SignInWatch } from '../sign-in.js';
 import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
@@ -47,6 +48,10 @@ export interface DaemonServices extends MissionBase {
   assistantLog?: AssistantLog;
   /** Asks Electron main to look at or use the window (window-bridge.ts); none above when omitted. */
   window?: WindowBridge;
+  /** Phone access (phone.ts); one that is off and kept in memory when omitted. */
+  phone?: PhoneService;
+  /** The built UI the phone listener serves as the phone page; none when omitted. */
+  phoneUiDir?: string | null;
 }
 
 /** The daemon's services with every optional one filled in, as the HTTP handlers get them. */
@@ -61,6 +66,7 @@ export type Services = DaemonServices &
     asks: AssistantAsks;
     assistantLog: AssistantLog;
     window: WindowBridge;
+    phone: PhoneService;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };

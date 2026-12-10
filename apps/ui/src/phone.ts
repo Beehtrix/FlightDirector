@@ -1,0 +1,110 @@
+// The phone page (docs/SPEC.md, Phone access): this same build, served to a paired phone by the
+// daemon's phone listener. There is no Electron here, so no preload: this module stands in for
+// `window.fd` with what a phone can do (nothing of the PC's: no folder pickers, pop-outs, hotkeys,
+// updates, or quitting), and keeps the phone's own token. Import it before anything that uses
+// `window.fd`.
+import { PhonePairResponse } from '@fd/shared';
+import type { FdApi } from '../../desktop/src/preload-api';
+
+/** Whether this page was served by the phone listener, which marks its copy of the page. */
+export const onPhone =
+  typeof document !== 'undefined' && document.querySelector('meta[name="fd-phone"]') !== null;
+
+const TOKEN_KEY = 'fd-phone-token';
+
+export function phoneToken(): string | null {
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Drop this phone's token: it was removed at the PC, or never finished pairing. */
+export function forgetPhone(): void {
+  try {
+    window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage that cannot be written holds no token either.
+  }
+}
+
+/** The pairing code in the address the QR code holds (`#pair=<code>`), or null. */
+export function pairingCode(hash: string): string | null {
+  return /^#pair=([0-9a-f]{32})$/.exec(hash)?.[1] ?? null;
+}
+
+/** A name to offer for this phone, from what its browser says it is. */
+export function guessPhoneName(userAgent: string): string {
+  if (/iPhone/.test(userAgent)) return 'iPhone';
+  if (/iPad/.test(userAgent)) return 'iPad';
+  if (/Android/.test(userAgent))
+    return /Mobile/.test(userAgent) ? 'Android phone' : 'Android tablet';
+  return 'Phone';
+}
+
+/**
+ * Trade the pairing code for this phone's token. The request stays open until the user confirms
+ * the phone at the PC (or two minutes pass), then the token is kept in this browser's storage.
+ */
+export async function pairPhone(code: string, name: string): Promise<void> {
+  const res = await fetch('/phone/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, name }),
+  });
+  const json: unknown = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = (json as { error?: unknown }).error;
+    throw new Error(typeof error === 'string' ? error : `HTTP ${res.status}`);
+  }
+  window.localStorage.setItem(TOKEN_KEY, PhonePairResponse.parse(json).token);
+}
+
+const never = () => () => {};
+
+/** `window.fd` on a phone: the connection, GitHub links, and nothing of the PC's. */
+const phoneFd: FdApi = {
+  getConnection: async () => ({
+    port: Number(window.location.port) || 443,
+    token: phoneToken() ?? '',
+    devCwds: [],
+    origin: window.location.origin,
+  }),
+  getUpdateStatus: async () => null,
+  installUpdate: async () => null,
+  onUpdateStatus: never,
+  popout: async () => false,
+  focusPopout: () => {},
+  getPopouts: async () => [],
+  onPopouts: never,
+  pickFolder: async () => null,
+  pickFolders: async () => [],
+  setHouston: () => {},
+  setUnsaved: () => {},
+  openExternal: (url) => {
+    if (url.startsWith('https://github.com/')) window.open(url, '_blank', 'noopener,noreferrer');
+  },
+  openLegal: async () => false,
+  setGlobalHotkeys: async () => [],
+  quit: () => {},
+  openLogs: () => {},
+  openFlightFolder: () => {},
+  pathForFile: () => '',
+  phoneServeStatus: async () => null,
+  phoneServe: async () => null,
+  hasEditor: async () => false,
+  openInEditor: () => {},
+  onFocusFlight: never,
+  onNextFlight: never,
+  onAssistantDriving: never,
+  assistantInterrupted: () => {},
+  onAssistant: never,
+  onFlushCloses: never,
+  onBoardHidden: never,
+};
+
+if (onPhone) {
+  (window as { fd: FdApi }).fd = phoneFd;
+  document.documentElement.classList.add('phone');
+}

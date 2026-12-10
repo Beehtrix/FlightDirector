@@ -82,11 +82,16 @@ interface BoardState extends CloseState {
   assistantLevel: AssistantLevelState;
   /** The Assistant is using this window with the mouse and keyboard (window control). */
   assistantDriving: boolean;
+  /** On a phone: which of its three screens shows (docs/SPEC.md, Phone access). */
+  phoneView: PhoneView;
   /** Types one of the Assistant's quick actions to it; set by the board. */
   runQuickAction: (action: QuickAction) => void;
   /** Open the sign-in flight in a tile (a new one, or the one running); the board sets it. */
   openSignIn: () => void;
 }
+
+/** The phone page's screens: the flight list, one terminal, and the Files and Git panel. */
+export type PhoneView = 'list' | 'main' | 'panel';
 
 export const useBoard = create<BoardState>()(() => ({
   flights: [],
@@ -119,6 +124,7 @@ export const useBoard = create<BoardState>()(() => ({
   assistantAsks: [],
   assistantLevel: { level: 'limited', pending: false },
   assistantDriving: false,
+  phoneView: 'list',
   runQuickAction: () => {},
   openSignIn: () => {},
 }));

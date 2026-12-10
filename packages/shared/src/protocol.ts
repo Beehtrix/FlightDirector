@@ -17,6 +17,15 @@ export const DaemonConnection = z.object({
   token: z.string().min(32),
   // Dev only: one flight per folder, from FD_DEV_CWD (pnpm dev). Usually empty.
   devCwds: z.array(z.string().min(1)),
+  /**
+   * On a phone only (docs/SPEC.md, Phone access): where the page came from, the PC's tailnet
+   * name, which it talks to in place of 127.0.0.1. The token is then the phone's own.
+   */
+  origin: z
+    .string()
+    .max(300)
+    .regex(/^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?$/)
+    .optional(),
 });
 export type DaemonConnection = z.infer<typeof DaemonConnection>;
 

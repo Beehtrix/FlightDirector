@@ -8,6 +8,7 @@ import {
 import { FilesPanel, type OpenFile } from './FilesPanel';
 import { type GitApi, GitPanel, type OpenDiff } from './GitPanel';
 import { flightLabel, SIDE_PANEL_MIN, sidePanelMax, sidePanelWidth } from './layout';
+import { onPhone } from './phone';
 import { StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
@@ -105,7 +106,8 @@ export function SidePanel({
   return (
     <aside
       className="git-panel"
-      style={{ width: dragWidth ?? fitted }}
+      // On a phone it is a screen of its own, as wide as the phone.
+      style={onPhone ? undefined : { width: dragWidth ?? fitted }}
       aria-label={view === 'files' ? 'Files' : 'Git'}
     >
       {/* biome-ignore lint/a11y/useSemanticElements: a focusable window splitter has no native element; an hr cannot take focus or keys */}
