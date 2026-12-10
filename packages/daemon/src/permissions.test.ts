@@ -421,6 +421,15 @@ describe('what a permission is for', () => {
 });
 
 describe('PermissionDesk', () => {
+  it("lists every waiting card's id, a mission's and a lone flight's alike", () => {
+    const desk = new PermissionDesk(60_000, () => 5);
+    const inMission = desk.ask(M, flight('f1', 'api'), bash('npm install'));
+    const alone = desk.ask(null, flight('f2', 'web'), bash('npm test'));
+    expect(desk.waitingIds().sort()).toEqual([inMission.id, alone.id].sort());
+    desk.answer(alone.id as string, { decision: 'allow' });
+    expect(desk.waitingIds()).toEqual([inMission.id]);
+  });
+
   it('holds a request on a card until the user answers', async () => {
     const desk = new PermissionDesk(60_000, () => 5);
     let changes = 0;

@@ -8,6 +8,7 @@ import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { requestToken, tokensMatch } from './auth.js';
+import { ChangeJournal } from './changes.js';
 import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import { RequestError } from './errors.js';
@@ -55,8 +56,11 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     window: given.window ?? new WindowBridge(() => {}, 0),
     // Off, with nothing on disk: no phone listener ever starts.
     phone: given.phone ?? new PhoneService({ file: null }),
+    // What changed on the board, for the Assistant's checks (changes.ts).
+    changes: new ChangeJournal(),
   };
   wireSignIn(services.registry, services.signIn);
+  wireChanges(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
     appVersion: null,
     errors: new ErrorLog(),
@@ -89,6 +93,22 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const phoneListener = servePhone(full.phone, full, given.phoneUiDir ?? null);
   server.on('close', () => void phoneListener.dispose());
   return server;
+}
+
+/** The change journal looks at the board whenever flights, missions, cards, or asks change. */
+function wireChanges(services: Omit<Services, 'report'>): void {
+  const look = () =>
+    services.changes.observe({
+      flights: services.registry.list(),
+      missions: missionList(services),
+      cards: services.permissions.waitingIds(),
+      asks: services.asks.cards().map((a) => a.id),
+    });
+  services.registry.onChange(look);
+  services.missions.onChange(look);
+  services.permissions.onChange(look);
+  services.asks.onChange(look);
+  look();
 }
 
 /** What every window hears of without asking: missions, cards, notes, and resume saving. */

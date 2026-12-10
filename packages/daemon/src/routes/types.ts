@@ -4,6 +4,7 @@ import type { GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { AssistantService } from '../assistant.js';
 import type { AssistantAsks } from '../assistant-asks.js';
 import type { AssistantLog } from '../assistant-log.js';
+import type { ChangeJournal } from '../changes.js';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource } from '../diagnostics.js';
 import type { FileService } from '../files.js';
@@ -67,6 +68,8 @@ export type Services = DaemonServices &
     assistantLog: AssistantLog;
     window: WindowBridge;
     phone: PhoneService;
+    /** What changed on the board, for the Assistant's checks. */
+    changes: ChangeJournal;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
   };
