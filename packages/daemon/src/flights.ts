@@ -58,6 +58,12 @@ export type SpawnPty = (options: SpawnOptions) => PtyLike;
 
 export interface Subscriber {
   send(msg: ServerMessage): void;
+  /**
+   * A paired phone's connection (docs/SPEC.md, Phone access). A flight has one terminal, whose
+   * size every window showing it shares, so a phone never sets it while a tile at the PC shows
+   * the flight: the phone is told the size and follows it.
+   */
+  viewer?: boolean;
 }
 
 /** How much of Claude's last message a finished flight shows. */
@@ -241,7 +247,13 @@ interface Flight {
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
   subscribers: Set<Subscriber>;
+  /** The size each connection showing the flight asked for, the latest ask last. */
+  wanted: Map<Subscriber, { cols: number; rows: number }>;
 }
+
+/** The smallest size a phone's tile may give a flight's terminal. */
+const MIN_PHONE_COLS = 20;
+const MIN_PHONE_ROWS = 5;
 
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 30;
@@ -377,6 +389,7 @@ export class FlightRegistry {
       term,
       serializer,
       subscribers: new Set(),
+      wanted: new Map(),
     };
     this.#flights.set(id, flight);
 
@@ -728,7 +741,11 @@ export class FlightRegistry {
   }
 
   detach(flightId: string, sub: Subscriber): void {
-    this.#flights.get(flightId)?.subscribers.delete(sub);
+    const flight = this.#flights.get(flightId);
+    if (!flight) return;
+    flight.subscribers.delete(sub);
+    // Its size goes with it: if it was the PC's tile, a phone still showing the flight sets it.
+    if (flight.wanted.delete(sub)) this.#applySize(flight);
   }
 
   subscribeFlights(sub: Subscriber): void {
@@ -738,7 +755,10 @@ export class FlightRegistry {
 
   detachAll(sub: Subscriber): void {
     this.#listSubscribers.delete(sub);
-    for (const flight of this.#flights.values()) flight.subscribers.delete(sub);
+    for (const flight of this.#flights.values()) {
+      flight.subscribers.delete(sub);
+      if (flight.wanted.delete(sub)) this.#applySize(flight);
+    }
   }
 
   input(flightId: string, data: string): void {
@@ -762,11 +782,54 @@ export class FlightRegistry {
     return flight !== undefined && flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;
   }
 
-  resize(flightId: string, cols: number, rows: number): void {
+  /**
+   * A tile's size. The flight's terminal takes the size the PC's tile asked for last; a phone's
+   * (`sub.viewer`) counts only while no tile at the PC shows the flight. Each phone showing it is
+   * told the size the terminal has, and whether to follow it.
+   */
+  resize(flightId: string, cols: number, rows: number, sub?: Subscriber): void {
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
+    if (!sub) {
+      this.#setSize(flight, cols, rows);
+      return;
+    }
+    // A phone's tile measured before its screen was laid out asks for a few columns: never a
+    // size to give a terminal. It is left unanswered; the tile asks again once it has its room.
+    if (sub.viewer && (cols < MIN_PHONE_COLS || rows < MIN_PHONE_ROWS)) return;
+    // Asked again, it is the latest: last in the map.
+    flight.wanted.delete(sub);
+    flight.wanted.set(sub, { cols, rows });
+    this.#applySize(flight);
+  }
+
+  #setSize(flight: Flight, cols: number, rows: number): void {
+    if (flight.term.cols === cols && flight.term.rows === rows) return;
     ignoreIfExited(() => flight.pty.resize(cols, rows));
     flight.term.resize(cols, rows);
+  }
+
+  #applySize(flight: Flight): void {
+    if (flight.info.exit) return;
+    let pc: { cols: number; rows: number } | null = null;
+    let phone: { cols: number; rows: number } | null = null;
+    for (const [sub, size] of flight.wanted) {
+      if (sub.viewer) phone = size;
+      else pc = size;
+    }
+    const size = pc ?? phone;
+    if (size) this.#setSize(flight, size.cols, size.rows);
+    const { cols, rows } = flight.term;
+    for (const [sub, asked] of flight.wanted) {
+      if (!sub.viewer) continue;
+      sub.send({
+        type: 'size',
+        flightId: flight.info.id,
+        cols,
+        rows,
+        follow: asked.cols !== cols || asked.rows !== rows,
+      });
+    }
   }
 
   /**
@@ -794,6 +857,7 @@ export class FlightRegistry {
     if (!flight.info.exit) throw new FlightError('stop the flight before closing it');
     this.#flights.delete(flightId);
     flight.subscribers.clear();
+    flight.wanted.clear();
     flight.term.dispose();
     this.#pushList();
   }

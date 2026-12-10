@@ -104,7 +104,25 @@ const phoneFd: FdApi = {
   onBoardHidden: never,
 };
 
+/**
+ * Keep the page as tall as what shows of it. A phone's keyboard covers the foot of the page
+ * without making it shorter, so the height comes from the visual viewport, and while the keyboard
+ * is up the bar at the foot gives its room to what is being typed.
+ */
+function followViewport(): void {
+  const root = document.documentElement;
+  const view = window.visualViewport;
+  if (!view) return;
+  const apply = () => {
+    root.style.setProperty('--phone-h', `${Math.round(view.height)}px`);
+    root.classList.toggle('phone-typing', window.innerHeight - view.height > 120);
+  };
+  apply();
+  view.addEventListener('resize', apply);
+}
+
 if (onPhone) {
   (window as { fd: FdApi }).fd = phoneFd;
   document.documentElement.classList.add('phone');
+  followViewport();
 }

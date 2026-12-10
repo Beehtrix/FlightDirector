@@ -150,7 +150,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 - **Only you approve.** A plan and every permission are answered by you, in the app. No agent can approve either. The Assistant asks you for what it may not do by itself, with a card. The one exception is yours to make: turn on its **Full** level and it answers permissions and approves plans for you, which is dangerous, because anything it reads could steer it; it is off unless you turn it on behind a warning, it can never turn it on itself, and everything it does is logged.
 - **Git writes are few and safe.** Worktrees for launches and missions, a clone you ask for, and for a mission you approved, a fast-forward of your branch. Never a push, never a force.
 - **Your Claude settings are never touched.** Hooks are passed per flight, and no token is written into any generated file.
-- **Your phone, only if you turn it on.** Phone access is off by default, works over your own Tailscale network only, and each phone is paired by a code you confirm at the PC and can remove at once.
+- **Your phone, only if you turn it on.** Phone access (usable but unstable) is off by default, works over your own Tailscale network only, and each phone is paired by a code you confirm at the PC and can remove at once.
 - **No telemetry.**
 
 <details>
@@ -369,7 +369,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
 | v2 | Constellation | Done (1.1.0) | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, and a shared MCP board. |
 | v3 | Flight Director | Done (1.4.0) | One flight leads a mission: plans the crew, starts members once you approve, enforces who owns which file, brings every permission to you, merges and tests the work, and lands it on your base branch. |
-| v4 | Phone access | Done (1.13.0) | The board, terminals, permission cards, and the Assistant from a paired phone, over your own tailnet. |
+| v4 | Phone access | Usable but unstable (1.13.0) | The board, terminals, permission cards, and the Assistant from a paired phone, over your own tailnet. |
 
 </details>
 

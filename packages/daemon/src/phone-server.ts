@@ -121,6 +121,13 @@ function loginOf(req: http.IncomingMessage): string | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** The phone page as the built UI has it now, or none. */
+async function readPage(page: { index: string | null; dir: string | null }): Promise<void> {
+  if (!page.dir) return;
+  const html = await readFile(path.join(page.dir, 'index.html'), 'utf8').catch(() => null);
+  page.index = html === null ? null : phoneIndex(html);
+}
+
 async function handle(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -138,6 +145,9 @@ async function handle(
   const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (pathname === '/' || pathname === '/index.html') {
+      // Read each time, so the page always names the asset files that are there now (a build or
+      // an update replaces them while the listener is up).
+      await readPage(page);
       if (page.index === null) {
         res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('The phone page was not found in this FlightDirector. Run pnpm build first.');
@@ -172,7 +182,12 @@ async function handle(
   if (pathname === '/phone/pair' && req.method === 'POST') {
     const body = await readJson(req, res, PhonePairRequest);
     if (!body) return;
-    const paired = await phone.pair(body.code, body.name, login);
+    // If the phone goes away while the user has yet to answer, the pairing ends there.
+    const gone = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) gone.abort();
+    });
+    const paired = await phone.pair(body.code, body.name, login, gone.signal);
     logAction(paired, `paired, as ${login}`);
     sendJson(res, 200, paired);
     return;
@@ -213,10 +228,7 @@ export function servePhone(
   let queue: Promise<void> = Promise.resolve();
 
   const start = async () => {
-    if (uiDir) {
-      const html = await readFile(path.join(uiDir, 'index.html'), 'utf8').catch(() => null);
-      page.index = html === null ? null : phoneIndex(html);
-    }
+    await readPage(page);
     phone.setPage(page.index !== null);
     const next = http.createServer((req, res) => {
       handle(req, res, phone, services, page).catch((err: unknown) => answerFailure(res, err));
@@ -229,6 +241,7 @@ export function servePhone(
         const device = phone.authenticate(requestToken(req.headers, req.url), login);
         if (!device) return null;
         return {
+          viewer: true,
           opened: (close) => phone.track(device.id, close),
           acted: (type) => logAction(device, type),
         };

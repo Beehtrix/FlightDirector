@@ -241,6 +241,24 @@ function App() {
     };
   }, [attempt]);
 
+  // A phone's browser drops the connection whenever the page is put away. It connects again by
+  // itself when the page is back, since the notice with Reconnect is not on every screen.
+  const disconnected = useBoard((s) => s.disconnected);
+  useEffect(() => {
+    if (!onPhone || !disconnected) return;
+    const again = () => {
+      if (document.visibilityState !== 'visible') return;
+      setState({ kind: 'loading' });
+      setAttempt((n) => n + 1);
+    };
+    const timer = setTimeout(again, 1500);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [disconnected]);
+
   if (state.kind === 'loading') return <p className="app-status">Starting FlightDirector...</p>;
   if (state.kind === 'error')
     return (

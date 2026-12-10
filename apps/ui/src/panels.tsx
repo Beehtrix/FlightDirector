@@ -38,6 +38,7 @@ import { rankFlights } from './fuzzy';
 import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
 import { NewFlightIcon } from './NewFlightIcon';
+import { onPhone } from './phone';
 import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
 import { QuickActions } from './QuickActions';
 import type { ReviewParams } from './ReviewPanel';
@@ -132,14 +133,15 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   // Looking at a done or crashed flight marks it seen: when you focus it, or when it finishes
   // while focused and the window has focus. Coming back to the window re-checks.
   useEffect(() => {
-    if (!client || !active || !visible || !hasNews) return;
+    // Never from a board that is not showing (the tray, a phone on another screen).
+    if (!client || !active || !visible || boardHidden || !hasNews) return;
     const markSeen = () => {
       if (document.hasFocus()) client.seen(params.flightId);
     };
     markSeen();
     window.addEventListener('focus', markSeen);
     return () => window.removeEventListener('focus', markSeen);
-  }, [client, active, visible, hasNews, params.flightId]);
+  }, [client, active, visible, boardHidden, hasNews, params.flightId]);
 
   // A tile that is not visible (a tab behind another, or the window hidden in the tray) detaches
   // and drops its terminal; the flight keeps running and the tile reattaches from the daemon's
@@ -257,11 +259,13 @@ export function Watermark() {
       <span className="wordmark">FLIGHT DIRECTOR</span>
       {/* With flights waiting to resume, the board above says so: this does not contradict it. */}
       <p>
-        {resumable > 0
-          ? 'No flights running. Resume the ones above, or start one:'
-          : 'No flights yet. Start one:'}
+        {onPhone
+          ? 'Open a flight from Flights to see its terminal here.'
+          : resumable > 0
+            ? 'No flights running. Resume the ones above, or start one:'
+            : 'No flights yet. Start one:'}
       </p>
-      {start && (
+      {start && !onPhone && (
         <ul className="board-start">
           <li>
             <button

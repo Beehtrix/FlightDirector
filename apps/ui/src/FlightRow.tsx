@@ -10,6 +10,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
+import { onPhone } from './phone';
 import { popOut, revealFlight } from './reveal';
 import {
   type AskedActionId,
@@ -183,7 +184,8 @@ export function FlightRow({
         data-row={rowKey}
         tabIndex={tabStop ? 0 : -1}
         aria-label={`${rowName(flight, { now, placement: state, notes })}${selected ? ', selected' : ''}`}
-        draggable
+        // A phone scrolls the list with the finger that would drag a row.
+        draggable={!onPhone}
         // Beside the sidebar, so it never covers the row's actions or the next flight.
         data-tip-side="right"
         title={[

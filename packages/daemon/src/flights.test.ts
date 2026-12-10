@@ -270,6 +270,76 @@ describe('FlightRegistry', () => {
     expect(sub.msgs[0]).toMatchObject({ cols: 100, rows: 40 });
   });
 
+  it('never lets a phone set the size of a terminal a tile at the PC shows', () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const pc = collector();
+    const phone = Object.assign(collector(), { viewer: true });
+    const sizes = () => phone.msgs.filter((m) => m.type === 'size');
+    // The PC's tile shows the flight at its size.
+    registry.resize(id, 160, 50, pc);
+    registry.attach(id, pc);
+    // A phone opens the same flight: its own size changes nothing, and it is told to follow.
+    registry.resize(id, 44, 30, phone);
+    registry.attach(id, phone);
+    expect(ptys[0]?.sizes).toEqual([[160, 50]]);
+    expect(sizes().at(-1)).toMatchObject({ cols: 160, rows: 50, follow: true });
+    expect(phone.msgs.find((m) => m.type === 'snapshot')).toMatchObject({ cols: 160, rows: 50 });
+    // The PC's tile is resized: the phone hears of it, and the PC is sent no size message.
+    registry.resize(id, 120, 40, pc);
+    expect(ptys[0]?.sizes).toEqual([
+      [160, 50],
+      [120, 40],
+    ]);
+    expect(sizes().at(-1)).toMatchObject({ cols: 120, rows: 40, follow: true });
+    expect(pc.msgs.some((m) => m.type === 'size')).toBe(false);
+    // The PC's tile lets go (another tab, the tray): now the phone's size is the terminal's.
+    registry.detach(id, pc);
+    expect(ptys[0]?.sizes.at(-1)).toEqual([44, 30]);
+    expect(sizes().at(-1)).toMatchObject({ cols: 44, rows: 30, follow: false });
+    // And back: the PC's size again, whatever the phone asks meanwhile.
+    registry.resize(id, 160, 50, pc);
+    registry.resize(id, 40, 20, phone);
+    expect(ptys[0]?.sizes.at(-1)).toEqual([160, 50]);
+    expect(sizes().at(-1)).toMatchObject({ cols: 160, rows: 50, follow: true });
+    // A connection that drops takes its size with it.
+    registry.detachAll(pc);
+    expect(ptys[0]?.sizes.at(-1)).toEqual([40, 20]);
+    registry.detachAll(phone);
+    expect(ptys[0]?.sizes.at(-1)).toEqual([40, 20]);
+  });
+
+  it('never gives a terminal the few columns a phone measures before its screen is laid out', () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const phone = Object.assign(collector(), { viewer: true });
+    registry.resize(id, 11, 4, phone);
+    registry.attach(id, phone);
+    expect(ptys[0]?.sizes).toEqual([]);
+    expect(phone.msgs.some((m) => m.type === 'size')).toBe(false);
+    registry.resize(id, 47, 43, phone);
+    expect(ptys[0]?.sizes).toEqual([[47, 43]]);
+    expect(phone.msgs.at(-1)).toMatchObject({ type: 'size', cols: 47, rows: 43, follow: false });
+  });
+
+  it('gives the terminal the size the last tile at the PC asked for', () => {
+    const { registry, ptys } = setup();
+    const { id } = registry.create(CWD);
+    const board = collector();
+    const popOut = collector();
+    registry.resize(id, 100, 30, board);
+    registry.resize(id, 140, 45, popOut);
+    registry.resize(id, 100, 30, board);
+    expect(ptys[0]?.sizes).toEqual([
+      [100, 30],
+      [140, 45],
+      [100, 30],
+    ]);
+    // The same size again reaches the terminal once.
+    registry.resize(id, 100, 30, board);
+    expect(ptys[0]?.sizes).toHaveLength(3);
+  });
+
   it('broadcasts exit, ignores later input, and tells late attachers', async () => {
     const { registry, ptys } = setup();
     const { id } = registry.create(CWD);

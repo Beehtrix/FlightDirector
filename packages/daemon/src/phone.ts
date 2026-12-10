@@ -27,9 +27,13 @@ const EMPTY: PhoneFile = { enabled: false, port: null, devices: [] };
 
 /** How long a phone that gave the code waits for the user to confirm it at the PC. */
 export const CONFIRM_MS = 2 * 60 * 1000;
-/** Requests a phone may make at once, and how many more it earns each second. */
-export const RATE_BURST = 40;
-export const RATE_PER_SECOND = 4;
+/**
+ * Requests a phone may make at once, and how many more it earns each second. Room for a page
+ * load and a busy git panel (it reads again as flights work); a guard against a runaway page,
+ * not a quota.
+ */
+export const RATE_BURST = 120;
+export const RATE_PER_SECOND = 20;
 /** A phone's "last seen" is written to disk no more often than this. */
 const SEEN_SAVE_MS = 60 * 1000;
 
@@ -217,7 +221,13 @@ export class PhoneService {
    * A phone giving the pairing code. It waits for the user to confirm the phone's name and tailnet
    * login at the PC, then gets its own token, which is never kept or shown again.
    */
-  pair(code: string, name: string, login: string): Promise<PhonePairResponse> {
+  pair(
+    code: string,
+    name: string,
+    login: string,
+    /** Aborted when the phone's request ends before the user has answered: it is then refused. */
+    gone?: AbortSignal,
+  ): Promise<PhonePairResponse> {
     this.#expirePairing();
     const pairing = this.#pairing;
     if (!this.#file.enabled || !pairing) {
@@ -279,6 +289,10 @@ export class PhoneService {
         );
       };
       pairing.waiting = { name, login, settle };
+      // A phone that left gets no token nobody holds: the pairing ends, as if refused.
+      gone?.addEventListener('abort', () => {
+        if (pairing.waiting?.settle === settle) settle(false, 'the phone stopped waiting');
+      });
       this.#changed();
     });
   }

@@ -5,6 +5,7 @@ import type { FlightInfo, MissionInfo } from '@fd/shared';
 import { missionOver } from './constellation';
 import { flightLabel } from './layout';
 import type { MenuItem } from './menuMath';
+import { onPhone } from './phone';
 
 export type FlightActionId =
   | 'signIn'
@@ -63,7 +64,8 @@ export function flightActionGroups(
       );
     }
     end.push({ id: 'close', label: 'Close', title: 'Remove this flight from the list' });
-    if (flight.worktree && !flight.worktreeRemoved) {
+    // Removing a worktree is done at the PC (docs/SPEC.md, Phone access).
+    if (flight.worktree && !flight.worktreeRemoved && !onPhone) {
       end.push({
         id: 'removeWorktree',
         label: 'Remove worktree',
@@ -79,7 +81,7 @@ export function flightActionGroups(
           "Type this flight's launch prompt now instead of waiting for Claude's SessionStart hook. If Claude is asking whether to trust this folder, answer that first.",
       });
     }
-    if (!at.popped) {
+    if (!at.popped && !onPhone) {
       run.push({ id: 'popOut', label: 'Pop out', title: 'Open this flight in its own window' });
     }
     // A finished run, in no mission: end it and take it off the list in one go (#247).
@@ -98,8 +100,9 @@ export function flightActionGroups(
         'End this flight. If it has a conversation, you can resume it from here or after a restart.',
     });
   }
-  // Without dragging: the board numbers its tiles and the user picks one (#260).
-  if (!at.popped) {
+  // Without dragging: the board numbers its tiles and the user picks one (#260). A phone has one
+  // tile, and no windows.
+  if (!at.popped && !onPhone) {
     run.push({
       id: 'place',
       label: 'Show in tile...',

@@ -1250,6 +1250,15 @@ export const ServerMessage = z.discriminatedUnion('type', [
     rows: Rows,
   }),
   z.object({ type: z.literal('output'), flightId: FlightId, data: z.string() }),
+  // To a phone only (docs/SPEC.md, Phone access): the size the flight's terminal has now. With
+  // `follow`, a tile at the PC decides it, and the phone's tile shows that size, not its own.
+  z.object({
+    type: z.literal('size'),
+    flightId: FlightId,
+    cols: Cols,
+    rows: Rows,
+    follow: z.boolean(),
+  }),
   z.object({ type: z.literal('exited'), flightId: FlightId, exit: FlightExit }),
   // An error: the answer to this window's own bad request, or (stray) one the daemon hit outside
   // any request and carried on from, which the board shows as a notice.
