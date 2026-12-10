@@ -48,7 +48,7 @@ const SETTINGS_SECTIONS = [
   { id: 'worktrees', label: 'Worktrees' },
   { id: 'missions', label: 'Missions' },
   { id: 'assistant', label: 'Assistant' },
-  { id: 'phone', label: 'Phone' },
+  { id: 'phone', label: 'Phone (unstable)' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs' },

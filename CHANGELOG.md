@@ -2,6 +2,25 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **A save that fails part way no longer empties the file.** If saving from the Files view editor fails after the file was opened (a full disk, a network share that dropped), FlightDirector puts the file's previous contents back, and says so if it could not (#377, #403, thanks to @kartikbhai23).
+- **A mission's log keeps its lines in order.** Lines written at the same moment, such as several members stopping at once, could land out of order in the log and on the board (#386, #397, thanks to @kartikbhai23).
+
+## 1.13.1 (2026-12-09)
+
+Phone access is now marked **usable but unstable**: it works, but it is new and awkward by touch.
+
+### Fixed
+
+- **A phone no longer garbles the desktop's terminals.** A flight has one terminal, and a phone showing it used to resize it to phone width, so the tile at the PC drew output wrapped for a phone, and stayed that way after the phone left. Now the PC's tile sets the size and a phone follows it (smaller type, scrolled sideways if need be); a phone sets the size only for a flight no tile at the PC shows.
+- A phone opening a flight could give its terminal a size of a few columns for a moment, which scrambled what Claude had drawn. It now waits until its screen is laid out, and the daemon refuses such a size.
+- A phone held every flight's terminal and marked finished flights as seen while it was on its Flights screen. It now holds a terminal only while its Terminal screen shows, and no flight takes a tile on a phone by itself.
+- On a phone: a flight row's menu button always shows (it needed a mouse to appear), rows no longer drag under a scrolling finger, a tap on the terminal no longer raises the keyboard over it, the page stays above the keyboard while typing, Pop out, Show in tile, and Remove worktree are gone from the menu, and a dropped connection is made again when the page comes back.
+- A phone that left while waiting for Allow at the PC could still be paired, leaving a phone in the list that nobody held. A busy Git panel could also run a phone into "Too many requests".
+
 ## 1.13.0 (2026-12-09)
 
 ### Added

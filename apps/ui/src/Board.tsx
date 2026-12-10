@@ -105,6 +105,7 @@ import {
   initialPreset,
   type Preset,
   presetOfGrid,
+  railOrder,
   sidebarWidth,
   unplaced,
 } from './layout';
@@ -296,6 +297,24 @@ export function Board({
   const follow = side.follow;
   // Bumped on every dockview layout change, so the flight list re-reads which flights are shown.
   const [layoutTick, setLayoutTick] = useState(0);
+  // On a phone, tiles exist only while the Terminal screen shows, and only once that screen has
+  // been laid out: a tile made a frame early would measure a screen that is not there yet and
+  // give the flight's terminal a few columns.
+  const phoneScreen = useBoard((s) => s.phoneView);
+  const [phoneTiles, setPhoneTiles] = useState(false);
+  useEffect(() => {
+    if (!onPhone) return;
+    if (phoneScreen !== 'main') {
+      setPhoneTiles(false);
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPhoneTiles(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [phoneScreen]);
+  // The flight whose tile is in front, for the phone's line that types into it.
+  const [activeFlight, setActiveFlight] = useState<string | null>(null);
   // The board is saved as "last" only after it was first built, so an empty board at startup
   // never overwrites the layout we are about to restore.
   const built = useRef(false);
@@ -318,6 +337,7 @@ export function Board({
           ? (panel.params as Partial<FlightParams> | undefined)?.flightId
           : null;
         if (flightId) follow(flightId);
+        setActiveFlight(flightId ?? null);
         // The flight the user was last in, for a quick action's {flight} and {repo}.
         if (flightId && assistantOf(useBoard.getState().flights)?.id !== flightId) {
           lastFlight.current = flightId;
@@ -352,7 +372,9 @@ export function Board({
   const placed = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: poppedOut triggers a refill (onBoardOnly reads it from the store)
   useEffect(() => {
-    if (!api || flights.length === 0) return;
+    // A phone shows one terminal at a time, the one the user opens: no flight takes a tile by
+    // itself, so none holds its terminal's size or counts as looked at.
+    if (!api || flights.length === 0 || onPhone) return;
     const onBoard = onBoardOnly(flights);
     if (!built.current) {
       keepAssistantTile(api, () =>
@@ -462,14 +484,15 @@ export function Board({
 
   const onFlightStarted = (flight: FlightInfo) => {
     // Before the board is first built, the flight list push builds it with this flight in it.
-    if (api && built.current) showFlight(api, flight);
+    if (api && built.current && !onPhone) showFlight(api, flight);
   };
 
   // A launch lays the board out with just its flights, in the smallest preset that fits them.
   // Other flights stay in the list.
   const onLaunched = (started: FlightInfo[]) => {
     setListView(false);
-    if (!api || started.length === 0) return;
+    // On a phone the new flights are in the list; a tap opens one.
+    if (!api || started.length === 0 || onPhone) return;
     // Declining keeps the board as it is; the new flights still fill any empty tiles.
     if (!confirmUnsaved('Change the layout')) {
       fillEmptyTiles(api, onBoardOnly(started));
@@ -959,7 +982,9 @@ export function Board({
     <ClientContext.Provider value={client}>
       <SaveSectionSizeContext.Provider value={saveSectionSize}>
         <GitContext.Provider value={git}>
-          <BoardHiddenContext.Provider value={boardHidden}>
+          {/* On a phone a tile exists only while the Terminal screen shows: off it, it neither
+              holds the flight's terminal nor marks the flight as seen. */}
+          <BoardHiddenContext.Provider value={boardHidden || (onPhone && !phoneTiles)}>
             <OpenFileContext.Provider value={onOpenFile}>
               <MissionContext.Provider value={missionActions}>
                 <RowHandlersContext.Provider value={rowHandlers}>
@@ -1277,9 +1302,7 @@ export function Board({
                         <PhoneKeys
                           client={client}
                           flightId={
-                            flights
-                              .concat(assistant ?? [])
-                              .find((f) => f.id === api?.activePanel?.id && !f.exit)?.id ?? null
+                            everyFlight.find((f) => f.id === activeFlight && !f.exit)?.id ?? null
                           }
                         />
                       )}
@@ -1322,6 +1345,14 @@ export function Board({
                   {onPhone && (
                     <PhoneNav
                       needsYou={permissions.length + assistantAsks.length}
+                      onTerminal={() => {
+                        // With no terminal open yet, the flight that needs you most.
+                        if (api?.activePanel) return;
+                        const first = railOrder(listOrder(flights, flightOrder)).find(
+                          (f) => !f.exit,
+                        );
+                        if (first) revealFlight(api, first);
+                      }}
                       onPanel={() => {
                         if (!side.state.open) side.setState({ ...side.state, open: true });
                       }}

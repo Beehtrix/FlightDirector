@@ -5365,3 +5365,75 @@ html.phone .board-assistant-note {
 html.phone [data-pc-only] {
   display: none;
 }
+
+/* A phone's tile that shows the size a tile at the PC set: all its columns, scrolled sideways
+   when they do not fit, and its rows scrolled when the PC's tile is taller. */
+.tile.following {
+  overflow: auto;
+}
+
+/* Touch: no zoom on a double tap, no grey flash on a tap, and the page itself never scrolls or
+   bounces, so the screen's own lists do. */
+html.phone {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.phone body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* As tall as what shows: with the phone's keyboard up, the line being typed stays above it. */
+html.phone .board {
+  height: var(--phone-h, 100dvh);
+}
+
+html.phone.phone-typing .board {
+  padding-bottom: 0;
+}
+
+html.phone.phone-typing .phone-nav {
+  display: none;
+}
+
+/* A finger does not hover: a row's Stop and its menu always show, and a row is tall enough to
+   hit. */
+html.phone .flight-item > .row-quick {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+html.phone .flight-row {
+  min-height: 48px;
+}
+
+html.phone .row-quick button,
+html.phone .phone-keys button,
+html.phone .assistant-list button {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+html.phone .menu [role="menuitem"] {
+  min-height: 44px;
+}
+
+html.phone .board-start {
+  display: none;
+}
+
+/* Settings, Phone: this is new and little tried. */
+.phone-unstable {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+/* On a phone a row keeps only its menu at its end: Stop is in it, and the row's text has the room. */
+html.phone .row-quick > button:not(.row-more) {
+  display: none;
+}

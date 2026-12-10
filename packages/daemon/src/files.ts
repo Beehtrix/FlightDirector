@@ -151,10 +151,19 @@ export async function walkFiles(root: string, limit: number): Promise<string[]> 
   return out;
 }
 
+/** Writes a file's whole content, as fs.writeFile does; a test passes one that fails. */
+export type WriteBytes = (file: string, data: Buffer) => Promise<void>;
+
+/** Whether a failed write never opened its file, so it cannot have truncated it. */
+function failedAtOpen(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'syscall' in err && err.syscall === 'open';
+}
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
+  readonly #write: WriteBytes;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<
     string,
@@ -165,10 +174,16 @@ export class FileService {
   /** The hash of each file read lately, by real path, with the size and time it had then. */
   readonly #hashes = new Map<string, { size: number; mtimeMs: number; hash: string }>();
 
-  constructor(git: GitService, run: RunGit = runGit, now: () => number = Date.now) {
+  constructor(
+    git: GitService,
+    run: RunGit = runGit,
+    now: () => number = Date.now,
+    write: WriteBytes = writeFile,
+  ) {
     this.#git = git;
     this.#run = run;
     this.#now = now;
+    this.#write = write;
   }
 
   /** The repo's porcelain status, shared by listings that ask for it at about the same time. */
@@ -365,6 +380,7 @@ export class FileService {
    * Save an edited text file under the root. Only an existing file, never inside .git, never
    * binary or over the size the Files view shows. Refused with { conflict: true } if the file's
    * bytes no longer match `baseHash` (someone, usually Claude, changed it since it was opened).
+   * A save that fails part way puts the file's previous bytes back (#377).
    */
   async write(
     cwd: string,
@@ -392,8 +408,26 @@ export class FileService {
     if (sha256(current) !== baseHash) return { conflict: true };
     // Saving is UTF-8 text, so it would replace every byte of another encoding.
     if (!isUtf8(current)) throw new RequestError(`cannot save a file that is not UTF-8: ${rel}`);
-    await refused(writeFile(real, bytes));
+    // Whatever happens next, the hash kept from the last read no longer describes the file.
+    this.#hashes.delete(real);
     this.#statuses.delete(root);
+    try {
+      await this.#write(real, bytes);
+    } catch (err) {
+      // A write truncates the file when it opens it, so a failure after that (a full disk, a
+      // share that dropped) leaves it empty or cut short. A failure to open left it alone.
+      if (!failedAtOpen(err)) {
+        try {
+          await this.#write(real, current);
+        } catch (restoreErr) {
+          console.error(`daemon: could not put ${real} back after a failed save:`, restoreErr);
+          throw new RequestError(
+            `${errorText(err)}. The file could not be put back as it was, and may now be empty or cut short: ${rel}`,
+          );
+        }
+      }
+      throw new RequestError(errorText(err));
+    }
     return { hash: sha256(bytes) };
   }
 

@@ -11,9 +11,9 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './errors.js';
-import { decorate, FileService, walkFiles } from './files.js';
+import { decorate, FileService, type WriteBytes, walkFiles } from './files.js';
 import { GitService, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
@@ -423,5 +423,68 @@ describe('FileService.write', () => {
     const tooBig = 'a'.repeat(2 * 1024 * 1024 + 1);
     await expect(files.write(repo, 'README.md', tooBig, read.hash)).rejects.toThrow(/too large/);
     await expect(files.write(repo, 'src', 'x', read.hash)).rejects.toThrow(/not a file/);
+  });
+
+  /** A Node file system error, as fs.writeFile rejects with. */
+  const fsError = (code: string, syscall: string) =>
+    Object.assign(new Error(`${code}: it failed, ${syscall}`), { code, syscall });
+
+  /** Saves 'new\n' over a file holding 'old\n' with `write`; what was thrown, and the file after. */
+  const failedSave = async (write: WriteBytes) => {
+    const file = path.join(repo, 'saved.md');
+    writeFileSync(file, 'old\n');
+    try {
+      const service = new FileService(new GitService(), runGit, Date.now, write);
+      const read = await service.read(repo, 'saved.md');
+      if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+      const error = await service.write(repo, 'saved.md', 'new\n', read.hash).catch((err) => err);
+      return { error, after: readFileSync(file, 'utf8') };
+    } finally {
+      rmSync(file, { force: true });
+    }
+  };
+
+  it('puts the previous bytes back when a save fails after truncating the file (#377)', async () => {
+    const writes: string[] = [];
+    const saved = await failedSave(async (file, data) => {
+      writes.push(data.toString('utf8'));
+      if (writes.length > 1) return writeFileSync(file, data);
+      writeFileSync(file, '');
+      throw fsError('ENOSPC', 'write');
+    });
+    expect(writes).toEqual(['new\n', 'old\n']);
+    expect(saved.after).toBe('old\n');
+    expect(saved.error).toBeInstanceOf(RequestError);
+    expect(saved.error.message).toBe('ENOSPC: it failed, write');
+  });
+
+  it('does not write again when a save could not open the file', async () => {
+    let writes = 0;
+    const saved = await failedSave(async () => {
+      writes++;
+      throw fsError('EBUSY', 'open');
+    });
+    expect(writes).toBe(1);
+    expect(saved.after).toBe('old\n');
+    expect(saved.error).toBeInstanceOf(RequestError);
+    expect(saved.error.message).toBe('EBUSY: it failed, open');
+  });
+
+  it('says so when the previous bytes could not be put back', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const saved = await failedSave(async (file) => {
+        writeFileSync(file, '');
+        throw fsError('ENOSPC', 'write');
+      });
+      expect(saved.after).toBe('');
+      expect(saved.error).toBeInstanceOf(RequestError);
+      expect(saved.error.message).toMatch(
+        /^ENOSPC: it failed, write\. .*could not be put back.*saved\.md$/,
+      );
+      expect(errors).toHaveBeenCalledTimes(1);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

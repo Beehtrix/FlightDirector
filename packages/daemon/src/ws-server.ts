@@ -45,7 +45,7 @@ function handleClientMessage(
       registry.input(msg.flightId, msg.data);
       break;
     case 'resize':
-      registry.resize(msg.flightId, msg.cols, msg.rows);
+      registry.resize(msg.flightId, msg.cols, msg.rows, sub);
       break;
   }
 }
@@ -59,6 +59,8 @@ export interface SocketGrant {
   opened?: (close: () => void) => () => void;
   /** A message that changes something arrived, by its type, for the phone's log. */
   acted?: (type: string) => void;
+  /** A phone: it never sets a terminal's size while a tile at the PC shows the flight. */
+  viewer?: boolean;
 }
 
 /** Message types that change nothing, or are typing: never logged for a phone. */
@@ -99,7 +101,10 @@ export function attachWebSocket(
       // A client that stops reading misses terminal output instead of filling the daemon's
       // memory; attaching again once it has caught up sends the snapshot that replaces it.
       const gate = outputGate(ws, (flightId) => registry.attach(flightId, sub));
-      const sub: Subscriber = { send: (msg: ServerMessage) => gate.send(msg) };
+      const sub: Subscriber = {
+        send: (msg: ServerMessage) => gate.send(msg),
+        ...(granted.viewer ? { viewer: true } : {}),
+      };
       ws.on('message', (raw) => {
         const msg = parseMessage(ClientMessage, raw.toString());
         if (!msg) {

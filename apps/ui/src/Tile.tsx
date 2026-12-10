@@ -8,6 +8,7 @@ import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
 import { currentFontSize, EDITOR_FONT } from './editorFont';
+import { onPhone } from './phone';
 import { useBoard } from './store';
 import { clipboardAction, droppedPaths, GITHUB_LINK, pasteText } from './terminalKeys';
 
@@ -53,6 +54,8 @@ export function Tile({
   const term = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
   const fitter = useRef<FitAddon | null>(null);
+  /** Whether this tile shows the size a tile at the PC set (a phone only). */
+  const isFollowing = useRef<() => boolean>(() => false);
   const fontSize = useBoard((s) => terminalFontSize(s.settings));
   const [finding, setFinding] = useState(false);
 
@@ -82,6 +85,29 @@ export function Tile({
     t.open(el);
     fit.fit();
     term.current = t;
+    // On a phone the line under the tile types into the flight (PhoneNav.tsx): a tap on the
+    // terminal scrolls and selects, and does not raise the phone's keyboard over it.
+    if (onPhone) t.textarea?.setAttribute('inputmode', 'none');
+    // A phone follows the size a tile at the PC gave the flight's terminal (the daemon says
+    // when): it shows that many columns, in smaller type and scrolled sideways if need be, and
+    // asks for no size of its own until the PC's tile lets go.
+    let following = false;
+    const follow = (cols: number, rows: number) => {
+      following = true;
+      el.classList.add('following');
+      const base = currentFontSize();
+      t.options.fontSize = Math.max(8, Math.min(base, Math.floor(el.clientWidth / (cols * 0.6))));
+      t.resize(cols, rows);
+    };
+    const lead = () => {
+      if (!following) return;
+      following = false;
+      el.classList.remove('following');
+      t.options.fontSize = currentFontSize();
+      fit.fit();
+      client.resize(flightId, t.cols, t.rows);
+    };
+    isFollowing.current = () => following;
     // Show the tile's last screen at once, so a remounted tile (a layout change, the list view,
     // the board shown from the tray) is never empty while the daemon's snapshot is on its way.
     const last = lastScreens.get(flightId);
@@ -133,6 +159,10 @@ export function Tile({
         case 'output':
           t.write(msg.data);
           break;
+        case 'size':
+          if (msg.follow) follow(msg.cols, msg.rows);
+          else lead();
+          break;
         case 'exited':
           t.write(`\r\n[flight exited with code ${msg.exit.exitCode}]\r\n`);
           break;
@@ -140,8 +170,12 @@ export function Tile({
     });
 
     const input = t.onData((data) => client.input(flightId, data));
-    const resize = t.onResize(({ cols, rows }) => client.resize(flightId, cols, rows));
-    const observer = new ResizeObserver(() => fit.fit());
+    const resize = t.onResize(({ cols, rows }) => {
+      if (!following) client.resize(flightId, cols, rows);
+    });
+    const observer = new ResizeObserver(() => {
+      if (!following) fit.fit();
+    });
     observer.observe(el);
     // A paste the browser hands xterm (the context menu, say) is cleaned the same way: taken here,
     // before xterm's own handler sees it.
@@ -195,7 +229,7 @@ export function Tile({
   // A new font size refits the tile; the new size reaches the daemon through onResize.
   useEffect(() => {
     const t = term.current;
-    if (!t || t.options.fontSize === fontSize) return;
+    if (!t || t.options.fontSize === fontSize || isFollowing.current()) return;
     t.options.fontSize = fontSize;
     fitter.current?.fit();
   }, [fontSize]);

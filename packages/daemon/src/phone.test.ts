@@ -57,6 +57,8 @@ describe('phone access', () => {
   });
 
   it('keeps only a hash of the token on disk, and the phone across a restart', async () => {
+    // Real file writes, which retry on a timer when Windows holds the file for a moment.
+    vi.useRealTimers();
     const dir = await mkdtemp(path.join(os.tmpdir(), 'fd phone '));
     try {
       const file = path.join(dir, 'devices.json');
@@ -117,6 +119,22 @@ describe('phone access', () => {
     await failed;
     expect(phone.state().devices).toEqual([]);
     expect(phone.confirm(true)).toBe(false);
+  });
+
+  it('ends the pairing when the phone stops waiting, so no token is made that nobody holds', async () => {
+    const gone = new AbortController();
+    const left = phone.pair(
+      phone.startPairing().pairing?.code as string,
+      'Gone',
+      LOGIN,
+      gone.signal,
+    );
+    const failed = expect(left).rejects.toThrow(/stopped waiting/);
+    gone.abort();
+    await failed;
+    expect(phone.state().pairing).toBeNull();
+    expect(phone.confirm(true)).toBe(false);
+    expect(phone.state().devices).toEqual([]);
   });
 
   it('pairs at most five phones', async () => {

@@ -115,6 +115,10 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
   const command = state.port !== null ? serveCommand(state.port) : null;
   return (
     <div className="phone-settings" data-assistant-protected>
+      <p className="phone-unstable">
+        <strong>Usable but unstable.</strong> Phone access is new. The phone page works, but it is
+        awkward by touch and has rough edges. Expect glitches, and tell us what you find.
+      </p>
       <label className="row">
         <input
           type="checkbox"

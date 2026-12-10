@@ -8,8 +8,11 @@ import { type PhoneView, useBoard } from './store';
  */
 export function PhoneNav({
   needsYou,
+  onTerminal,
   onPanel,
 }: {
+  /** Terminal was chosen. */
+  onTerminal: () => void;
   /** How many things wait on the user, shown on Flights while another screen is up. */
   needsYou: number;
   /** Panel was chosen: open the side panel if it is closed. */
@@ -19,6 +22,8 @@ export function PhoneNav({
   const go = (next: PhoneView) => {
     if (next === 'panel') onPanel();
     useBoard.setState({ phoneView: next });
+    // After the screen is up, so the tile it opens has a size.
+    if (next === 'main') setTimeout(onTerminal);
   };
   const tab = (id: PhoneView, label: string) => (
     <button
