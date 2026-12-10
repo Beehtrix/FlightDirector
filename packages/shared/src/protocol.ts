@@ -1115,10 +1115,17 @@ export type FlightSort = z.infer<typeof FlightSort>;
 
 /**
  * The sections whose height the user sets by dragging the divider under them: the sidebar's
- * sections above its flights, the Assistant's reply in the list view, and the git panel's
- * Changes and Commits.
+ * sections above its flights, the Assistant in the list view, and the git panel's Changes and
+ * Commits. `listReply` was 1.12.0's divider under the Assistant's reply alone: nothing reads it
+ * now, and it stays here so a layouts.json that holds one is still read.
  */
-export const SECTION_KEYS = ['sidebarSections', 'listReply', 'gitChanges', 'gitCommits'] as const;
+export const SECTION_KEYS = [
+  'sidebarSections',
+  'listAssistant',
+  'listReply',
+  'gitChanges',
+  'gitCommits',
+] as const;
 export type SectionKey = (typeof SECTION_KEYS)[number];
 
 /** The most saved layouts layouts.json holds. */

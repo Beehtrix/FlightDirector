@@ -13,7 +13,7 @@ import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
-import { Resizable } from './SectionResize';
+import { SectionResize, useSectionSize } from './SectionResize';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { relativeTime, useNow } from './time';
@@ -42,6 +42,9 @@ export interface AssistantInList {
   onAnswerCard: (cardId: string, answer: PermissionAnswer) => Promise<void>;
 }
 
+/** The shortest its block is dragged to: its heading, a line of its reply, the box, and the actions. */
+const ASSISTANT_LIST_MIN = 190;
+
 /**
  * The Assistant at the top of the list view (docs/SPEC.md, Assistant): what it is doing, the
  * start of its last reply, a box to ask it something without leaving the list, its quick actions,
@@ -56,6 +59,8 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While it runs the block is half the window tall, or as tall as the user dragged it.
+  const block = useSectionSize<HTMLElement>('listAssistant');
   if (state === 'off') return null;
   const running = state === 'running' && flight !== null;
   const asking = asks.length > 0;
@@ -87,163 +92,173 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
   };
 
   return (
-    <section
-      className="assistant-list"
-      aria-label={ASSISTANT_NAME}
-      data-level={assistant.full ? 'full' : 'limited'}
-      data-assistant-protected
-    >
-      <div className="assistant-list-head">
-        {running ? (
-          <button
-            type="button"
-            className="list-name"
-            title="Show the Assistant's tile, with its whole conversation"
-            onClick={assistant.onShow}
-          >
-            <StatusDot status={asking ? 'needs-you' : flight.status} />
-            <AssistantMark title={ASSISTANT_TITLE} />
-            {ASSISTANT_NAME}
-          </button>
-        ) : (
-          <span className="list-name">
-            <AssistantMark title={ASSISTANT_TITLE} />
-            {ASSISTANT_NAME}
-          </span>
-        )}
-        {assistant.full && (
-          <span
-            className="assistant-full-mark"
-            title="Full: the Assistant acts as you, without asking. Turn it off in Settings, Assistant."
-          >
-            Full
-          </span>
-        )}
-        <span className="assistant-list-status">
-          {running
-            ? `${asking ? 'asks you' : STATUS_LABEL[flight.status]}, ${relativeTime(flight.statusSince, now)}`
-            : state === 'signedOut'
-              ? 'Sign in to Claude Code to start it'
-              : state === 'stopped'
-                ? 'Stopped'
-                : 'Not started'}
-        </span>
-        <span className="assistant-list-actions">
+    <>
+      <section
+        className="assistant-list"
+        aria-label={ASSISTANT_NAME}
+        data-level={assistant.full ? 'full' : 'limited'}
+        data-running={running ? '' : undefined}
+        data-assistant-protected
+        ref={block.target}
+        style={running && block.size !== null ? { height: block.size } : undefined}
+      >
+        <div className="assistant-list-head">
           {running ? (
-            <>
-              <button
-                type="button"
-                title="Show its tile, with its whole conversation"
-                onClick={assistant.onShow}
-              >
-                Open
-              </button>
-              {assistant.onPopOut && (
-                <button
-                  type="button"
-                  title="Open the Assistant in its own window"
-                  onClick={assistant.onPopOut}
-                >
-                  Pop out
-                </button>
-              )}
-              <button
-                type="button"
-                title="Stop the Assistant. Start Assistant brings it back with its conversation."
-                onClick={assistant.onStop}
-              >
-                Stop
-              </button>
-            </>
-          ) : state === 'signedOut' ? (
             <button
               type="button"
-              title="Sign in to Claude Code in a tile running its own sign-in (claude auth login)"
-              onClick={assistant.onSignIn}
+              className="list-name"
+              title="Show the Assistant's tile, with its whole conversation"
+              onClick={assistant.onShow}
             >
-              Sign in
+              <StatusDot status={asking ? 'needs-you' : flight.status} />
+              <AssistantMark title={ASSISTANT_TITLE} />
+              {ASSISTANT_NAME}
             </button>
           ) : (
-            <button
-              type="button"
-              className="primary"
-              title="Start the Assistant again, with its last conversation when it has one"
-              onClick={assistant.onStart}
-            >
-              Start Assistant
-            </button>
+            <span className="list-name">
+              <AssistantMark title={ASSISTANT_TITLE} />
+              {ASSISTANT_NAME}
+            </span>
           )}
-        </span>
-      </div>
-      {running && flight.status === 'needs-you' && flight.notice && (
-        <p className="notice">{flight.notice}</p>
-      )}
-      {running && (flight.status === 'done' || flight.status === 'idle') && (
-        // Its whole reply, as it wrote it: the answer is read here, without its tile.
-        <Resizable section="listReply" label="Height of the Assistant's reply">
+          {assistant.full && (
+            <span
+              className="assistant-full-mark"
+              title="Full: the Assistant acts as you, without asking. Turn it off in Settings, Assistant."
+            >
+              Full
+            </span>
+          )}
+          <span className="assistant-list-status">
+            {running
+              ? `${asking ? 'asks you' : STATUS_LABEL[flight.status]}, ${relativeTime(flight.statusSince, now)}`
+              : state === 'signedOut'
+                ? 'Sign in to Claude Code to start it'
+                : state === 'stopped'
+                  ? 'Stopped'
+                  : 'Not started'}
+          </span>
+          <span className="assistant-list-actions">
+            {running ? (
+              <>
+                <button
+                  type="button"
+                  title="Show its tile, with its whole conversation"
+                  onClick={assistant.onShow}
+                >
+                  Open
+                </button>
+                {assistant.onPopOut && (
+                  <button
+                    type="button"
+                    title="Open the Assistant in its own window"
+                    onClick={assistant.onPopOut}
+                  >
+                    Pop out
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="Stop the Assistant. Start Assistant brings it back with its conversation."
+                  onClick={assistant.onStop}
+                >
+                  Stop
+                </button>
+              </>
+            ) : state === 'signedOut' ? (
+              <button
+                type="button"
+                title="Sign in to Claude Code in a tile running its own sign-in (claude auth login)"
+                onClick={assistant.onSignIn}
+              >
+                Sign in
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                title="Start the Assistant again, with its last conversation when it has one"
+                onClick={assistant.onStart}
+              >
+                Start Assistant
+              </button>
+            )}
+          </span>
+        </div>
+        {running && flight.status === 'needs-you' && flight.notice && (
+          <p className="notice">{flight.notice}</p>
+        )}
+        {running && (flight.status === 'done' || flight.status === 'idle') && (
+          // Its whole reply, as it wrote it: the answer is read here, without its tile.
           <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
             {flight.turnError ??
               flight.reply ??
               flight.summary ??
               'Ask it what needs you, or what your flights did.'}
           </p>
-        </Resizable>
-      )}
-      {running && flight.status === 'working' && (
-        <p className="assistant-reply working">Working on it...</p>
-      )}
-      {running && (
-        <>
-          <form
-            className="assistant-ask"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void ask(text);
-            }}
-          >
-            <input
-              value={text}
-              maxLength={20_000}
-              aria-label="Ask the Assistant"
-              placeholder="Ask the Assistant: what needs me? start a flight on issue 12 in..."
-              onChange={(e) => setText(e.target.value)}
-            />
-            <button
-              type="submit"
-              className="primary"
-              disabled={busy || text.trim() === ''}
-              title="Type this to the Assistant. Its answer starts here; Open shows all of it."
+        )}
+        {running && flight.status === 'working' && (
+          <p className="assistant-reply working">Working on it...</p>
+        )}
+        {running && (
+          <>
+            <form
+              className="assistant-ask"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void ask(text);
+              }}
             >
-              Ask
-            </button>
-          </form>
-          <div
-            className="quick-actions"
-            role="toolbar"
-            aria-label="Quick actions for the Assistant"
-          >
-            {quickActions(settings).map((action) => (
+              <input
+                value={text}
+                maxLength={20_000}
+                aria-label="Ask the Assistant"
+                placeholder="Ask the Assistant: what needs me? start a flight on issue 12 in..."
+                onChange={(e) => setText(e.target.value)}
+              />
               <button
-                key={action.id ?? `own:${action.name}`}
-                type="button"
-                title={action.prompt}
-                disabled={busy}
-                onClick={() => quick(action)}
+                type="submit"
+                className="primary"
+                disabled={busy || text.trim() === ''}
+                title="Type this to the Assistant. Its answer starts here; Open shows all of it."
               >
-                {action.name}
+                Ask
               </button>
-            ))}
-          </div>
-        </>
+            </form>
+            <div
+              className="quick-actions"
+              role="toolbar"
+              aria-label="Quick actions for the Assistant"
+            >
+              {quickActions(settings).map((action) => (
+                <button
+                  key={action.id ?? `own:${action.name}`}
+                  type="button"
+                  title={action.prompt}
+                  disabled={busy}
+                  onClick={() => quick(action)}
+                >
+                  {action.name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+        <AssistantAsks asks={asks} onAnswer={assistant.onAnswerAsk} />
+        <PermissionCards
+          name={ASSISTANT_NAME}
+          cards={cards}
+          onAnswer={assistant.onAnswerCard}
+          onShow={assistant.onShow}
+        />
+      </section>
+      {running && (
+        <SectionResize
+          label="Height of the Assistant"
+          min={ASSISTANT_LIST_MIN}
+          {...block.divider}
+        />
       )}
-      {error && <p className="error">{error}</p>}
-      <AssistantAsks asks={asks} onAnswer={assistant.onAnswerAsk} />
-      <PermissionCards
-        name={ASSISTANT_NAME}
-        cards={cards}
-        onAnswer={assistant.onAnswerCard}
-        onShow={assistant.onShow}
-      />
-    </section>
+    </>
   );
 }

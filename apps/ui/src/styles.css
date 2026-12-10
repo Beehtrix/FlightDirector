@@ -242,13 +242,20 @@ body,
   overflow: auto;
 }
 
-.resizable.sized > .assistant-reply {
-  max-height: none;
-  overflow: visible;
+/* Under the Assistant in the list view: where its 12px gap to the table was. */
+.list-view > .section-resize {
+  height: 12px;
+  margin: 0;
 }
 
-.assistant-list .section-resize {
-  margin: 2px 0 -1px;
+.list-view > .section-resize::after {
+  top: 5px;
+}
+
+.list-view > .section-resize:hover::after,
+.list-view > .section-resize:focus-visible::after,
+.list-view > .section-resize.dragging::after {
+  top: 4px;
 }
 
 /* Room for the list's heading and about four rows, so the sections above give way first (#243). */
@@ -5021,6 +5028,27 @@ body,
   margin: 6px 0 0;
   color: var(--text-2);
   overflow-wrap: anywhere;
+}
+
+/* While it runs it is half the window tall until the user drags the divider under it, and its
+   reply takes the room the rest leaves. */
+.assistant-list[data-running] {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 50vh;
+  margin-bottom: 0;
+  overflow: auto;
+}
+
+.assistant-list[data-running] > * {
+  flex: none;
+}
+
+.assistant-list[data-running] > .assistant-reply {
+  flex: 1 1 0;
+  min-height: 2.9em;
+  max-height: none;
 }
 
 /* Its reply, whole, as it wrote it; a long one scrolls in place. */

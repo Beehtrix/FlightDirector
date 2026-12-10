@@ -103,10 +103,10 @@ export function sidebarWidth(width: number, windowWidth: number): number {
 /** The shortest a section the user resizes may get. */
 export const SECTION_MIN = 48;
 
-/** A section height that fits a window `windowHeight` tall: no shorter than SECTION_MIN, no taller than 80% of it. */
-export function sectionHeight(height: number, windowHeight: number): number {
-  const max = Math.max(SECTION_MIN, Math.round(windowHeight * 0.8));
-  return Math.round(Math.max(SECTION_MIN, Math.min(height, max)));
+/** A section height that fits a window `windowHeight` tall: no shorter than `min`, no taller than 80% of it. */
+export function sectionHeight(height: number, windowHeight: number, min = SECTION_MIN): number {
+  const max = Math.max(min, Math.round(windowHeight * 0.8));
+  return Math.round(Math.max(min, Math.min(height, max)));
 }
 
 /** The collapsed sidebar's dots: flights that need you first, the rest in the list's order. */

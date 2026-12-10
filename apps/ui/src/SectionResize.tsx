@@ -61,7 +61,10 @@ export function SectionResize({
   target,
   onDrag,
   onChange,
+  min = SECTION_MIN,
 }: {
+  /** The shortest it may be dragged to, for a section that holds more than a list. */
+  min?: number;
   /** What it sizes, for screen readers and the tooltip: "Recent and history height". */
   label: string;
   size: number | null;
@@ -80,7 +83,7 @@ export function SectionResize({
     const move = (ev: PointerEvent) => {
       // A click that does not move is not a resize: it leaves the section as it was.
       if (next === null && Math.abs(ev.clientY - startY) < 2) return;
-      next = sectionHeight(startSize + (ev.clientY - startY), window.innerHeight);
+      next = sectionHeight(startSize + (ev.clientY - startY), window.innerHeight, min);
       onDrag(next);
     };
     const up = () => {
@@ -105,7 +108,7 @@ export function SectionResize({
       role="separator"
       aria-orientation="horizontal"
       aria-label={label}
-      aria-valuemin={SECTION_MIN}
+      aria-valuemin={min}
       aria-valuenow={shown()}
       tabIndex={0}
       onKeyDown={(e) => {
@@ -118,7 +121,7 @@ export function SectionResize({
         const move = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : null;
         if (move === null) return;
         e.preventDefault();
-        onChange(sectionHeight(shown() + move, window.innerHeight));
+        onChange(sectionHeight(shown() + move, window.innerHeight, min));
       }}
     />
   );

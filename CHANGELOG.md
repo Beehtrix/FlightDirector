@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Changed
+
+- **The Assistant in the list view is half the window tall**, so a long reply is read without opening its tile, and the divider under it drags the whole block taller or shorter (double-click to reset). In 1.12.0 the divider sat under the reply only and was easy to miss.
+
 ## 1.12.0 (2026-12-09)
 
 ### Added
