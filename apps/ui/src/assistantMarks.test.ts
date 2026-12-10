@@ -54,7 +54,7 @@ describe('protected controls', () => {
 
   it('marks every note about the Assistant on the board, and the banner in each window', () => {
     for (const [file, notes] of [
-      ['BoardNotices.tsx', 3],
+      ['BoardNotices.tsx', 4],
       ['Popout.tsx', 1],
     ] as const) {
       const text = source(file);

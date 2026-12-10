@@ -5437,3 +5437,97 @@ html.phone .board-start {
 html.phone .row-quick > button:not(.row-more) {
   display: none;
 }
+
+/* The quick action strip's group buttons open a menu: a small caret says so. */
+.quick-actions button[aria-haspopup="menu"]::after {
+  margin-left: 6px;
+  border-top: 4px solid currentColor;
+  border-right: 3px solid transparent;
+  border-left: 3px solid transparent;
+  content: "";
+  display: inline-block;
+  vertical-align: 2px;
+}
+
+.quick-actions .repeat-open {
+  margin-left: auto;
+}
+
+.quick-actions-bar {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.quick-actions-bar > .quick-actions {
+  border-bottom: none;
+}
+
+.quick-actions-bar > .repeat-line,
+.quick-actions-bar > .repeat-form {
+  padding: 0 8px 6px;
+}
+
+/* Setting a quick action to repeat: which, how often, and where. */
+.repeat-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.repeat-form select,
+.repeat-form input {
+  height: var(--control-h-sm);
+  font-size: 12px;
+}
+
+.repeat-form input {
+  width: 110px;
+}
+
+.repeat-form .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* What repeats: quiet text, amber only while paused (a caution; red is only for needs you). */
+.repeat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.repeat-line.paused .repeat-text {
+  color: var(--amber);
+}
+
+.repeat-line .repeat-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.repeat-line button {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.assistant-row > .repeat-line {
+  padding: 0 10px 8px;
+}
+
+.assistant-list > .repeat-line {
+  margin-top: 6px;
+}

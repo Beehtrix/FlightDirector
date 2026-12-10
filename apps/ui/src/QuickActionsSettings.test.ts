@@ -22,3 +22,14 @@ describe('withQuickAction', () => {
     expect(withQuickAction(own, { name: 'What needs me?', prompt: 'x' }, null)).toMatch(/already/);
   });
 });
+
+describe('a quick action of your own and its group', () => {
+  it('keeps the group picked for it, and none means Yours', () => {
+    expect(
+      withQuickAction([], { name: 'Triage mine', prompt: 'Triage.', group: 'Issues' }, null),
+    ).toEqual([{ name: 'Triage mine', prompt: 'Triage.', group: 'Issues' }]);
+    expect(withQuickAction([], { name: 'Mine', prompt: 'Do it.' }, null)).toEqual([
+      { name: 'Mine', prompt: 'Do it.' },
+    ]);
+  });
+});

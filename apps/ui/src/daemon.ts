@@ -1,5 +1,6 @@
 import {
   AssistantLogEntry,
+  type AssistantRepeat,
   BranchList,
   type CloneRequest,
   CloneStatus,
@@ -37,6 +38,7 @@ import {
   PrResponse,
   type RecentFolder,
   RecentFolderList,
+  RepeatState,
   RepoMissionDefaults,
   type SaveFileRequest,
   SaveFileResponse,
@@ -147,6 +149,8 @@ export interface FlightActions {
   assistantLog(): Promise<AssistantLogEntry[]>;
   /** Phone access, for Settings, Phone. */
   phone: PhoneApi;
+  /** The repeating quick action. */
+  repeat: RepeatApi;
 }
 
 /** Phone access, as Settings, Phone drives it (docs/SPEC.md, Phone access). */
@@ -160,6 +164,26 @@ export interface PhoneApi {
   confirm(allow: boolean): Promise<PhoneState>;
   remove(id: string): Promise<PhoneState>;
   removeAll(): Promise<PhoneState>;
+}
+
+/** The repeating quick action, as the user sets it (docs/SPEC.md, Assistant, Autopilot). */
+export interface RepeatApi {
+  set(repeat: AssistantRepeat): Promise<RepeatState>;
+  stop(): Promise<RepeatState>;
+  /** The user's answer after a restart: keep the saved repeat, or stop it. */
+  confirm(keep: boolean): Promise<RepeatState>;
+  resume(): Promise<RepeatState>;
+}
+
+export function repeatApi(conn: DaemonConnection): RepeatApi {
+  const ask = async (method: string, path: string, body?: unknown) =>
+    RepeatState.parse(await request(conn, method, path, body));
+  return {
+    set: (repeat) => ask('POST', '/assistant/repeat', repeat),
+    stop: () => ask('DELETE', '/assistant/repeat'),
+    confirm: (keep) => ask('POST', '/assistant/repeat/confirm', { keep }),
+    resume: () => ask('POST', '/assistant/repeat/resume'),
+  };
 }
 
 export function phoneApi(conn: DaemonConnection): PhoneApi {
@@ -194,6 +218,7 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     assistantLog: async () =>
       AssistantLogEntry.array().parse(await request(conn, 'GET', '/assistant/log')),
     phone: phoneApi(conn),
+    repeat: repeatApi(conn),
     answerAssistantAsk: async (askId, allow) => {
       await request(conn, 'POST', `/assistant/asks/${encodeURIComponent(askId)}`, { allow });
     },

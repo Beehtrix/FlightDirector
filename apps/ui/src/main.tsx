@@ -212,6 +212,7 @@ function App() {
           onSignIn: (signIn) => useBoard.setState({ signIn }),
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
           onAssistantLevel: (assistantLevel) => useBoard.setState({ assistantLevel }),
+          onAssistantRepeat: (assistantRepeat) => useBoard.setState({ assistantRepeat }),
           // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
           onError: (message, stray) =>
             useBoard.setState((s) => ({
@@ -219,13 +220,15 @@ function App() {
             })),
         },
       );
+      const actions = flightActions(conn);
+      useBoard.setState({ repeatApi: actions.repeat });
       setState({
         kind: 'ready',
         client,
         saveLayouts,
         addFlight: () => addFlight(conn),
         launches: launchApi(conn),
-        actions: flightActions(conn),
+        actions,
         resume,
         git: gitApi(conn),
         saveSettings,

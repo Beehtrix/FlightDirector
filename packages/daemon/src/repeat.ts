@@ -147,6 +147,8 @@ export class RepeatService {
   }
 
   #begin(): void {
+    // Running (not in a test that ticks by hand): the first look comes in a second, not a minute.
+    if (this.#timer) setTimeout(() => void this.tick(), 1000).unref?.();
     this.#nextAt = this.#now();
     this.#cursor = this.#deps.journal.cursor();
     this.#error = null;

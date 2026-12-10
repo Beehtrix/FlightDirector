@@ -1,6 +1,6 @@
 // The notices across the top of the board (#304): the daemon connection lost, an error the daemon
 // carried on from, and layouts or flights that cannot be saved.
-import { assistantEnabled } from '@fd/shared';
+import { assistantEnabled, quickActionByKey } from '@fd/shared';
 import { daemonErrorNotice } from './daemonError';
 import { confirmUnsaved, useBoard } from './store';
 
@@ -21,6 +21,14 @@ export function BoardNotices({
   // Full was on when the app last closed. The file alone never turns it on again: the Assistant
   // is in Limited until the user says to keep it.
   const fullPending = useBoard((s) => assistantEnabled(s.settings) && s.assistantLevel.pending);
+  // A repeat from the last run waits for the user's word (docs/SPEC.md, Assistant, Autopilot).
+  const repeatPending = useBoard((s) => s.assistantRepeat.pending);
+  const repeatName = useBoard((s) =>
+    s.assistantRepeat.pending
+      ? (quickActionByKey(s.settings, s.assistantRepeat.pending.action)?.name ??
+        s.assistantRepeat.pending.action)
+      : '',
+  );
   // Said once, to new installs and to existing users after the update that brought it.
   const assistantNote = useBoard(
     (s) => assistantEnabled(s.settings) && s.layouts.assistantNoted !== true,
@@ -76,6 +84,30 @@ export function BoardNotices({
               window.fd.assistantInterrupted();
               useBoard.setState({ assistantDriving: false });
             }}
+          >
+            Stop
+          </button>
+        </p>
+      )}
+      {repeatPending && (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>
+            "{repeatName}" was repeating every {repeatPending.minutes} minutes
+            {repeatPending.repo ? ` in ${repeatPending.repo}` : ''} when FlightDirector last closed.
+            It does not start again until you say so.
+          </span>
+          <button
+            type="button"
+            title="Repeat it again, as before"
+            onClick={() => void useBoard.getState().repeatApi?.confirm(true)}
+          >
+            Keep it
+          </button>
+          <button
+            type="button"
+            className="primary"
+            title="Stop repeating it"
+            onClick={() => void useBoard.getState().repeatApi?.confirm(false)}
           >
             Stop
           </button>

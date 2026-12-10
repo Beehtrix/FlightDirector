@@ -9,6 +9,7 @@ import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
+import { RepeatLine } from './QuickActionStrip';
 import { rowDetail, rowStatus } from './rowText';
 import { StatusDot } from './StatusDot';
 import { useNow } from './time';
@@ -196,6 +197,7 @@ export function AssistantRow({
           </button>
         )}
       </div>
+      <RepeatLine />
       <AssistantAsks asks={asks} onAnswer={onAnswerAsk} />
       <PermissionCards name={ASSISTANT_NAME} cards={cards} onAnswer={onAnswer} onShow={onShow} />
     </section>

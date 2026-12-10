@@ -37,8 +37,6 @@ const flight = (id: string, status: FlightStatus, more: Partial<FlightInfo> = {}
   ...more,
 });
 
-/** The Assistant's flight, as the board has it now. */
-const me = () => flights.find((f) => f.role === 'assistant') as FlightInfo;
 /** Change the Assistant's status, as its hooks would. */
 function assistant(status: FlightStatus, more: Partial<FlightInfo> = {}) {
   flights = flights.map((f) =>
