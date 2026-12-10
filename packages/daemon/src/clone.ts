@@ -64,17 +64,26 @@ export function cloneError(stderr: string): string {
 /** Starts git as a clone does; replaced in tests. */
 export type SpawnClone = (args: readonly string[], cwd: string) => ChildProcess;
 
-const spawnGit: SpawnClone = (args, cwd) =>
+/**
+ * The environment every clone's git runs with (#342): only the https and ssh transports, no
+ * terminal prompts, and the hooks of no repo. The URL check in CloneService is the first layer;
+ * this is the second, and it also covers submodules and redirects.
+ */
+export function cloneEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return {
+    ...base,
+    ...NO_REPO_HOOKS,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ALLOW_PROTOCOL: 'https:ssh',
+    LC_ALL: 'C',
+  };
+}
+
+export const spawnGit: SpawnClone = (args, cwd) =>
   spawn('git', [...args], {
     cwd,
     windowsHide: true,
-    env: {
-      ...process.env,
-      ...NO_REPO_HOOKS,
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_ALLOW_PROTOCOL: 'https:ssh',
-      LC_ALL: 'C',
-    },
+    env: cloneEnv(),
   });
 
 interface Job {

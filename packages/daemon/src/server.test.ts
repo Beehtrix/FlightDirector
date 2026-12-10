@@ -6,6 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  type CloneStatus,
   Diagnostics,
   FlightInfo,
   type ServerMessage,
@@ -20,6 +21,7 @@ import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { ASSISTANT_TOOLS } from './assistant-tools.js';
 import { BOARD_TOOLS } from './board.js';
+import type { CloneService } from './clone.js';
 import { ErrorLog } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
@@ -140,6 +142,11 @@ let signInState: SignInState;
 let signInReads: number;
 /** What git reports in a member's worktree after its turn (the ownership check); nothing unless set. */
 let memberGit: RunGit;
+/** The clone service the /clone routes get (#342): records what was asked, never runs git. */
+let cloneService: CloneService;
+let cloneStarts: unknown[];
+let cloneCancels: string[];
+let cloneRow: CloneStatus;
 
 beforeEach(async () => {
   missions = new MissionService(null, null);
@@ -165,6 +172,29 @@ beforeEach(async () => {
     () => (folderCheck ? folderCheck() : isDir),
   );
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'fd server '));
+  cloneStarts = [];
+  cloneCancels = [];
+  cloneRow = {
+    id: 'clone-1',
+    state: 'cloning',
+    phase: null,
+    percent: null,
+    path: path.join(dataDir, 'code', 'app'),
+    error: null,
+  };
+  cloneService = {
+    start: async (input: unknown) => {
+      cloneStarts.push(input);
+      return cloneRow;
+    },
+    status: (id: string) => (id === cloneRow.id ? cloneRow : null),
+    cancel: async (id: string) => {
+      cloneCancels.push(id);
+      if (id !== cloneRow.id) return null;
+      cloneRow = { ...cloneRow, state: 'cancelled' };
+      return cloneRow;
+    },
+  } as unknown as CloneService;
   const flightsFile = path.join(dataDir, 'flights.json');
   await writeFile(flightsFile, JSON.stringify([previous]));
   const resume = await ResumeLog.open(flightsFile);
@@ -177,6 +207,7 @@ beforeEach(async () => {
   });
   const server = createDaemonServer(TOKEN, {
     registry,
+    clones: cloneService,
     layouts: new LayoutStore(null),
     resume,
     git: new GitService(fakeGit, new PrCache(async () => PR)),
@@ -1767,6 +1798,39 @@ describe('git API', () => {
     const badKind = await call('POST', `/flights/${id}/git/diff`, { kind: 'nope', path: 'a' });
     expect(badKind.status).toBe(400);
     expect((await call('GET', `/flights/${id}/git/commits/zz;rm/files`)).status).toBe(400);
+  });
+});
+
+describe('clone API (#342)', () => {
+  const body = () => ({
+    url: 'https://github.com/me/app.git',
+    parent: path.join(dataDir, 'code'),
+    folder: 'app',
+  });
+
+  it('starts a clone and answers 202 with its status', async () => {
+    const res = await call('POST', '/clone', body());
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ id: 'clone-1', state: 'cloning', error: null });
+    expect(cloneStarts).toEqual([body()]);
+    const bad = await call('POST', '/clone', { ...body(), url: 'ext::sh -c x' });
+    expect(bad.status).toBe(400);
+    expect(cloneStarts).toHaveLength(1);
+  });
+
+  it('answers a running clone, and 404 for one it does not know', async () => {
+    const got = await call('GET', '/clone/clone-1');
+    expect(got.status).toBe(200);
+    expect((await got.json()).state).toBe('cloning');
+    expect((await call('GET', '/clone/nope')).status).toBe(404);
+    expect((await call('DELETE', '/clone/nope')).status).toBe(404);
+  });
+
+  it('cancels a running clone and answers its cancelled status', async () => {
+    const res = await call('DELETE', '/clone/clone-1');
+    expect(res.status).toBe(200);
+    expect((await res.json()).state).toBe('cancelled');
+    expect(cloneCancels).toEqual(['clone-1']);
   });
 });
 

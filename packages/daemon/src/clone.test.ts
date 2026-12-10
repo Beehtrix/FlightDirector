@@ -1,19 +1,23 @@
-import type { ChildProcess } from 'node:child_process';
+import { type ChildProcess, execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CloneService,
+  cloneEnv,
   cloneError,
   cloneProgress,
   parseGitHubRepos,
   type SpawnClone,
+  spawnGit,
 } from './clone.js';
 import { RequestError } from './errors.js';
+import { NO_REPO_HOOKS } from './git.js';
 
 describe('cloneProgress', () => {
   it("reads the latest step and percent from git's redrawn progress", () => {
@@ -74,6 +78,59 @@ describe('parseGitHubRepos', () => {
         description: 'An app',
       },
     ]);
+  });
+});
+
+describe('the clone environment (#342)', () => {
+  it('allows only https and ssh, never prompts, and turns every repo hook off', () => {
+    // A parent env with file allowed must not leak through: the clone sets its own limit.
+    const env = cloneEnv({ PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: 'file' });
+    expect(env.GIT_ALLOW_PROTOCOL).toBe('https:ssh');
+    expect(env.GIT_TERMINAL_PROMPT).toBe('0');
+    expect(env.LC_ALL).toBe('C');
+    for (const key of [
+      'GIT_CONFIG_COUNT',
+      'GIT_CONFIG_KEY_0',
+      'GIT_CONFIG_VALUE_0',
+      'GIT_CONFIG_KEY_1',
+      'GIT_CONFIG_VALUE_1',
+    ]) {
+      expect(NO_REPO_HOOKS[key]).toBeDefined();
+      expect(env[key]).toBe(NO_REPO_HOOKS[key]);
+    }
+    expect(env.GIT_CONFIG_COUNT).toBe('2');
+    expect(env.GIT_CONFIG_KEY_0).toBe('core.fsmonitor');
+    expect(env.GIT_CONFIG_KEY_1).toBe('core.hooksPath');
+  });
+
+  it("reaches real git: a file:// URL fails with transport 'file' not allowed", async () => {
+    const work = await mkdtemp(path.join(os.tmpdir(), 'fd clone env '));
+    try {
+      const source = path.join(work, 'source');
+      const target = path.join(work, 'target');
+      await mkdir(source);
+      execFileSync('git', ['init', '--quiet'], { cwd: source });
+      await writeFile(path.join(source, 'README.md'), 'hi');
+      const git = (args: string[]) =>
+        execFileSync(
+          'git',
+          ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args],
+          { cwd: source },
+        );
+      git(['add', '.']);
+      git(['commit', '--quiet', '-m', 'first']);
+      const child = spawnGit(['clone', '--', pathToFileURL(source).href, target], work);
+      let stderr = '';
+      child.stderr?.setEncoding('utf8');
+      child.stderr?.on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      const code = await new Promise<number | null>((resolve) => child.once('close', resolve));
+      expect(code).not.toBe(0);
+      expect(stderr).toMatch(/transport 'file' not allowed/);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
   });
 });
 
@@ -175,6 +232,36 @@ describe('CloneService (#102)', () => {
       RequestError,
     );
     expect(calls).toEqual([]);
+  });
+
+  it('reports a clone whose git never starts, and removes its folder', async () => {
+    const calls: string[][] = [];
+    const missing: SpawnClone = (args) => {
+      calls.push([...args]);
+      const child = new EventEmitter() as ChildProcess & EventEmitter;
+      Object.assign(child, { stderr: new PassThrough(), kill: () => {} });
+      setTimeout(() => {
+        child.emit('error', Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }));
+      }, 5);
+      return child;
+    };
+    const svc = new CloneService(async () => {}, missing);
+    const started = await svc.start({ url, parent, folder: 'app' });
+    expect(calls).toHaveLength(1);
+    const end = await settle(svc, started.id);
+    expect(end?.state).toBe('failed');
+    expect(end?.error).toBe('Could not start git: spawn git ENOENT');
+    expect(existsSync(path.join(parent, 'app'))).toBe(false);
+  });
+
+  it('leaves a finished clone alone when cancel is asked, and answers null for an unknown id', async () => {
+    const svc = new CloneService(async () => {}, fakeGit(0, '', []));
+    expect(await svc.cancel('unknown')).toBeNull();
+    const started = await svc.start({ url, parent, folder: 'app' });
+    expect((await settle(svc, started.id))?.state).toBe('done');
+    const after = await svc.cancel(started.id);
+    expect(after?.state).toBe('done');
+    expect(existsSync(path.join(parent, 'app', 'README.md'))).toBe(true);
   });
 
   it("refuses a second clone into a running clone's folder, and leaves the first alone", async () => {
